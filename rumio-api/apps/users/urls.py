@@ -1,0 +1,9 @@
+from django.urls import path
+
+from .views import FollowView, UserDetailView, UserRoutesView
+
+urlpatterns = [
+    path("<str:username>/", UserDetailView.as_view(), name="user-detail"),
+    path("<str:username>/routes/", UserRoutesView.as_view(), name="user-routes"),
+    path("<str:username>/follow/", FollowView.as_view(), name="user-follow"),
+]

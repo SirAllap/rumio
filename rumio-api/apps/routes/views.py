@@ -1,0 +1,126 @@
+from django.contrib.gis.geos import Point, Polygon
+from django.contrib.gis.measure import D
+from django.db.models import Q
+from django.http import FileResponse, Http404
+from rest_framework import status, viewsets
+from rest_framework.decorators import action
+from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnly
+from rest_framework.response import Response
+
+from apps.social.models import Comment, Download, Like
+from apps.social.serializers import CommentSerializer
+
+from .models import Route
+from .permissions import IsOwnerOrReadOnly
+from .serializers import (
+    RouteCreateSerializer,
+    RouteDetailSerializer,
+    RouteListSerializer,
+)
+
+
+class RouteViewSet(viewsets.ModelViewSet):
+    permission_classes = [IsAuthenticatedOrReadOnly, IsOwnerOrReadOnly]
+
+    def get_queryset(self):
+        user = self.request.user
+        if user.is_authenticated:
+            qs = Route.objects.filter(Q(is_public=True) | Q(user=user))
+        else:
+            qs = Route.objects.filter(is_public=True)
+        return self._apply_filters(qs)
+
+    def _apply_filters(self, qs):
+        params = self.request.query_params
+
+        activity_type = params.get("activity_type")
+        if activity_type:
+            qs = qs.filter(activity_type=activity_type)
+
+        difficulty = params.get("difficulty")
+        if difficulty:
+            qs = qs.filter(difficulty=difficulty)
+
+        search = params.get("search")
+        if search:
+            qs = qs.filter(title__icontains=search)
+
+        # Spatial: bounding box "minLng,minLat,maxLng,maxLat".
+        bbox = params.get("bbox")
+        if bbox:
+            try:
+                min_lng, min_lat, max_lng, max_lat = (float(v) for v in bbox.split(","))
+            except (ValueError, TypeError):
+                pass
+            else:
+                box = Polygon.from_bbox((min_lng, min_lat, max_lng, max_lat))
+                box.srid = 4326
+                qs = qs.filter(start_point__within=box)
+
+        # Spatial: near "lng,lat" within radius_km.
+        near = params.get("near")
+        if near:
+            try:
+                lng, lat = (float(v) for v in near.split(","))
+                radius_km = float(params.get("radius_km", 10))
+            except (ValueError, TypeError):
+                pass
+            else:
+                point = Point(lng, lat, srid=4326)
+                qs = qs.filter(start_point__distance_lte=(point, D(km=radius_km)))
+
+        return qs
+
+    def get_serializer_class(self):
+        if self.action == "create":
+            return RouteCreateSerializer
+        if self.action == "list":
+            return RouteListSerializer
+        return RouteDetailSerializer
+
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        route = serializer.save()
+        output = RouteDetailSerializer(route, context=self.get_serializer_context())
+        return Response(output.data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=["get"], permission_classes=[])
+    def gpx(self, request, pk=None):
+        route = self.get_object()
+        if not route.gpx_file:
+            raise Http404("This route has no GPX file.")
+        Download.objects.create(
+            route=route,
+            user=request.user if request.user.is_authenticated else None,
+        )
+        return FileResponse(
+            route.gpx_file.open("rb"),
+            as_attachment=True,
+            filename=f"rumio-route-{route.pk}.gpx",
+        )
+
+    @action(detail=True, methods=["post", "delete"], permission_classes=[IsAuthenticated])
+    def like(self, request, pk=None):
+        route = self.get_object()
+        if request.method == "POST":
+            Like.objects.get_or_create(user=request.user, route=route)
+            return Response(status=status.HTTP_201_CREATED)
+        Like.objects.filter(user=request.user, route=route).delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(
+        detail=True,
+        methods=["get", "post"],
+        permission_classes=[IsAuthenticatedOrReadOnly],
+    )
+    def comments(self, request, pk=None):
+        route = self.get_object()
+        if request.method == "POST":
+            serializer = CommentSerializer(data=request.data)
+            serializer.is_valid(raise_exception=True)
+            serializer.save(user=request.user, route=route)
+            return Response(serializer.data, status=status.HTTP_201_CREATED)
+        qs = route.comments.all()
+        serializer = CommentSerializer(qs, many=True)
+        return Response(serializer.data)

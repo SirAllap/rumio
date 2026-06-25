@@ -1,0 +1,120 @@
+"""GPX parsing for Rumio.
+
+Turns an uploaded ``.gpx`` file into the metrics and geometries that the
+``Route`` model needs. Geometries are returned as GEOS objects (SRID 4326)
+ready to be stored in PostGIS.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+import gpxpy
+from django.contrib.gis.geos import LineString, Point, Polygon
+
+# Assumed average moving speed (km/h) used to estimate duration when the GPX
+# track has no timestamps.
+DEFAULT_SPEED_KMH = 4.5
+
+
+@dataclass
+class ParsedGPX:
+    coordinates: list[tuple[float, float, float | None]] = field(default_factory=list)
+    distance_km: float = 0.0
+    elevation_gain_m: float = 0.0
+    duration_min: int = 0
+    start_point: Point | None = None
+    path: LineString | None = None
+    bbox: Polygon | None = None
+
+    def as_dict(self) -> dict:
+        return {
+            "coordinates": self.coordinates,
+            "distance_km": self.distance_km,
+            "elevation_gain_m": self.elevation_gain_m,
+            "duration_min": self.duration_min,
+            "start_point": self.start_point,
+            "path": self.path,
+            "bbox": self.bbox,
+        }
+
+
+class GPXParseError(ValueError):
+    """Raised when a GPX file cannot be parsed or contains no track points."""
+
+
+def parse_gpx(gpx_file) -> ParsedGPX:
+    """Parse a GPX file-like object (or string) into a :class:`ParsedGPX`.
+
+    Handles tracks without elevation and/or timestamps gracefully.
+    """
+    try:
+        gpx = gpxpy.parse(gpx_file)
+    except Exception as exc:  # gpxpy raises a variety of XML/parse errors
+        raise GPXParseError(f"Invalid GPX file: {exc}") from exc
+
+    points = [
+        point
+        for track in gpx.tracks
+        for segment in track.segments
+        for point in segment.points
+    ]
+    # Fall back to standalone routes if there are no tracks.
+    if not points:
+        points = [point for route in gpx.routes for point in route.points]
+
+    if len(points) < 2:
+        raise GPXParseError("GPX file has fewer than two track points.")
+
+    coordinates = [(p.latitude, p.longitude, p.elevation) for p in points]
+
+    # Distance: gpxpy sums Haversine distances between consecutive points.
+    distance_m = gpx.length_2d() or 0.0
+    distance_km = round(distance_m / 1000.0, 3)
+
+    # Elevation gain (D+): sum of positive elevation deltas.
+    elevation_gain_m = _elevation_gain([p.elevation for p in points])
+
+    duration_min = _duration_min(gpx, distance_km)
+
+    # Geometries (GEOS, SRID 4326). GeoJSON/PostGIS use (lng, lat) ordering.
+    lng_lat = [(p.longitude, p.latitude) for p in points]
+    path = LineString(lng_lat, srid=4326)
+    start_point = Point(lng_lat[0][0], lng_lat[0][1], srid=4326)
+
+    lons = [c[0] for c in lng_lat]
+    lats = [c[1] for c in lng_lat]
+    bbox = Polygon.from_bbox((min(lons), min(lats), max(lons), max(lats)))
+    bbox.srid = 4326
+
+    return ParsedGPX(
+        coordinates=coordinates,
+        distance_km=distance_km,
+        elevation_gain_m=elevation_gain_m,
+        duration_min=duration_min,
+        start_point=start_point,
+        path=path,
+        bbox=bbox,
+    )
+
+
+def _elevation_gain(elevations: list[float | None]) -> float:
+    gain = 0.0
+    previous = None
+    for ele in elevations:
+        if ele is None:
+            continue
+        if previous is not None and ele > previous:
+            gain += ele - previous
+        previous = ele
+    return round(gain, 1)
+
+
+def _duration_min(gpx, distance_km: float) -> int:
+    """Duration from timestamps if available, otherwise estimated."""
+    duration_seconds = gpx.get_duration()
+    if duration_seconds:
+        return int(round(duration_seconds / 60.0))
+    # Estimate from distance and an assumed average speed.
+    if distance_km > 0:
+        return int(round(distance_km / DEFAULT_SPEED_KMH * 60))
+    return 0

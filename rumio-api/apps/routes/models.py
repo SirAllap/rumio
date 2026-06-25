@@ -1,0 +1,83 @@
+from django.conf import settings
+from django.contrib.gis.db import models as gis_models
+from django.db import models
+
+from core.difficulty import DIFFICULTY_CHOICES
+
+
+class ActivityType(models.TextChoices):
+    HIKING = "hiking", "Hiking"
+    CYCLING = "cycling", "Cycling"
+    TRAIL_RUNNING = "trail_running", "Trail running"
+    MOUNTAIN_BIKING = "mountain_biking", "Mountain biking"
+    WALKING = "walking", "Walking"
+
+
+class Route(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="routes",
+    )
+    title = models.CharField(max_length=200)
+    description = models.TextField(blank=True)
+    activity_type = models.CharField(
+        max_length=20,
+        choices=ActivityType.choices,
+        default=ActivityType.HIKING,
+    )
+    difficulty = models.CharField(
+        max_length=10, choices=DIFFICULTY_CHOICES, blank=True
+    )
+
+    # Metrics computed from the GPX on upload.
+    distance_km = models.FloatField(default=0)
+    elevation_gain_m = models.FloatField(default=0)
+    duration_min = models.PositiveIntegerField(default=0)
+
+    gpx_file = models.FileField(upload_to="gpx/")
+    thumbnail = models.ImageField(upload_to="thumbnails/", blank=True, null=True)
+    is_public = models.BooleanField(default=True)
+
+    # Geometries (SRID 4326).
+    path = gis_models.LineStringField(srid=4326)
+    start_point = gis_models.PointField(srid=4326, db_index=True)
+    bbox = gis_models.PolygonField(srid=4326)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return self.title
+
+
+class Waypoint(models.Model):
+    route = models.ForeignKey(
+        Route, on_delete=models.CASCADE, related_name="waypoints"
+    )
+    name = models.CharField(max_length=200)
+    description = models.TextField(blank=True)
+    point = gis_models.PointField(srid=4326)
+    photo = models.ImageField(upload_to="waypoints/", blank=True, null=True)
+
+    def __str__(self):
+        return self.name
+
+
+class RoutePhoto(models.Model):
+    route = models.ForeignKey(
+        Route, on_delete=models.CASCADE, related_name="photos"
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="route_photos",
+    )
+    photo = models.ImageField(upload_to="route_photos/")
+    point = gis_models.PointField(srid=4326, blank=True, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]

@@ -1,0 +1,188 @@
+from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import TestCase
+from rest_framework.test import APITestCase
+
+from core.difficulty import (
+    EASY,
+    HARD,
+    MODERATE,
+    VERY_HARD,
+    calculate_difficulty,
+)
+from core.gpx import GPXParseError, parse_gpx
+
+User = get_user_model()
+
+# Small GPX track near Seville with elevation and timestamps.
+SAMPLE_GPX = """<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="rumio-test" xmlns="http://www.topografix.com/GPX/1/1">
+  <trk><name>Test</name><trkseg>
+    <trkpt lat="37.31" lon="-5.89"><ele>50</ele><time>2024-01-01T08:00:00Z</time></trkpt>
+    <trkpt lat="37.32" lon="-5.88"><ele>120</ele><time>2024-01-01T08:20:00Z</time></trkpt>
+    <trkpt lat="37.33" lon="-5.87"><ele>90</ele><time>2024-01-01T08:40:00Z</time></trkpt>
+    <trkpt lat="37.34" lon="-5.86"><ele>260</ele><time>2024-01-01T09:10:00Z</time></trkpt>
+  </trkseg></trk>
+</gpx>
+"""
+
+
+def gpx_upload(name="test.gpx"):
+    return SimpleUploadedFile(name, SAMPLE_GPX.encode(), content_type="application/gpx+xml")
+
+
+class GPXParserTests(TestCase):
+    def test_parse_metrics_and_geometry(self):
+        parsed = parse_gpx(SAMPLE_GPX)
+        self.assertGreater(parsed.distance_km, 0)
+        # Climbs: 50->120 (+70) and 90->260 (+170) = 240m of positive gain.
+        self.assertAlmostEqual(parsed.elevation_gain_m, 240, delta=1)
+        # Duration from timestamps: 70 minutes.
+        self.assertEqual(parsed.duration_min, 70)
+        self.assertEqual(parsed.path.srid, 4326)
+        # start_point stored as (lng, lat).
+        self.assertAlmostEqual(parsed.start_point.x, -5.89, places=2)
+        self.assertAlmostEqual(parsed.start_point.y, 37.31, places=2)
+        self.assertIsNotNone(parsed.bbox)
+
+    def test_too_few_points_raises(self):
+        bad = SAMPLE_GPX.split("<trkpt")[0] + "</trkseg></trk></gpx>"
+        with self.assertRaises(GPXParseError):
+            parse_gpx(bad)
+
+    def test_no_timestamps_estimates_duration(self):
+        no_time = SAMPLE_GPX.replace(
+            '<time>2024-01-01T08:00:00Z</time>', ""
+        ).replace('<time>2024-01-01T08:20:00Z</time>', "").replace(
+            '<time>2024-01-01T08:40:00Z</time>', ""
+        ).replace('<time>2024-01-01T09:10:00Z</time>', "")
+        parsed = parse_gpx(no_time)
+        self.assertGreater(parsed.duration_min, 0)
+
+
+class DifficultyTests(TestCase):
+    def test_easy(self):
+        self.assertEqual(calculate_difficulty(100, 10), EASY)
+
+    def test_moderate(self):
+        self.assertEqual(calculate_difficulty(400, 5), MODERATE)
+
+    def test_hard(self):
+        self.assertEqual(calculate_difficulty(800, 6), HARD)
+
+    def test_very_hard(self):
+        self.assertEqual(calculate_difficulty(1500, 8), VERY_HARD)
+
+    def test_steep_short_route_not_easy(self):
+        # Low D+ but very steep (25%) should be classified by slope.
+        self.assertEqual(calculate_difficulty(150, 0.6), VERY_HARD)
+
+
+class RouteAPITests(APITestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="david", email="d@x.com", password="testpass123"
+        )
+
+    def authenticate(self):
+        resp = self.client.post(
+            "/api/auth/login/",
+            {"username": "david", "password": "testpass123"},
+            format="json",
+        )
+        token = resp.data["access"]
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+
+    def test_register_and_login(self):
+        resp = self.client.post(
+            "/api/auth/register/",
+            {
+                "username": "newbie",
+                "email": "n@x.com",
+                "password": "supersecret1",
+            },
+            format="json",
+        )
+        self.assertEqual(resp.status_code, 201)
+        login = self.client.post(
+            "/api/auth/login/",
+            {"username": "newbie", "password": "supersecret1"},
+            format="json",
+        )
+        self.assertEqual(login.status_code, 200)
+        self.assertIn("access", login.data)
+
+    def test_create_route_from_gpx(self):
+        self.authenticate()
+        resp = self.client.post(
+            "/api/routes/",
+            {
+                "title": "Sierra route",
+                "activity_type": "hiking",
+                "gpx_file": gpx_upload(),
+            },
+            format="multipart",
+        )
+        self.assertEqual(resp.status_code, 201, resp.data)
+        self.assertGreater(resp.data["distance_km"], 0)
+        self.assertAlmostEqual(resp.data["elevation_gain_m"], 240, delta=1)
+        self.assertEqual(resp.data["difficulty"], MODERATE)
+        self.assertIn("path", resp.data)
+        self.assertEqual(resp.data["path"]["type"], "LineString")
+
+    def test_bbox_spatial_search(self):
+        self.authenticate()
+        self.client.post(
+            "/api/routes/",
+            {"title": "In Seville", "activity_type": "hiking", "gpx_file": gpx_upload()},
+            format="multipart",
+        )
+        # Box around Seville should match.
+        inside = self.client.get("/api/routes/?bbox=-5.9,37.3,-5.8,37.4")
+        self.assertEqual(inside.data["count"], 1)
+        # Box elsewhere (Madrid) should not.
+        outside = self.client.get("/api/routes/?bbox=-3.8,40.3,-3.6,40.5")
+        self.assertEqual(outside.data["count"], 0)
+
+    def test_like_and_comment(self):
+        self.authenticate()
+        create = self.client.post(
+            "/api/routes/",
+            {"title": "Likeable", "activity_type": "hiking", "gpx_file": gpx_upload()},
+            format="multipart",
+        )
+        route_id = create.data["id"]
+
+        like = self.client.post(f"/api/routes/{route_id}/like/")
+        self.assertEqual(like.status_code, 201)
+
+        comment = self.client.post(
+            f"/api/routes/{route_id}/comments/", {"body": "Nice route!"}, format="json"
+        )
+        self.assertEqual(comment.status_code, 201)
+
+        detail = self.client.get(f"/api/routes/{route_id}/")
+        self.assertEqual(detail.data["likes_count"], 1)
+        self.assertEqual(detail.data["comments_count"], 1)
+        self.assertTrue(detail.data["is_liked"])
+
+    def test_non_owner_cannot_delete(self):
+        self.authenticate()
+        create = self.client.post(
+            "/api/routes/",
+            {"title": "Mine", "activity_type": "hiking", "gpx_file": gpx_upload()},
+            format="multipart",
+        )
+        route_id = create.data["id"]
+
+        other = User.objects.create_user(
+            username="intruder", email="i@x.com", password="testpass123"
+        )
+        login = self.client.post(
+            "/api/auth/login/",
+            {"username": "intruder", "password": "testpass123"},
+            format="json",
+        )
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {login.data['access']}")
+        resp = self.client.delete(f"/api/routes/{route_id}/")
+        self.assertEqual(resp.status_code, 403)

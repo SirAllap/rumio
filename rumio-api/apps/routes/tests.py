@@ -137,6 +137,8 @@ class RouteAPITests(APITestCase):
         self.assertIn("path", resp.data)
         self.assertEqual(resp.data["path"]["type"], "LineString")
         self.assertTrue(len(resp.data["elevation_profile"]) >= 2)
+        # A track thumbnail is auto-generated when none is uploaded.
+        self.assertTrue(resp.data["thumbnail"])
 
     def test_bbox_spatial_search(self):
         self.authenticate()

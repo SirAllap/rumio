@@ -1,10 +1,19 @@
+from django.core.files.base import ContentFile
 from rest_framework import serializers
 from rest_framework_gis.fields import GeometryField
 
 from core.difficulty import calculate_difficulty
 from core.gpx import GPXParseError, parse_gpx
+from core.thumbnail import render_track_thumbnail
 
 from .models import Route, RoutePhoto, Waypoint
+
+
+def attach_track_thumbnail(route, coords):
+    """Render and save a track thumbnail onto a route (best-effort)."""
+    png = render_track_thumbnail(coords)
+    if png:
+        route.thumbnail.save(f"route-{route.pk}.png", ContentFile(png), save=True)
 
 
 class DefaultTrueBooleanField(serializers.BooleanField):
@@ -141,7 +150,7 @@ class RouteCreateSerializer(serializers.ModelSerializer):
             parsed.elevation_gain_m, parsed.distance_km
         )
 
-        return Route.objects.create(
+        route = Route.objects.create(
             user=self.context["request"].user,
             distance_km=parsed.distance_km,
             elevation_gain_m=parsed.elevation_gain_m,
@@ -153,3 +162,7 @@ class RouteCreateSerializer(serializers.ModelSerializer):
             bbox=parsed.bbox,
             **validated_data,
         )
+        # Auto-generate a track thumbnail when the user didn't upload one.
+        if not route.thumbnail:
+            attach_track_thumbnail(route, list(parsed.path.coords))
+        return route

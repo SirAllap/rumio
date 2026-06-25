@@ -1,30 +1,81 @@
 import { Ionicons } from "@expo/vector-icons";
-import { Stack, useLocalSearchParams } from "expo-router";
+import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import MapView, { Marker, Polyline, type Region } from "react-native-maps";
 
-import { getRoute } from "@/lib/api";
+import {
+  getComments,
+  getRoute,
+  likeRoute,
+  postComment,
+  unlikeRoute,
+} from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { formatDistance, formatDuration } from "@/lib/format";
-import { DIFFICULTY_LABELS, type RouteDetail } from "@/lib/types";
+import { DIFFICULTY_LABELS, type Comment, type RouteDetail } from "@/lib/types";
 
 export default function RouteDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const { user } = useAuth();
+  const router = useRouter();
   const [route, setRoute] = useState<RouteDetail | null>(null);
   const [loading, setLoading] = useState(true);
+  const [liked, setLiked] = useState(false);
+  const [likes, setLikes] = useState(0);
+  const [comments, setComments] = useState<Comment[]>([]);
+  const [body, setBody] = useState("");
 
   useEffect(() => {
     getRoute(id)
-      .then(setRoute)
+      .then((r) => {
+        setRoute(r);
+        setLiked(r.is_liked);
+        setLikes(r.likes_count);
+      })
       .catch(() => setRoute(null))
       .finally(() => setLoading(false));
+    getComments(id).then(setComments).catch(() => setComments([]));
   }, [id]);
+
+  async function toggleLike() {
+    if (!user) {
+      router.push("/login");
+      return;
+    }
+    const next = !liked;
+    setLiked(next);
+    setLikes((n) => n + (next ? 1 : -1));
+    try {
+      await (next ? likeRoute(Number(id)) : unlikeRoute(Number(id)));
+    } catch {
+      setLiked(!next);
+      setLikes((n) => n + (next ? -1 : 1));
+    }
+  }
+
+  async function submitComment() {
+    if (!user) {
+      router.push("/login");
+      return;
+    }
+    if (!body.trim()) return;
+    try {
+      const c = await postComment(Number(id), body.trim());
+      setComments((prev) => [c, ...prev]);
+      setBody("");
+    } catch {
+      /* ignore */
+    }
+  }
 
   const coords = useMemo(
     () =>
@@ -75,6 +126,15 @@ export default function RouteDetailScreen() {
         <Text style={styles.title}>{route.title}</Text>
         <Text style={styles.author}>by {route.user}</Text>
 
+        <Pressable style={styles.likeBtn} onPress={toggleLike}>
+          <Ionicons
+            name={liked ? "heart" : "heart-outline"}
+            size={20}
+            color={liked ? "#dc2626" : "#15803d"}
+          />
+          <Text style={styles.likeText}>{likes}</Text>
+        </Pressable>
+
         <View style={styles.statsRow}>
           <Stat icon="navigate-outline" label="Distance" value={formatDistance(route.distance_km)} />
           <Stat icon="trending-up-outline" label="Elevation" value={`${route.elevation_gain_m} m`} />
@@ -89,6 +149,26 @@ export default function RouteDetailScreen() {
         {route.description ? (
           <Text style={styles.description}>{route.description}</Text>
         ) : null}
+
+        <Text style={styles.sectionTitle}>Comments ({comments.length})</Text>
+        <View style={styles.commentForm}>
+          <TextInput
+            style={styles.commentInput}
+            placeholder={user ? "Add a comment…" : "Log in to comment"}
+            value={body}
+            onChangeText={setBody}
+            editable={!!user}
+          />
+          <Pressable style={styles.sendBtn} onPress={submitComment}>
+            <Ionicons name="send" size={16} color="#fff" />
+          </Pressable>
+        </View>
+        {comments.map((c) => (
+          <View key={c.id} style={styles.comment}>
+            <Text style={styles.commentUser}>{c.user}</Text>
+            <Text style={styles.commentBody}>{c.body}</Text>
+          </View>
+        ))}
       </View>
     </ScrollView>
   );
@@ -131,4 +211,44 @@ const styles = StyleSheet.create({
   statLabel: { fontSize: 12, color: "#6b7280", marginTop: 2 },
   statValue: { fontSize: 16, fontWeight: "700", color: "#111827" },
   description: { marginTop: 12, fontSize: 14, lineHeight: 20, color: "#374151" },
+  likeBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginTop: 8,
+    alignSelf: "flex-start",
+    borderWidth: 1,
+    borderColor: "#e5e7eb",
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  likeText: { fontWeight: "700", color: "#111827" },
+  sectionTitle: { fontSize: 16, fontWeight: "700", color: "#111827", marginTop: 18 },
+  commentForm: { flexDirection: "row", gap: 8, marginTop: 8 },
+  commentInput: {
+    flex: 1,
+    height: 42,
+    borderWidth: 1,
+    borderColor: "#e5e7eb",
+    borderRadius: 10,
+    paddingHorizontal: 12,
+  },
+  sendBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 10,
+    backgroundColor: "#15803d",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  comment: {
+    marginTop: 10,
+    borderWidth: 1,
+    borderColor: "#e5e7eb",
+    borderRadius: 10,
+    padding: 10,
+  },
+  commentUser: { fontWeight: "700", fontSize: 13, color: "#111827" },
+  commentBody: { fontSize: 14, color: "#374151", marginTop: 2 },
 });

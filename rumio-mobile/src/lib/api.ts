@@ -3,6 +3,8 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { API_URL } from "./config";
 import type {
   AuthTokens,
+  Challenge,
+  Comment,
   Paginated,
   RouteDetail,
   RouteFilters,
@@ -133,6 +135,28 @@ export const getRoute = (id: number | string) =>
 
 export const createRoute = (data: FormData) =>
   apiFetch<RouteDetail>(`/api/routes/`, { method: "POST", body: data, auth: true });
+
+export const likeRoute = (id: number) =>
+  apiFetch<void>(`/api/routes/${id}/like/`, { method: "POST", auth: true });
+
+export const unlikeRoute = (id: number) =>
+  apiFetch<void>(`/api/routes/${id}/like/`, { method: "DELETE", auth: true });
+
+export const getComments = (id: number | string) =>
+  apiFetch<Comment[]>(`/api/routes/${id}/comments/`);
+
+export const postComment = (id: number, body: string) =>
+  apiFetch<Comment>(`/api/routes/${id}/comments/`, {
+    method: "POST",
+    body: { body },
+    auth: true,
+  });
+
+export const listChallenges = () =>
+  apiFetch<Paginated<Challenge>>(`/api/challenges/`);
+
+export const joinChallenge = (id: number) =>
+  apiFetch<unknown>(`/api/challenges/${id}/join/`, { method: "POST", auth: true });
 
 // --- Auth / users ---
 export const register = (data: {

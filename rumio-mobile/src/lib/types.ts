@@ -45,6 +45,25 @@ export interface RouteDetail extends RouteListItem {
   is_liked: boolean;
 }
 
+export interface Comment {
+  id: number;
+  user: string;
+  body: string;
+  created_at: string;
+}
+
+export interface Challenge {
+  id: number;
+  title: string;
+  description: string;
+  activity_type: string;
+  target_count: number;
+  start_date: string;
+  end_date: string;
+  participants_count: number;
+  joined: boolean;
+}
+
 export interface Paginated<T> {
   count: number;
   next: string | null;

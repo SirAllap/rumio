@@ -140,6 +140,34 @@ class RouteAPITests(APITestCase):
         # A track thumbnail is auto-generated when none is uploaded.
         self.assertTrue(resp.data["thumbnail"])
 
+    def test_create_route_from_drawn_path(self):
+        self.authenticate()
+        resp = self.client.post(
+            "/api/routes/",
+            {
+                "title": "Drawn route",
+                "activity_type": "cycling",
+                "path": [
+                    [-5.89, 37.31],
+                    [-5.87, 37.33],
+                    [-5.85, 37.35],
+                ],
+            },
+            format="json",
+        )
+        self.assertEqual(resp.status_code, 201, resp.data)
+        self.assertGreater(resp.data["distance_km"], 0)
+        self.assertEqual(resp.data["elevation_gain_m"], 0)
+        self.assertEqual(resp.data["path"]["type"], "LineString")
+        self.assertTrue(resp.data["thumbnail"])
+
+    def test_create_requires_gpx_or_path(self):
+        self.authenticate()
+        resp = self.client.post(
+            "/api/routes/", {"title": "Empty", "activity_type": "hiking"}, format="json"
+        )
+        self.assertEqual(resp.status_code, 400)
+
     def test_bbox_spatial_search(self):
         self.authenticate()
         self.client.post(

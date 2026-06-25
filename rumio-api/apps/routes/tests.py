@@ -237,6 +237,17 @@ class RouteAPITests(APITestCase):
         )
         self.assertEqual(resp.status_code, 403)
 
+    def test_heatmap_returns_points(self):
+        self.authenticate()
+        self._create_route("H")
+        self.client.credentials()  # anonymous — heatmap is public
+        resp = self.client.get("/api/routes/heatmap/")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(len(resp.data), 1)
+        # [lat, lng, weight]
+        self.assertAlmostEqual(resp.data[0][0], 37.31, places=1)
+        self.assertEqual(resp.data[0][2], 1)
+
     def test_feed_shows_followed_users_routes(self):
         # creator (david) has a route
         self.authenticate()

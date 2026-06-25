@@ -1,6 +1,6 @@
 from django.contrib.gis.geos import Point, Polygon
 from django.contrib.gis.measure import D
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.http import FileResponse, Http404
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
@@ -163,6 +163,24 @@ class RouteViewSet(viewsets.ModelViewSet):
             return Response(serializer.data, status=status.HTTP_201_CREATED)
         serializer = WaypointSerializer(route.waypoints.all(), many=True)
         return Response(serializer.data)
+
+    @action(detail=False, methods=["get"], permission_classes=[])
+    def heatmap(self, request):
+        """Weighted points ([lat, lng, weight]) of public route start points.
+
+        Weight is 1 + like count, so popular areas glow brighter.
+        """
+        qs = (
+            Route.objects.filter(is_public=True)
+            .annotate(n_likes=Count("likes"))
+            .only("start_point")[:2000]
+        )
+        points = [
+            [r.start_point.y, r.start_point.x, 1 + r.n_likes]
+            for r in qs
+            if r.start_point
+        ]
+        return Response(points)
 
     @action(detail=False, methods=["get"], permission_classes=[IsAuthenticated])
     def feed(self, request):

@@ -23,6 +23,9 @@ export function Navbar() {
           <Link href="/explore" className="px-2 text-sm font-medium hover:text-primary">
             Explore
           </Link>
+          <Link href="/heatmap" className="hidden px-2 text-sm font-medium hover:text-primary sm:inline">
+            Heatmap
+          </Link>
           <Link href="/challenges" className="px-2 text-sm font-medium hover:text-primary">
             Challenges
           </Link>

@@ -3,6 +3,7 @@ import localFont from "next/font/local";
 import "./globals.css";
 
 import { Navbar } from "@/components/layout/Navbar";
+import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
 import { AuthProvider } from "@/lib/auth";
 
 const geistSans = localFont({
@@ -34,6 +35,7 @@ export default function RootLayout({
     <html lang="en">
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
         <AuthProvider>
+          <ServiceWorkerRegister />
           <Navbar />
           <main className="min-h-[calc(100vh-3.5rem)]">{children}</main>
         </AuthProvider>

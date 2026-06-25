@@ -141,6 +141,9 @@ export const deleteRoute = (id: number | string) =>
 export const getFeed = () =>
   apiFetch<Paginated<RouteListItem>>(`/api/routes/feed/`, { auth: true });
 
+export const getHeatmap = () =>
+  apiFetch<[number, number, number][]>(`/api/routes/heatmap/`);
+
 export const addRoutePhoto = (id: number | string, data: FormData) =>
   apiFetch<unknown>(`/api/routes/${id}/photos/`, { method: "POST", body: data, auth: true });
 

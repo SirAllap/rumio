@@ -1,0 +1,151 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+
+import { API_URL } from "./config";
+import type {
+  AuthTokens,
+  Paginated,
+  RouteDetail,
+  RouteFilters,
+  RouteListItem,
+  User,
+} from "./types";
+
+const ACCESS_KEY = "rumio_access";
+const REFRESH_KEY = "rumio_refresh";
+
+// In-memory token cache so request building stays synchronous; persisted to
+// AsyncStorage so the session survives app restarts.
+let accessToken: string | null = null;
+let refreshToken: string | null = null;
+
+export async function loadTokens(): Promise<void> {
+  const [[, a], [, r]] = await AsyncStorage.multiGet([ACCESS_KEY, REFRESH_KEY]);
+  accessToken = a;
+  refreshToken = r;
+}
+
+export async function setTokens(tokens: AuthTokens): Promise<void> {
+  accessToken = tokens.access;
+  refreshToken = tokens.refresh;
+  await AsyncStorage.multiSet([
+    [ACCESS_KEY, tokens.access],
+    [REFRESH_KEY, tokens.refresh],
+  ]);
+}
+
+export async function clearTokens(): Promise<void> {
+  accessToken = null;
+  refreshToken = null;
+  await AsyncStorage.multiRemove([ACCESS_KEY, REFRESH_KEY]);
+}
+
+export class ApiError extends Error {
+  status: number;
+  data: unknown;
+  constructor(status: number, data: unknown) {
+    super(`API error ${status}`);
+    this.status = status;
+    this.data = data;
+  }
+}
+
+interface FetchOptions {
+  method?: string;
+  body?: Record<string, unknown> | FormData;
+  auth?: boolean;
+}
+
+function buildRequest(options: FetchOptions): RequestInit {
+  const headers: Record<string, string> = {};
+  let body: BodyInit | undefined;
+
+  if (options.body instanceof FormData) {
+    body = options.body;
+  } else if (options.body) {
+    headers["Content-Type"] = "application/json";
+    body = JSON.stringify(options.body);
+  }
+  if (options.auth && accessToken) {
+    headers["Authorization"] = `Bearer ${accessToken}`;
+  }
+  return { method: options.method ?? "GET", headers, body };
+}
+
+async function tryRefresh(): Promise<boolean> {
+  if (!refreshToken) return false;
+  const res = await fetch(`${API_URL}/api/auth/refresh/`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ refresh: refreshToken }),
+  });
+  if (!res.ok) {
+    await clearTokens();
+    return false;
+  }
+  const data = (await res.json()) as { access: string };
+  accessToken = data.access;
+  await AsyncStorage.setItem(ACCESS_KEY, data.access);
+  return true;
+}
+
+export async function apiFetch<T>(
+  path: string,
+  options: FetchOptions = {}
+): Promise<T> {
+  let res = await fetch(`${API_URL}${path}`, buildRequest(options));
+
+  if (res.status === 401 && options.auth) {
+    if (await tryRefresh()) {
+      res = await fetch(`${API_URL}${path}`, buildRequest(options));
+    }
+  }
+
+  if (!res.ok) {
+    let data: unknown = null;
+    try {
+      data = await res.json();
+    } catch {
+      /* no body */
+    }
+    throw new ApiError(res.status, data);
+  }
+
+  if (res.status === 204) return undefined as T;
+  const text = await res.text();
+  return (text ? JSON.parse(text) : undefined) as T;
+}
+
+function qs(filters: RouteFilters = {}): string {
+  const params = new URLSearchParams();
+  Object.entries(filters).forEach(([k, v]) => {
+    if (v !== undefined && v !== null && v !== "") params.set(k, String(v));
+  });
+  const s = params.toString();
+  return s ? `?${s}` : "";
+}
+
+// --- Routes ---
+export const listRoutes = (filters?: RouteFilters) =>
+  apiFetch<Paginated<RouteListItem>>(`/api/routes/${qs(filters)}`);
+
+export const getRoute = (id: number | string) =>
+  apiFetch<RouteDetail>(`/api/routes/${id}/`);
+
+export const createRoute = (data: FormData) =>
+  apiFetch<RouteDetail>(`/api/routes/`, { method: "POST", body: data, auth: true });
+
+// --- Auth / users ---
+export const register = (data: {
+  username: string;
+  email: string;
+  password: string;
+  name?: string;
+}) => apiFetch<User>(`/api/auth/register/`, { method: "POST", body: data });
+
+export const login = (data: { username: string; password: string }) =>
+  apiFetch<AuthTokens>(`/api/auth/login/`, { method: "POST", body: data });
+
+export const getMe = () => apiFetch<User>(`/api/auth/me/`, { auth: true });
+
+export const getUserRoutes = (username: string) =>
+  apiFetch<Paginated<RouteListItem>>(`/api/users/${username}/routes/`);

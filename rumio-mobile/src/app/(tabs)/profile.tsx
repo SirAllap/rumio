@@ -1,0 +1,114 @@
+import { useRouter } from "expo-router";
+import { useCallback, useState } from "react";
+import { useFocusEffect } from "expo-router";
+import {
+  FlatList,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+
+import { RouteCard } from "@/components/RouteCard";
+import { getUserRoutes } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import type { RouteListItem } from "@/lib/types";
+
+export default function ProfileScreen() {
+  const { user, loading, logout } = useAuth();
+  const router = useRouter();
+  const [routes, setRoutes] = useState<RouteListItem[]>([]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (user) {
+        getUserRoutes(user.username)
+          .then((d) => setRoutes(d.results))
+          .catch(() => setRoutes([]));
+      }
+    }, [user])
+  );
+
+  if (loading) return null;
+
+  if (!user) {
+    return (
+      <View style={styles.center}>
+        <Text style={styles.gateText}>Log in to see your profile and routes.</Text>
+        <Pressable style={styles.primaryBtn} onPress={() => router.push("/login")}>
+          <Text style={styles.primaryBtnText}>Log in</Text>
+        </Pressable>
+        <Pressable onPress={() => router.push("/register")}>
+          <Text style={styles.link}>Create an account</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  return (
+    <FlatList
+      style={styles.container}
+      data={routes}
+      keyExtractor={(r) => String(r.id)}
+      renderItem={({ item }) => <RouteCard route={item} />}
+      contentContainerStyle={{ padding: 12 }}
+      ListHeaderComponent={
+        <View style={styles.header}>
+          <View style={styles.avatar}>
+            <Text style={styles.avatarText}>{user.username.charAt(0).toUpperCase()}</Text>
+          </View>
+          <Text style={styles.name}>{user.name || user.username}</Text>
+          <Text style={styles.handle}>@{user.username}</Text>
+          <View style={styles.counts}>
+            <Text style={styles.count}>{user.routes_count} routes</Text>
+            <Text style={styles.count}>{user.followers_count} followers</Text>
+            <Text style={styles.count}>{user.following_count} following</Text>
+          </View>
+          <Pressable style={styles.logout} onPress={logout}>
+            <Text style={styles.logoutText}>Log out</Text>
+          </Pressable>
+          <Text style={styles.sectionTitle}>My routes</Text>
+        </View>
+      }
+      ListEmptyComponent={<Text style={styles.empty}>No routes yet.</Text>}
+    />
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: "#f9fafb" },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12, padding: 24 },
+  gateText: { color: "#4b5563", fontSize: 16, textAlign: "center" },
+  header: { alignItems: "center", gap: 4, paddingVertical: 16 },
+  avatar: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: "#dcfce7",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  avatarText: { fontSize: 28, fontWeight: "800", color: "#15803d" },
+  name: { fontSize: 20, fontWeight: "800", color: "#111827", marginTop: 6 },
+  handle: { color: "#6b7280" },
+  counts: { flexDirection: "row", gap: 16, marginTop: 6 },
+  count: { color: "#4b5563", fontSize: 13 },
+  logout: { marginTop: 10 },
+  logoutText: { color: "#dc2626", fontWeight: "600" },
+  sectionTitle: {
+    alignSelf: "flex-start",
+    fontSize: 16,
+    fontWeight: "700",
+    marginTop: 16,
+    color: "#111827",
+  },
+  primaryBtn: {
+    backgroundColor: "#15803d",
+    paddingVertical: 12,
+    paddingHorizontal: 24,
+    borderRadius: 10,
+  },
+  primaryBtnText: { color: "#fff", fontWeight: "700", fontSize: 16 },
+  link: { color: "#15803d", fontWeight: "600" },
+  empty: { textAlign: "center", color: "#6b7280", marginTop: 20 },
+});

@@ -1,0 +1,138 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Download } from "lucide-react";
+
+import RouteMap from "@/components/map/RouteMap";
+import { ElevationChart } from "@/components/route/ElevationChart";
+import { RouteStats } from "@/components/route/RouteStats";
+import { WeatherWidget } from "@/components/route/WeatherWidget";
+import { CommentSection } from "@/components/social/CommentSection";
+import { LikeButton } from "@/components/social/LikeButton";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { ApiError, getRoute, gpxDownloadUrl } from "@/lib/api";
+import type { RouteDetail } from "@/lib/types";
+import { ACTIVITY_LABELS, DIFFICULTY_LABELS } from "@/lib/utils";
+import { getWeather } from "@/lib/weather";
+
+async function loadRoute(id: string): Promise<RouteDetail | null> {
+  try {
+    return await getRoute(id);
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) return null;
+    throw e;
+  }
+}
+
+export async function generateMetadata({
+  params,
+}: {
+  params: { id: string };
+}): Promise<Metadata> {
+  const route = await loadRoute(params.id);
+  if (!route) return { title: "Route not found" };
+
+  const description =
+    route.description?.slice(0, 160) ||
+    `${route.distance_km} km · ${route.elevation_gain_m} m elevation gain · ${
+      ACTIVITY_LABELS[route.activity_type] ?? route.activity_type
+    }`;
+
+  return {
+    title: route.title,
+    description,
+    openGraph: {
+      title: route.title,
+      description,
+      type: "article",
+      images: route.thumbnail ? [{ url: route.thumbnail }] : undefined,
+    },
+  };
+}
+
+export default async function RoutePage({
+  params,
+}: {
+  params: { id: string };
+}) {
+  const route = await loadRoute(params.id);
+  if (!route) notFound();
+
+  const start = route.start_point?.coordinates;
+  const weather = start ? await getWeather(start[1], start[0]) : null;
+
+  return (
+    <article className="container py-8">
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div className="mb-2 flex items-center gap-2">
+            <Badge variant="secondary">
+              {ACTIVITY_LABELS[route.activity_type] ?? route.activity_type}
+            </Badge>
+            <Badge variant="outline">
+              {DIFFICULTY_LABELS[route.difficulty] ?? route.difficulty}
+            </Badge>
+          </div>
+          <h1 className="text-3xl font-bold">{route.title}</h1>
+          <p className="text-sm text-muted-foreground">
+            by{" "}
+            <Link href={`/profile/${route.user}`} className="text-primary">
+              {route.user}
+            </Link>
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <LikeButton
+            routeId={route.id}
+            initialCount={route.likes_count}
+            initialLiked={route.is_liked}
+          />
+          {route.gpx_file && (
+            <a href={gpxDownloadUrl(route.id)}>
+              <Button variant="outline">
+                <Download className="h-4 w-4" /> GPX
+              </Button>
+            </a>
+          )}
+        </div>
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-3">
+        <div className="space-y-6 lg:col-span-2">
+          <div className="h-[420px] overflow-hidden rounded-lg border">
+            <RouteMap route={route} />
+          </div>
+          <RouteStats route={route} />
+          {route.description && (
+            <p className="whitespace-pre-line text-sm leading-relaxed">
+              {route.description}
+            </p>
+          )}
+          <div>
+            <h2 className="mb-2 text-lg font-semibold">Elevation profile</h2>
+            <ElevationChart profile={route.elevation_profile} />
+          </div>
+          {route.photos.length > 0 && (
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {route.photos.map((p) => (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  key={p.id}
+                  src={p.photo}
+                  alt="Route photo"
+                  className="aspect-square w-full rounded-lg object-cover"
+                />
+              ))}
+            </div>
+          )}
+        </div>
+
+        <aside className="space-y-6">
+          <WeatherWidget weather={weather} />
+          <CommentSection routeId={route.id} />
+        </aside>
+      </div>
+    </article>
+  );
+}

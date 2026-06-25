@@ -39,6 +39,9 @@ class Route(models.Model):
     thumbnail = models.ImageField(upload_to="thumbnails/", blank=True, null=True)
     is_public = models.BooleanField(default=True)
 
+    # Elevation chart series: [[cumulative_km, elevation_m], ...].
+    elevation_profile = models.JSONField(default=list, blank=True)
+
     # Geometries (SRID 4326).
     path = gis_models.LineStringField(srid=4326)
     start_point = gis_models.PointField(srid=4326, db_index=True)

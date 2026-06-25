@@ -44,6 +44,13 @@ class GPXParserTests(TestCase):
         self.assertAlmostEqual(parsed.start_point.x, -5.89, places=2)
         self.assertAlmostEqual(parsed.start_point.y, 37.31, places=2)
         self.assertIsNotNone(parsed.bbox)
+        # Elevation profile: one [cumulative_km, elevation_m] entry per point.
+        self.assertEqual(len(parsed.elevation_profile), 4)
+        self.assertEqual(parsed.elevation_profile[0][0], 0.0)
+        self.assertEqual(parsed.elevation_profile[0][1], 50.0)
+        # Cumulative distance is non-decreasing.
+        dists = [p[0] for p in parsed.elevation_profile]
+        self.assertEqual(dists, sorted(dists))
 
     def test_too_few_points_raises(self):
         bad = SAMPLE_GPX.split("<trkpt")[0] + "</trkseg></trk></gpx>"
@@ -129,6 +136,7 @@ class RouteAPITests(APITestCase):
         self.assertEqual(resp.data["difficulty"], MODERATE)
         self.assertIn("path", resp.data)
         self.assertEqual(resp.data["path"]["type"], "LineString")
+        self.assertTrue(len(resp.data["elevation_profile"]) >= 2)
 
     def test_bbox_spatial_search(self):
         self.authenticate()

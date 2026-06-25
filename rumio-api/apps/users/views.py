@@ -21,6 +21,16 @@ class RegisterView(generics.CreateAPIView):
     permission_classes = [AllowAny]
 
 
+class MeView(generics.RetrieveAPIView):
+    """Return the currently authenticated user's profile."""
+
+    serializer_class = UserSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_object(self):
+        return self.request.user
+
+
 class UserDetailView(generics.RetrieveAPIView):
     queryset = User.objects.all()
     serializer_class = UserSerializer

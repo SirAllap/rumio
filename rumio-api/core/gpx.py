@@ -25,6 +25,8 @@ class ParsedGPX:
     start_point: Point | None = None
     path: LineString | None = None
     bbox: Polygon | None = None
+    # [[cumulative_distance_km, elevation_m], ...] for the elevation chart.
+    elevation_profile: list[list[float]] = field(default_factory=list)
 
     def as_dict(self) -> dict:
         return {
@@ -35,6 +37,7 @@ class ParsedGPX:
             "start_point": self.start_point,
             "path": self.path,
             "bbox": self.bbox,
+            "elevation_profile": self.elevation_profile,
         }
 
 
@@ -86,6 +89,8 @@ def parse_gpx(gpx_file) -> ParsedGPX:
     bbox = Polygon.from_bbox((min(lons), min(lats), max(lons), max(lats)))
     bbox.srid = 4326
 
+    elevation_profile = _elevation_profile(points)
+
     return ParsedGPX(
         coordinates=coordinates,
         distance_km=distance_km,
@@ -94,6 +99,7 @@ def parse_gpx(gpx_file) -> ParsedGPX:
         start_point=start_point,
         path=path,
         bbox=bbox,
+        elevation_profile=elevation_profile,
     )
 
 
@@ -107,6 +113,24 @@ def _elevation_gain(elevations: list[float | None]) -> float:
             gain += ele - previous
         previous = ele
     return round(gain, 1)
+
+
+def _elevation_profile(points) -> list[list[float]]:
+    """Build a [cumulative_km, elevation_m] series for charting.
+
+    Distance always advances along the track; entries are emitted only for
+    points that carry an elevation value.
+    """
+    profile: list[list[float]] = []
+    cumulative_m = 0.0
+    previous = None
+    for point in points:
+        if previous is not None:
+            cumulative_m += point.distance_2d(previous) or 0.0
+        previous = point
+        if point.elevation is not None:
+            profile.append([round(cumulative_m / 1000.0, 3), round(point.elevation, 1)])
+    return profile
 
 
 def _duration_min(gpx, distance_km: float) -> int:

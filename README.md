@@ -97,6 +97,11 @@ curl -X POST http://localhost:8000/api/routes/ \
 docker compose run --rm api python manage.py test
 ```
 
+## Deploy (free)
+
+See [`DEPLOY.md`](./DEPLOY.md) — backend on Render (free PostGIS via the
+`render.yaml` blueprint) and the web app on Vercel.
+
 ## Almacenamiento (Cloudflare R2)
 
 En desarrollo se usa almacenamiento local (`media/`). Para usar R2 en producción,

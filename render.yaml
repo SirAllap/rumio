@@ -1,0 +1,49 @@
+# Render Blueprint for the Rumio backend (Django + PostGIS).
+# Render dashboard → New → Blueprint → connect this repo → it reads this file.
+# Deploys a free PostGIS database and a Dockerized Django API.
+databases:
+  - name: rumio-db
+    plan: free
+    postgresMajorVersion: "16"
+
+services:
+  - type: web
+    name: rumio-api
+    runtime: docker
+    plan: free
+    rootDir: rumio-api
+    dockerCommand: >-
+      sh -c "python manage.py migrate &&
+             python manage.py collectstatic --noinput &&
+             gunicorn rumio.wsgi:application --bind 0.0.0.0:$PORT --workers 3"
+    healthCheckPath: /api/schema/
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: rumio-db
+          property: connectionString
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: DJANGO_DEBUG
+        value: "False"
+      - key: DJANGO_ALLOWED_HOSTS
+        value: ".onrender.com"
+      - key: PYTHONUNBUFFERED
+        value: "1"
+      # Set these two AFTER you know your Vercel URL, then redeploy:
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+      - key: CSRF_TRUSTED_ORIGINS
+        sync: false
+      # Optional — Cloudflare R2 so uploaded GPX/photos persist (free hosts have
+      # ephemeral disks). Leave USE_R2=False to skip (uploads won't persist).
+      - key: USE_R2
+        value: "False"
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_BUCKET_NAME
+        sync: false
+      - key: R2_ENDPOINT_URL
+        sync: false

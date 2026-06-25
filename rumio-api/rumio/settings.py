@@ -49,6 +49,8 @@ INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
 MIDDLEWARE = [
     "corsheaders.middleware.CorsMiddleware",
     "django.middleware.security.SecurityMiddleware",
+    # WhiteNoise serves static files (admin, Swagger) in production.
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -78,16 +80,22 @@ WSGI_APPLICATION = "rumio.wsgi.application"
 ASGI_APPLICATION = "rumio.asgi.application"
 
 # --- Database (PostGIS) ---
-DATABASES = {
-    "default": {
-        "ENGINE": "django.contrib.gis.db.backends.postgis",
-        "NAME": env("POSTGRES_DB", default="rumio"),
-        "USER": env("POSTGRES_USER", default="rumio"),
-        "PASSWORD": env("POSTGRES_PASSWORD", default="rumio"),
-        "HOST": env("POSTGRES_HOST", default="localhost"),
-        "PORT": env("POSTGRES_PORT", default="5432"),
+# Managed hosts (Render, Neon, Supabase, ...) provide a single DATABASE_URL.
+# Fall back to discrete POSTGRES_* vars for local/Docker development.
+if env("DATABASE_URL", default=None):
+    DATABASES = {"default": env.db("DATABASE_URL")}
+    DATABASES["default"]["ENGINE"] = "django.contrib.gis.db.backends.postgis"
+else:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.contrib.gis.db.backends.postgis",
+            "NAME": env("POSTGRES_DB", default="rumio"),
+            "USER": env("POSTGRES_USER", default="rumio"),
+            "PASSWORD": env("POSTGRES_PASSWORD", default="rumio"),
+            "HOST": env("POSTGRES_HOST", default="localhost"),
+            "PORT": env("POSTGRES_PORT", default="5432"),
+        }
     }
-}
 
 AUTH_USER_MODEL = "users.User"
 
@@ -168,3 +176,17 @@ SPECTACULAR_SETTINGS = {
 CORS_ALLOWED_ORIGINS = env.list(
     "CORS_ALLOWED_ORIGINS", default=["http://localhost:3000"]
 )
+
+# Trusted origins for CSRF (admin login when served behind a proxy/HTTPS).
+CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS", default=[])
+
+# --- Production hardening (only when DEBUG is off) ---
+if not DEBUG:
+    # Compress + hash static assets, served by WhiteNoise.
+    STORAGES["staticfiles"] = {
+        "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"
+    }
+    # Managed hosts (Render, etc.) terminate TLS at a proxy.
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True

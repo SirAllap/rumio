@@ -7,7 +7,7 @@ from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnly
 from rest_framework.response import Response
 
-from apps.social.models import Comment, Download, Like
+from apps.social.models import Comment, Download, Follow, Like
 from apps.social.serializers import CommentSerializer
 
 from .models import Route
@@ -16,6 +16,8 @@ from .serializers import (
     RouteCreateSerializer,
     RouteDetailSerializer,
     RouteListSerializer,
+    RoutePhotoSerializer,
+    WaypointSerializer,
 )
 
 
@@ -123,4 +125,56 @@ class RouteViewSet(viewsets.ModelViewSet):
             return Response(serializer.data, status=status.HTTP_201_CREATED)
         qs = route.comments.all()
         serializer = CommentSerializer(qs, many=True)
+        return Response(serializer.data)
+
+    @action(
+        detail=True,
+        methods=["get", "post"],
+        permission_classes=[IsAuthenticatedOrReadOnly],
+    )
+    def photos(self, request, pk=None):
+        """List route photos, or add one (any authenticated user)."""
+        route = self.get_object()
+        if request.method == "POST":
+            serializer = RoutePhotoSerializer(data=request.data)
+            serializer.is_valid(raise_exception=True)
+            serializer.save(user=request.user, route=route)
+            return Response(serializer.data, status=status.HTTP_201_CREATED)
+        serializer = RoutePhotoSerializer(route.photos.all(), many=True)
+        return Response(serializer.data)
+
+    @action(
+        detail=True,
+        methods=["get", "post"],
+        permission_classes=[IsAuthenticatedOrReadOnly],
+    )
+    def waypoints(self, request, pk=None):
+        """List waypoints, or add one (route owner only)."""
+        route = self.get_object()
+        if request.method == "POST":
+            if route.user_id != request.user.id:
+                return Response(
+                    {"detail": "Only the route owner can add waypoints."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+            serializer = WaypointSerializer(data=request.data)
+            serializer.is_valid(raise_exception=True)
+            serializer.save(route=route)
+            return Response(serializer.data, status=status.HTTP_201_CREATED)
+        serializer = WaypointSerializer(route.waypoints.all(), many=True)
+        return Response(serializer.data)
+
+    @action(detail=False, methods=["get"], permission_classes=[IsAuthenticated])
+    def feed(self, request):
+        """Public routes from people the current user follows, newest first."""
+        following_ids = Follow.objects.filter(follower=request.user).values_list(
+            "following_id", flat=True
+        )
+        qs = Route.objects.filter(is_public=True, user_id__in=following_ids)
+        page = self.paginate_queryset(qs)
+        serializer = RouteListSerializer(
+            page if page is not None else qs, many=True, context=self.get_serializer_context()
+        )
+        if page is not None:
+            return self.get_paginated_response(serializer.data)
         return Response(serializer.data)

@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import RoutesMap from "@/components/map/RoutesMap";
+import { FeedSection } from "@/components/route/FeedSection";
 import { RouteCard } from "@/components/route/RouteCard";
 import { Button } from "@/components/ui/button";
 import { listRoutes } from "@/lib/api";
@@ -40,6 +41,8 @@ export default async function HomePage() {
           </div>
         </div>
       </section>
+
+      <FeedSection />
 
       <section className="container py-8">
         <div className="mb-6 h-[360px] overflow-hidden rounded-lg border">

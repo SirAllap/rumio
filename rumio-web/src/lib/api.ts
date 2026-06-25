@@ -130,6 +130,20 @@ export const listRoutes = (filters?: RouteFilters) =>
 export const getRoute = (id: number | string) =>
   apiFetch<RouteDetail>(`/api/routes/${id}/`);
 
+export const updateRoute = (
+  id: number | string,
+  data: Partial<{ title: string; description: string; activity_type: string; is_public: boolean }>
+) => apiFetch<RouteDetail>(`/api/routes/${id}/`, { method: "PATCH", body: data, auth: true });
+
+export const deleteRoute = (id: number | string) =>
+  apiFetch<void>(`/api/routes/${id}/`, { method: "DELETE", auth: true });
+
+export const getFeed = () =>
+  apiFetch<Paginated<RouteListItem>>(`/api/routes/feed/`, { auth: true });
+
+export const addRoutePhoto = (id: number | string, data: FormData) =>
+  apiFetch<unknown>(`/api/routes/${id}/photos/`, { method: "POST", body: data, auth: true });
+
 export const createRoute = (data: FormData) =>
   apiFetch<RouteDetail>(`/api/routes/`, { method: "POST", body: data, auth: true });
 

@@ -4,7 +4,9 @@ import { notFound } from "next/navigation";
 import { Download } from "lucide-react";
 
 import RouteMap from "@/components/map/RouteMap";
+import { AddPhoto } from "@/components/route/AddPhoto";
 import { ElevationChart } from "@/components/route/ElevationChart";
+import { RouteOwnerActions } from "@/components/route/RouteOwnerActions";
 import { RouteStats } from "@/components/route/RouteStats";
 import { WeatherWidget } from "@/components/route/WeatherWidget";
 import { CommentSection } from "@/components/social/CommentSection";
@@ -82,7 +84,8 @@ export default async function RoutePage({
             </Link>
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <RouteOwnerActions routeId={route.id} owner={route.user} />
           <LikeButton
             routeId={route.id}
             initialCount={route.likes_count}
@@ -113,19 +116,27 @@ export default async function RoutePage({
             <h2 className="mb-2 text-lg font-semibold">Elevation profile</h2>
             <ElevationChart profile={route.elevation_profile} />
           </div>
-          {route.photos.length > 0 && (
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {route.photos.map((p) => (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  key={p.id}
-                  src={p.photo}
-                  alt="Route photo"
-                  className="aspect-square w-full rounded-lg object-cover"
-                />
-              ))}
+          <div>
+            <div className="mb-2 flex items-center justify-between">
+              <h2 className="text-lg font-semibold">Photos</h2>
+              <AddPhoto routeId={route.id} />
             </div>
-          )}
+            {route.photos.length > 0 ? (
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {route.photos.map((p) => (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    key={p.id}
+                    src={p.photo}
+                    alt="Route photo"
+                    className="aspect-square w-full rounded-lg object-cover"
+                  />
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">No photos yet.</p>
+            )}
+          </div>
         </div>
 
         <aside className="space-y-6">

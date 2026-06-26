@@ -138,8 +138,15 @@ class RouteViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=["get"], permission_classes=[IsAuthenticated])
     def saved(self, request):
-        """Routes the current user has bookmarked, newest first."""
-        qs = Route.objects.filter(saves__user=request.user).order_by("-saves__created_at")
+        """Routes the current user has bookmarked, newest first.
+
+        Excludes routes that have since been made private by someone else.
+        """
+        qs = (
+            Route.objects.filter(saves__user=request.user)
+            .filter(Q(is_public=True) | Q(user=request.user))
+            .order_by("-saves__created_at")
+        )
         page = self.paginate_queryset(qs)
         serializer = RouteListSerializer(
             page if page is not None else qs,

@@ -12,6 +12,8 @@ from core.difficulty import (
 )
 from core.gpx import GPXParseError, parse_gpx
 
+from .models import Route
+
 User = get_user_model()
 
 # Small GPX track near Seville with elevation and timestamps.
@@ -287,6 +289,23 @@ class RouteAPITests(APITestCase):
         self.assertEqual(saved.data["count"], 1)
         # Unsave
         self.client.delete(f"/api/routes/{rid}/save/")
+        self.assertEqual(self.client.get("/api/routes/saved/").data["count"], 0)
+
+    def test_saved_excludes_now_private_routes(self):
+        # owner (david) creates a public route
+        self.authenticate()
+        rid = self._create_route("Public then private")
+        # bob saves it
+        User.objects.create_user(username="bob", email="b@x.com", password="testpass123")
+        login = self.client.post(
+            "/api/auth/login/", {"username": "bob", "password": "testpass123"}, format="json"
+        )
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {login.data['access']}")
+        self.client.post(f"/api/routes/{rid}/save/")
+        self.assertEqual(self.client.get("/api/routes/saved/").data["count"], 1)
+        # owner makes it private
+        Route.objects.filter(id=rid).update(is_public=False)
+        # bob no longer sees it in saved
         self.assertEqual(self.client.get("/api/routes/saved/").data["count"], 0)
 
     def test_heatmap_returns_points(self):

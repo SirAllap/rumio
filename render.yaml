@@ -16,7 +16,7 @@ services:
       sh -c "python manage.py migrate &&
              python manage.py collectstatic --noinput &&
              gunicorn rumio.wsgi:application --bind 0.0.0.0:$PORT --workers 3"
-    healthCheckPath: /api/schema/
+    healthCheckPath: /api/health/
     envVars:
       - key: DATABASE_URL
         fromDatabase:

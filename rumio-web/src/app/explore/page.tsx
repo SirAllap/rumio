@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import RoutesMap from "@/components/map/RoutesMap";
 import { RouteCard } from "@/components/route/RouteCard";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { listRoutes } from "@/lib/api";
@@ -15,23 +16,35 @@ export default function ExplorePage() {
   const [filters, setFilters] = useState<RouteFilters>({});
   const [bbox, setBbox] = useState<string | undefined>();
   const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [page, setPage] = useState(1);
+  const [hasNext, setHasNext] = useState(false);
   const debounce = useRef<ReturnType<typeof setTimeout>>();
 
-  const fetchRoutes = useCallback(async () => {
-    setLoading(true);
-    try {
-      const data = await listRoutes({ ...filters, bbox });
-      setRoutes(data.results);
-    } catch {
-      setRoutes([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [filters, bbox]);
+  const fetchPage = useCallback(
+    async (nextPage: number) => {
+      const reset = nextPage === 1;
+      if (reset) setLoading(true);
+      else setLoadingMore(true);
+      try {
+        const data = await listRoutes({ ...filters, bbox, page: nextPage });
+        setRoutes((prev) => (reset ? data.results : [...prev, ...data.results]));
+        setHasNext(Boolean(data.next));
+        setPage(nextPage);
+      } catch {
+        if (reset) setRoutes([]);
+      } finally {
+        setLoading(false);
+        setLoadingMore(false);
+      }
+    },
+    [filters, bbox]
+  );
 
+  // Reset to page 1 whenever filters or the map bounds change.
   useEffect(() => {
-    fetchRoutes();
-  }, [fetchRoutes]);
+    fetchPage(1);
+  }, [fetchPage]);
 
   const onBoundsChange = useCallback((next: string) => {
     clearTimeout(debounce.current);
@@ -108,6 +121,17 @@ export default function ExplorePage() {
               <RouteCard key={route.id} route={route} />
             ))}
           </div>
+          {hasNext && (
+            <div className="mt-4 flex justify-center">
+              <Button
+                variant="outline"
+                onClick={() => fetchPage(page + 1)}
+                disabled={loadingMore}
+              >
+                {loadingMore ? "Loading…" : "Load more"}
+              </Button>
+            </div>
+          )}
         </div>
       </div>
     </div>

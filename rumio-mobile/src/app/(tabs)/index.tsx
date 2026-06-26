@@ -18,25 +18,38 @@ export default function ExploreScreen() {
   const [routes, setRoutes] = useState<RouteListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [page, setPage] = useState(1);
+  const [hasNext, setHasNext] = useState(false);
   const [search, setSearch] = useState("");
 
-  const load = useCallback(async (q?: string) => {
+  const load = useCallback(async (q: string, nextPage: number) => {
+    const reset = nextPage === 1;
+    if (reset) setLoading(true);
+    else setLoadingMore(true);
     try {
-      const data = await listRoutes({ search: q || undefined });
-      setRoutes(data.results);
+      const data = await listRoutes({ search: q || undefined, page: nextPage });
+      setRoutes((prev) => (reset ? data.results : [...prev, ...data.results]));
+      setHasNext(Boolean(data.next));
+      setPage(nextPage);
     } catch {
-      setRoutes([]);
+      if (reset) setRoutes([]);
     } finally {
       setLoading(false);
+      setLoadingMore(false);
       setRefreshing(false);
     }
   }, []);
 
   useFocusEffect(
     useCallback(() => {
-      load(search);
+      load(search, 1);
     }, [load, search])
   );
+
+  function loadMore() {
+    if (hasNext && !loadingMore && !loading) load(search, page + 1);
+  }
 
   return (
     <View style={styles.container}>
@@ -45,7 +58,7 @@ export default function ExploreScreen() {
         placeholder="Search routes…"
         value={search}
         onChangeText={setSearch}
-        onSubmitEditing={() => load(search)}
+        onSubmitEditing={() => load(search, 1)}
         returnKeyType="search"
       />
       {loading ? (
@@ -56,12 +69,19 @@ export default function ExploreScreen() {
           keyExtractor={(r) => String(r.id)}
           renderItem={({ item }) => <RouteCard route={item} />}
           contentContainerStyle={styles.list}
+          onEndReached={loadMore}
+          onEndReachedThreshold={0.5}
+          ListFooterComponent={
+            loadingMore ? (
+              <ActivityIndicator style={{ marginVertical: 16 }} color="#15803d" />
+            ) : null
+          }
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
               onRefresh={() => {
                 setRefreshing(true);
-                load(search);
+                load(search, 1);
               }}
             />
           }

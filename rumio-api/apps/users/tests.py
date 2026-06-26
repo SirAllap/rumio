@@ -33,6 +33,17 @@ class FollowTests(APITestCase):
         resp = self.client.post("/api/users/alice/follow/")
         self.assertEqual(resp.status_code, 400)
 
+    def test_followers_and_following_lists(self):
+        # alice follows bob
+        self.client.post("/api/users/bob/follow/")
+        bobs_followers = self.client.get("/api/users/bob/followers/")
+        self.assertEqual(bobs_followers.data["count"], 1)
+        self.assertEqual(bobs_followers.data["results"][0]["username"], "alice")
+
+        alice_following = self.client.get("/api/users/alice/following/")
+        self.assertEqual(alice_following.data["count"], 1)
+        self.assertEqual(alice_following.data["results"][0]["username"], "bob")
+
 
 class ProfileTests(APITestCase):
     def setUp(self):

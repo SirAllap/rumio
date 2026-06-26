@@ -80,6 +80,10 @@ export interface RouteFilters {
   activity_type?: string;
   difficulty?: string;
   search?: string;
+  min_distance?: number;
+  max_distance?: number;
+  min_elevation?: number;
+  max_elevation?: number;
   page?: number;
 }
 

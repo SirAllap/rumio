@@ -48,10 +48,23 @@ class GPXParseError(ValueError):
 def parse_gpx(gpx_file) -> ParsedGPX:
     """Parse a GPX file-like object (or string) into a :class:`ParsedGPX`.
 
-    Handles tracks without elevation and/or timestamps gracefully.
+    Handles tracks without elevation and/or timestamps gracefully. Rejects XML
+    DOCTYPE/entity declarations to avoid XXE / entity-expansion ("billion
+    laughs") attacks, since a tiny file can otherwise expand to gigabytes.
     """
+    if hasattr(gpx_file, "read"):
+        raw = gpx_file.read()
+        if isinstance(raw, bytes):
+            raw = raw.decode("utf-8", errors="replace")
+    else:
+        raw = gpx_file
+
+    lowered = raw.lower()
+    if "<!doctype" in lowered or "<!entity" in lowered:
+        raise GPXParseError("GPX must not contain DOCTYPE or entity declarations.")
+
     try:
-        gpx = gpxpy.parse(gpx_file)
+        gpx = gpxpy.parse(raw)
     except Exception as exc:  # gpxpy raises a variety of XML/parse errors
         raise GPXParseError(f"Invalid GPX file: {exc}") from exc
 

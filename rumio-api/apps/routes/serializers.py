@@ -159,6 +159,8 @@ class RouteCreateSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Route
+        # `thumbnail` is intentionally not writable — it is generated
+        # server-side from the track so it can be trusted.
         fields = (
             "id",
             "title",
@@ -166,7 +168,6 @@ class RouteCreateSerializer(serializers.ModelSerializer):
             "activity_type",
             "gpx_file",
             "path",
-            "thumbnail",
             "is_public",
         )
 
@@ -175,9 +176,6 @@ class RouteCreateSerializer(serializers.ModelSerializer):
             mb = settings.MAX_GPX_UPLOAD_BYTES // (1024 * 1024)
             raise serializers.ValidationError(f"GPX file too large (max {mb} MB).")
         return value
-
-    def validate_thumbnail(self, value):
-        return validate_image_size(value)
 
     def validate_path(self, value):
         for pair in value:

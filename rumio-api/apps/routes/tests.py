@@ -64,6 +64,18 @@ class GPXParserTests(TestCase):
         dists = [p[0] for p in parsed.elevation_profile]
         self.assertEqual(dists, sorted(dists))
 
+    def test_rejects_doctype_and_entities(self):
+        malicious = (
+            '<?xml version="1.0"?>\n'
+            '<!DOCTYPE gpx [<!ENTITY lol "lol">]>\n'
+            "<gpx><trk><trkseg>"
+            '<trkpt lat="1" lon="2"></trkpt>'
+            '<trkpt lat="3" lon="4"></trkpt>'
+            "</trkseg></trk></gpx>"
+        )
+        with self.assertRaises(GPXParseError):
+            parse_gpx(malicious)
+
     def test_too_few_points_raises(self):
         bad = SAMPLE_GPX.split("<trkpt")[0] + "</trkseg></trk></gpx>"
         with self.assertRaises(GPXParseError):
@@ -185,24 +197,6 @@ class RouteAPITests(APITestCase):
             )
         self.assertEqual(resp.status_code, 400)
         self.assertIn("gpx_file", resp.data)
-
-    def test_oversized_thumbnail_rejected(self):
-        from django.test import override_settings
-
-        self.authenticate()
-        with override_settings(MAX_PHOTO_UPLOAD_BYTES=10):
-            resp = self.client.post(
-                "/api/routes/",
-                {
-                    "title": "Thumb",
-                    "activity_type": "hiking",
-                    "gpx_file": gpx_upload(),
-                    "thumbnail": png_upload(),
-                },
-                format="multipart",
-            )
-        self.assertEqual(resp.status_code, 400)
-        self.assertIn("thumbnail", resp.data)
 
     def test_invalid_drawn_coordinates_rejected(self):
         self.authenticate()

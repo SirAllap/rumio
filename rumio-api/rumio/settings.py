@@ -17,11 +17,20 @@ env = environ.Env(
 # Load a .env file if present (useful outside Docker / for local runs).
 environ.Env.read_env(BASE_DIR.parent / ".env")
 
-SECRET_KEY = env("DJANGO_SECRET_KEY", default="dev-insecure-secret-key-change-me")
+INSECURE_SECRET_KEY = "dev-insecure-secret-key-change-me"
+SECRET_KEY = env("DJANGO_SECRET_KEY", default=INSECURE_SECRET_KEY)
 DEBUG = env("DJANGO_DEBUG")
 ALLOWED_HOSTS = env.list(
     "DJANGO_ALLOWED_HOSTS", default=["localhost", "127.0.0.1", "0.0.0.0"]
 )
+
+# Never run production on the development secret key.
+if not DEBUG and SECRET_KEY == INSECURE_SECRET_KEY:
+    from django.core.exceptions import ImproperlyConfigured
+
+    raise ImproperlyConfigured(
+        "DJANGO_SECRET_KEY must be set to a unique value when DEBUG is off."
+    )
 
 # --- Applications ---
 DJANGO_APPS = [

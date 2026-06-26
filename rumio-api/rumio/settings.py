@@ -103,6 +103,10 @@ else:
 
 AUTH_USER_MODEL = "users.User"
 
+# Hard caps on uploaded file sizes (bytes) to avoid memory-exhaustion DoS.
+MAX_GPX_UPLOAD_BYTES = env.int("MAX_GPX_UPLOAD_BYTES", default=10 * 1024 * 1024)
+MAX_PHOTO_UPLOAD_BYTES = env.int("MAX_PHOTO_UPLOAD_BYTES", default=8 * 1024 * 1024)
+
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},

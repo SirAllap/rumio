@@ -70,7 +70,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const logout = useCallback(async () => {
-    await api.clearTokens();
+    await api.logout();
     setUser(null);
   }, []);
 

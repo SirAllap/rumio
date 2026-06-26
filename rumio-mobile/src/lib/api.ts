@@ -71,13 +71,33 @@ function buildRequest(options: FetchOptions): RequestInit {
   return { method: options.method ?? "GET", headers, body };
 }
 
-async function tryRefresh(): Promise<boolean> {
+// Single in-flight refresh shared by all callers. Without this, concurrent 401s
+// each refresh; with refresh-token rotation the first one invalidates the rest,
+// logging the user out.
+let refreshing: Promise<boolean> | null = null;
+
+function tryRefresh(): Promise<boolean> {
+  if (!refreshing) {
+    refreshing = doRefresh().finally(() => {
+      refreshing = null;
+    });
+  }
+  return refreshing;
+}
+
+async function doRefresh(): Promise<boolean> {
   if (!refreshToken) return false;
-  const res = await fetch(`${API_URL}/api/auth/refresh/`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ refresh: refreshToken }),
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}/api/auth/refresh/`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refresh: refreshToken }),
+    });
+  } catch {
+    // Network error — keep tokens; let the caller fail and retry later.
+    return false;
+  }
   if (!res.ok) {
     await clearTokens();
     return false;

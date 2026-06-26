@@ -67,14 +67,34 @@ async function rawFetch(path: string, options: FetchOptions, token?: string | nu
   });
 }
 
-async function tryRefresh(): Promise<string | null> {
+// Single in-flight refresh shared by all callers. Without this, concurrent 401s
+// each refresh; with refresh-token rotation the first one invalidates the rest,
+// logging the user out.
+let refreshing: Promise<string | null> | null = null;
+
+function tryRefresh(): Promise<string | null> {
+  if (!refreshing) {
+    refreshing = doRefresh().finally(() => {
+      refreshing = null;
+    });
+  }
+  return refreshing;
+}
+
+async function doRefresh(): Promise<string | null> {
   const refresh = tokenStore.refresh;
   if (!refresh) return null;
-  const res = await fetch(`${API_URL}/api/auth/refresh/`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ refresh }),
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}/api/auth/refresh/`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refresh }),
+    });
+  } catch {
+    // Network error — don't clear tokens; let the caller fail and retry later.
+    return null;
+  }
   if (!res.ok) {
     tokenStore.clear();
     return null;

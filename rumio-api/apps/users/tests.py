@@ -11,6 +11,38 @@ class HealthTests(APITestCase):
         self.assertEqual(resp.json()["status"], "ok")
 
 
+class LogoutTests(APITestCase):
+    def setUp(self):
+        User.objects.create_user(
+            username="alice", email="a@x.com", password="testpass123"
+        )
+        self.tokens = self.client.post(
+            "/api/auth/login/",
+            {"username": "alice", "password": "testpass123"},
+            format="json",
+        ).data
+
+    def test_logout_blacklists_refresh_token(self):
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {self.tokens['access']}")
+        out = self.client.post(
+            "/api/auth/logout/", {"refresh": self.tokens["refresh"]}, format="json"
+        )
+        self.assertEqual(out.status_code, 205)
+        # The blacklisted refresh token can no longer be used.
+        refreshed = self.client.post(
+            "/api/auth/refresh/", {"refresh": self.tokens["refresh"]}, format="json"
+        )
+        self.assertEqual(refreshed.status_code, 401)
+
+    def test_refresh_rotates_token(self):
+        refreshed = self.client.post(
+            "/api/auth/refresh/", {"refresh": self.tokens["refresh"]}, format="json"
+        )
+        self.assertEqual(refreshed.status_code, 200)
+        self.assertIn("refresh", refreshed.data)
+        self.assertNotEqual(refreshed.data["refresh"], self.tokens["refresh"])
+
+
 class FollowTests(APITestCase):
     def setUp(self):
         self.a = User.objects.create_user(

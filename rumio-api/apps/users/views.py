@@ -6,6 +6,8 @@ from rest_framework import generics, status
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from rest_framework_simplejwt.exceptions import TokenError
+from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.routes.models import Route
 from apps.routes.serializers import RouteListSerializer
@@ -44,6 +46,28 @@ class MeView(generics.RetrieveUpdateAPIView):
         super().update(request, *args, **kwargs)
         # Return the full profile representation after updating.
         return Response(UserSerializer(self.get_object(), context={"request": request}).data)
+
+
+@extend_schema(request=None, responses={205: None, 400: None})
+class LogoutView(APIView):
+    """Blacklist a refresh token so it can no longer be used."""
+
+    permission_classes = [IsAuthenticated]
+    serializer_class = None
+
+    def post(self, request):
+        token = request.data.get("refresh")
+        if not token:
+            return Response(
+                {"detail": "refresh token required"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        try:
+            RefreshToken(token).blacklist()
+        except TokenError:
+            # Already invalid/expired — the client is effectively logged out.
+            pass
+        return Response(status=status.HTTP_205_RESET_CONTENT)
 
 
 class ChangePasswordView(generics.GenericAPIView):

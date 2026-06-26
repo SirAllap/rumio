@@ -79,8 +79,10 @@ async function tryRefresh(): Promise<string | null> {
     tokenStore.clear();
     return null;
   }
-  const data = (await res.json()) as { access: string };
+  const data = (await res.json()) as { access: string; refresh?: string };
   localStorage.setItem(ACCESS_KEY, data.access);
+  // Refresh tokens rotate server-side; persist the new one.
+  if (data.refresh) localStorage.setItem(REFRESH_KEY, data.refresh);
   return data.access;
 }
 
@@ -231,6 +233,23 @@ export const login = (data: { username: string; password: string }) =>
   apiFetch<AuthTokens>(`/api/auth/login/`, { method: "POST", body: data });
 
 export const getMe = () => apiFetch<User>(`/api/auth/me/`, { auth: true });
+
+// Blacklist the refresh token server-side, then clear local tokens.
+export async function logout(): Promise<void> {
+  const refresh = tokenStore.refresh;
+  if (refresh) {
+    try {
+      await apiFetch<void>(`/api/auth/logout/`, {
+        method: "POST",
+        body: { refresh },
+        auth: true,
+      });
+    } catch {
+      /* best effort */
+    }
+  }
+  tokenStore.clear();
+}
 
 export const updateMe = (data: FormData) =>
   apiFetch<User>(`/api/auth/me/`, { method: "PATCH", body: data, auth: true });

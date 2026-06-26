@@ -1,11 +1,11 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { UserPlus, UserCheck } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { followUser, unfollowUser } from "@/lib/api";
+import { followUser, getUserState, unfollowUser } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 
 export function FollowButton({ username }: { username: string }) {
@@ -13,6 +13,16 @@ export function FollowButton({ username }: { username: string }) {
   const router = useRouter();
   const [following, setFollowing] = useState(false);
   const [pending, setPending] = useState(false);
+
+  // The profile page is server-rendered anonymously, so reconcile the viewer's
+  // follow state on mount.
+  useEffect(() => {
+    if (user && user.username !== username) {
+      getUserState(username)
+        .then((u) => setFollowing(u.is_following))
+        .catch(() => {});
+    }
+  }, [user, username]);
 
   // Don't show a follow button on your own profile.
   if (user && user.username === username) return null;

@@ -219,6 +219,10 @@ export const gpxDownloadUrl = (id: number | string) =>
 export const getUser = (username: string) =>
   apiFetch<User>(`/api/users/${username}/`);
 
+// Authenticated fetch so is_following reflects the current viewer.
+export const getUserState = (username: string) =>
+  apiFetch<User>(`/api/users/${username}/`, { auth: true });
+
 export const getUserRoutes = (username: string, page = 1) =>
   apiFetch<Paginated<RouteListItem>>(`/api/users/${username}/routes/?page=${page}`);
 

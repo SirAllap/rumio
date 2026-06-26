@@ -72,6 +72,11 @@ class FollowTests(APITestCase):
         resp = self.client.post("/api/users/alice/follow/")
         self.assertEqual(resp.status_code, 400)
 
+    def test_is_following_flag(self):
+        self.assertFalse(self.client.get("/api/users/bob/").data["is_following"])
+        self.client.post("/api/users/bob/follow/")
+        self.assertTrue(self.client.get("/api/users/bob/").data["is_following"])
+
     def test_followers_and_following_lists(self):
         # alice follows bob
         self.client.post("/api/users/bob/follow/")

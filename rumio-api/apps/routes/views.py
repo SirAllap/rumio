@@ -47,6 +47,20 @@ class RouteViewSet(viewsets.ModelViewSet):
         if search:
             qs = qs.filter(title__icontains=search)
 
+        # Numeric range filters (ignored when not parseable).
+        for param, lookup in (
+            ("min_distance", "distance_km__gte"),
+            ("max_distance", "distance_km__lte"),
+            ("min_elevation", "elevation_gain_m__gte"),
+            ("max_elevation", "elevation_gain_m__lte"),
+        ):
+            raw = params.get(param)
+            if raw:
+                try:
+                    qs = qs.filter(**{lookup: float(raw)})
+                except (ValueError, TypeError):
+                    pass
+
         # Spatial: bounding box "minLng,minLat,maxLng,maxLat".
         bbox = params.get("bbox")
         if bbox:

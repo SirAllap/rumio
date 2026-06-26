@@ -237,6 +237,16 @@ class RouteAPITests(APITestCase):
         )
         self.assertEqual(resp.status_code, 403)
 
+    def test_distance_range_filter(self):
+        self.authenticate()
+        rid = self._create_route("Rangey")  # ~ a few km from SAMPLE_GPX
+        # A max_distance below the route's distance excludes it; a high one includes it.
+        low = self.client.get("/api/routes/?max_distance=0.001")
+        self.assertEqual(low.data["count"], 0)
+        high = self.client.get("/api/routes/?max_distance=1000&min_distance=0")
+        self.assertEqual(high.data["count"], 1)
+        self.assertEqual(high.data["results"][0]["id"], rid)
+
     def test_heatmap_returns_points(self):
         self.authenticate()
         self._create_route("H")

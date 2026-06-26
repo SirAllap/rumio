@@ -108,6 +108,65 @@ export default function ExplorePage() {
         </div>
       </div>
 
+      <div className="mb-4 grid gap-3 sm:grid-cols-4">
+        <div>
+          <Label htmlFor="min_distance">Min distance (km)</Label>
+          <Input
+            id="min_distance"
+            type="number"
+            min={0}
+            onChange={(e) =>
+              setFilters((f) => ({
+                ...f,
+                min_distance: e.target.value ? Number(e.target.value) : undefined,
+              }))
+            }
+          />
+        </div>
+        <div>
+          <Label htmlFor="max_distance">Max distance (km)</Label>
+          <Input
+            id="max_distance"
+            type="number"
+            min={0}
+            onChange={(e) =>
+              setFilters((f) => ({
+                ...f,
+                max_distance: e.target.value ? Number(e.target.value) : undefined,
+              }))
+            }
+          />
+        </div>
+        <div>
+          <Label htmlFor="min_elevation">Min D+ (m)</Label>
+          <Input
+            id="min_elevation"
+            type="number"
+            min={0}
+            onChange={(e) =>
+              setFilters((f) => ({
+                ...f,
+                min_elevation: e.target.value ? Number(e.target.value) : undefined,
+              }))
+            }
+          />
+        </div>
+        <div>
+          <Label htmlFor="max_elevation">Max D+ (m)</Label>
+          <Input
+            id="max_elevation"
+            type="number"
+            min={0}
+            onChange={(e) =>
+              setFilters((f) => ({
+                ...f,
+                max_elevation: e.target.value ? Number(e.target.value) : undefined,
+              }))
+            }
+          />
+        </div>
+      </div>
+
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="h-[520px] overflow-hidden rounded-lg border lg:sticky lg:top-20">
           <RoutesMap routes={routes} onBoundsChange={onBoundsChange} />

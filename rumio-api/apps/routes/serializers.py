@@ -57,7 +57,12 @@ class RouteListSerializer(serializers.ModelSerializer):
 
     user = serializers.ReadOnlyField(source="user.username")
     start_point = GeometryField(read_only=True)
-    likes_count = serializers.IntegerField(source="likes.count", read_only=True)
+    likes_count = serializers.SerializerMethodField()
+
+    def get_likes_count(self, obj) -> int:
+        # Prefer an annotated count (avoids an N+1 on list endpoints).
+        annotated = getattr(obj, "likes_total", None)
+        return annotated if annotated is not None else obj.likes.count()
 
     class Meta:
         model = Route

@@ -26,10 +26,13 @@ class RouteViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         user = self.request.user
+        base = Route.objects.select_related("user").annotate(
+            likes_total=Count("likes", distinct=True)
+        )
         if user.is_authenticated:
-            qs = Route.objects.filter(Q(is_public=True) | Q(user=user))
+            qs = base.filter(Q(is_public=True) | Q(user=user))
         else:
-            qs = Route.objects.filter(is_public=True)
+            qs = base.filter(is_public=True)
         return self._apply_filters(qs)
 
     def _apply_filters(self, qs):
@@ -145,6 +148,8 @@ class RouteViewSet(viewsets.ModelViewSet):
         qs = (
             Route.objects.filter(saves__user=request.user)
             .filter(Q(is_public=True) | Q(user=request.user))
+            .select_related("user")
+            .annotate(likes_total=Count("likes", distinct=True))
             .order_by("-saves__created_at")
         )
         page = self.paginate_queryset(qs)
@@ -234,7 +239,11 @@ class RouteViewSet(viewsets.ModelViewSet):
         following_ids = Follow.objects.filter(follower=request.user).values_list(
             "following_id", flat=True
         )
-        qs = Route.objects.filter(is_public=True, user_id__in=following_ids)
+        qs = (
+            Route.objects.filter(is_public=True, user_id__in=following_ids)
+            .select_related("user")
+            .annotate(likes_total=Count("likes", distinct=True))
+        )
         page = self.paginate_queryset(qs)
         serializer = RouteListSerializer(
             page if page is not None else qs, many=True, context=self.get_serializer_context()

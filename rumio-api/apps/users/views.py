@@ -1,4 +1,5 @@
 from django.contrib.auth import get_user_model
+from django.db.models import Count
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
 from rest_framework import generics, status
@@ -67,7 +68,11 @@ class UserRoutesView(generics.ListAPIView):
 
     def get_queryset(self):
         user = get_object_or_404(User, username=self.kwargs["username"])
-        qs = Route.objects.filter(user=user)
+        qs = (
+            Route.objects.filter(user=user)
+            .select_related("user")
+            .annotate(likes_total=Count("likes", distinct=True))
+        )
         # Only the owner sees their private routes.
         if self.request.user != user:
             qs = qs.filter(is_public=True)

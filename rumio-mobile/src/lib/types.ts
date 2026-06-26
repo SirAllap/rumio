@@ -1,0 +1,99 @@
+export interface GeoPoint {
+  type: "Point";
+  coordinates: [number, number]; // [lng, lat]
+}
+
+export interface GeoLineString {
+  type: "LineString";
+  coordinates: [number, number][];
+}
+
+export interface User {
+  id: number;
+  username: string;
+  name: string;
+  email?: string;
+  avatar: string | null;
+  bio: string;
+  routes_count: number;
+  followers_count: number;
+  following_count: number;
+}
+
+export interface RouteListItem {
+  id: number;
+  title: string;
+  user: string;
+  activity_type: string;
+  difficulty: string;
+  distance_km: number;
+  elevation_gain_m: number;
+  duration_min: number;
+  thumbnail: string | null;
+  start_point: GeoPoint | null;
+  likes_count: number;
+  created_at: string;
+}
+
+export interface RouteDetail extends RouteListItem {
+  description: string;
+  path: GeoLineString;
+  elevation_profile: [number, number][];
+  gpx_file: string | null;
+  is_public: boolean;
+  comments_count: number;
+  is_liked: boolean;
+}
+
+export interface Comment {
+  id: number;
+  user: string;
+  body: string;
+  created_at: string;
+}
+
+export interface Challenge {
+  id: number;
+  title: string;
+  description: string;
+  activity_type: string;
+  target_count: number;
+  start_date: string;
+  end_date: string;
+  participants_count: number;
+  joined: boolean;
+}
+
+export interface Paginated<T> {
+  count: number;
+  next: string | null;
+  previous: string | null;
+  results: T[];
+}
+
+export interface AuthTokens {
+  access: string;
+  refresh: string;
+}
+
+export interface RouteFilters {
+  activity_type?: string;
+  difficulty?: string;
+  search?: string;
+  page?: number;
+}
+
+export const ACTIVITY_LABELS: Record<string, string> = {
+  hiking: "Hiking",
+  cycling: "Cycling",
+  trail_running: "Trail running",
+  mountain_biking: "Mountain biking",
+  walking: "Walking",
+};
+
+export const DIFFICULTY_LABELS: Record<string, string> = {
+  easy: "Easy",
+  moderate: "Moderate",
+  hard: "Hard",
+  very_hard: "Very hard",
+};

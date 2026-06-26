@@ -1,0 +1,224 @@
+import type {
+  AuthTokens,
+  Challenge,
+  Comment,
+  Paginated,
+  RouteDetail,
+  RouteFilters,
+  RouteListItem,
+  User,
+} from "./types";
+
+export const API_URL =
+  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+
+const ACCESS_KEY = "rumio_access";
+const REFRESH_KEY = "rumio_refresh";
+
+export const tokenStore = {
+  get access() {
+    if (typeof window === "undefined") return null;
+    return localStorage.getItem(ACCESS_KEY);
+  },
+  get refresh() {
+    if (typeof window === "undefined") return null;
+    return localStorage.getItem(REFRESH_KEY);
+  },
+  set(tokens: AuthTokens) {
+    localStorage.setItem(ACCESS_KEY, tokens.access);
+    localStorage.setItem(REFRESH_KEY, tokens.refresh);
+  },
+  clear() {
+    localStorage.removeItem(ACCESS_KEY);
+    localStorage.removeItem(REFRESH_KEY);
+  },
+};
+
+export class ApiError extends Error {
+  status: number;
+  data: unknown;
+  constructor(status: number, data: unknown) {
+    super(`API error ${status}`);
+    this.status = status;
+    this.data = data;
+  }
+}
+
+interface FetchOptions extends Omit<RequestInit, "body"> {
+  body?: BodyInit | Record<string, unknown> | FormData;
+  auth?: boolean;
+}
+
+async function rawFetch(path: string, options: FetchOptions, token?: string | null) {
+  const headers = new Headers(options.headers);
+  let body = options.body as BodyInit | undefined;
+
+  if (body && !(body instanceof FormData) && typeof body === "object") {
+    headers.set("Content-Type", "application/json");
+    body = JSON.stringify(body);
+  }
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+
+  return fetch(`${API_URL}${path}`, {
+    ...options,
+    headers,
+    body,
+    cache: options.cache ?? "no-store",
+  });
+}
+
+async function tryRefresh(): Promise<string | null> {
+  const refresh = tokenStore.refresh;
+  if (!refresh) return null;
+  const res = await fetch(`${API_URL}/api/auth/refresh/`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ refresh }),
+  });
+  if (!res.ok) {
+    tokenStore.clear();
+    return null;
+  }
+  const data = (await res.json()) as { access: string };
+  localStorage.setItem(ACCESS_KEY, data.access);
+  return data.access;
+}
+
+export async function apiFetch<T>(
+  path: string,
+  options: FetchOptions = {}
+): Promise<T> {
+  const useAuth = options.auth ?? false;
+  let token = useAuth ? tokenStore.access : null;
+
+  let res = await rawFetch(path, options, token);
+
+  // Refresh-and-retry once on a 401 when we have a refresh token (client only).
+  if (res.status === 401 && useAuth && typeof window !== "undefined") {
+    token = await tryRefresh();
+    if (token) res = await rawFetch(path, options, token);
+  }
+
+  if (!res.ok) {
+    let data: unknown = null;
+    try {
+      data = await res.json();
+    } catch {
+      /* no body */
+    }
+    throw new ApiError(res.status, data);
+  }
+
+  if (res.status === 204) return undefined as T;
+  const text = await res.text();
+  return (text ? JSON.parse(text) : undefined) as T;
+}
+
+function qs(filters: RouteFilters = {}): string {
+  const params = new URLSearchParams();
+  Object.entries(filters).forEach(([k, v]) => {
+    if (v !== undefined && v !== null && v !== "") params.set(k, String(v));
+  });
+  const s = params.toString();
+  return s ? `?${s}` : "";
+}
+
+// --- Routes ---
+export const listRoutes = (filters?: RouteFilters) =>
+  apiFetch<Paginated<RouteListItem>>(`/api/routes/${qs(filters)}`);
+
+export const getRoute = (id: number | string) =>
+  apiFetch<RouteDetail>(`/api/routes/${id}/`);
+
+export const updateRoute = (
+  id: number | string,
+  data: Partial<{ title: string; description: string; activity_type: string; is_public: boolean }>
+) => apiFetch<RouteDetail>(`/api/routes/${id}/`, { method: "PATCH", body: data, auth: true });
+
+export const deleteRoute = (id: number | string) =>
+  apiFetch<void>(`/api/routes/${id}/`, { method: "DELETE", auth: true });
+
+export const getFeed = () =>
+  apiFetch<Paginated<RouteListItem>>(`/api/routes/feed/`, { auth: true });
+
+export const getHeatmap = () =>
+  apiFetch<[number, number, number][]>(`/api/routes/heatmap/`);
+
+export const addRoutePhoto = (id: number | string, data: FormData) =>
+  apiFetch<unknown>(`/api/routes/${id}/photos/`, { method: "POST", body: data, auth: true });
+
+export const createRoute = (data: FormData) =>
+  apiFetch<RouteDetail>(`/api/routes/`, { method: "POST", body: data, auth: true });
+
+export const createRouteFromPath = (data: {
+  title: string;
+  description?: string;
+  activity_type: string;
+  is_public?: boolean;
+  path: [number, number][]; // [[lng, lat], ...]
+}) => apiFetch<RouteDetail>(`/api/routes/`, { method: "POST", body: data, auth: true });
+
+export const likeRoute = (id: number) =>
+  apiFetch<void>(`/api/routes/${id}/like/`, { method: "POST", auth: true });
+
+export const unlikeRoute = (id: number) =>
+  apiFetch<void>(`/api/routes/${id}/like/`, { method: "DELETE", auth: true });
+
+export const getComments = (id: number | string) =>
+  apiFetch<Comment[]>(`/api/routes/${id}/comments/`);
+
+export const postComment = (id: number, body: string) =>
+  apiFetch<Comment>(`/api/routes/${id}/comments/`, {
+    method: "POST",
+    body: { body },
+    auth: true,
+  });
+
+export const deleteComment = (commentId: number) =>
+  apiFetch<void>(`/api/comments/${commentId}/`, { method: "DELETE", auth: true });
+
+export const gpxDownloadUrl = (id: number | string) =>
+  `${API_URL}/api/routes/${id}/gpx/`;
+
+// --- Users ---
+export const getUser = (username: string) =>
+  apiFetch<User>(`/api/users/${username}/`);
+
+export const getUserRoutes = (username: string) =>
+  apiFetch<Paginated<RouteListItem>>(`/api/users/${username}/routes/`);
+
+export const followUser = (username: string) =>
+  apiFetch<void>(`/api/users/${username}/follow/`, { method: "POST", auth: true });
+
+export const unfollowUser = (username: string) =>
+  apiFetch<void>(`/api/users/${username}/follow/`, { method: "DELETE", auth: true });
+
+// --- Challenges ---
+export const listChallenges = () =>
+  apiFetch<Paginated<Challenge>>(`/api/challenges/`);
+
+export const joinChallenge = (id: number) =>
+  apiFetch<unknown>(`/api/challenges/${id}/join/`, { method: "POST", auth: true });
+
+// --- Auth ---
+export const register = (data: {
+  username: string;
+  email: string;
+  password: string;
+  name?: string;
+}) => apiFetch<User>(`/api/auth/register/`, { method: "POST", body: data });
+
+export const login = (data: { username: string; password: string }) =>
+  apiFetch<AuthTokens>(`/api/auth/login/`, { method: "POST", body: data });
+
+export const getMe = () => apiFetch<User>(`/api/auth/me/`, { auth: true });
+
+export const updateMe = (data: FormData) =>
+  apiFetch<User>(`/api/auth/me/`, { method: "PATCH", body: data, auth: true });
+
+export const changePassword = (old_password: string, new_password: string) =>
+  apiFetch<void>(`/api/auth/password/`, {
+    method: "POST",
+    body: { old_password, new_password },
+    auth: true,
+  });

@@ -1,10 +1,20 @@
+from django.core.files.base import ContentFile
 from rest_framework import serializers
 from rest_framework_gis.fields import GeometryField
 
 from core.difficulty import calculate_difficulty
+from core.geo import metrics_from_coords
 from core.gpx import GPXParseError, parse_gpx
+from core.thumbnail import render_track_thumbnail
 
 from .models import Route, RoutePhoto, Waypoint
+
+
+def attach_track_thumbnail(route, coords):
+    """Render and save a track thumbnail onto a route (best-effort)."""
+    png = render_track_thumbnail(coords)
+    if png:
+        route.thumbnail.save(f"route-{route.pk}.png", ContentFile(png), save=True)
 
 
 class DefaultTrueBooleanField(serializers.BooleanField):
@@ -85,6 +95,7 @@ class RouteDetailSerializer(serializers.ModelSerializer):
             "distance_km",
             "elevation_gain_m",
             "duration_min",
+            "elevation_profile",
             "gpx_file",
             "thumbnail",
             "is_public",
@@ -107,13 +118,27 @@ class RouteDetailSerializer(serializers.ModelSerializer):
 
 
 class RouteCreateSerializer(serializers.ModelSerializer):
-    """Create a route from an uploaded GPX file.
+    """Create a route from either an uploaded GPX file or a drawn path.
 
-    Metrics and geometries are computed server-side from the GPX; the client
-    only provides metadata (title, description, activity_type, ...).
+    Provide exactly one of:
+    - ``gpx_file``: a recorded ``.gpx`` (multipart upload), or
+    - ``path``: a drawn route as a list of ``[lng, lat]`` coordinates (JSON).
+
+    Metrics and geometries are computed server-side; the client only provides
+    metadata (title, description, activity_type, ...).
     """
 
     is_public = DefaultTrueBooleanField(required=False, default=True)
+    gpx_file = serializers.FileField(required=False)
+    # Write-only drawn path: list of [lng, lat] pairs.
+    path = serializers.ListField(
+        child=serializers.ListField(
+            child=serializers.FloatField(), min_length=2, max_length=2
+        ),
+        required=False,
+        write_only=True,
+        min_length=2,
+    )
 
     class Meta:
         model = Route
@@ -123,11 +148,29 @@ class RouteCreateSerializer(serializers.ModelSerializer):
             "description",
             "activity_type",
             "gpx_file",
+            "path",
             "thumbnail",
             "is_public",
         )
 
+    def validate(self, attrs):
+        if not attrs.get("gpx_file") and not attrs.get("path"):
+            raise serializers.ValidationError(
+                "Provide either a gpx_file or a drawn path."
+            )
+        if attrs.get("gpx_file") and attrs.get("path"):
+            raise serializers.ValidationError(
+                "Provide only one of gpx_file or path, not both."
+            )
+        return attrs
+
     def create(self, validated_data):
+        drawn = validated_data.pop("path", None)
+        if drawn is not None:
+            return self._create_from_path(drawn, validated_data)
+        return self._create_from_gpx(validated_data)
+
+    def _create_from_gpx(self, validated_data):
         gpx_file = validated_data["gpx_file"]
         try:
             parsed = parse_gpx(gpx_file)
@@ -136,18 +179,41 @@ class RouteCreateSerializer(serializers.ModelSerializer):
         # Reset the file pointer so Django can persist the original upload.
         gpx_file.seek(0)
 
-        difficulty = calculate_difficulty(
-            parsed.elevation_gain_m, parsed.distance_km
-        )
-
-        return Route.objects.create(
+        route = Route.objects.create(
             user=self.context["request"].user,
+            difficulty=calculate_difficulty(parsed.elevation_gain_m, parsed.distance_km),
             distance_km=parsed.distance_km,
             elevation_gain_m=parsed.elevation_gain_m,
             duration_min=parsed.duration_min,
-            difficulty=difficulty,
+            elevation_profile=parsed.elevation_profile,
             path=parsed.path,
             start_point=parsed.start_point,
             bbox=parsed.bbox,
             **validated_data,
         )
+        if not route.thumbnail:
+            attach_track_thumbnail(route, list(parsed.path.coords))
+        return route
+
+    def _create_from_path(self, drawn, validated_data):
+        coords = [(float(lng), float(lat)) for lng, lat in drawn]
+        try:
+            m = metrics_from_coords(coords)
+        except ValueError as exc:
+            raise serializers.ValidationError({"path": str(exc)})
+
+        route = Route.objects.create(
+            user=self.context["request"].user,
+            difficulty=calculate_difficulty(m["elevation_gain_m"], m["distance_km"]),
+            distance_km=m["distance_km"],
+            elevation_gain_m=m["elevation_gain_m"],
+            duration_min=m["duration_min"],
+            elevation_profile=m["elevation_profile"],
+            path=m["path"],
+            start_point=m["start_point"],
+            bbox=m["bbox"],
+            **validated_data,
+        )
+        if not route.thumbnail:
+            attach_track_thumbnail(route, coords)
+        return route

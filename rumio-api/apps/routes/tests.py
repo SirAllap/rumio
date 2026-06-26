@@ -44,6 +44,13 @@ class GPXParserTests(TestCase):
         self.assertAlmostEqual(parsed.start_point.x, -5.89, places=2)
         self.assertAlmostEqual(parsed.start_point.y, 37.31, places=2)
         self.assertIsNotNone(parsed.bbox)
+        # Elevation profile: one [cumulative_km, elevation_m] entry per point.
+        self.assertEqual(len(parsed.elevation_profile), 4)
+        self.assertEqual(parsed.elevation_profile[0][0], 0.0)
+        self.assertEqual(parsed.elevation_profile[0][1], 50.0)
+        # Cumulative distance is non-decreasing.
+        dists = [p[0] for p in parsed.elevation_profile]
+        self.assertEqual(dists, sorted(dists))
 
     def test_too_few_points_raises(self):
         bad = SAMPLE_GPX.split("<trkpt")[0] + "</trkseg></trk></gpx>"
@@ -129,6 +136,37 @@ class RouteAPITests(APITestCase):
         self.assertEqual(resp.data["difficulty"], MODERATE)
         self.assertIn("path", resp.data)
         self.assertEqual(resp.data["path"]["type"], "LineString")
+        self.assertTrue(len(resp.data["elevation_profile"]) >= 2)
+        # A track thumbnail is auto-generated when none is uploaded.
+        self.assertTrue(resp.data["thumbnail"])
+
+    def test_create_route_from_drawn_path(self):
+        self.authenticate()
+        resp = self.client.post(
+            "/api/routes/",
+            {
+                "title": "Drawn route",
+                "activity_type": "cycling",
+                "path": [
+                    [-5.89, 37.31],
+                    [-5.87, 37.33],
+                    [-5.85, 37.35],
+                ],
+            },
+            format="json",
+        )
+        self.assertEqual(resp.status_code, 201, resp.data)
+        self.assertGreater(resp.data["distance_km"], 0)
+        self.assertEqual(resp.data["elevation_gain_m"], 0)
+        self.assertEqual(resp.data["path"]["type"], "LineString")
+        self.assertTrue(resp.data["thumbnail"])
+
+    def test_create_requires_gpx_or_path(self):
+        self.authenticate()
+        resp = self.client.post(
+            "/api/routes/", {"title": "Empty", "activity_type": "hiking"}, format="json"
+        )
+        self.assertEqual(resp.status_code, 400)
 
     def test_bbox_spatial_search(self):
         self.authenticate()
@@ -165,6 +203,66 @@ class RouteAPITests(APITestCase):
         self.assertEqual(detail.data["likes_count"], 1)
         self.assertEqual(detail.data["comments_count"], 1)
         self.assertTrue(detail.data["is_liked"])
+
+    def _create_route(self, title="R"):
+        return self.client.post(
+            "/api/routes/",
+            {"title": title, "activity_type": "hiking", "gpx_file": gpx_upload()},
+            format="multipart",
+        ).data["id"]
+
+    def test_add_and_list_waypoint_owner_only(self):
+        self.authenticate()
+        rid = self._create_route()
+        resp = self.client.post(
+            f"/api/routes/{rid}/waypoints/",
+            {
+                "name": "Summit",
+                "description": "Top",
+                "point": {"type": "Point", "coordinates": [-5.85, 37.35]},
+            },
+            format="json",
+        )
+        self.assertEqual(resp.status_code, 201, resp.data)
+        # A non-owner cannot add a waypoint.
+        User.objects.create_user(username="bob", email="b@x.com", password="testpass123")
+        login = self.client.post(
+            "/api/auth/login/", {"username": "bob", "password": "testpass123"}, format="json"
+        )
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {login.data['access']}")
+        resp = self.client.post(
+            f"/api/routes/{rid}/waypoints/",
+            {"name": "X", "point": {"type": "Point", "coordinates": [0, 0]}},
+            format="json",
+        )
+        self.assertEqual(resp.status_code, 403)
+
+    def test_heatmap_returns_points(self):
+        self.authenticate()
+        self._create_route("H")
+        self.client.credentials()  # anonymous — heatmap is public
+        resp = self.client.get("/api/routes/heatmap/")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(len(resp.data), 1)
+        # [lat, lng, weight]
+        self.assertAlmostEqual(resp.data[0][0], 37.31, places=1)
+        self.assertEqual(resp.data[0][2], 1)
+
+    def test_feed_shows_followed_users_routes(self):
+        # creator (david) has a route
+        self.authenticate()
+        self._create_route("Davids route")
+        # bob follows david → feed shows david's route
+        User.objects.create_user(username="bob", email="b@x.com", password="testpass123")
+        login = self.client.post(
+            "/api/auth/login/", {"username": "bob", "password": "testpass123"}, format="json"
+        )
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {login.data['access']}")
+        empty = self.client.get("/api/routes/feed/")
+        self.assertEqual(empty.data["count"], 0)
+        self.client.post("/api/users/david/follow/")
+        feed = self.client.get("/api/routes/feed/")
+        self.assertEqual(feed.data["count"], 1)
 
     def test_non_owner_cannot_delete(self):
         self.authenticate()

@@ -1,0 +1,95 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { Trophy } from "lucide-react";
+
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { joinChallenge, listChallenges } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import type { Challenge } from "@/lib/types";
+import { ACTIVITY_LABELS } from "@/lib/utils";
+
+export default function ChallengesPage() {
+  const { user } = useAuth();
+  const router = useRouter();
+  const [challenges, setChallenges] = useState<Challenge[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    listChallenges()
+      .then((d) => setChallenges(d.results))
+      .catch(() => setChallenges([]))
+      .finally(() => setLoading(false));
+  }, []);
+
+  async function join(id: number) {
+    if (!user) {
+      router.push("/login");
+      return;
+    }
+    try {
+      await joinChallenge(id);
+      setChallenges((prev) =>
+        prev.map((c) =>
+          c.id === id
+            ? { ...c, joined: true, participants_count: c.participants_count + 1 }
+            : c
+        )
+      );
+    } catch {
+      /* ignore */
+    }
+  }
+
+  return (
+    <div className="container py-8">
+      <h1 className="mb-1 flex items-center gap-2 text-2xl font-semibold">
+        <Trophy className="h-6 w-6 text-primary" /> Community challenges
+      </h1>
+      <p className="mb-6 text-sm text-muted-foreground">
+        Join a challenge and complete routes to make progress.
+      </p>
+
+      {loading ? (
+        <p className="text-muted-foreground">Loading…</p>
+      ) : challenges.length === 0 ? (
+        <p className="text-muted-foreground">No challenges right now. Check back soon.</p>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+          {challenges.map((c) => (
+            <Card key={c.id}>
+              <CardHeader>
+                <CardTitle>{c.title}</CardTitle>
+                <div className="flex gap-2">
+                  {c.activity_type && (
+                    <Badge variant="secondary">
+                      {ACTIVITY_LABELS[c.activity_type] ?? c.activity_type}
+                    </Badge>
+                  )}
+                  <Badge variant="outline">Goal: {c.target_count}</Badge>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <p className="text-sm text-muted-foreground">{c.description}</p>
+                <p className="text-xs text-muted-foreground">
+                  {c.start_date} → {c.end_date} · {c.participants_count} participants
+                </p>
+                <Button
+                  className="w-full"
+                  variant={c.joined ? "outline" : "default"}
+                  disabled={c.joined}
+                  onClick={() => join(c.id)}
+                >
+                  {c.joined ? "Joined" : "Join challenge"}
+                </Button>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

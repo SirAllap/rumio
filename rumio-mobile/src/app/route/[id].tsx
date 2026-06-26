@@ -1,0 +1,277 @@
+import { Ionicons } from "@expo/vector-icons";
+import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import { useEffect, useMemo, useState } from "react";
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import MapView, { Marker, Polyline, type Region } from "react-native-maps";
+
+import {
+  deleteComment,
+  getComments,
+  getRoute,
+  likeRoute,
+  postComment,
+  unlikeRoute,
+} from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import { formatDistance, formatDuration } from "@/lib/format";
+import { DIFFICULTY_LABELS, type Comment, type RouteDetail } from "@/lib/types";
+
+export default function RouteDetailScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { user } = useAuth();
+  const router = useRouter();
+  const [route, setRoute] = useState<RouteDetail | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [liked, setLiked] = useState(false);
+  const [likes, setLikes] = useState(0);
+  const [comments, setComments] = useState<Comment[]>([]);
+  const [body, setBody] = useState("");
+
+  useEffect(() => {
+    getRoute(id)
+      .then((r) => {
+        setRoute(r);
+        setLiked(r.is_liked);
+        setLikes(r.likes_count);
+      })
+      .catch(() => setRoute(null))
+      .finally(() => setLoading(false));
+    getComments(id).then(setComments).catch(() => setComments([]));
+  }, [id]);
+
+  async function toggleLike() {
+    if (!user) {
+      router.push("/login");
+      return;
+    }
+    const next = !liked;
+    setLiked(next);
+    setLikes((n) => n + (next ? 1 : -1));
+    try {
+      await (next ? likeRoute(Number(id)) : unlikeRoute(Number(id)));
+    } catch {
+      setLiked(!next);
+      setLikes((n) => n + (next ? -1 : 1));
+    }
+  }
+
+  async function removeComment(commentId: number) {
+    const prev = comments;
+    setComments((cs) => cs.filter((c) => c.id !== commentId));
+    try {
+      await deleteComment(commentId);
+    } catch {
+      setComments(prev);
+    }
+  }
+
+  async function submitComment() {
+    if (!user) {
+      router.push("/login");
+      return;
+    }
+    if (!body.trim()) return;
+    try {
+      const c = await postComment(Number(id), body.trim());
+      setComments((prev) => [c, ...prev]);
+      setBody("");
+    } catch {
+      /* ignore */
+    }
+  }
+
+  const coords = useMemo(
+    () =>
+      route?.path.coordinates.map(([lng, lat]) => ({
+        latitude: lat,
+        longitude: lng,
+      })) ?? [],
+    [route]
+  );
+
+  const region = useMemo<Region | undefined>(() => {
+    if (coords.length === 0) return undefined;
+    const lats = coords.map((c) => c.latitude);
+    const lngs = coords.map((c) => c.longitude);
+    const minLat = Math.min(...lats);
+    const maxLat = Math.max(...lats);
+    const minLng = Math.min(...lngs);
+    const maxLng = Math.max(...lngs);
+    return {
+      latitude: (minLat + maxLat) / 2,
+      longitude: (minLng + maxLng) / 2,
+      latitudeDelta: Math.max((maxLat - minLat) * 1.4, 0.01),
+      longitudeDelta: Math.max((maxLng - minLng) * 1.4, 0.01),
+    };
+  }, [coords]);
+
+  if (loading) {
+    return <ActivityIndicator style={{ flex: 1 }} color="#15803d" />;
+  }
+  if (!route) {
+    return (
+      <View style={styles.center}>
+        <Text>Route not found.</Text>
+      </View>
+    );
+  }
+
+  return (
+    <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 24 }}>
+      <Stack.Screen options={{ title: route.title }} />
+      {region && (
+        <MapView style={styles.map} initialRegion={region}>
+          <Polyline coordinates={coords} strokeColor="#15803d" strokeWidth={4} />
+          {coords.length > 0 && <Marker coordinate={coords[0]} title="Start" />}
+        </MapView>
+      )}
+      <View style={styles.content}>
+        <Text style={styles.title}>{route.title}</Text>
+        <Pressable onPress={() => router.push(`/user/${route.user}`)}>
+          <Text style={styles.author}>by {route.user}</Text>
+        </Pressable>
+
+        <Pressable style={styles.likeBtn} onPress={toggleLike}>
+          <Ionicons
+            name={liked ? "heart" : "heart-outline"}
+            size={20}
+            color={liked ? "#dc2626" : "#15803d"}
+          />
+          <Text style={styles.likeText}>{likes}</Text>
+        </Pressable>
+
+        <View style={styles.statsRow}>
+          <Stat icon="navigate-outline" label="Distance" value={formatDistance(route.distance_km)} />
+          <Stat icon="trending-up-outline" label="Elevation" value={`${route.elevation_gain_m} m`} />
+          <Stat icon="time-outline" label="Duration" value={formatDuration(route.duration_min)} />
+          <Stat
+            icon="speedometer-outline"
+            label="Difficulty"
+            value={DIFFICULTY_LABELS[route.difficulty] ?? route.difficulty}
+          />
+        </View>
+
+        {route.description ? (
+          <Text style={styles.description}>{route.description}</Text>
+        ) : null}
+
+        <Text style={styles.sectionTitle}>Comments ({comments.length})</Text>
+        <View style={styles.commentForm}>
+          <TextInput
+            style={styles.commentInput}
+            placeholder={user ? "Add a comment…" : "Log in to comment"}
+            value={body}
+            onChangeText={setBody}
+            editable={!!user}
+          />
+          <Pressable style={styles.sendBtn} onPress={submitComment}>
+            <Ionicons name="send" size={16} color="#fff" />
+          </Pressable>
+        </View>
+        {comments.map((c) => (
+          <View key={c.id} style={styles.comment}>
+            <View style={styles.commentHead}>
+              <Pressable onPress={() => router.push(`/user/${c.user}`)}>
+                <Text style={styles.commentUser}>{c.user}</Text>
+              </Pressable>
+              {user?.username === c.user && (
+                <Pressable onPress={() => removeComment(c.id)}>
+                  <Ionicons name="trash-outline" size={16} color="#dc2626" />
+                </Pressable>
+              )}
+            </View>
+            <Text style={styles.commentBody}>{c.body}</Text>
+          </View>
+        ))}
+      </View>
+    </ScrollView>
+  );
+}
+
+function Stat({
+  icon,
+  label,
+  value,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  value: string;
+}) {
+  return (
+    <View style={styles.stat}>
+      <Ionicons name={icon} size={18} color="#15803d" />
+      <Text style={styles.statLabel}>{label}</Text>
+      <Text style={styles.statValue}>{value}</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: "#fff" },
+  center: { flex: 1, alignItems: "center", justifyContent: "center" },
+  map: { width: "100%", height: 280 },
+  content: { padding: 16, gap: 6 },
+  title: { fontSize: 22, fontWeight: "800", color: "#111827" },
+  author: { color: "#6b7280" },
+  statsRow: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 10 },
+  stat: {
+    flexGrow: 1,
+    minWidth: "45%",
+    borderWidth: 1,
+    borderColor: "#e5e7eb",
+    borderRadius: 10,
+    padding: 10,
+  },
+  statLabel: { fontSize: 12, color: "#6b7280", marginTop: 2 },
+  statValue: { fontSize: 16, fontWeight: "700", color: "#111827" },
+  description: { marginTop: 12, fontSize: 14, lineHeight: 20, color: "#374151" },
+  likeBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginTop: 8,
+    alignSelf: "flex-start",
+    borderWidth: 1,
+    borderColor: "#e5e7eb",
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  likeText: { fontWeight: "700", color: "#111827" },
+  sectionTitle: { fontSize: 16, fontWeight: "700", color: "#111827", marginTop: 18 },
+  commentForm: { flexDirection: "row", gap: 8, marginTop: 8 },
+  commentInput: {
+    flex: 1,
+    height: 42,
+    borderWidth: 1,
+    borderColor: "#e5e7eb",
+    borderRadius: 10,
+    paddingHorizontal: 12,
+  },
+  sendBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 10,
+    backgroundColor: "#15803d",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  comment: {
+    marginTop: 10,
+    borderWidth: 1,
+    borderColor: "#e5e7eb",
+    borderRadius: 10,
+    padding: 10,
+  },
+  commentHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  commentUser: { fontWeight: "700", fontSize: 13, color: "#111827" },
+  commentBody: { fontSize: 14, color: "#374151", marginTop: 2 },
+});

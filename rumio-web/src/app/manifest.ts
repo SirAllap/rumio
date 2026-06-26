@@ -1,0 +1,17 @@
+import type { MetadataRoute } from "next";
+
+export default function manifest(): MetadataRoute.Manifest {
+  return {
+    name: "Rumio — outdoor GPS routes",
+    short_name: "Rumio",
+    description:
+      "Discover, plan and share hiking, cycling and trail running routes.",
+    start_url: "/",
+    display: "standalone",
+    background_color: "#ffffff",
+    theme_color: "#15803d",
+    icons: [
+      { src: "/favicon.ico", sizes: "any", type: "image/x-icon" },
+    ],
+  };
+}

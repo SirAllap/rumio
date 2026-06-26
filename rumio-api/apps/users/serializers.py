@@ -43,3 +43,27 @@ class UserSerializer(serializers.ModelSerializer):
             "following_count",
         )
         read_only_fields = ("id", "created_at", "email")
+
+
+class ProfileUpdateSerializer(serializers.ModelSerializer):
+    """Editable profile fields for the current user."""
+
+    class Meta:
+        model = User
+        fields = ("name", "bio", "avatar")
+
+
+class ChangePasswordSerializer(serializers.Serializer):
+    old_password = serializers.CharField(write_only=True)
+    new_password = serializers.CharField(write_only=True, min_length=8)
+
+    def validate_old_password(self, value):
+        if not self.context["request"].user.check_password(value):
+            raise serializers.ValidationError("Current password is incorrect.")
+        return value
+
+    def save(self, **kwargs):
+        user = self.context["request"].user
+        user.set_password(self.validated_data["new_password"])
+        user.save(update_fields=["password"])
+        return user

@@ -1,0 +1,27 @@
+import { clsx, type ClassValue } from "clsx";
+import { twMerge } from "tailwind-merge";
+
+export function cn(...inputs: ClassValue[]) {
+  return twMerge(clsx(inputs));
+}
+
+export function formatDuration(minutes: number): string {
+  const h = Math.floor(minutes / 60);
+  const m = Math.round(minutes % 60);
+  return h > 0 ? `${h}h ${m}min` : `${m}min`;
+}
+
+export const DIFFICULTY_LABELS: Record<string, string> = {
+  easy: "Easy",
+  moderate: "Moderate",
+  hard: "Hard",
+  very_hard: "Very hard",
+};
+
+export const ACTIVITY_LABELS: Record<string, string> = {
+  hiking: "Hiking",
+  cycling: "Cycling",
+  trail_running: "Trail running",
+  mountain_biking: "Mountain biking",
+  walking: "Walking",
+};

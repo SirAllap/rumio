@@ -27,6 +27,9 @@ class UserSerializer(serializers.ModelSerializer):
     following_count = serializers.IntegerField(
         source="following.count", read_only=True
     )
+    # Email is private: only returned to the account owner, never on public
+    # profile / followers / following responses.
+    email = serializers.SerializerMethodField()
 
     class Meta:
         model = User
@@ -42,7 +45,13 @@ class UserSerializer(serializers.ModelSerializer):
             "followers_count",
             "following_count",
         )
-        read_only_fields = ("id", "created_at", "email")
+        read_only_fields = ("id", "created_at")
+
+    def get_email(self, obj) -> str | None:
+        request = self.context.get("request")
+        if request and request.user.is_authenticated and request.user.pk == obj.pk:
+            return obj.email
+        return None
 
 
 class ProfileUpdateSerializer(serializers.ModelSerializer):

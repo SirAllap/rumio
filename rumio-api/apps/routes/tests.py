@@ -233,6 +233,18 @@ class RouteAPITests(APITestCase):
         outside = self.client.get("/api/routes/?bbox=-3.8,40.3,-3.6,40.5")
         self.assertEqual(outside.data["count"], 0)
 
+    def test_near_spatial_search(self):
+        self.authenticate()
+        self.client.post(
+            "/api/routes/",
+            {"title": "Near Seville", "activity_type": "hiking", "gpx_file": gpx_upload()},
+            format="multipart",
+        )
+        near = self.client.get("/api/routes/?near=-5.87,37.33&radius_km=50")
+        self.assertEqual(near.data["count"], 1)
+        far = self.client.get("/api/routes/?near=-3.70,40.41&radius_km=10")
+        self.assertEqual(far.data["count"], 0)
+
     def test_like_and_comment(self):
         self.authenticate()
         create = self.client.post(

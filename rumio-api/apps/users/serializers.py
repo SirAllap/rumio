@@ -22,13 +22,24 @@ class RegisterSerializer(serializers.ModelSerializer):
 
 
 class UserSerializer(serializers.ModelSerializer):
-    routes_count = serializers.IntegerField(source="routes.count", read_only=True)
-    followers_count = serializers.IntegerField(
-        source="followers.count", read_only=True
-    )
-    following_count = serializers.IntegerField(
-        source="following.count", read_only=True
-    )
+    routes_count = serializers.SerializerMethodField()
+    followers_count = serializers.SerializerMethodField()
+    following_count = serializers.SerializerMethodField()
+
+    @staticmethod
+    def _count(obj, attr, related):
+        # Prefer an annotated count (set on list endpoints to avoid N+1).
+        annotated = getattr(obj, attr, None)
+        return annotated if annotated is not None else getattr(obj, related).count()
+
+    def get_routes_count(self, obj) -> int:
+        return self._count(obj, "routes_total", "routes")
+
+    def get_followers_count(self, obj) -> int:
+        return self._count(obj, "followers_total", "followers")
+
+    def get_following_count(self, obj) -> int:
+        return self._count(obj, "following_total", "following")
     # Email is private: only returned to the account owner, never on public
     # profile / followers / following responses.
     email = serializers.SerializerMethodField()

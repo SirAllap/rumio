@@ -103,6 +103,14 @@ class UserRoutesView(generics.ListAPIView):
         return qs
 
 
+def _with_counts(qs):
+    return qs.annotate(
+        routes_total=Count("routes", distinct=True),
+        followers_total=Count("followers", distinct=True),
+        following_total=Count("following", distinct=True),
+    )
+
+
 class FollowersListView(generics.ListAPIView):
     """Users who follow the given user."""
 
@@ -110,7 +118,7 @@ class FollowersListView(generics.ListAPIView):
 
     def get_queryset(self):
         user = get_object_or_404(User, username=self.kwargs["username"])
-        return User.objects.filter(following__following=user)
+        return _with_counts(User.objects.filter(following__following=user))
 
 
 class FollowingListView(generics.ListAPIView):
@@ -120,7 +128,7 @@ class FollowingListView(generics.ListAPIView):
 
     def get_queryset(self):
         user = get_object_or_404(User, username=self.kwargs["username"])
-        return User.objects.filter(followers__follower=user)
+        return _with_counts(User.objects.filter(followers__follower=user))
 
 
 @extend_schema(request=None, responses={201: None, 204: None, 400: None})

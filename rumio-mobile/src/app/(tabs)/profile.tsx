@@ -68,6 +68,9 @@ export default function ProfileScreen() {
             <Pressable style={styles.editBtn} onPress={() => router.push("/settings")}>
               <Text style={styles.editText}>Edit profile</Text>
             </Pressable>
+            <Pressable style={styles.editBtn} onPress={() => router.push("/saved")}>
+              <Text style={styles.editText}>Saved</Text>
+            </Pressable>
             <Pressable style={styles.logout} onPress={logout}>
               <Text style={styles.logoutText}>Log out</Text>
             </Pressable>

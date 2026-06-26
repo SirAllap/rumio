@@ -152,6 +152,9 @@ export const postComment = (id: number, body: string) =>
     auth: true,
   });
 
+export const getSaved = (page = 1) =>
+  apiFetch<Paginated<RouteListItem>>(`/api/routes/saved/?page=${page}`, { auth: true });
+
 export const saveRoute = (id: number) =>
   apiFetch<void>(`/api/routes/${id}/save/`, { method: "POST", auth: true });
 

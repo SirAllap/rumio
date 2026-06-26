@@ -1,16 +1,44 @@
 # Rumio
 
 Plataforma para compartir y descubrir rutas GPS al aire libre (senderismo,
-ciclismo, trail running). Backend en Django + GeoDjango, base de datos PostGIS.
-
-Este monorepo contiene, por ahora, el **backend** (FASE 1). El frontend web
-(Next.js) y la app móvil (React Native) llegan en fases posteriores.
+ciclismo, trail running). Backend en Django + GeoDjango sobre PostGIS, web en
+Next.js (SSR para SEO) y app móvil en Expo, todas sobre la misma API.
 
 ```
 rumio/
-├── rumio-api/         # Backend Django (DRF + GeoDjango)
-└── docker-compose.yml # PostGIS + API
+├── rumio-api/          # Backend Django (DRF + GeoDjango, PostGIS)
+├── rumio-web/          # Web Next.js 14 (App Router, TypeScript, Tailwind)
+├── rumio-mobile/       # App móvil Expo (React Native, TypeScript)
+├── docker-compose.yml  # PostGIS + API para desarrollo
+├── render.yaml         # Blueprint de despliegue del backend (Render)
+└── DEPLOY.md           # Guía de despliegue gratuito (Render + Vercel)
 ```
+
+## Funcionalidades
+
+- **Rutas**: subir un GPX **o** dibujar la ruta en el mapa; métricas (distancia,
+  desnivel, duración) y dificultad calculadas automáticamente; thumbnail del
+  track autogenerado; perfil de elevación; clima en tiempo real (Open-Meteo).
+- **Descubrimiento**: explorar con mapa + filtros (actividad, dificultad,
+  rangos de distancia/desnivel), búsqueda por título y descripción, búsqueda
+  espacial (bbox / cercanía), heatmap de zonas populares, paginación.
+- **Social**: likes, comentarios, seguir usuarios, feed de seguidos, guardar
+  rutas (bookmarks), fotos y waypoints, retos comunitarios con progreso.
+- **Cuentas**: registro/login (JWT), edición de perfil, cambio de contraseña.
+- **Móvil**: grabación de track por GPS y subida, además de explorar, ver,
+  dar like/comentar, guardar y retos.
+
+## Apps
+
+| Carpeta | Qué es | Cómo arrancar |
+|---|---|---|
+| `rumio-api/` | API Django/GeoDjango | `docker compose up` (ver abajo) |
+| `rumio-web/` | Web Next.js (SSR/SEO) | `cd rumio-web && npm install && npm run dev` |
+| `rumio-mobile/` | App Expo | `cd rumio-mobile && npm install && npx expo start` |
+
+CI (GitHub Actions) ejecuta los tests del backend y el typecheck/tests/build de
+web y móvil en cada PR. Despliegue gratuito documentado en
+[`DEPLOY.md`](./DEPLOY.md).
 
 ## Stack
 

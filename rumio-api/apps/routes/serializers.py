@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.core.files.base import ContentFile
 from rest_framework import serializers
 from rest_framework_gis.fields import GeometryField
@@ -43,6 +44,12 @@ class RoutePhotoSerializer(serializers.ModelSerializer):
     class Meta:
         model = RoutePhoto
         fields = ("id", "photo", "point", "user", "created_at")
+
+    def validate_photo(self, value):
+        if value and value.size > settings.MAX_PHOTO_UPLOAD_BYTES:
+            mb = settings.MAX_PHOTO_UPLOAD_BYTES // (1024 * 1024)
+            raise serializers.ValidationError(f"Photo too large (max {mb} MB).")
+        return value
 
 
 class RouteListSerializer(serializers.ModelSerializer):
@@ -160,6 +167,12 @@ class RouteCreateSerializer(serializers.ModelSerializer):
             "thumbnail",
             "is_public",
         )
+
+    def validate_gpx_file(self, value):
+        if value and value.size > settings.MAX_GPX_UPLOAD_BYTES:
+            mb = settings.MAX_GPX_UPLOAD_BYTES // (1024 * 1024)
+            raise serializers.ValidationError(f"GPX file too large (max {mb} MB).")
+        return value
 
     def validate(self, attrs):
         if not attrs.get("gpx_file") and not attrs.get("path"):

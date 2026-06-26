@@ -161,6 +161,19 @@ class RouteAPITests(APITestCase):
         self.assertEqual(resp.data["path"]["type"], "LineString")
         self.assertTrue(resp.data["thumbnail"])
 
+    def test_oversized_gpx_rejected(self):
+        from django.test import override_settings
+
+        self.authenticate()
+        with override_settings(MAX_GPX_UPLOAD_BYTES=10):
+            resp = self.client.post(
+                "/api/routes/",
+                {"title": "Big", "activity_type": "hiking", "gpx_file": gpx_upload()},
+                format="multipart",
+            )
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn("gpx_file", resp.data)
+
     def test_create_requires_gpx_or_path(self):
         self.authenticate()
         resp = self.client.post(

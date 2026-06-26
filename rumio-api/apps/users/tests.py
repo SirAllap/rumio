@@ -4,6 +4,13 @@ from rest_framework.test import APITestCase
 User = get_user_model()
 
 
+class HealthTests(APITestCase):
+    def test_health_ok(self):
+        resp = self.client.get("/api/health/")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()["status"], "ok")
+
+
 class FollowTests(APITestCase):
     def setUp(self):
         self.a = User.objects.create_user(
@@ -72,7 +79,6 @@ class ProfileTests(APITestCase):
             format="json",
         )
         self.assertEqual(resp.status_code, 204)
-        # New password works, old one doesn't.
         ok = self.client.post(
             "/api/auth/login/",
             {"username": "alice", "password": "brandnewpass1"},
@@ -92,9 +98,7 @@ class ProfileTests(APITestCase):
         User.objects.create_user(
             username="bob", email="bob@x.com", password="testpass123"
         )
-        # alice (authenticated) sees her own email via /auth/me
         me = self.client.get("/api/auth/me/")
         self.assertEqual(me.data["email"], "a@x.com")
-        # but bob's public profile does not leak his email
         bob = self.client.get("/api/users/bob/")
         self.assertIsNone(bob.data["email"])

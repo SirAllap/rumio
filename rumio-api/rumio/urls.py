@@ -7,8 +7,11 @@ from drf_spectacular.views import (
     SpectacularSwaggerView,
 )
 
+from .health import health
+
 urlpatterns = [
     path("admin/", admin.site.urls),
+    path("api/health/", health, name="health"),
     # API
     path("api/auth/", include("apps.users.auth_urls")),
     path("api/users/", include("apps.users.urls")),

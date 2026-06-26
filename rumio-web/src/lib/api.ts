@@ -130,6 +130,10 @@ export const listRoutes = (filters?: RouteFilters) =>
 export const getRoute = (id: number | string) =>
   apiFetch<RouteDetail>(`/api/routes/${id}/`);
 
+// Authenticated fetch so per-user fields (is_liked/is_saved) are populated.
+export const getMyRouteState = (id: number | string) =>
+  apiFetch<RouteDetail>(`/api/routes/${id}/`, { auth: true });
+
 export const updateRoute = (
   id: number | string,
   data: Partial<{ title: string; description: string; activity_type: string; is_public: boolean }>

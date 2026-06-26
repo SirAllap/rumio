@@ -10,8 +10,7 @@ import { RouteOwnerActions } from "@/components/route/RouteOwnerActions";
 import { RouteStats } from "@/components/route/RouteStats";
 import { WeatherWidget } from "@/components/route/WeatherWidget";
 import { CommentSection } from "@/components/social/CommentSection";
-import { LikeButton } from "@/components/social/LikeButton";
-import { SaveButton } from "@/components/social/SaveButton";
+import { LikeSaveBar } from "@/components/social/LikeSaveBar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ApiError, getRoute, gpxDownloadUrl } from "@/lib/api";
@@ -87,12 +86,12 @@ export default async function RoutePage({
         </div>
         <div className="flex flex-wrap gap-2">
           <RouteOwnerActions routeId={route.id} owner={route.user} />
-          <LikeButton
+          <LikeSaveBar
             routeId={route.id}
-            initialCount={route.likes_count}
+            initialLikes={route.likes_count}
             initialLiked={route.is_liked}
+            initialSaved={route.is_saved}
           />
-          <SaveButton routeId={route.id} initialSaved={route.is_saved} />
           {route.gpx_file && (
             <a href={gpxDownloadUrl(route.id)}>
               <Button variant="outline">

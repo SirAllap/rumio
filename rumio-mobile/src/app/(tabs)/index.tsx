@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -27,6 +27,11 @@ export default function ExploreScreen() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [page, setPage] = useState(1);
   const [hasNext, setHasNext] = useState(false);
+  const [error, setError] = useState(false);
+
+  // Monotonic request id: lets us ignore responses from superseded queries so a
+  // slow earlier request can't clobber the results of a newer one.
+  const reqId = useRef(0);
 
   // Input state
   const [searchText, setSearchText] = useState("");
@@ -38,19 +43,29 @@ export default function ExploreScreen() {
   const run = useCallback(
     async (nextPage: number) => {
       const reset = nextPage === 1;
-      if (reset) setLoading(true);
-      else setLoadingMore(true);
+      const id = ++reqId.current;
+      if (reset) {
+        setLoading(true);
+        setError(false);
+      } else setLoadingMore(true);
       try {
         const data = await listRoutes({ ...filters, page: nextPage });
+        if (id !== reqId.current) return; // superseded by a newer query
         setRoutes((prev) => (reset ? data.results : [...prev, ...data.results]));
         setHasNext(Boolean(data.next));
         setPage(nextPage);
       } catch {
-        if (reset) setRoutes([]);
+        if (id !== reqId.current) return;
+        if (reset) {
+          setRoutes([]);
+          setError(true);
+        }
       } finally {
-        setLoading(false);
-        setLoadingMore(false);
-        setRefreshing(false);
+        if (id === reqId.current) {
+          setLoading(false);
+          setLoadingMore(false);
+          setRefreshing(false);
+        }
       }
     },
     [filters]
@@ -158,7 +173,16 @@ export default function ExploreScreen() {
             />
           }
           ListEmptyComponent={
-            <Text style={styles.empty}>No routes match these filters.</Text>
+            error ? (
+              <View style={styles.emptyBox}>
+                <Text style={styles.empty}>Couldn&apos;t load routes.</Text>
+                <Pressable style={styles.apply} onPress={() => run(1)}>
+                  <Text style={styles.applyText}>Retry</Text>
+                </Pressable>
+              </View>
+            ) : (
+              <Text style={styles.empty}>No routes match these filters.</Text>
+            )
           }
         />
       )}
@@ -227,4 +251,5 @@ const styles = StyleSheet.create({
   applyText: { color: "#fff", fontWeight: "700" },
   list: { padding: 12 },
   empty: { textAlign: "center", color: "#6b7280", marginTop: 40 },
+  emptyBox: { alignItems: "center", gap: 12, marginTop: 40 },
 });

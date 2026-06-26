@@ -178,6 +178,7 @@ if not TESTING:
     REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"] = {
         "anon": env("THROTTLE_ANON", default="60/min"),
         "user": env("THROTTLE_USER", default="1000/min"),
+        "login": env("THROTTLE_LOGIN", default="10/min"),
     }
 
 SIMPLE_JWT = {

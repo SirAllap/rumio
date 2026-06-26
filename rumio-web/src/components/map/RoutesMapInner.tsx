@@ -6,11 +6,46 @@ import {
   MapContainer,
   Popup,
   TileLayer,
+  useMap,
   useMapEvents,
 } from "react-leaflet";
 
 import type { RouteListItem } from "@/lib/types";
 import "leaflet/dist/leaflet.css";
+
+function LocateControl() {
+  const map = useMap();
+
+  function locate() {
+    if (typeof navigator === "undefined" || !navigator.geolocation) return;
+    navigator.geolocation.getCurrentPosition(
+      (pos) => map.setView([pos.coords.latitude, pos.coords.longitude], 13),
+      () => {
+        /* permission denied or unavailable — no-op */
+      }
+    );
+  }
+
+  return (
+    <div className="leaflet-top leaflet-right">
+      <div className="leaflet-control leaflet-bar">
+        <a
+          href="#"
+          role="button"
+          title="Center on my location"
+          aria-label="Center on my location"
+          onClick={(e) => {
+            e.preventDefault();
+            locate();
+          }}
+          style={{ fontSize: 18, lineHeight: "26px", textAlign: "center" }}
+        >
+          ◎
+        </a>
+      </div>
+    </div>
+  );
+}
 
 interface Props {
   routes: RouteListItem[];
@@ -46,6 +81,7 @@ export default function RoutesMapInner({
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
       />
+      <LocateControl />
       {onBoundsChange && <BoundsWatcher onChange={onBoundsChange} />}
       {routes.map((route) => {
         if (!route.start_point) return null;

@@ -116,15 +116,34 @@ def parse_gpx(gpx_file) -> ParsedGPX:
     )
 
 
-def _elevation_gain(elevations: list[float | None]) -> float:
+# Minimum rise (metres) counted toward elevation gain. Filters GPS altitude
+# jitter, which otherwise massively inflates D+ on real recordings.
+ELEVATION_NOISE_THRESHOLD_M = 3.0
+
+
+def _elevation_gain(
+    elevations: list[float | None], threshold: float = ELEVATION_NOISE_THRESHOLD_M
+) -> float:
+    """Sum positive elevation gain with hysteresis.
+
+    Gain is only counted once the track has risen at least ``threshold`` metres
+    above the last reference; on descent the reference follows the track down so
+    the next climb is measured from the low point.
+    """
     gain = 0.0
-    previous = None
+    reference = None
     for ele in elevations:
         if ele is None:
             continue
-        if previous is not None and ele > previous:
-            gain += ele - previous
-        previous = ele
+        if reference is None:
+            reference = ele
+            continue
+        diff = ele - reference
+        if diff >= threshold:
+            gain += diff
+            reference = ele
+        elif ele < reference:
+            reference = ele
     return round(gain, 1)
 
 

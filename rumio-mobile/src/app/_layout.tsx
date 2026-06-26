@@ -14,6 +14,7 @@ export default function RootLayout() {
           <Stack.Screen name="route/[id]" options={{ title: "Route" }} />
           <Stack.Screen name="settings" options={{ title: "Settings" }} />
           <Stack.Screen name="saved" options={{ title: "Saved routes" }} />
+          <Stack.Screen name="planner" options={{ title: "Plan a route" }} />
           <Stack.Screen name="user/[username]" options={{ title: "Profile" }} />
           <Stack.Screen name="login" options={{ title: "Log in" }} />
           <Stack.Screen name="register" options={{ title: "Sign up" }} />

@@ -164,10 +164,15 @@ export default function RecordScreen() {
         </View>
 
         {!recording && points.length === 0 && (
-          <Pressable style={styles.primaryBtn} onPress={start}>
-            <Ionicons name="play" size={18} color="#fff" />
-            <Text style={styles.primaryBtnText}>Start recording</Text>
-          </Pressable>
+          <>
+            <Pressable style={styles.primaryBtn} onPress={start}>
+              <Ionicons name="play" size={18} color="#fff" />
+              <Text style={styles.primaryBtnText}>Start recording</Text>
+            </Pressable>
+            <Pressable onPress={() => router.push("/planner")}>
+              <Text style={styles.planLink}>Or plan a route on the map</Text>
+            </Pressable>
+          </>
         )}
 
         {recording && (
@@ -238,6 +243,7 @@ const styles = StyleSheet.create({
   },
   stopBtn: { backgroundColor: "#dc2626" },
   primaryBtnText: { color: "#fff", fontWeight: "700", fontSize: 16 },
+  planLink: { color: "#15803d", fontWeight: "600", textAlign: "center", paddingVertical: 8 },
   form: { gap: 10 },
   input: {
     height: 44,

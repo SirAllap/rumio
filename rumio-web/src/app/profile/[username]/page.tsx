@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { FollowButton } from "@/components/social/FollowButton";
@@ -55,8 +56,12 @@ export default async function ProfilePage({
             <p className="text-sm text-muted-foreground">@{user.username}</p>
             <div className="mt-1 flex gap-4 text-sm text-muted-foreground">
               <span>{user.routes_count} routes</span>
-              <span>{user.followers_count} followers</span>
-              <span>{user.following_count} following</span>
+              <Link href={`/profile/${user.username}/followers`} className="hover:text-primary">
+                {user.followers_count} followers
+              </Link>
+              <Link href={`/profile/${user.username}/following`} className="hover:text-primary">
+                {user.following_count} following
+              </Link>
             </div>
           </div>
         </div>

@@ -187,6 +187,12 @@ export const getUser = (username: string) =>
 export const getUserRoutes = (username: string, page = 1) =>
   apiFetch<Paginated<RouteListItem>>(`/api/users/${username}/routes/?page=${page}`);
 
+export const getFollowers = (username: string, page = 1) =>
+  apiFetch<Paginated<User>>(`/api/users/${username}/followers/?page=${page}`);
+
+export const getFollowing = (username: string, page = 1) =>
+  apiFetch<Paginated<User>>(`/api/users/${username}/following/?page=${page}`);
+
 export const followUser = (username: string) =>
   apiFetch<void>(`/api/users/${username}/follow/`, { method: "POST", auth: true });
 

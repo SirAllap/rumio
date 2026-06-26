@@ -74,6 +74,26 @@ class UserRoutesView(generics.ListAPIView):
         return qs
 
 
+class FollowersListView(generics.ListAPIView):
+    """Users who follow the given user."""
+
+    serializer_class = UserSerializer
+
+    def get_queryset(self):
+        user = get_object_or_404(User, username=self.kwargs["username"])
+        return User.objects.filter(following__following=user)
+
+
+class FollowingListView(generics.ListAPIView):
+    """Users the given user follows."""
+
+    serializer_class = UserSerializer
+
+    def get_queryset(self):
+        user = get_object_or_404(User, username=self.kwargs["username"])
+        return User.objects.filter(followers__follower=user)
+
+
 @extend_schema(request=None, responses={201: None, 204: None, 400: None})
 class FollowView(APIView):
     """Follow or unfollow a user by username."""

@@ -1,9 +1,10 @@
-import { useCallback, useState } from "react";
-import { useFocusEffect } from "expo-router";
+import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
+  Pressable,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -12,7 +13,12 @@ import {
 
 import { RouteCard } from "@/components/RouteCard";
 import { listRoutes } from "@/lib/api";
-import type { RouteListItem } from "@/lib/types";
+import {
+  ACTIVITY_LABELS,
+  DIFFICULTY_LABELS,
+  type RouteFilters,
+  type RouteListItem,
+} from "@/lib/types";
 
 export default function ExploreScreen() {
   const [routes, setRoutes] = useState<RouteListItem[]>([]);
@@ -21,46 +27,112 @@ export default function ExploreScreen() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [page, setPage] = useState(1);
   const [hasNext, setHasNext] = useState(false);
-  const [search, setSearch] = useState("");
 
-  const load = useCallback(async (q: string, nextPage: number) => {
-    const reset = nextPage === 1;
-    if (reset) setLoading(true);
-    else setLoadingMore(true);
-    try {
-      const data = await listRoutes({ search: q || undefined, page: nextPage });
-      setRoutes((prev) => (reset ? data.results : [...prev, ...data.results]));
-      setHasNext(Boolean(data.next));
-      setPage(nextPage);
-    } catch {
-      if (reset) setRoutes([]);
-    } finally {
-      setLoading(false);
-      setLoadingMore(false);
-      setRefreshing(false);
-    }
-  }, []);
+  // Input state
+  const [searchText, setSearchText] = useState("");
+  const [minDist, setMinDist] = useState("");
+  const [maxDist, setMaxDist] = useState("");
+  // Applied filters (drive the query)
+  const [filters, setFilters] = useState<RouteFilters>({});
 
-  useFocusEffect(
-    useCallback(() => {
-      load(search, 1);
-    }, [load, search])
+  const run = useCallback(
+    async (nextPage: number) => {
+      const reset = nextPage === 1;
+      if (reset) setLoading(true);
+      else setLoadingMore(true);
+      try {
+        const data = await listRoutes({ ...filters, page: nextPage });
+        setRoutes((prev) => (reset ? data.results : [...prev, ...data.results]));
+        setHasNext(Boolean(data.next));
+        setPage(nextPage);
+      } catch {
+        if (reset) setRoutes([]);
+      } finally {
+        setLoading(false);
+        setLoadingMore(false);
+        setRefreshing(false);
+      }
+    },
+    [filters]
   );
 
+  useEffect(() => {
+    run(1);
+  }, [run]);
+
+  function applyTextFilters() {
+    setFilters((f) => ({
+      ...f,
+      search: searchText || undefined,
+      min_distance: minDist ? Number(minDist) : undefined,
+      max_distance: maxDist ? Number(maxDist) : undefined,
+    }));
+  }
+
+  function setChip(key: "activity_type" | "difficulty", value?: string) {
+    setFilters((f) => ({ ...f, [key]: f[key] === value ? undefined : value }));
+  }
+
   function loadMore() {
-    if (hasNext && !loadingMore && !loading) load(search, page + 1);
+    if (hasNext && !loadingMore && !loading) run(page + 1);
   }
 
   return (
     <View style={styles.container}>
-      <TextInput
-        style={styles.search}
-        placeholder="Search routes…"
-        value={search}
-        onChangeText={setSearch}
-        onSubmitEditing={() => load(search, 1)}
-        returnKeyType="search"
-      />
+      <View style={styles.filters}>
+        <View style={styles.searchRow}>
+          <TextInput
+            style={styles.search}
+            placeholder="Search routes…"
+            value={searchText}
+            onChangeText={setSearchText}
+            onSubmitEditing={applyTextFilters}
+            returnKeyType="search"
+          />
+        </View>
+
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chips}>
+          {Object.entries(ACTIVITY_LABELS).map(([k, label]) => (
+            <Chip
+              key={k}
+              label={label}
+              active={filters.activity_type === k}
+              onPress={() => setChip("activity_type", k)}
+            />
+          ))}
+        </ScrollView>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chips}>
+          {Object.entries(DIFFICULTY_LABELS).map(([k, label]) => (
+            <Chip
+              key={k}
+              label={label}
+              active={filters.difficulty === k}
+              onPress={() => setChip("difficulty", k)}
+            />
+          ))}
+        </ScrollView>
+
+        <View style={styles.rangeRow}>
+          <TextInput
+            style={styles.range}
+            placeholder="Min km"
+            keyboardType="numeric"
+            value={minDist}
+            onChangeText={setMinDist}
+          />
+          <TextInput
+            style={styles.range}
+            placeholder="Max km"
+            keyboardType="numeric"
+            value={maxDist}
+            onChangeText={setMaxDist}
+          />
+          <Pressable style={styles.apply} onPress={applyTextFilters}>
+            <Text style={styles.applyText}>Apply</Text>
+          </Pressable>
+        </View>
+      </View>
+
       {loading ? (
         <ActivityIndicator style={{ marginTop: 32 }} color="#15803d" />
       ) : (
@@ -81,12 +153,12 @@ export default function ExploreScreen() {
               refreshing={refreshing}
               onRefresh={() => {
                 setRefreshing(true);
-                load(search, 1);
+                run(1);
               }}
             />
           }
           ListEmptyComponent={
-            <Text style={styles.empty}>No routes found. Record one!</Text>
+            <Text style={styles.empty}>No routes match these filters.</Text>
           }
         />
       )}
@@ -94,11 +166,27 @@ export default function ExploreScreen() {
   );
 }
 
+function Chip({
+  label,
+  active,
+  onPress,
+}: {
+  label: string;
+  active: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable onPress={onPress} style={[styles.chip, active && styles.chipActive]}>
+      <Text style={[styles.chipText, active && styles.chipTextActive]}>{label}</Text>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#f9fafb" },
+  filters: { paddingTop: 8, backgroundColor: "#fff", borderBottomWidth: 1, borderBottomColor: "#e5e7eb" },
+  searchRow: { paddingHorizontal: 12 },
   search: {
-    margin: 12,
-    marginBottom: 4,
     height: 44,
     borderWidth: 1,
     borderColor: "#e5e7eb",
@@ -107,6 +195,36 @@ const styles = StyleSheet.create({
     backgroundColor: "#fff",
     fontSize: 15,
   },
+  chips: { paddingHorizontal: 12, paddingVertical: 6 },
+  chip: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "#d1d5db",
+    marginRight: 8,
+  },
+  chipActive: { backgroundColor: "#dcfce7", borderColor: "#15803d" },
+  chipText: { color: "#4b5563", fontSize: 13 },
+  chipTextActive: { color: "#15803d", fontWeight: "700" },
+  rangeRow: { flexDirection: "row", gap: 8, paddingHorizontal: 12, paddingBottom: 10 },
+  range: {
+    flex: 1,
+    height: 40,
+    borderWidth: 1,
+    borderColor: "#e5e7eb",
+    borderRadius: 10,
+    paddingHorizontal: 12,
+  },
+  apply: {
+    height: 40,
+    paddingHorizontal: 18,
+    borderRadius: 10,
+    backgroundColor: "#15803d",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  applyText: { color: "#fff", fontWeight: "700" },
   list: { padding: 12 },
   empty: { textAlign: "center", color: "#6b7280", marginTop: 40 },
 });

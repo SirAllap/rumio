@@ -8,7 +8,17 @@ from __future__ import annotations
 
 import io
 
+from django.conf import settings
 from PIL import Image, ImageDraw
+from rest_framework import serializers
+
+
+def validate_image_size(value):
+    """DRF field validator: reject images larger than MAX_PHOTO_UPLOAD_BYTES."""
+    if value and value.size > settings.MAX_PHOTO_UPLOAD_BYTES:
+        mb = settings.MAX_PHOTO_UPLOAD_BYTES // (1024 * 1024)
+        raise serializers.ValidationError(f"Image too large (max {mb} MB).")
+    return value
 
 WIDTH = 600
 HEIGHT = 360

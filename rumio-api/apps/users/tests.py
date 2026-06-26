@@ -102,3 +102,20 @@ class ProfileTests(APITestCase):
         self.assertEqual(me.data["email"], "a@x.com")
         bob = self.client.get("/api/users/bob/")
         self.assertIsNone(bob.data["email"])
+
+    def test_oversized_avatar_rejected(self):
+        from io import BytesIO
+
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.test import override_settings
+        from PIL import Image
+
+        buf = BytesIO()
+        Image.new("RGB", (8, 8), (0, 0, 0)).save(buf, "PNG")
+        avatar = SimpleUploadedFile("a.png", buf.getvalue(), content_type="image/png")
+        with override_settings(MAX_PHOTO_UPLOAD_BYTES=10):
+            resp = self.client.patch(
+                "/api/auth/me/", {"avatar": avatar}, format="multipart"
+            )
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn("avatar", resp.data)

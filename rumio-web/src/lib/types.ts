@@ -68,6 +68,7 @@ export interface RouteDetail extends RouteListItem {
   photos: RoutePhoto[];
   comments_count: number;
   is_liked: boolean;
+  is_saved: boolean;
 }
 
 export interface Comment {

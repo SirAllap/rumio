@@ -7,7 +7,7 @@ from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnly
 from rest_framework.response import Response
 
-from apps.social.models import Comment, Download, Follow, Like
+from apps.social.models import Comment, Download, Follow, Like, Saved
 from apps.social.serializers import CommentSerializer
 
 from .models import Route
@@ -124,6 +124,29 @@ class RouteViewSet(viewsets.ModelViewSet):
             return Response(status=status.HTTP_201_CREATED)
         Like.objects.filter(user=request.user, route=route).delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(detail=True, methods=["post", "delete"], permission_classes=[IsAuthenticated])
+    def save(self, request, pk=None):
+        route = self.get_object()
+        if request.method == "POST":
+            Saved.objects.get_or_create(user=request.user, route=route)
+            return Response(status=status.HTTP_201_CREATED)
+        Saved.objects.filter(user=request.user, route=route).delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(detail=False, methods=["get"], permission_classes=[IsAuthenticated])
+    def saved(self, request):
+        """Routes the current user has bookmarked, newest first."""
+        qs = Route.objects.filter(saves__user=request.user).order_by("-saves__created_at")
+        page = self.paginate_queryset(qs)
+        serializer = RouteListSerializer(
+            page if page is not None else qs,
+            many=True,
+            context=self.get_serializer_context(),
+        )
+        if page is not None:
+            return self.get_paginated_response(serializer.data)
+        return Response(serializer.data)
 
     @action(
         detail=True,

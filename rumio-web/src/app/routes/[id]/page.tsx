@@ -11,6 +11,7 @@ import { RouteStats } from "@/components/route/RouteStats";
 import { WeatherWidget } from "@/components/route/WeatherWidget";
 import { CommentSection } from "@/components/social/CommentSection";
 import { LikeButton } from "@/components/social/LikeButton";
+import { SaveButton } from "@/components/social/SaveButton";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ApiError, getRoute, gpxDownloadUrl } from "@/lib/api";
@@ -91,6 +92,7 @@ export default async function RoutePage({
             initialCount={route.likes_count}
             initialLiked={route.is_liked}
           />
+          <SaveButton routeId={route.id} initialSaved={route.is_saved} />
           {route.gpx_file && (
             <a href={gpxDownloadUrl(route.id)}>
               <Button variant="outline">

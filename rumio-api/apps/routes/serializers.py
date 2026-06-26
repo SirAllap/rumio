@@ -82,6 +82,7 @@ class RouteDetailSerializer(serializers.ModelSerializer):
         source="comments.count", read_only=True
     )
     is_liked = serializers.SerializerMethodField()
+    is_saved = serializers.SerializerMethodField()
 
     class Meta:
         model = Route
@@ -107,6 +108,7 @@ class RouteDetailSerializer(serializers.ModelSerializer):
             "likes_count",
             "comments_count",
             "is_liked",
+            "is_saved",
             "created_at",
         )
 
@@ -115,6 +117,12 @@ class RouteDetailSerializer(serializers.ModelSerializer):
         if not request or not request.user.is_authenticated:
             return False
         return obj.likes.filter(user=request.user).exists()
+
+    def get_is_saved(self, obj) -> bool:
+        request = self.context.get("request")
+        if not request or not request.user.is_authenticated:
+            return False
+        return obj.saves.filter(user=request.user).exists()
 
 
 class RouteCreateSerializer(serializers.ModelSerializer):

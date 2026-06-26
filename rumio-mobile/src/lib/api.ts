@@ -49,6 +49,19 @@ export class ApiError extends Error {
   }
 }
 
+/** Flatten a DRF error response into a readable sentence for the user. */
+export function errorMessage(
+  err: unknown,
+  fallback = "Something went wrong. Please try again."
+): string {
+  if (err instanceof ApiError && err.data && typeof err.data === "object") {
+    const values = Object.values(err.data as Record<string, unknown>).flat();
+    const msg = values.map(String).filter(Boolean).join(" ");
+    if (msg) return msg;
+  }
+  return fallback;
+}
+
 interface FetchOptions {
   method?: string;
   body?: Record<string, unknown> | FormData;

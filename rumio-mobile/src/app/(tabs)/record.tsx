@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Linking,
   Pressable,
   StyleSheet,
   Text,
@@ -14,13 +15,16 @@ import {
 } from "react-native";
 import MapView, { Marker, Polyline } from "react-native-maps";
 
-import { createRoute } from "@/lib/api";
+import { createRoute, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatDistance } from "@/lib/format";
 import { buildGpx, haversine, type TrackPoint } from "@/lib/gpx";
 import { ACTIVITY_LABELS } from "@/lib/types";
 
 type Coord = { latitude: number; longitude: number };
+
+// GPS fixes with an accuracy radius worse than this (metres) are discarded.
+const GPS_ACCURACY_LIMIT_M = 50;
 
 export default function RecordScreen() {
   const { user } = useAuth();
@@ -40,9 +44,26 @@ export default function RecordScreen() {
   useEffect(() => () => sub.current?.remove(), []);
 
   async function start() {
-    const { status } = await Location.requestForegroundPermissionsAsync();
+    const { status, canAskAgain } =
+      await Location.requestForegroundPermissionsAsync();
     if (status !== "granted") {
-      Alert.alert("Permission needed", "Location access is required to record a route.");
+      if (canAskAgain) {
+        Alert.alert(
+          "Permission needed",
+          "Location access is required to record a route."
+        );
+      } else {
+        // Permanently denied: the OS won't show the prompt again, so send the
+        // user to the app settings to enable it manually.
+        Alert.alert(
+          "Location is off",
+          "Enable location access for Rumio in Settings to record a route.",
+          [
+            { text: "Not now", style: "cancel" },
+            { text: "Open settings", onPress: () => Linking.openSettings() },
+          ]
+        );
+      }
       return;
     }
     setPoints([]);
@@ -54,6 +75,11 @@ export default function RecordScreen() {
     sub.current = await Location.watchPositionAsync(
       { accuracy: Location.Accuracy.BestForNavigation, distanceInterval: 5, timeInterval: 2000 },
       (loc) => {
+        // Drop noisy fixes: a large accuracy radius means the position is
+        // unreliable and would inflate distance with GPS jitter.
+        if (loc.coords.accuracy != null && loc.coords.accuracy > GPS_ACCURACY_LIMIT_M) {
+          return;
+        }
         const c = { latitude: loc.coords.latitude, longitude: loc.coords.longitude };
         if (lastCoord.current) setDistanceM((d) => d + haversine(lastCoord.current!, c));
         lastCoord.current = c;
@@ -93,9 +119,9 @@ export default function RecordScreen() {
       return;
     }
     setUploading(true);
+    const gpx = buildGpx(points, title.trim());
+    const file = new File(Paths.cache, `rumio-${Date.now()}.gpx`);
     try {
-      const gpx = buildGpx(points, title.trim());
-      const file = new File(Paths.cache, `rumio-${Date.now()}.gpx`);
       file.create();
       file.write(gpx);
 
@@ -113,9 +139,18 @@ export default function RecordScreen() {
       discard();
       setTitle("");
       router.push(`/route/${route.id}`);
-    } catch {
-      Alert.alert("Upload failed", "Could not save the route. Check your connection.");
+    } catch (err) {
+      Alert.alert(
+        "Upload failed",
+        errorMessage(err, "Could not save the route. Check your connection.")
+      );
     } finally {
+      // Always remove the temporary GPX from the cache, success or not.
+      try {
+        file.delete();
+      } catch {
+        /* file may not exist if creation failed */
+      }
       setUploading(false);
     }
   }

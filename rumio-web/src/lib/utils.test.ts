@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 
+import { ApiError } from "./api";
 import {
   ACTIVITY_LABELS,
   DIFFICULTY_LABELS,
   cn,
+  formatApiError,
   formatDuration,
 } from "./utils";
 
@@ -39,6 +41,29 @@ describe("cn", () => {
     expect(cn("p-2", "p-4")).toBe("p-4");
     expect(cn("text-sm", false && "hidden", "font-bold")).toBe(
       "text-sm font-bold"
+    );
+  });
+});
+
+describe("formatApiError", () => {
+  it("flattens DRF field errors into a sentence", () => {
+    const err = new ApiError(400, {
+      username: ["This field is required."],
+      password: ["Too short.", "Too common."],
+    });
+    expect(formatApiError(err)).toBe(
+      "This field is required. Too short. Too common."
+    );
+  });
+  it("falls back for non-ApiError values", () => {
+    expect(formatApiError(new Error("boom"), "Fallback.")).toBe("Fallback.");
+    expect(formatApiError(null)).toBe(
+      "Something went wrong. Please try again."
+    );
+  });
+  it("uses the fallback when the error data is empty", () => {
+    expect(formatApiError(new ApiError(500, {}), "Server error.")).toBe(
+      "Server error."
     );
   });
 });

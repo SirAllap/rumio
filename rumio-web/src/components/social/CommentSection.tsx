@@ -8,12 +8,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { deleteComment, getComments, postComment } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type { Comment } from "@/lib/types";
+import { formatApiError } from "@/lib/utils";
 
 export function CommentSection({ routeId }: { routeId: number }) {
   const { user } = useAuth();
   const [comments, setComments] = useState<Comment[]>([]);
   const [body, setBody] = useState("");
   const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     getComments(routeId).then(setComments).catch(() => setComments([]));
@@ -23,10 +25,14 @@ export function CommentSection({ routeId }: { routeId: number }) {
     e.preventDefault();
     if (!body.trim()) return;
     setPending(true);
+    setError(null);
     try {
       const created = await postComment(routeId, body.trim());
       setComments((prev) => [created, ...prev]);
-      setBody("");
+      setBody(""); // keep nothing on success
+    } catch (err) {
+      // Keep the draft so the user can retry.
+      setError(formatApiError(err, "Could not post your comment."));
     } finally {
       setPending(false);
     }
@@ -53,8 +59,9 @@ export function CommentSection({ routeId }: { routeId: number }) {
             onChange={(e) => setBody(e.target.value)}
             placeholder="Share your experience on this route…"
           />
+          {error && <p className="text-sm text-destructive">{error}</p>}
           <Button type="submit" disabled={pending || !body.trim()}>
-            Post comment
+            {pending ? "Posting…" : "Post comment"}
           </Button>
         </form>
       ) : (
@@ -87,7 +94,7 @@ export function CommentSection({ routeId }: { routeId: number }) {
                 )}
               </div>
             </div>
-            <p className="mt-1 text-sm">{c.body}</p>
+            <p className="mt-1 break-words text-sm">{c.body}</p>
           </li>
         ))}
         {comments.length === 0 && (

@@ -76,7 +76,7 @@ export default async function RoutePage({
               {DIFFICULTY_LABELS[route.difficulty] ?? route.difficulty}
             </Badge>
           </div>
-          <h1 className="text-3xl font-bold">{route.title}</h1>
+          <h1 className="break-words text-3xl font-bold">{route.title}</h1>
           <p className="text-sm text-muted-foreground">
             by{" "}
             <Link href={`/profile/${route.user}`} className="text-primary">

@@ -8,8 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { formatApiError } from "@/lib/utils";
 
 export default function RegisterPage() {
   const { register } = useAuth();
@@ -31,11 +31,7 @@ export default function RegisterPage() {
       });
       router.push("/");
     } catch (err) {
-      if (err instanceof ApiError && typeof err.data === "object") {
-        setError(JSON.stringify(err.data));
-      } else {
-        setError("Registration failed.");
-      }
+      setError(formatApiError(err, "Registration failed."));
       setPending(false);
     }
   }

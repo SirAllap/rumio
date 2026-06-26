@@ -78,12 +78,24 @@ export function LikeSaveBar({
 
   return (
     <>
-      <Button variant={liked ? "default" : "outline"} onClick={toggleLike} disabled={pending}>
-        <Heart className={cn("h-4 w-4", liked && "fill-current")} />
+      <Button
+        variant={liked ? "default" : "outline"}
+        onClick={toggleLike}
+        disabled={pending}
+        aria-pressed={liked}
+        aria-label={liked ? "Unlike this route" : "Like this route"}
+      >
+        <Heart className={cn("h-4 w-4", liked && "fill-current")} aria-hidden="true" />
         {likes}
       </Button>
-      <Button variant={saved ? "default" : "outline"} onClick={toggleSave} disabled={pending}>
-        <Bookmark className={cn("h-4 w-4", saved && "fill-current")} />
+      <Button
+        variant={saved ? "default" : "outline"}
+        onClick={toggleSave}
+        disabled={pending}
+        aria-pressed={saved}
+        aria-label={saved ? "Remove from saved" : "Save this route"}
+      >
+        <Bookmark className={cn("h-4 w-4", saved && "fill-current")} aria-hidden="true" />
         {saved ? "Saved" : "Save"}
       </Button>
     </>

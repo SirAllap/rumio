@@ -9,9 +9,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { ApiError, createRoute, createRouteFromPath } from "@/lib/api";
+import { createRoute, createRouteFromPath } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { ACTIVITY_LABELS } from "@/lib/utils";
+import { ACTIVITY_LABELS, formatApiError } from "@/lib/utils";
 
 type Mode = "upload" | "draw";
 
@@ -45,7 +45,7 @@ export default function NewRoutePage() {
       const route = await createRoute(form);
       router.push(`/routes/${route.id}`);
     } catch (err) {
-      setError(errorMessage(err, "Upload failed. Check your GPX file."));
+      setError(formatApiError(err, "Upload failed. Check your GPX file."));
       setPending(false);
     }
   }
@@ -70,7 +70,7 @@ export default function NewRoutePage() {
       });
       router.push(`/routes/${route.id}`);
     } catch (err) {
-      setError(errorMessage(err, "Could not save the route."));
+      setError(formatApiError(err, "Could not save the route."));
       setPending(false);
     }
   }
@@ -220,11 +220,4 @@ export default function NewRoutePage() {
       </Card>
     </div>
   );
-}
-
-function errorMessage(err: unknown, fallback: string): string {
-  if (err instanceof ApiError && err.data && typeof err.data === "object") {
-    return JSON.stringify(err.data);
-  }
-  return fallback;
 }

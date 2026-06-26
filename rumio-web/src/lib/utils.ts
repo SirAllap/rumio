@@ -1,8 +1,23 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 
+import { ApiError } from "@/lib/api";
+
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
+}
+
+/** Flatten a DRF error response into a readable sentence for the user. */
+export function formatApiError(
+  err: unknown,
+  fallback = "Something went wrong. Please try again."
+): string {
+  if (err instanceof ApiError && err.data && typeof err.data === "object") {
+    const values = Object.values(err.data as Record<string, unknown>).flat();
+    const msg = values.map(String).filter(Boolean).join(" ");
+    if (msg) return msg;
+  }
+  return fallback;
 }
 
 export function formatDuration(minutes: number): string {

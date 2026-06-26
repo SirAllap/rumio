@@ -1,0 +1,158 @@
+import { useRouter } from "expo-router";
+import { useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import MapView, { Marker, Polyline, type MapPressEvent } from "react-native-maps";
+
+import { createRouteFromPath } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import { ACTIVITY_LABELS } from "@/lib/types";
+
+type Coord = { latitude: number; longitude: number };
+
+export default function PlannerScreen() {
+  const { user, loading } = useAuth();
+  const router = useRouter();
+  const [points, setPoints] = useState<Coord[]>([]);
+  const [title, setTitle] = useState("");
+  const [activity, setActivity] = useState("hiking");
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!loading && !user) router.replace("/login");
+  }, [loading, user, router]);
+
+  if (loading || !user) return null;
+
+  function addPoint(e: MapPressEvent) {
+    setPoints((p) => [...p, e.nativeEvent.coordinate]);
+  }
+
+  async function save() {
+    if (points.length < 2) {
+      Alert.alert("Add points", "Tap the map to add at least two points.");
+      return;
+    }
+    if (!title.trim()) {
+      Alert.alert("Title required", "Give your route a title.");
+      return;
+    }
+    setSaving(true);
+    try {
+      const route = await createRouteFromPath({
+        title: title.trim(),
+        activity_type: activity,
+        path: points.map((c) => [c.longitude, c.latitude]),
+      });
+      router.replace(`/route/${route.id}`);
+    } catch {
+      Alert.alert("Error", "Could not save the route.");
+      setSaving(false);
+    }
+  }
+
+  return (
+    <View style={styles.container}>
+      <MapView
+        style={styles.map}
+        onPress={addPoint}
+        initialRegion={{
+          latitude: 40.4168,
+          longitude: -3.7038,
+          latitudeDelta: 4,
+          longitudeDelta: 4,
+        }}
+      >
+        {points.length > 1 && (
+          <Polyline coordinates={points} strokeColor="#15803d" strokeWidth={4} />
+        )}
+        {points.map((c, i) => (
+          <Marker key={i} coordinate={c} />
+        ))}
+      </MapView>
+
+      <View style={styles.panel}>
+        <Text style={styles.hint}>
+          Tap the map to draw. Drawn routes have no elevation data.
+        </Text>
+        <View style={styles.row}>
+          <Text style={styles.count}>{points.length} point(s)</Text>
+          <Pressable onPress={() => setPoints((p) => p.slice(0, -1))} disabled={!points.length}>
+            <Text style={styles.action}>Undo</Text>
+          </Pressable>
+          <Pressable onPress={() => setPoints([])} disabled={!points.length}>
+            <Text style={styles.action}>Clear</Text>
+          </Pressable>
+        </View>
+        <TextInput
+          style={styles.input}
+          placeholder="Route title"
+          value={title}
+          onChangeText={setTitle}
+        />
+        <View style={styles.chips}>
+          {Object.entries(ACTIVITY_LABELS).map(([k, label]) => (
+            <Pressable
+              key={k}
+              onPress={() => setActivity(k)}
+              style={[styles.chip, activity === k && styles.chipActive]}
+            >
+              <Text style={[styles.chipText, activity === k && styles.chipTextActive]}>
+                {label}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+        <Pressable style={styles.save} onPress={save} disabled={saving}>
+          {saving ? (
+            <ActivityIndicator color="#fff" />
+          ) : (
+            <Text style={styles.saveText}>Save route</Text>
+          )}
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: "#fff" },
+  map: { flex: 1 },
+  panel: { padding: 14, gap: 10, borderTopWidth: 1, borderTopColor: "#e5e7eb" },
+  hint: { fontSize: 12, color: "#6b7280" },
+  row: { flexDirection: "row", alignItems: "center", gap: 16 },
+  count: { flex: 1, color: "#4b5563" },
+  action: { color: "#15803d", fontWeight: "600" },
+  input: {
+    height: 44,
+    borderWidth: 1,
+    borderColor: "#e5e7eb",
+    borderRadius: 10,
+    paddingHorizontal: 12,
+  },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  chip: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "#d1d5db",
+  },
+  chipActive: { backgroundColor: "#dcfce7", borderColor: "#15803d" },
+  chipText: { color: "#4b5563", fontSize: 13 },
+  chipTextActive: { color: "#15803d", fontWeight: "700" },
+  save: {
+    backgroundColor: "#15803d",
+    paddingVertical: 14,
+    borderRadius: 10,
+    alignItems: "center",
+  },
+  saveText: { color: "#fff", fontWeight: "700", fontSize: 16 },
+});

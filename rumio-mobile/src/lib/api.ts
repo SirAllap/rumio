@@ -136,6 +136,13 @@ export const getRoute = (id: number | string) =>
 export const createRoute = (data: FormData) =>
   apiFetch<RouteDetail>(`/api/routes/`, { method: "POST", body: data, auth: true });
 
+export const createRouteFromPath = (data: {
+  title: string;
+  description?: string;
+  activity_type: string;
+  path: [number, number][]; // [[lng, lat], ...]
+}) => apiFetch<RouteDetail>(`/api/routes/`, { method: "POST", body: data, auth: true });
+
 export const likeRoute = (id: number) =>
   apiFetch<void>(`/api/routes/${id}/like/`, { method: "POST", auth: true });
 

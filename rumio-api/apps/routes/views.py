@@ -76,7 +76,9 @@ class RouteViewSet(viewsets.ModelViewSet):
             else:
                 box = Polygon.from_bbox((min_lng, min_lat, max_lng, max_lat))
                 box.srid = 4326
-                qs = qs.filter(start_point__within=box)
+                # Match routes whose track passes through the box, not only
+                # those whose start point falls inside it.
+                qs = qs.filter(path__intersects=box)
 
         # Spatial: near "lng,lat" within radius_km.
         near = params.get("near")
@@ -88,7 +90,8 @@ class RouteViewSet(viewsets.ModelViewSet):
                 pass
             else:
                 point = Point(lng, lat, srid=4326)
-                qs = qs.filter(start_point__distance_lte=(point, D(km=radius_km)))
+                # Routes whose track comes within the radius of the point.
+                qs = qs.filter(path__distance_lte=(point, D(km=radius_km)))
 
         return qs
 

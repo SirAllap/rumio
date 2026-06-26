@@ -1,4 +1,4 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as SecureStore from "expo-secure-store";
 
 import { API_URL } from "./config";
 import type {
@@ -16,29 +16,27 @@ const ACCESS_KEY = "rumio_access";
 const REFRESH_KEY = "rumio_refresh";
 
 // In-memory token cache so request building stays synchronous; persisted to
-// AsyncStorage so the session survives app restarts.
+// the device keychain/keystore (encrypted) so the session survives restarts.
 let accessToken: string | null = null;
 let refreshToken: string | null = null;
 
 export async function loadTokens(): Promise<void> {
-  const [[, a], [, r]] = await AsyncStorage.multiGet([ACCESS_KEY, REFRESH_KEY]);
-  accessToken = a;
-  refreshToken = r;
+  accessToken = await SecureStore.getItemAsync(ACCESS_KEY);
+  refreshToken = await SecureStore.getItemAsync(REFRESH_KEY);
 }
 
 export async function setTokens(tokens: AuthTokens): Promise<void> {
   accessToken = tokens.access;
   refreshToken = tokens.refresh;
-  await AsyncStorage.multiSet([
-    [ACCESS_KEY, tokens.access],
-    [REFRESH_KEY, tokens.refresh],
-  ]);
+  await SecureStore.setItemAsync(ACCESS_KEY, tokens.access);
+  await SecureStore.setItemAsync(REFRESH_KEY, tokens.refresh);
 }
 
 export async function clearTokens(): Promise<void> {
   accessToken = null;
   refreshToken = null;
-  await AsyncStorage.multiRemove([ACCESS_KEY, REFRESH_KEY]);
+  await SecureStore.deleteItemAsync(ACCESS_KEY);
+  await SecureStore.deleteItemAsync(REFRESH_KEY);
 }
 
 export class ApiError extends Error {
@@ -86,11 +84,11 @@ async function tryRefresh(): Promise<boolean> {
   }
   const data = (await res.json()) as { access: string; refresh?: string };
   accessToken = data.access;
-  await AsyncStorage.setItem(ACCESS_KEY, data.access);
+  await SecureStore.setItemAsync(ACCESS_KEY, data.access);
   // Refresh tokens rotate server-side; persist the new one.
   if (data.refresh) {
     refreshToken = data.refresh;
-    await AsyncStorage.setItem(REFRESH_KEY, data.refresh);
+    await SecureStore.setItemAsync(REFRESH_KEY, data.refresh);
   }
   return true;
 }

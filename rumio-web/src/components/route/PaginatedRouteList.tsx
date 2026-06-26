@@ -1,0 +1,72 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+
+import { RouteCard } from "@/components/route/RouteCard";
+import { Button } from "@/components/ui/button";
+import type { Paginated, RouteListItem } from "@/lib/types";
+
+export function PaginatedRouteList({
+  fetchPage,
+  emptyText = "No routes yet.",
+}: {
+  fetchPage: (page: number) => Promise<Paginated<RouteListItem>>;
+  emptyText?: string;
+}) {
+  const [routes, setRoutes] = useState<RouteListItem[]>([]);
+  const [page, setPage] = useState(0);
+  const [hasNext, setHasNext] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+
+  // Keep the latest fetcher without retriggering the initial load.
+  const fetchRef = useRef(fetchPage);
+  fetchRef.current = fetchPage;
+
+  async function load(next: number) {
+    const reset = next === 1;
+    if (reset) setLoading(true);
+    else setLoadingMore(true);
+    try {
+      const data = await fetchRef.current(next);
+      setRoutes((prev) => (reset ? data.results : [...prev, ...data.results]));
+      setHasNext(Boolean(data.next));
+      setPage(next);
+    } catch {
+      if (reset) setRoutes([]);
+    } finally {
+      setLoading(false);
+      setLoadingMore(false);
+    }
+  }
+
+  useEffect(() => {
+    load(1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  if (loading) return <p className="text-muted-foreground">Loading…</p>;
+  if (routes.length === 0)
+    return <p className="text-muted-foreground">{emptyText}</p>;
+
+  return (
+    <>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {routes.map((r) => (
+          <RouteCard key={r.id} route={r} />
+        ))}
+      </div>
+      {hasNext && (
+        <div className="mt-4 flex justify-center">
+          <Button
+            variant="outline"
+            onClick={() => load(page + 1)}
+            disabled={loadingMore}
+          >
+            {loadingMore ? "Loading…" : "Load more"}
+          </Button>
+        </div>
+      )}
+    </>
+  );
+}

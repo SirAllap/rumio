@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import RoutesMap from "@/components/map/RoutesMap";
 import { FeedSection } from "@/components/route/FeedSection";
-import { RouteCard } from "@/components/route/RouteCard";
+import { HomeLatestRoutes } from "@/components/route/HomeLatestRoutes";
 import { Button } from "@/components/ui/button";
 import { listRoutes } from "@/lib/api";
 import type { RouteListItem } from "@/lib/types";
@@ -50,21 +50,7 @@ export default async function HomePage() {
         </div>
 
         <h2 className="mb-4 text-2xl font-semibold">Latest routes</h2>
-        {routes.length === 0 ? (
-          <p className="text-muted-foreground">
-            No routes yet. Be the first to{" "}
-            <Link href="/routes/new" className="text-primary underline">
-              upload one
-            </Link>
-            .
-          </p>
-        ) : (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {routes.map((route) => (
-              <RouteCard key={route.id} route={route} />
-            ))}
-          </div>
-        )}
+        <HomeLatestRoutes />
       </section>
     </div>
   );

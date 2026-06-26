@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
-import { RouteCard } from "@/components/route/RouteCard";
 import { FollowButton } from "@/components/social/FollowButton";
-import { ApiError, getUser, getUserRoutes } from "@/lib/api";
-import type { RouteListItem, User } from "@/lib/types";
+import { UserRoutesList } from "@/components/route/UserRoutesList";
+import { ApiError, getUser } from "@/lib/api";
+import type { User } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -38,13 +38,6 @@ export default async function ProfilePage({
   const user = await loadProfile(params.username);
   if (!user) notFound();
 
-  let routes: RouteListItem[] = [];
-  try {
-    routes = (await getUserRoutes(params.username)).results;
-  } catch {
-    routes = [];
-  }
-
   return (
     <div className="container py-8">
       <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
@@ -73,15 +66,7 @@ export default async function ProfilePage({
       {user.bio && <p className="mb-6 max-w-2xl text-sm">{user.bio}</p>}
 
       <h2 className="mb-4 text-xl font-semibold">Routes</h2>
-      {routes.length === 0 ? (
-        <p className="text-muted-foreground">No public routes yet.</p>
-      ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {routes.map((route) => (
-            <RouteCard key={route.id} route={route} />
-          ))}
-        </div>
-      )}
+      <UserRoutesList username={user.username} />
     </div>
   );
 }

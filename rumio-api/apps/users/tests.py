@@ -87,3 +87,14 @@ class ProfileTests(APITestCase):
             format="json",
         )
         self.assertEqual(resp.status_code, 400)
+
+    def test_email_only_visible_to_owner(self):
+        User.objects.create_user(
+            username="bob", email="bob@x.com", password="testpass123"
+        )
+        # alice (authenticated) sees her own email via /auth/me
+        me = self.client.get("/api/auth/me/")
+        self.assertEqual(me.data["email"], "a@x.com")
+        # but bob's public profile does not leak his email
+        bob = self.client.get("/api/users/bob/")
+        self.assertIsNone(bob.data["email"])

@@ -237,6 +237,22 @@ class RouteAPITests(APITestCase):
         )
         self.assertEqual(resp.status_code, 403)
 
+    def test_search_matches_description(self):
+        self.authenticate()
+        self.client.post(
+            "/api/routes/",
+            {
+                "title": "Morning loop",
+                "description": "Passes a hidden waterfall in the gorge.",
+                "activity_type": "hiking",
+                "gpx_file": gpx_upload(),
+            },
+            format="multipart",
+        )
+        # Word only present in the description.
+        resp = self.client.get("/api/routes/?search=waterfall")
+        self.assertEqual(resp.data["count"], 1)
+
     def test_distance_range_filter(self):
         self.authenticate()
         rid = self._create_route("Rangey")  # ~ a few km from SAMPLE_GPX

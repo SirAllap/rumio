@@ -45,7 +45,9 @@ class RouteViewSet(viewsets.ModelViewSet):
 
         search = params.get("search")
         if search:
-            qs = qs.filter(title__icontains=search)
+            qs = qs.filter(
+                Q(title__icontains=search) | Q(description__icontains=search)
+            )
 
         # Numeric range filters (ignored when not parseable).
         for param, lookup in (

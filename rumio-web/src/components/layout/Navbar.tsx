@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Mountain, Plus } from "lucide-react";
 
+import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth";
 
@@ -29,6 +30,8 @@ export function Navbar() {
           <Link href="/challenges" className="px-2 text-sm font-medium hover:text-primary">
             Challenges
           </Link>
+
+          <ThemeToggle />
 
           {!loading && user ? (
             <>

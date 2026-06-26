@@ -104,6 +104,23 @@ else:
 
 AUTH_USER_MODEL = "users.User"
 
+# --- Cache ---
+# Throttling stores counters in the cache. In production set REDIS_URL so limits
+# are shared and accurate across gunicorn workers; otherwise fall back to
+# per-process local memory (fine for a single worker / development).
+REDIS_URL = env("REDIS_URL", default="")
+if REDIS_URL:
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.redis.RedisCache",
+            "LOCATION": REDIS_URL,
+        }
+    }
+else:
+    CACHES = {
+        "default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}
+    }
+
 # Hard caps on uploaded file sizes (bytes) to avoid memory-exhaustion DoS.
 MAX_GPX_UPLOAD_BYTES = env.int("MAX_GPX_UPLOAD_BYTES", default=10 * 1024 * 1024)
 MAX_PHOTO_UPLOAD_BYTES = env.int("MAX_PHOTO_UPLOAD_BYTES", default=8 * 1024 * 1024)

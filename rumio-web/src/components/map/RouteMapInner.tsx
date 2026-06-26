@@ -20,7 +20,8 @@ export default function RouteMapInner({ route }: { route: RouteDetail }) {
     [route.path.coordinates]
   );
 
-  const bounds = useMemo<LatLngBoundsExpression>(() => {
+  const bounds = useMemo<LatLngBoundsExpression | null>(() => {
+    if (positions.length === 0) return null;
     const lats = positions.map((p) => (p as [number, number])[0]);
     const lngs = positions.map((p) => (p as [number, number])[1]);
     return [
@@ -30,6 +31,14 @@ export default function RouteMapInner({ route }: { route: RouteDetail }) {
   }, [positions]);
 
   const waypoints = route.waypoints ?? [];
+
+  if (!bounds) {
+    return (
+      <div className="flex h-full w-full items-center justify-center text-sm text-muted-foreground">
+        No track data to display.
+      </div>
+    );
+  }
 
   return (
     <MapContainer bounds={bounds} scrollWheelZoom className="h-full w-full">

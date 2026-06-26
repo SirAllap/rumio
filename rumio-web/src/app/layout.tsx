@@ -18,6 +18,9 @@ const geistMono = localFont({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(
+    process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"
+  ),
   title: {
     default: "Rumio — Discover and share outdoor GPS routes",
     template: "%s · Rumio",

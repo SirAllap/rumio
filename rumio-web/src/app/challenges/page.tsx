@@ -10,13 +10,15 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { joinChallenge, listChallenges } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type { Challenge } from "@/lib/types";
-import { ACTIVITY_LABELS } from "@/lib/utils";
+import { ACTIVITY_LABELS, formatApiError } from "@/lib/utils";
 
 export default function ChallengesPage() {
   const { user } = useAuth();
   const router = useRouter();
   const [challenges, setChallenges] = useState<Challenge[]>([]);
   const [loading, setLoading] = useState(true);
+  const [joining, setJoining] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     listChallenges()
@@ -30,6 +32,8 @@ export default function ChallengesPage() {
       router.push("/login");
       return;
     }
+    setError(null);
+    setJoining(id);
     try {
       await joinChallenge(id);
       setChallenges((prev) =>
@@ -39,8 +43,10 @@ export default function ChallengesPage() {
             : c
         )
       );
-    } catch {
-      /* ignore */
+    } catch (err) {
+      setError(formatApiError(err, "Could not join the challenge."));
+    } finally {
+      setJoining(null);
     }
   }
 
@@ -52,6 +58,8 @@ export default function ChallengesPage() {
       <p className="mb-6 text-sm text-muted-foreground">
         Join a challenge and complete routes to make progress.
       </p>
+
+      {error && <p className="mb-4 text-sm text-destructive">{error}</p>}
 
       {loading ? (
         <p className="text-muted-foreground">Loading…</p>
@@ -80,10 +88,14 @@ export default function ChallengesPage() {
                 <Button
                   className="w-full"
                   variant={c.joined ? "outline" : "default"}
-                  disabled={c.joined}
+                  disabled={c.joined || joining === c.id}
                   onClick={() => join(c.id)}
                 >
-                  {c.joined ? "Joined" : "Join challenge"}
+                  {c.joined
+                    ? "Joined"
+                    : joining === c.id
+                      ? "Joining…"
+                      : "Join challenge"}
                 </Button>
               </CardContent>
             </Card>

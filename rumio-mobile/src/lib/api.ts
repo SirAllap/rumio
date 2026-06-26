@@ -239,8 +239,10 @@ export const changePassword = (old_password: string, new_password: string) =>
     auth: true,
   });
 
+// Authenticated so is_following reflects the current viewer (token attached
+// when present; works anonymously too).
 export const getUser = (username: string) =>
-  apiFetch<User>(`/api/users/${username}/`);
+  apiFetch<User>(`/api/users/${username}/`, { auth: true });
 
 export const followUser = (username: string) =>
   apiFetch<void>(`/api/users/${username}/follow/`, { method: "POST", auth: true });

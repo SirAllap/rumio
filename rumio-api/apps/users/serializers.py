@@ -32,6 +32,8 @@ class UserSerializer(serializers.ModelSerializer):
     # Email is private: only returned to the account owner, never on public
     # profile / followers / following responses.
     email = serializers.SerializerMethodField()
+    # Whether the authenticated viewer follows this user.
+    is_following = serializers.SerializerMethodField()
 
     class Meta:
         model = User
@@ -46,6 +48,7 @@ class UserSerializer(serializers.ModelSerializer):
             "routes_count",
             "followers_count",
             "following_count",
+            "is_following",
         )
         read_only_fields = ("id", "created_at")
 
@@ -54,6 +57,12 @@ class UserSerializer(serializers.ModelSerializer):
         if request and request.user.is_authenticated and request.user.pk == obj.pk:
             return obj.email
         return None
+
+    def get_is_following(self, obj) -> bool:
+        request = self.context.get("request")
+        if not request or not request.user.is_authenticated:
+            return False
+        return obj.followers.filter(follower=request.user).exists()
 
 
 class ProfileUpdateSerializer(serializers.ModelSerializer):

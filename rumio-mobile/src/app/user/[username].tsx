@@ -27,6 +27,7 @@ export default function UserProfileScreen() {
     Promise.all([getUser(username), getUserRoutes(username)])
       .then(([u, r]) => {
         setProfile(u);
+        setFollowing(u.is_following);
         setRoutes(r.results);
       })
       .catch(() => setProfile(null))

@@ -35,6 +35,9 @@ export function Navbar() {
               <Button size="sm" onClick={() => router.push("/routes/new")}>
                 <Plus className="h-4 w-4" /> Upload
               </Button>
+              <Link href="/saved" className="hidden px-2 text-sm font-medium hover:text-primary sm:inline">
+                Saved
+              </Link>
               <Link
                 href={`/profile/${user.username}`}
                 className="px-2 text-sm font-medium hover:text-primary"

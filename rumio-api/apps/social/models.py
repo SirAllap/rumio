@@ -44,6 +44,22 @@ class Follow(models.Model):
         unique_together = ("follower", "following")
 
 
+class Saved(models.Model):
+    """A user bookmarking a route to find later."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="saved_routes"
+    )
+    route = models.ForeignKey(
+        Route, on_delete=models.CASCADE, related_name="saves"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ("user", "route")
+        ordering = ["-created_at"]
+
+
 class Download(models.Model):
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,

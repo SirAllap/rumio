@@ -152,6 +152,12 @@ export const postComment = (id: number, body: string) =>
     auth: true,
   });
 
+export const saveRoute = (id: number) =>
+  apiFetch<void>(`/api/routes/${id}/save/`, { method: "POST", auth: true });
+
+export const unsaveRoute = (id: number) =>
+  apiFetch<void>(`/api/routes/${id}/save/`, { method: "DELETE", auth: true });
+
 export const deleteComment = (commentId: number) =>
   apiFetch<void>(`/api/comments/${commentId}/`, { method: "DELETE", auth: true });
 

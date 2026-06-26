@@ -18,7 +18,9 @@ import {
   getRoute,
   likeRoute,
   postComment,
+  saveRoute,
   unlikeRoute,
+  unsaveRoute,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatDistance, formatDuration } from "@/lib/format";
@@ -32,6 +34,7 @@ export default function RouteDetailScreen() {
   const [loading, setLoading] = useState(true);
   const [liked, setLiked] = useState(false);
   const [likes, setLikes] = useState(0);
+  const [saved, setSaved] = useState(false);
   const [comments, setComments] = useState<Comment[]>([]);
   const [body, setBody] = useState("");
 
@@ -41,6 +44,7 @@ export default function RouteDetailScreen() {
         setRoute(r);
         setLiked(r.is_liked);
         setLikes(r.likes_count);
+        setSaved(r.is_saved);
       })
       .catch(() => setRoute(null))
       .finally(() => setLoading(false));
@@ -60,6 +64,20 @@ export default function RouteDetailScreen() {
     } catch {
       setLiked(!next);
       setLikes((n) => n + (next ? -1 : 1));
+    }
+  }
+
+  async function toggleSave() {
+    if (!user) {
+      router.push("/login");
+      return;
+    }
+    const next = !saved;
+    setSaved(next);
+    try {
+      await (next ? saveRoute(Number(id)) : unsaveRoute(Number(id)));
+    } catch {
+      setSaved(!next);
     }
   }
 
@@ -139,14 +157,24 @@ export default function RouteDetailScreen() {
           <Text style={styles.author}>by {route.user}</Text>
         </Pressable>
 
-        <Pressable style={styles.likeBtn} onPress={toggleLike}>
-          <Ionicons
-            name={liked ? "heart" : "heart-outline"}
-            size={20}
-            color={liked ? "#dc2626" : "#15803d"}
-          />
-          <Text style={styles.likeText}>{likes}</Text>
-        </Pressable>
+        <View style={styles.actionRow}>
+          <Pressable style={styles.likeBtn} onPress={toggleLike}>
+            <Ionicons
+              name={liked ? "heart" : "heart-outline"}
+              size={20}
+              color={liked ? "#dc2626" : "#15803d"}
+            />
+            <Text style={styles.likeText}>{likes}</Text>
+          </Pressable>
+          <Pressable style={styles.likeBtn} onPress={toggleSave}>
+            <Ionicons
+              name={saved ? "bookmark" : "bookmark-outline"}
+              size={20}
+              color="#15803d"
+            />
+            <Text style={styles.likeText}>{saved ? "Saved" : "Save"}</Text>
+          </Pressable>
+        </View>
 
         <View style={styles.statsRow}>
           <Stat icon="navigate-outline" label="Distance" value={formatDistance(route.distance_km)} />
@@ -233,11 +261,11 @@ const styles = StyleSheet.create({
   statLabel: { fontSize: 12, color: "#6b7280", marginTop: 2 },
   statValue: { fontSize: 16, fontWeight: "700", color: "#111827" },
   description: { marginTop: 12, fontSize: 14, lineHeight: 20, color: "#374151" },
+  actionRow: { flexDirection: "row", gap: 10, marginTop: 8 },
   likeBtn: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    marginTop: 8,
     alignSelf: "flex-start",
     borderWidth: 1,
     borderColor: "#e5e7eb",

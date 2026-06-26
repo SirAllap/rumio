@@ -247,6 +247,19 @@ class RouteAPITests(APITestCase):
         self.assertEqual(high.data["count"], 1)
         self.assertEqual(high.data["results"][0]["id"], rid)
 
+    def test_save_and_list_saved(self):
+        self.authenticate()
+        rid = self._create_route("Saveme")
+        save = self.client.post(f"/api/routes/{rid}/save/")
+        self.assertEqual(save.status_code, 201)
+        detail = self.client.get(f"/api/routes/{rid}/")
+        self.assertTrue(detail.data["is_saved"])
+        saved = self.client.get("/api/routes/saved/")
+        self.assertEqual(saved.data["count"], 1)
+        # Unsave
+        self.client.delete(f"/api/routes/{rid}/save/")
+        self.assertEqual(self.client.get("/api/routes/saved/").data["count"], 0)
+
     def test_heatmap_returns_points(self):
         self.authenticate()
         self._create_route("H")

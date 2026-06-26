@@ -1,7 +1,10 @@
 from django.contrib.gis.geos import Point, Polygon
 from django.contrib.gis.measure import D
+from django.core.cache import cache
 from django.db.models import Count, Q
 from django.http import FileResponse, Http404
+
+_HEATMAP_CACHE_KEY = "route_heatmap_v1"
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnly
@@ -220,20 +223,30 @@ class RouteViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=["get"], permission_classes=[])
     def heatmap(self, request):
-        """Weighted points ([lat, lng, weight]) of public route start points.
+        """Weighted, grid-snapped points ([lat, lng, weight]) of public routes.
 
-        Weight is 1 + like count, so popular areas glow brighter.
+        Start points are rounded to a ~110 m grid (privacy — no exact trailhead
+        coords) and aggregated per cell (weight = sum of 1 + like count). The
+        result is cached since it changes slowly.
         """
+        cached = cache.get(_HEATMAP_CACHE_KEY)
+        if cached is not None:
+            return Response(cached)
+
         qs = (
             Route.objects.filter(is_public=True)
             .annotate(n_likes=Count("likes"))
-            .only("start_point")[:2000]
+            .only("start_point")[:5000]
         )
-        points = [
-            [r.start_point.y, r.start_point.x, 1 + r.n_likes]
-            for r in qs
-            if r.start_point
-        ]
+        cells: dict[tuple[float, float], int] = {}
+        for r in qs:
+            if not r.start_point:
+                continue
+            key = (round(r.start_point.y, 3), round(r.start_point.x, 3))
+            cells[key] = cells.get(key, 0) + 1 + r.n_likes
+
+        points = [[lat, lng, weight] for (lat, lng), weight in cells.items()]
+        cache.set(_HEATMAP_CACHE_KEY, points, 300)  # 5 minutes
         return Response(points)
 
     @action(detail=False, methods=["get"], permission_classes=[IsAuthenticated])

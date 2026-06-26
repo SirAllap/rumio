@@ -357,14 +357,17 @@ class RouteAPITests(APITestCase):
         self.assertEqual(self.client.get("/api/routes/saved/").data["count"], 0)
 
     def test_heatmap_returns_points(self):
+        from django.core.cache import cache
+
+        cache.clear()
         self.authenticate()
         self._create_route("H")
         self.client.credentials()  # anonymous — heatmap is public
         resp = self.client.get("/api/routes/heatmap/")
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(len(resp.data), 1)
-        # [lat, lng, weight]
-        self.assertAlmostEqual(resp.data[0][0], 37.31, places=1)
+        # [lat, lng, weight] — grid-snapped to 3 decimals
+        self.assertAlmostEqual(resp.data[0][0], 37.31, places=2)
         self.assertEqual(resp.data[0][2], 1)
 
     def test_feed_shows_followed_users_routes(self):

@@ -184,8 +184,8 @@ export const gpxDownloadUrl = (id: number | string) =>
 export const getUser = (username: string) =>
   apiFetch<User>(`/api/users/${username}/`);
 
-export const getUserRoutes = (username: string) =>
-  apiFetch<Paginated<RouteListItem>>(`/api/users/${username}/routes/`);
+export const getUserRoutes = (username: string, page = 1) =>
+  apiFetch<Paginated<RouteListItem>>(`/api/users/${username}/routes/?page=${page}`);
 
 export const followUser = (username: string) =>
   apiFetch<void>(`/api/users/${username}/follow/`, { method: "POST", auth: true });

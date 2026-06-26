@@ -33,6 +33,16 @@ def gpx_upload(name="test.gpx"):
     return SimpleUploadedFile(name, SAMPLE_GPX.encode(), content_type="application/gpx+xml")
 
 
+def png_upload(name="img.png"):
+    from io import BytesIO
+
+    from PIL import Image
+
+    buf = BytesIO()
+    Image.new("RGB", (8, 8), (10, 20, 30)).save(buf, "PNG")
+    return SimpleUploadedFile(name, buf.getvalue(), content_type="image/png")
+
+
 class GPXParserTests(TestCase):
     def test_parse_metrics_and_geometry(self):
         parsed = parse_gpx(SAMPLE_GPX)
@@ -175,6 +185,38 @@ class RouteAPITests(APITestCase):
             )
         self.assertEqual(resp.status_code, 400)
         self.assertIn("gpx_file", resp.data)
+
+    def test_oversized_thumbnail_rejected(self):
+        from django.test import override_settings
+
+        self.authenticate()
+        with override_settings(MAX_PHOTO_UPLOAD_BYTES=10):
+            resp = self.client.post(
+                "/api/routes/",
+                {
+                    "title": "Thumb",
+                    "activity_type": "hiking",
+                    "gpx_file": gpx_upload(),
+                    "thumbnail": png_upload(),
+                },
+                format="multipart",
+            )
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn("thumbnail", resp.data)
+
+    def test_invalid_drawn_coordinates_rejected(self):
+        self.authenticate()
+        resp = self.client.post(
+            "/api/routes/",
+            {
+                "title": "Bad coords",
+                "activity_type": "hiking",
+                "path": [[200.0, 0.0], [0.0, 0.0]],  # lng out of range
+            },
+            format="json",
+        )
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn("path", resp.data)
 
     def test_create_requires_gpx_or_path(self):
         self.authenticate()

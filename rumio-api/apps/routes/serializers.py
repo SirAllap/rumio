@@ -6,7 +6,7 @@ from rest_framework_gis.fields import GeometryField
 from core.difficulty import calculate_difficulty
 from core.geo import metrics_from_coords
 from core.gpx import GPXParseError, parse_gpx
-from core.thumbnail import render_track_thumbnail
+from core.thumbnail import render_track_thumbnail, validate_image_size
 
 from .models import Route, RoutePhoto, Waypoint
 
@@ -46,10 +46,7 @@ class RoutePhotoSerializer(serializers.ModelSerializer):
         fields = ("id", "photo", "point", "user", "created_at")
 
     def validate_photo(self, value):
-        if value and value.size > settings.MAX_PHOTO_UPLOAD_BYTES:
-            mb = settings.MAX_PHOTO_UPLOAD_BYTES // (1024 * 1024)
-            raise serializers.ValidationError(f"Photo too large (max {mb} MB).")
-        return value
+        return validate_image_size(value)
 
 
 class RouteListSerializer(serializers.ModelSerializer):
@@ -177,6 +174,18 @@ class RouteCreateSerializer(serializers.ModelSerializer):
         if value and value.size > settings.MAX_GPX_UPLOAD_BYTES:
             mb = settings.MAX_GPX_UPLOAD_BYTES // (1024 * 1024)
             raise serializers.ValidationError(f"GPX file too large (max {mb} MB).")
+        return value
+
+    def validate_thumbnail(self, value):
+        return validate_image_size(value)
+
+    def validate_path(self, value):
+        for pair in value:
+            lng, lat = pair
+            if not (-180 <= lng <= 180) or not (-90 <= lat <= 90):
+                raise serializers.ValidationError(
+                    "Coordinates must be valid [lng, lat] within world bounds."
+                )
         return value
 
     def validate(self, attrs):

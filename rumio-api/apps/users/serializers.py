@@ -1,6 +1,8 @@
 from django.contrib.auth import get_user_model
 from rest_framework import serializers
 
+from core.thumbnail import validate_image_size
+
 User = get_user_model()
 
 
@@ -60,6 +62,9 @@ class ProfileUpdateSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
         fields = ("name", "bio", "avatar")
+
+    def validate_avatar(self, value):
+        return validate_image_size(value)
 
 
 class ChangePasswordSerializer(serializers.Serializer):

@@ -12,6 +12,8 @@ export default function RootLayout() {
         <Stack screenOptions={{ headerTintColor: "#15803d" }}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="route/[id]" options={{ title: "Route" }} />
+          <Stack.Screen name="settings" options={{ title: "Settings" }} />
+          <Stack.Screen name="user/[username]" options={{ title: "Profile" }} />
           <Stack.Screen name="login" options={{ title: "Log in" }} />
           <Stack.Screen name="register" options={{ title: "Sign up" }} />
         </Stack>

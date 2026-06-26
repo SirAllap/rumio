@@ -41,6 +41,9 @@ export function Navbar() {
               >
                 {user.username}
               </Link>
+              <Link href="/settings" className="px-2 text-sm font-medium hover:text-primary">
+                Settings
+              </Link>
               <Button size="sm" variant="ghost" onClick={logout}>
                 Log out
               </Button>

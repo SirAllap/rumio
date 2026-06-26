@@ -13,6 +13,7 @@ urlpatterns = [
     path("api/auth/", include("apps.users.auth_urls")),
     path("api/users/", include("apps.users.urls")),
     path("api/routes/", include("apps.routes.urls")),
+    path("api/", include("apps.social.urls")),
     path("api/challenges/", include("apps.challenges.urls")),
     # OpenAPI schema + Swagger UI
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),

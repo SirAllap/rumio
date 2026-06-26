@@ -174,6 +174,9 @@ export const postComment = (id: number, body: string) =>
     auth: true,
   });
 
+export const deleteComment = (commentId: number) =>
+  apiFetch<void>(`/api/comments/${commentId}/`, { method: "DELETE", auth: true });
+
 export const gpxDownloadUrl = (id: number | string) =>
   `${API_URL}/api/routes/${id}/gpx/`;
 
@@ -209,3 +212,13 @@ export const login = (data: { username: string; password: string }) =>
   apiFetch<AuthTokens>(`/api/auth/login/`, { method: "POST", body: data });
 
 export const getMe = () => apiFetch<User>(`/api/auth/me/`, { auth: true });
+
+export const updateMe = (data: FormData) =>
+  apiFetch<User>(`/api/auth/me/`, { method: "PATCH", body: data, auth: true });
+
+export const changePassword = (old_password: string, new_password: string) =>
+  apiFetch<void>(`/api/auth/password/`, {
+    method: "POST",
+    body: { old_password, new_password },
+    auth: true,
+  });

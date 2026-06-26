@@ -13,6 +13,7 @@ import {
 import MapView, { Marker, Polyline, type Region } from "react-native-maps";
 
 import {
+  deleteComment,
   getComments,
   getRoute,
   likeRoute,
@@ -59,6 +60,16 @@ export default function RouteDetailScreen() {
     } catch {
       setLiked(!next);
       setLikes((n) => n + (next ? -1 : 1));
+    }
+  }
+
+  async function removeComment(commentId: number) {
+    const prev = comments;
+    setComments((cs) => cs.filter((c) => c.id !== commentId));
+    try {
+      await deleteComment(commentId);
+    } catch {
+      setComments(prev);
     }
   }
 
@@ -124,7 +135,9 @@ export default function RouteDetailScreen() {
       )}
       <View style={styles.content}>
         <Text style={styles.title}>{route.title}</Text>
-        <Text style={styles.author}>by {route.user}</Text>
+        <Pressable onPress={() => router.push(`/user/${route.user}`)}>
+          <Text style={styles.author}>by {route.user}</Text>
+        </Pressable>
 
         <Pressable style={styles.likeBtn} onPress={toggleLike}>
           <Ionicons
@@ -165,7 +178,16 @@ export default function RouteDetailScreen() {
         </View>
         {comments.map((c) => (
           <View key={c.id} style={styles.comment}>
-            <Text style={styles.commentUser}>{c.user}</Text>
+            <View style={styles.commentHead}>
+              <Pressable onPress={() => router.push(`/user/${c.user}`)}>
+                <Text style={styles.commentUser}>{c.user}</Text>
+              </Pressable>
+              {user?.username === c.user && (
+                <Pressable onPress={() => removeComment(c.id)}>
+                  <Ionicons name="trash-outline" size={16} color="#dc2626" />
+                </Pressable>
+              )}
+            </View>
             <Text style={styles.commentBody}>{c.body}</Text>
           </View>
         ))}
@@ -249,6 +271,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     padding: 10,
   },
+  commentHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   commentUser: { fontWeight: "700", fontSize: 13, color: "#111827" },
   commentBody: { fontSize: 14, color: "#374151", marginTop: 2 },
 });

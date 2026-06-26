@@ -64,9 +64,14 @@ export default function ProfileScreen() {
             <Text style={styles.count}>{user.followers_count} followers</Text>
             <Text style={styles.count}>{user.following_count} following</Text>
           </View>
-          <Pressable style={styles.logout} onPress={logout}>
-            <Text style={styles.logoutText}>Log out</Text>
-          </Pressable>
+          <View style={styles.headerActions}>
+            <Pressable style={styles.editBtn} onPress={() => router.push("/settings")}>
+              <Text style={styles.editText}>Edit profile</Text>
+            </Pressable>
+            <Pressable style={styles.logout} onPress={logout}>
+              <Text style={styles.logoutText}>Log out</Text>
+            </Pressable>
+          </View>
           <Text style={styles.sectionTitle}>My routes</Text>
         </View>
       }
@@ -93,7 +98,16 @@ const styles = StyleSheet.create({
   handle: { color: "#6b7280" },
   counts: { flexDirection: "row", gap: 16, marginTop: 6 },
   count: { color: "#4b5563", fontSize: 13 },
-  logout: { marginTop: 10 },
+  headerActions: { flexDirection: "row", gap: 16, marginTop: 12, alignItems: "center" },
+  editBtn: {
+    borderWidth: 1,
+    borderColor: "#15803d",
+    borderRadius: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+  },
+  editText: { color: "#15803d", fontWeight: "600" },
+  logout: {},
   logoutText: { color: "#dc2626", fontWeight: "600" },
   sectionTitle: {
     alignSelf: "flex-start",

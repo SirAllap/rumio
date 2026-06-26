@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { getComments, postComment } from "@/lib/api";
+import { deleteComment, getComments, postComment } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type { Comment } from "@/lib/types";
 
@@ -29,6 +29,16 @@ export function CommentSection({ routeId }: { routeId: number }) {
       setBody("");
     } finally {
       setPending(false);
+    }
+  }
+
+  async function removeComment(id: number) {
+    const prev = comments;
+    setComments((cs) => cs.filter((c) => c.id !== id));
+    try {
+      await deleteComment(id);
+    } catch {
+      setComments(prev); // restore on failure
     }
   }
 
@@ -63,9 +73,19 @@ export function CommentSection({ routeId }: { routeId: number }) {
               <Link href={`/profile/${c.user}`} className="font-medium">
                 {c.user}
               </Link>
-              <span className="text-xs text-muted-foreground">
-                {new Date(c.created_at).toLocaleDateString()}
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-muted-foreground">
+                  {new Date(c.created_at).toLocaleDateString()}
+                </span>
+                {user?.username === c.user && (
+                  <button
+                    onClick={() => removeComment(c.id)}
+                    className="text-xs text-destructive hover:underline"
+                  >
+                    Delete
+                  </button>
+                )}
+              </div>
             </div>
             <p className="mt-1 text-sm">{c.body}</p>
           </li>

@@ -152,6 +152,9 @@ export const postComment = (id: number, body: string) =>
     auth: true,
   });
 
+export const deleteComment = (commentId: number) =>
+  apiFetch<void>(`/api/comments/${commentId}/`, { method: "DELETE", auth: true });
+
 export const listChallenges = () =>
   apiFetch<Paginated<Challenge>>(`/api/challenges/`);
 
@@ -170,6 +173,25 @@ export const login = (data: { username: string; password: string }) =>
   apiFetch<AuthTokens>(`/api/auth/login/`, { method: "POST", body: data });
 
 export const getMe = () => apiFetch<User>(`/api/auth/me/`, { auth: true });
+
+export const updateMe = (data: { name?: string; bio?: string }) =>
+  apiFetch<User>(`/api/auth/me/`, { method: "PATCH", body: data, auth: true });
+
+export const changePassword = (old_password: string, new_password: string) =>
+  apiFetch<void>(`/api/auth/password/`, {
+    method: "POST",
+    body: { old_password, new_password },
+    auth: true,
+  });
+
+export const getUser = (username: string) =>
+  apiFetch<User>(`/api/users/${username}/`);
+
+export const followUser = (username: string) =>
+  apiFetch<void>(`/api/users/${username}/follow/`, { method: "POST", auth: true });
+
+export const unfollowUser = (username: string) =>
+  apiFetch<void>(`/api/users/${username}/follow/`, { method: "DELETE", auth: true });
 
 export const getUserRoutes = (username: string) =>
   apiFetch<Paginated<RouteListItem>>(`/api/users/${username}/routes/`);

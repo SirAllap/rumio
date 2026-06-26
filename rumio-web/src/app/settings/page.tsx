@@ -1,0 +1,129 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { ApiError, changePassword, updateMe } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+
+export default function SettingsPage() {
+  const { user, loading, refreshUser } = useAuth();
+  const router = useRouter();
+
+  const [name, setName] = useState("");
+  const [bio, setBio] = useState("");
+  const [profileMsg, setProfileMsg] = useState<string | null>(null);
+  const [pwMsg, setPwMsg] = useState<string | null>(null);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [savingPw, setSavingPw] = useState(false);
+
+  useEffect(() => {
+    if (!loading && !user) router.replace("/login?next=/settings");
+    if (user) {
+      setName(user.name ?? "");
+      setBio(user.bio ?? "");
+    }
+  }, [loading, user, router]);
+
+  if (loading || !user) return null;
+
+  async function saveProfile(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setProfileMsg(null);
+    setSavingProfile(true);
+    try {
+      const formEl = e.currentTarget;
+      const form = new FormData();
+      form.set("name", name);
+      form.set("bio", bio);
+      const avatar = (formEl.elements.namedItem("avatar") as HTMLInputElement)?.files?.[0];
+      if (avatar) form.set("avatar", avatar);
+      await updateMe(form);
+      await refreshUser();
+      setProfileMsg("Profile saved.");
+    } catch {
+      setProfileMsg("Could not save profile.");
+    } finally {
+      setSavingProfile(false);
+    }
+  }
+
+  async function savePassword(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setPwMsg(null);
+    setSavingPw(true);
+    const formEl = e.currentTarget;
+    const oldP = (formEl.elements.namedItem("old") as HTMLInputElement).value;
+    const newP = (formEl.elements.namedItem("new") as HTMLInputElement).value;
+    try {
+      await changePassword(oldP, newP);
+      setPwMsg("Password changed.");
+      formEl.reset();
+    } catch (err) {
+      if (err instanceof ApiError && err.data && typeof err.data === "object") {
+        setPwMsg(Object.values(err.data as Record<string, unknown>).flat().join(" "));
+      } else {
+        setPwMsg("Could not change password.");
+      }
+    } finally {
+      setSavingPw(false);
+    }
+  }
+
+  return (
+    <div className="container max-w-2xl space-y-6 py-8">
+      <Card>
+        <CardHeader>
+          <CardTitle>Edit profile</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={saveProfile} className="space-y-4">
+            <div>
+              <Label htmlFor="name">Name</Label>
+              <Input id="name" value={name} onChange={(e) => setName(e.target.value)} />
+            </div>
+            <div>
+              <Label htmlFor="bio">Bio</Label>
+              <Textarea id="bio" value={bio} onChange={(e) => setBio(e.target.value)} />
+            </div>
+            <div>
+              <Label htmlFor="avatar">Avatar</Label>
+              <Input id="avatar" name="avatar" type="file" accept="image/*" />
+            </div>
+            {profileMsg && <p className="text-sm text-muted-foreground">{profileMsg}</p>}
+            <Button type="submit" disabled={savingProfile}>
+              {savingProfile ? "Saving…" : "Save profile"}
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Change password</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={savePassword} className="space-y-4">
+            <div>
+              <Label htmlFor="old">Current password</Label>
+              <Input id="old" name="old" type="password" required autoComplete="current-password" />
+            </div>
+            <div>
+              <Label htmlFor="new">New password</Label>
+              <Input id="new" name="new" type="password" required minLength={8} autoComplete="new-password" />
+            </div>
+            {pwMsg && <p className="text-sm text-muted-foreground">{pwMsg}</p>}
+            <Button type="submit" disabled={savingPw}>
+              {savingPw ? "Saving…" : "Change password"}
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

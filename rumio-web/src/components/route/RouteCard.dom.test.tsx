@@ -11,6 +11,7 @@ const route: RouteListItem = {
   activity_type: "hiking",
   difficulty: "moderate",
   route_type: "loop",
+  tags: ["dog_friendly", "scenic"],
   distance_km: 0.479,
   elevation_gain_m: 30,
   duration_min: 75,

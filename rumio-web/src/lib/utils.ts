@@ -44,6 +44,25 @@ export const DIFFICULTY_LABELS: Record<string, string> = {
   very_hard: "Very hard",
 };
 
+export const ROUTE_TAGS: Record<string, string> = {
+  dog_friendly: "Dog-friendly",
+  kid_friendly: "Kid-friendly",
+  wheelchair: "Wheelchair-friendly",
+  paved: "Paved",
+  forest: "Forest",
+  waterfall: "Waterfall",
+  lake: "Lake",
+  river: "River",
+  coastal: "Coastal",
+  mountain: "Mountain",
+  scenic: "Scenic views",
+  wildlife: "Wildlife",
+  historic: "Historic",
+  camping: "Camping",
+  swimming: "Swimming",
+  no_shade: "No shade",
+};
+
 export const ROUTE_TYPE_LABELS: Record<string, string> = {
   loop: "Loop",
   out_and_back: "Out & back",

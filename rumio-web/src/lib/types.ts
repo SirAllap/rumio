@@ -34,6 +34,7 @@ export interface RouteListItem {
   activity_type: string;
   difficulty: string;
   route_type: string;
+  tags: string[];
   distance_km: number;
   elevation_gain_m: number;
   duration_min: number;

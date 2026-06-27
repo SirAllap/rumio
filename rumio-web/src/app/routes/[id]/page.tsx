@@ -20,6 +20,7 @@ import type { RouteDetail } from "@/lib/types";
 import {
   ACTIVITY_LABELS,
   DIFFICULTY_LABELS,
+  ROUTE_TAGS,
   ROUTE_TYPE_LABELS,
   formatDistance,
   formatElevation,
@@ -103,6 +104,15 @@ export default async function RoutePage({
               <StarRatingDisplay value={route.rating_avg} count={route.reviews_count} />
             )}
           </div>
+          {route.tags.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {route.tags.map((t) => (
+                <Badge key={t} variant="secondary">
+                  {ROUTE_TAGS[t] ?? t}
+                </Badge>
+              ))}
+            </div>
+          )}
         </div>
         <div className="flex flex-wrap gap-2">
           <RouteOwnerActions routeId={route.id} owner={route.user} />

@@ -29,6 +29,7 @@ export interface RouteListItem {
   activity_type: string;
   difficulty: string;
   route_type: string;
+  tags: string[];
   distance_km: number;
   elevation_gain_m: number;
   duration_min: number;
@@ -99,6 +100,7 @@ export interface RouteFilters {
   activity_type?: string;
   difficulty?: string;
   route_type?: string;
+  tags?: string;
   search?: string;
   min_distance?: number;
   max_distance?: number;
@@ -115,6 +117,25 @@ export const ACTIVITY_LABELS: Record<string, string> = {
   trail_running: "Trail running",
   mountain_biking: "Mountain biking",
   walking: "Walking",
+};
+
+export const ROUTE_TAGS: Record<string, string> = {
+  dog_friendly: "Dog-friendly",
+  kid_friendly: "Kid-friendly",
+  wheelchair: "Wheelchair-friendly",
+  paved: "Paved",
+  forest: "Forest",
+  waterfall: "Waterfall",
+  lake: "Lake",
+  river: "River",
+  coastal: "Coastal",
+  mountain: "Mountain",
+  scenic: "Scenic views",
+  wildlife: "Wildlife",
+  historic: "Historic",
+  camping: "Camping",
+  swimming: "Swimming",
+  no_shade: "No shade",
 };
 
 export const ROUTE_TYPE_LABELS: Record<string, string> = {

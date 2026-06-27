@@ -59,6 +59,13 @@ class RouteViewSet(viewsets.ModelViewSet):
         if route_type:
             qs = qs.filter(route_type=route_type)
 
+        # tags=slug or tags=a,b → routes that have all of the given tags.
+        tags = params.get("tags")
+        if tags:
+            wanted = [t for t in tags.split(",") if t]
+            if wanted:
+                qs = qs.filter(tags__contains=wanted)
+
         search = params.get("search")
         if search:
             qs = qs.filter(

@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.contrib.gis.db import models as gis_models
+from django.contrib.postgres.fields import ArrayField
 from django.db import models
 
 from core.difficulty import DIFFICULTY_CHOICES
@@ -17,6 +18,27 @@ class RouteType(models.TextChoices):
     LOOP = "loop", "Loop"
     OUT_AND_BACK = "out_and_back", "Out & back"
     POINT_TO_POINT = "point_to_point", "Point to point"
+
+
+# Curated feature/accessibility tags (slug → label), AllTrails-style.
+ROUTE_TAGS = {
+    "dog_friendly": "Dog-friendly",
+    "kid_friendly": "Kid-friendly",
+    "wheelchair": "Wheelchair-friendly",
+    "paved": "Paved",
+    "forest": "Forest",
+    "waterfall": "Waterfall",
+    "lake": "Lake",
+    "river": "River",
+    "coastal": "Coastal",
+    "mountain": "Mountain",
+    "scenic": "Scenic views",
+    "wildlife": "Wildlife",
+    "historic": "Historic",
+    "camping": "Camping",
+    "swimming": "Swimming",
+    "no_shade": "No shade",
+}
 
 
 class Route(models.Model):
@@ -38,6 +60,10 @@ class Route(models.Model):
     # Loop / out-and-back / point-to-point, classified from the geometry.
     route_type = models.CharField(
         max_length=20, choices=RouteType.choices, blank=True
+    )
+    # Curated feature/accessibility tag slugs (see ROUTE_TAGS).
+    tags = ArrayField(
+        models.CharField(max_length=30), default=list, blank=True
     )
 
     # Metrics computed from the GPX on upload.

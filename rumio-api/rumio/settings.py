@@ -155,7 +155,8 @@ MEDIA_ROOT = BASE_DIR / "media"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # --- Storage (local by default, Cloudflare R2-ready) ---
-if env("USE_R2"):
+USE_R2 = env("USE_R2")
+if USE_R2:
     STORAGES = {
         "default": {
             "BACKEND": "storages.backends.s3.S3Storage",

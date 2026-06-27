@@ -3,7 +3,7 @@ import { Image } from "expo-image";
 import { Link } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
-import { formatDistance, formatDuration } from "@/lib/format";
+import { formatDistance, formatDuration, formatElevation } from "@/lib/format";
 import { DIFFICULTY_LABELS, type RouteListItem } from "@/lib/types";
 
 export function RouteCard({ route }: { route: RouteListItem }) {
@@ -30,7 +30,7 @@ export function RouteCard({ route }: { route: RouteListItem }) {
               <Ionicons name="navigate-outline" size={13} /> {formatDistance(route.distance_km)}
             </Text>
             <Text style={styles.stat}>
-              <Ionicons name="trending-up-outline" size={13} /> {route.elevation_gain_m} m
+              <Ionicons name="trending-up-outline" size={13} /> {formatElevation(route.elevation_gain_m)}
             </Text>
             <Text style={styles.stat}>
               <Ionicons name="time-outline" size={13} /> {formatDuration(route.duration_min)}

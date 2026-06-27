@@ -15,7 +15,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ApiError, getRoute, gpxDownloadUrl } from "@/lib/api";
 import type { RouteDetail } from "@/lib/types";
-import { ACTIVITY_LABELS, DIFFICULTY_LABELS } from "@/lib/utils";
+import {
+  ACTIVITY_LABELS,
+  DIFFICULTY_LABELS,
+  formatDistance,
+  formatElevation,
+} from "@/lib/utils";
 import { getWeather } from "@/lib/weather";
 
 async function loadRoute(id: string): Promise<RouteDetail | null> {
@@ -37,7 +42,9 @@ export async function generateMetadata({
 
   const description =
     route.description?.slice(0, 160) ||
-    `${route.distance_km} km · ${route.elevation_gain_m} m elevation gain · ${
+    `${formatDistance(route.distance_km)} · ${formatElevation(
+      route.elevation_gain_m
+    )} elevation gain · ${
       ACTIVITY_LABELS[route.activity_type] ?? route.activity_type
     }`;
 

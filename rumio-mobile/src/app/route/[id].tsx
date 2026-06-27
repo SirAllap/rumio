@@ -25,7 +25,7 @@ import {
   unsaveRoute,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { formatDistance, formatDuration } from "@/lib/format";
+import { formatDistance, formatDuration, formatElevation } from "@/lib/format";
 import { DIFFICULTY_LABELS, type Comment, type RouteDetail } from "@/lib/types";
 
 export default function RouteDetailScreen() {
@@ -180,7 +180,7 @@ export default function RouteDetailScreen() {
 
         <View style={styles.statsRow}>
           <Stat icon="navigate-outline" label="Distance" value={formatDistance(route.distance_km)} />
-          <Stat icon="trending-up-outline" label="Elevation" value={`${route.elevation_gain_m} m`} />
+          <Stat icon="trending-up-outline" label="Elevation" value={formatElevation(route.elevation_gain_m)} />
           <Stat icon="time-outline" label="Duration" value={formatDuration(route.duration_min)} />
           <Stat
             icon="speedometer-outline"

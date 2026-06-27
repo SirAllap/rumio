@@ -1,5 +1,6 @@
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import call_command
 from django.test import TestCase
 from rest_framework.test import APITestCase
 
@@ -424,3 +425,24 @@ class RouteAPITests(APITestCase):
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {login.data['access']}")
         resp = self.client.delete(f"/api/routes/{route_id}/")
         self.assertEqual(resp.status_code, 403)
+
+
+class SeedDemoCommandTests(TestCase):
+    def test_seed_is_idempotent_and_populates(self):
+        call_command("seed_demo")
+        User = get_user_model()
+        demo = User.objects.get(username="rumio_demo")
+        first_count = Route.objects.filter(user=demo).count()
+        self.assertEqual(first_count, 6)
+        # Every seeded route has computed metrics and a thumbnail.
+        for r in Route.objects.filter(user=demo):
+            self.assertGreater(r.distance_km, 0)
+            self.assertTrue(r.is_public)
+            self.assertTrue(r.thumbnail)
+        # A spread of difficulties (not all the same).
+        self.assertGreater(
+            len({r.difficulty for r in Route.objects.filter(user=demo)}), 1
+        )
+        # Re-running does not duplicate.
+        call_command("seed_demo")
+        self.assertEqual(Route.objects.filter(user=demo).count(), first_count)

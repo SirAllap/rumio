@@ -74,6 +74,13 @@ Create a superuser:
 docker compose exec api python manage.py createsuperuser
 ```
 
+Seed demo content (a demo user with six public routes, social activity and
+challenges) so the app isn't empty:
+
+```bash
+docker compose exec api python manage.py seed_demo
+```
+
 ## Main endpoints
 
 ```

@@ -36,6 +36,15 @@ then connect them with CORS.
 
 > First request after idle is slow (free-tier cold start) — that's expected.
 
+6. [ ] **(Optional) Seed demo content** so the live app isn't empty. In Render →
+       `rumio-api` → **Shell**:
+   ```bash
+   python manage.py seed_demo
+   ```
+   This adds a demo user with six public routes (real metrics + thumbnails),
+   some likes/comments/follows, and two challenges. It's idempotent; use
+   `--fresh` to reset the demo data.
+
 ---
 
 ## 2. Web → Vercel

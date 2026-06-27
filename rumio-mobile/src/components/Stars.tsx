@@ -1,0 +1,71 @@
+import { Ionicons } from "@expo/vector-icons";
+import { Pressable, Text, View } from "react-native";
+
+const AMBER = "#f59e0b";
+const GREY = "#d1d5db";
+
+/** Read-only star row with the numeric average and optional count. */
+export function StarsDisplay({
+  value,
+  count,
+  size = 14,
+}: {
+  value: number | null;
+  count?: number;
+  size?: number;
+}) {
+  if (value == null) {
+    return <Text style={{ fontSize: 12, color: "#9ca3af" }}>No ratings</Text>;
+  }
+  const rounded = Math.round(value);
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+      {[1, 2, 3, 4, 5].map((n) => (
+        <Ionicons
+          key={n}
+          name={n <= rounded ? "star" : "star-outline"}
+          size={size}
+          color={n <= rounded ? AMBER : GREY}
+        />
+      ))}
+      <Text style={{ fontSize: 12, color: "#4b5563", fontWeight: "600" }}>
+        {value.toFixed(1)}
+        {count != null ? ` (${count})` : ""}
+      </Text>
+    </View>
+  );
+}
+
+/** Tappable 1–5 star input. */
+export function StarsInput({
+  value,
+  onChange,
+  size = 32,
+  disabled,
+}: {
+  value: number;
+  onChange: (v: number) => void;
+  size?: number;
+  disabled?: boolean;
+}) {
+  return (
+    <View style={{ flexDirection: "row", gap: 6 }}>
+      {[1, 2, 3, 4, 5].map((n) => (
+        <Pressable
+          key={n}
+          disabled={disabled}
+          onPress={() => onChange(n)}
+          accessibilityRole="button"
+          accessibilityLabel={`${n} star${n > 1 ? "s" : ""}`}
+          accessibilityState={{ selected: value === n }}
+        >
+          <Ionicons
+            name={n <= value ? "star" : "star-outline"}
+            size={size}
+            color={n <= value ? AMBER : GREY}
+          />
+        </Pressable>
+      ))}
+    </View>
+  );
+}

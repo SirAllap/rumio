@@ -6,6 +6,7 @@ import type {
   Challenge,
   Comment,
   Paginated,
+  Review,
   RouteDetail,
   RouteFilters,
   RouteListItem,
@@ -194,6 +195,19 @@ export const postComment = (id: number, body: string) =>
     body: { body },
     auth: true,
   });
+
+export const getReviews = (id: number | string) =>
+  apiFetch<Review[]>(`/api/routes/${id}/reviews/`);
+
+export const postReview = (id: number, rating: number, body = "") =>
+  apiFetch<Review>(`/api/routes/${id}/reviews/`, {
+    method: "POST",
+    body: { rating, body },
+    auth: true,
+  });
+
+export const deleteReview = (id: number) =>
+  apiFetch<void>(`/api/routes/${id}/reviews/`, { method: "DELETE", auth: true });
 
 export const getSaved = (page = 1) =>
   apiFetch<Paginated<RouteListItem>>(`/api/routes/saved/?page=${page}`, { auth: true });

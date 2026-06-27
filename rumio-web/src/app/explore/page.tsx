@@ -167,6 +167,44 @@ export default function ExplorePage() {
         </div>
       </div>
 
+      <div className="mb-4 grid gap-3 sm:grid-cols-2">
+        <div>
+          <Label htmlFor="ordering">Sort by</Label>
+          <select
+            id="ordering"
+            className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+            onChange={(e) =>
+              setFilters((f) => ({ ...f, ordering: e.target.value || undefined }))
+            }
+          >
+            <option value="recent">Newest</option>
+            <option value="rating">Top rated</option>
+            <option value="popular">Most liked</option>
+            <option value="distance">Shortest</option>
+            <option value="-distance">Longest</option>
+            <option value="elevation">Most elevation</option>
+          </select>
+        </div>
+        <div>
+          <Label htmlFor="min_rating">Min rating</Label>
+          <select
+            id="min_rating"
+            className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+            onChange={(e) =>
+              setFilters((f) => ({
+                ...f,
+                min_rating: e.target.value ? Number(e.target.value) : undefined,
+              }))
+            }
+          >
+            <option value="">Any</option>
+            <option value="4">4+ stars</option>
+            <option value="3">3+ stars</option>
+            <option value="2">2+ stars</option>
+          </select>
+        </div>
+      </div>
+
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="h-[520px] overflow-hidden rounded-lg border lg:sticky lg:top-20">
           <RoutesMap routes={routes} onBoundsChange={onBoundsChange} />

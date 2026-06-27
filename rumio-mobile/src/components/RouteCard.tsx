@@ -3,6 +3,7 @@ import { Image } from "expo-image";
 import { Link } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
+import { StarsDisplay } from "@/components/Stars";
 import { formatDistance, formatDuration, formatElevation } from "@/lib/format";
 import { DIFFICULTY_LABELS, type RouteListItem } from "@/lib/types";
 
@@ -30,7 +31,12 @@ export function RouteCard({ route }: { route: RouteListItem }) {
           <Text style={styles.title} numberOfLines={1}>
             {route.title}
           </Text>
-          <Text style={styles.author}>by {route.user}</Text>
+          <View style={styles.authorRow}>
+            <Text style={styles.author}>by {route.user}</Text>
+            {route.rating_avg != null && (
+              <StarsDisplay value={route.rating_avg} count={route.rating_count} size={12} />
+            )}
+          </View>
           <View style={styles.stats}>
             <Text style={styles.stat}>
               <Ionicons name="navigate-outline" size={13} /> {formatDistance(route.distance_km)}
@@ -78,6 +84,7 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: 16, fontWeight: "700", color: "#111827" },
   author: { fontSize: 12, color: "#6b7280" },
+  authorRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
   stats: { flexDirection: "row", gap: 14, marginTop: 4 },
   stat: { fontSize: 13, color: "#4b5563" },
 });

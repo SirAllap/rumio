@@ -5,7 +5,7 @@ from rest_framework import serializers
 from rest_framework_gis.fields import GeometryField
 
 from core.difficulty import calculate_difficulty
-from core.geo import metrics_from_coords
+from core.geo import classify_route_type, metrics_from_coords
 from core.gpx import GPXParseError, parse_gpx
 from core.thumbnail import render_track_thumbnail, validate_image_size
 
@@ -80,6 +80,7 @@ class RouteListSerializer(serializers.ModelSerializer):
             "user",
             "activity_type",
             "difficulty",
+            "route_type",
             "distance_km",
             "elevation_gain_m",
             "duration_min",
@@ -118,6 +119,7 @@ class RouteDetailSerializer(serializers.ModelSerializer):
             "user",
             "activity_type",
             "difficulty",
+            "route_type",
             "distance_km",
             "elevation_gain_m",
             "duration_min",
@@ -245,9 +247,11 @@ class RouteCreateSerializer(serializers.ModelSerializer):
         # Reset the file pointer so Django can persist the original upload.
         gpx_file.seek(0)
 
+        coords = list(parsed.path.coords)
         route = Route.objects.create(
             user=self.context["request"].user,
             difficulty=calculate_difficulty(parsed.elevation_gain_m, parsed.distance_km),
+            route_type=classify_route_type(coords),
             distance_km=parsed.distance_km,
             elevation_gain_m=parsed.elevation_gain_m,
             duration_min=parsed.duration_min,
@@ -258,7 +262,7 @@ class RouteCreateSerializer(serializers.ModelSerializer):
             **validated_data,
         )
         if not route.thumbnail:
-            attach_track_thumbnail(route, list(parsed.path.coords))
+            attach_track_thumbnail(route, coords)
         return route
 
     def _create_from_path(self, drawn, validated_data):
@@ -271,6 +275,7 @@ class RouteCreateSerializer(serializers.ModelSerializer):
         route = Route.objects.create(
             user=self.context["request"].user,
             difficulty=calculate_difficulty(m["elevation_gain_m"], m["distance_km"]),
+            route_type=classify_route_type(coords),
             distance_km=m["distance_km"],
             elevation_gain_m=m["elevation_gain_m"],
             duration_min=m["duration_min"],

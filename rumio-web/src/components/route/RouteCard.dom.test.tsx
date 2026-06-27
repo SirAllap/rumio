@@ -10,6 +10,7 @@ const route: RouteListItem = {
   user: "david",
   activity_type: "hiking",
   difficulty: "moderate",
+  route_type: "loop",
   distance_km: 0.479,
   elevation_gain_m: 30,
   duration_min: 75,

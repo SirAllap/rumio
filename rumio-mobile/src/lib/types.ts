@@ -28,6 +28,7 @@ export interface RouteListItem {
   user: string;
   activity_type: string;
   difficulty: string;
+  route_type: string;
   distance_km: number;
   elevation_gain_m: number;
   duration_min: number;
@@ -97,6 +98,7 @@ export interface AuthTokens {
 export interface RouteFilters {
   activity_type?: string;
   difficulty?: string;
+  route_type?: string;
   search?: string;
   min_distance?: number;
   max_distance?: number;
@@ -113,6 +115,12 @@ export const ACTIVITY_LABELS: Record<string, string> = {
   trail_running: "Trail running",
   mountain_biking: "Mountain biking",
   walking: "Walking",
+};
+
+export const ROUTE_TYPE_LABELS: Record<string, string> = {
+  loop: "Loop",
+  out_and_back: "Out & back",
+  point_to_point: "Point to point",
 };
 
 export const DIFFICULTY_LABELS: Record<string, string> = {

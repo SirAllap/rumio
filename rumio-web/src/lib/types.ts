@@ -33,6 +33,7 @@ export interface RouteListItem {
   user: string;
   activity_type: string;
   difficulty: string;
+  route_type: string;
   distance_km: number;
   elevation_gain_m: number;
   duration_min: number;
@@ -124,6 +125,7 @@ export interface RouteFilters {
   radius_km?: number;
   activity_type?: string;
   difficulty?: string;
+  route_type?: string;
   search?: string;
   min_distance?: number;
   max_distance?: number;

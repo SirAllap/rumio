@@ -175,13 +175,14 @@ class RouteViewSet(viewsets.ModelViewSet):
     )
     def comments(self, request, pk=None):
         route = self.get_object()
+        ctx = self.get_serializer_context()
         if request.method == "POST":
-            serializer = CommentSerializer(data=request.data)
+            serializer = CommentSerializer(data=request.data, context=ctx)
             serializer.is_valid(raise_exception=True)
             serializer.save(user=request.user, route=route)
             return Response(serializer.data, status=status.HTTP_201_CREATED)
         qs = route.comments.all()
-        serializer = CommentSerializer(qs, many=True)
+        serializer = CommentSerializer(qs, many=True, context=ctx)
         return Response(serializer.data)
 
     @action(
@@ -192,12 +193,13 @@ class RouteViewSet(viewsets.ModelViewSet):
     def photos(self, request, pk=None):
         """List route photos, or add one (any authenticated user)."""
         route = self.get_object()
+        ctx = self.get_serializer_context()
         if request.method == "POST":
-            serializer = RoutePhotoSerializer(data=request.data)
+            serializer = RoutePhotoSerializer(data=request.data, context=ctx)
             serializer.is_valid(raise_exception=True)
             serializer.save(user=request.user, route=route)
             return Response(serializer.data, status=status.HTTP_201_CREATED)
-        serializer = RoutePhotoSerializer(route.photos.all(), many=True)
+        serializer = RoutePhotoSerializer(route.photos.all(), many=True, context=ctx)
         return Response(serializer.data)
 
     @action(
@@ -208,17 +210,18 @@ class RouteViewSet(viewsets.ModelViewSet):
     def waypoints(self, request, pk=None):
         """List waypoints, or add one (route owner only)."""
         route = self.get_object()
+        ctx = self.get_serializer_context()
         if request.method == "POST":
             if route.user_id != request.user.id:
                 return Response(
                     {"detail": "Only the route owner can add waypoints."},
                     status=status.HTTP_403_FORBIDDEN,
                 )
-            serializer = WaypointSerializer(data=request.data)
+            serializer = WaypointSerializer(data=request.data, context=ctx)
             serializer.is_valid(raise_exception=True)
             serializer.save(route=route)
             return Response(serializer.data, status=status.HTTP_201_CREATED)
-        serializer = WaypointSerializer(route.waypoints.all(), many=True)
+        serializer = WaypointSerializer(route.waypoints.all(), many=True, context=ctx)
         return Response(serializer.data)
 
     @action(detail=False, methods=["get"], permission_classes=[])

@@ -208,7 +208,7 @@ class RouteCreateSerializer(serializers.ModelSerializer):
         try:
             parsed = parse_gpx(gpx_file)
         except GPXParseError as exc:
-            raise serializers.ValidationError({"gpx_file": str(exc)})
+            raise serializers.ValidationError({"gpx_file": str(exc)}) from exc
         # Reset the file pointer so Django can persist the original upload.
         gpx_file.seek(0)
 
@@ -233,7 +233,7 @@ class RouteCreateSerializer(serializers.ModelSerializer):
         try:
             m = metrics_from_coords(coords)
         except ValueError as exc:
-            raise serializers.ValidationError({"path": str(exc)})
+            raise serializers.ValidationError({"path": str(exc)}) from exc
 
         route = Route.objects.create(
             user=self.context["request"].user,

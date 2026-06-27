@@ -3,14 +3,12 @@ from django.contrib.gis.measure import D
 from django.core.cache import cache
 from django.db.models import Count, Q
 from django.http import FileResponse, Http404
-
-_HEATMAP_CACHE_KEY = "route_heatmap_v1"
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnly
 from rest_framework.response import Response
 
-from apps.social.models import Comment, Download, Follow, Like, Saved
+from apps.social.models import Download, Follow, Like, Saved
 from apps.social.serializers import CommentSerializer
 
 from .models import Route
@@ -22,6 +20,8 @@ from .serializers import (
     RoutePhotoSerializer,
     WaypointSerializer,
 )
+
+_HEATMAP_CACHE_KEY = "route_heatmap_v1"
 
 
 class RouteViewSet(viewsets.ModelViewSet):

@@ -335,6 +335,26 @@ class RouteAPITests(APITestCase):
         resp = self.client.get("/api/routes/?search=waterfall")
         self.assertEqual(resp.data["count"], 1)
 
+    def test_condition_report_post_and_latest(self):
+        self.authenticate()
+        rid = self._create_route("Conditions")
+        post = self.client.post(
+            f"/api/routes/{rid}/conditions/",
+            {"status": "muddy", "note": "Boggy after the rain."},
+            format="json",
+        )
+        self.assertEqual(post.status_code, 201, post.data)
+        self.assertEqual(post.data["status_label"], "Muddy")
+        listed = self.client.get(f"/api/routes/{rid}/conditions/")
+        self.assertEqual(len(listed.data), 1)
+        detail = self.client.get(f"/api/routes/{rid}/").data
+        self.assertEqual(detail["latest_condition"]["status"], "muddy")
+        # Invalid status rejected.
+        bad = self.client.post(
+            f"/api/routes/{rid}/conditions/", {"status": "nope"}, format="json"
+        )
+        self.assertEqual(bad.status_code, 400)
+
     def test_tags_create_validate_and_filter(self):
         self.authenticate()
         # Valid tags accepted on create.

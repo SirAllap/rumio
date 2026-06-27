@@ -53,6 +53,36 @@ class Review(models.Model):
         ordering = ["-created_at"]
 
 
+class ConditionReport(models.Model):
+    """A timely trail-condition report (most-requested community feature)."""
+
+    class Status(models.TextChoices):
+        GOOD = "good", "Good / clear"
+        DRY = "dry", "Dry"
+        MUDDY = "muddy", "Muddy"
+        WET = "wet", "Wet"
+        SNOW = "snow", "Snow"
+        ICY = "icy", "Icy"
+        OVERGROWN = "overgrown", "Overgrown"
+        FLOODED = "flooded", "Flooded"
+        CLOSED = "closed", "Closed"
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="condition_reports",
+    )
+    route = models.ForeignKey(
+        Route, on_delete=models.CASCADE, related_name="conditions"
+    )
+    status = models.CharField(max_length=20, choices=Status.choices)
+    note = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+
 class Follow(models.Model):
     follower = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="following"

@@ -44,6 +44,18 @@ export const DIFFICULTY_LABELS: Record<string, string> = {
   very_hard: "Very hard",
 };
 
+export const CONDITION_LABELS: Record<string, string> = {
+  good: "Good / clear",
+  dry: "Dry",
+  muddy: "Muddy",
+  wet: "Wet",
+  snow: "Snow",
+  icy: "Icy",
+  overgrown: "Overgrown",
+  flooded: "Flooded",
+  closed: "Closed",
+};
+
 export const ROUTE_TAGS: Record<string, string> = {
   dog_friendly: "Dog-friendly",
   kid_friendly: "Kid-friendly",

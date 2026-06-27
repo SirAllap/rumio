@@ -22,7 +22,13 @@ from django.utils import timezone
 from apps.challenges.models import Challenge
 from apps.routes.models import Route
 from apps.routes.serializers import attach_track_thumbnail
-from apps.social.models import Comment, Follow, Like, Review
+from apps.social.models import (
+    Comment,
+    ConditionReport,
+    Follow,
+    Like,
+    Review,
+)
 from core.difficulty import calculate_difficulty
 from core.geo import classify_route_type
 from core.gpx import parse_gpx
@@ -236,6 +242,16 @@ class Command(BaseCommand):
                 Review.objects.get_or_create(
                     user=fan, route=route,
                     defaults={"rating": rating, "body": review_texts.get(fan.id, "")},
+                )
+
+        # A couple of trail-condition reports on the first two routes.
+        cond_routes = list(Route.objects.filter(user=owner).order_by("id")[:2])
+        cond_data = [("muddy", "Boggy in places after the recent rain."),
+                     ("good", "Clear and dry — great conditions today.")]
+        for route, (st, note) in zip(cond_routes, cond_data, strict=False):
+            if not route.conditions.exists():
+                ConditionReport.objects.create(
+                    user=users["summit_seeker"], route=route, status=st, note=note
                 )
 
         # Challenges.

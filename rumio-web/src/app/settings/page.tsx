@@ -8,8 +8,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { ApiError, changePassword, updateMe } from "@/lib/api";
+import { changePassword, updateMe } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { formatApiError } from "@/lib/utils";
 
 export default function SettingsPage() {
   const { user, loading, refreshUser } = useAuth();
@@ -46,8 +47,8 @@ export default function SettingsPage() {
       await updateMe(form);
       await refreshUser();
       setProfileMsg("Profile saved.");
-    } catch {
-      setProfileMsg("Could not save profile.");
+    } catch (err) {
+      setProfileMsg(formatApiError(err, "Could not save profile."));
     } finally {
       setSavingProfile(false);
     }
@@ -65,11 +66,7 @@ export default function SettingsPage() {
       setPwMsg("Password changed.");
       formEl.reset();
     } catch (err) {
-      if (err instanceof ApiError && err.data && typeof err.data === "object") {
-        setPwMsg(Object.values(err.data as Record<string, unknown>).flat().join(" "));
-      } else {
-        setPwMsg("Could not change password.");
-      }
+      setPwMsg(formatApiError(err, "Could not change password."));
     } finally {
       setSavingPw(false);
     }

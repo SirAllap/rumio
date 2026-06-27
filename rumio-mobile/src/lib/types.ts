@@ -15,6 +15,7 @@ export interface User {
   email?: string;
   avatar: string | null;
   bio: string;
+  created_at: string;
   routes_count: number;
   followers_count: number;
   following_count: number;

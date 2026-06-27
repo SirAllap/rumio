@@ -17,10 +17,12 @@ import {
   deleteComment,
   errorMessage,
   getComments,
+  getConditions,
   getReviews,
   getRoute,
   likeRoute,
   postComment,
+  postCondition,
   postReview,
   saveRoute,
   unlikeRoute,
@@ -30,10 +32,12 @@ import { useAuth } from "@/lib/auth";
 import { formatDistance, formatDuration, formatElevation } from "@/lib/format";
 import { StarsDisplay, StarsInput } from "@/components/Stars";
 import {
+  CONDITION_LABELS,
   DIFFICULTY_LABELS,
   ROUTE_TAGS,
   ROUTE_TYPE_LABELS,
   type Comment,
+  type ConditionReport,
   type Review,
   type RouteDetail,
 } from "@/lib/types";
@@ -51,6 +55,7 @@ export default function RouteDetailScreen() {
   const [body, setBody] = useState("");
   const [reviews, setReviews] = useState<Review[]>([]);
   const [myRating, setMyRating] = useState(0);
+  const [conditions, setConditions] = useState<ConditionReport[]>([]);
 
   useEffect(() => {
     getRoute(id)
@@ -65,7 +70,21 @@ export default function RouteDetailScreen() {
       .finally(() => setLoading(false));
     getComments(id).then(setComments).catch(() => setComments([]));
     getReviews(id).then(setReviews).catch(() => setReviews([]));
+    getConditions(id).then(setConditions).catch(() => setConditions([]));
   }, [id]);
+
+  async function reportCondition(statusKey: string) {
+    if (!user) {
+      router.push("/login");
+      return;
+    }
+    try {
+      const created = await postCondition(Number(id), statusKey);
+      setConditions((c) => [created, ...c]);
+    } catch (e) {
+      Alert.alert("Error", errorMessage(e, "Could not post the report."));
+    }
+  }
 
   async function rate(n: number) {
     if (!user) {
@@ -255,6 +274,42 @@ export default function RouteDetailScreen() {
           <Text style={styles.description}>{route.description}</Text>
         ) : null}
 
+        <Text style={styles.sectionTitle}>Trail conditions</Text>
+        {route.latest_condition && (
+          <View style={styles.conditionBanner}>
+            <Text style={styles.conditionStatus}>
+              Latest: {route.latest_condition.status_label}
+            </Text>
+            {!!route.latest_condition.note && (
+              <Text style={styles.conditionNote}>{route.latest_condition.note}</Text>
+            )}
+          </View>
+        )}
+        <View style={styles.tagRow}>
+          {Object.entries(CONDITION_LABELS).map(([key, label]) => (
+            <Pressable
+              key={key}
+              style={styles.condChip}
+              onPress={() => reportCondition(key)}
+              accessibilityRole="button"
+              accessibilityLabel={`Report condition: ${label}`}
+            >
+              <Text style={styles.condChipText}>{label}</Text>
+            </Pressable>
+          ))}
+        </View>
+        {conditions.slice(0, 5).map((c) => (
+          <View key={c.id} style={styles.comment}>
+            <View style={styles.commentHead}>
+              <Text style={styles.commentUser}>{c.status_label}</Text>
+              <Text style={styles.author}>
+                {c.user} · {new Date(c.created_at).toLocaleDateString()}
+              </Text>
+            </View>
+            {!!c.note && <Text style={styles.commentBody}>{c.note}</Text>}
+          </View>
+        ))}
+
         <View style={styles.reviewHead}>
           <Text style={styles.sectionTitle}>Reviews ({route.reviews_count})</Text>
           <StarsDisplay value={route.rating_avg} count={route.reviews_count} />
@@ -374,6 +429,24 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: 16, fontWeight: "700", color: "#111827", marginTop: 18 },
   routeType: { fontSize: 13, color: "#15803d", fontWeight: "600", marginTop: 2 },
   tagRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 8 },
+  conditionBanner: {
+    borderLeftWidth: 3,
+    borderLeftColor: "#15803d",
+    backgroundColor: "#f3f4f6",
+    padding: 10,
+    borderRadius: 8,
+    marginTop: 8,
+  },
+  conditionStatus: { fontWeight: "700", color: "#111827" },
+  conditionNote: { color: "#4b5563", marginTop: 2 },
+  condChip: {
+    borderWidth: 1,
+    borderColor: "#d1d5db",
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  condChipText: { fontSize: 12, color: "#374151" },
   tag: {
     backgroundColor: "#f3f4f6",
     color: "#4b5563",

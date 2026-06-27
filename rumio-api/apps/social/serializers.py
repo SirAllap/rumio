@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from .models import Comment, Review
+from .models import Comment, ConditionReport, Review
 
 
 class CommentSerializer(serializers.ModelSerializer):
@@ -41,3 +41,13 @@ class ReviewSerializer(serializers.ModelSerializer):
         if not 1 <= value <= 5:
             raise serializers.ValidationError("Rating must be between 1 and 5.")
         return value
+
+
+class ConditionReportSerializer(serializers.ModelSerializer):
+    user = serializers.ReadOnlyField(source="user.username")
+    status_label = serializers.CharField(source="get_status_display", read_only=True)
+
+    class Meta:
+        model = ConditionReport
+        fields = ("id", "user", "status", "status_label", "note", "created_at")
+        read_only_fields = ("id", "user", "status_label", "created_at")

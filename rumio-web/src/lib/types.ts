@@ -56,6 +56,23 @@ export interface Review {
   updated_at: string;
 }
 
+export interface ConditionReport {
+  id: number;
+  user: string;
+  status: string;
+  status_label: string;
+  note: string;
+  created_at: string;
+}
+
+export interface LatestCondition {
+  status: string;
+  status_label: string;
+  note: string;
+  user: string;
+  created_at: string;
+}
+
 export interface Waypoint {
   id: number;
   name: string;
@@ -85,6 +102,7 @@ export interface RouteDetail extends RouteListItem {
   reviews_count: number;
   rating_avg: number | null;
   my_rating: number | null;
+  latest_condition: LatestCondition | null;
   is_liked: boolean;
   is_saved: boolean;
 }

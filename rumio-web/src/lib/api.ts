@@ -2,6 +2,7 @@ import type {
   AuthTokens,
   Challenge,
   Comment,
+  ConditionReport,
   Paginated,
   Review,
   RouteDetail,
@@ -226,6 +227,16 @@ export const postReview = (id: number, rating: number, body?: string) =>
 
 export const deleteReview = (id: number) =>
   apiFetch<void>(`/api/routes/${id}/reviews/`, { method: "DELETE", auth: true });
+
+export const getConditions = (id: number | string) =>
+  apiFetch<ConditionReport[]>(`/api/routes/${id}/conditions/`);
+
+export const postCondition = (id: number, status: string, note?: string) =>
+  apiFetch<ConditionReport>(`/api/routes/${id}/conditions/`, {
+    method: "POST",
+    body: { status, note: note ?? "" },
+    auth: true,
+  });
 
 export const gpxDownloadUrl = (id: number | string) =>
   `${API_URL}/api/routes/${id}/gpx/`;

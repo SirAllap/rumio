@@ -120,6 +120,7 @@ class RouteDetailSerializer(serializers.ModelSerializer):
     reviews_count = serializers.IntegerField(source="reviews.count", read_only=True)
     rating_avg = serializers.SerializerMethodField()
     my_rating = serializers.SerializerMethodField()
+    latest_condition = serializers.SerializerMethodField()
 
     class Meta:
         model = Route
@@ -149,10 +150,23 @@ class RouteDetailSerializer(serializers.ModelSerializer):
             "reviews_count",
             "rating_avg",
             "my_rating",
+            "latest_condition",
             "is_liked",
             "is_saved",
             "created_at",
         )
+
+    def get_latest_condition(self, obj):
+        latest = obj.conditions.select_related("user").first()
+        if not latest:
+            return None
+        return {
+            "status": latest.status,
+            "status_label": latest.get_status_display(),
+            "note": latest.note,
+            "user": latest.user.username,
+            "created_at": latest.created_at,
+        }
 
     def get_is_liked(self, obj) -> bool:
         request = self.context.get("request")

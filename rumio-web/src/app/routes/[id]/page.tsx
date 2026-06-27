@@ -10,6 +10,7 @@ import { RouteOwnerActions } from "@/components/route/RouteOwnerActions";
 import { RouteStats } from "@/components/route/RouteStats";
 import { WeatherWidget } from "@/components/route/WeatherWidget";
 import { CommentSection } from "@/components/social/CommentSection";
+import { ConditionSection } from "@/components/social/ConditionSection";
 import { LikeSaveBar } from "@/components/social/LikeSaveBar";
 import { ReviewSection } from "@/components/social/ReviewSection";
 import { StarRatingDisplay } from "@/components/ui/StarRating";
@@ -172,6 +173,23 @@ export default async function RoutePage({
 
         <aside className="space-y-6">
           <WeatherWidget weather={weather} />
+          {route.latest_condition && (
+            <div className="rounded-lg border-l-4 border-primary bg-muted/50 p-3 text-sm">
+              <p className="font-medium">
+                Latest condition: {route.latest_condition.status_label}
+              </p>
+              {route.latest_condition.note && (
+                <p className="mt-0.5 text-muted-foreground">
+                  {route.latest_condition.note}
+                </p>
+              )}
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                {route.latest_condition.user} ·{" "}
+                {new Date(route.latest_condition.created_at).toLocaleDateString()}
+              </p>
+            </div>
+          )}
+          <ConditionSection routeId={route.id} />
           <ReviewSection
             routeId={route.id}
             ratingAvg={route.rating_avg}

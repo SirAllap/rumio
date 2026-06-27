@@ -8,8 +8,18 @@ from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnly
 from rest_framework.response import Response
 
-from apps.social.models import Download, Follow, Like, Review, Saved
-from apps.social.serializers import CommentSerializer, ReviewSerializer
+from apps.social.models import (
+    Download,
+    Follow,
+    Like,
+    Review,
+    Saved,
+)
+from apps.social.serializers import (
+    CommentSerializer,
+    ConditionReportSerializer,
+    ReviewSerializer,
+)
 from core.gpx import build_gpx_track
 
 from .models import Route
@@ -278,6 +288,24 @@ class RouteViewSet(viewsets.ModelViewSet):
 
         qs = route.reviews.select_related("user").all()
         serializer = ReviewSerializer(qs, many=True, context=ctx)
+        return Response(serializer.data)
+
+    @action(
+        detail=True,
+        methods=["get", "post"],
+        permission_classes=[IsAuthenticatedOrReadOnly],
+    )
+    def conditions(self, request, pk=None):
+        """List recent trail-condition reports, or post a new one."""
+        route = self.get_object()
+        ctx = self.get_serializer_context()
+        if request.method == "POST":
+            serializer = ConditionReportSerializer(data=request.data, context=ctx)
+            serializer.is_valid(raise_exception=True)
+            serializer.save(user=request.user, route=route)
+            return Response(serializer.data, status=status.HTTP_201_CREATED)
+        qs = route.conditions.select_related("user")[:30]
+        serializer = ConditionReportSerializer(qs, many=True, context=ctx)
         return Response(serializer.data)
 
     @action(

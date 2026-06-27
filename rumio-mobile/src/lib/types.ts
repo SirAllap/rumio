@@ -61,6 +61,7 @@ export interface RouteDetail extends RouteListItem {
   reviews_count: number;
   rating_avg: number | null;
   my_rating: number | null;
+  latest_condition: LatestCondition | null;
   is_liked: boolean;
   is_saved: boolean;
 }
@@ -69,6 +70,23 @@ export interface Comment {
   id: number;
   user: string;
   body: string;
+  created_at: string;
+}
+
+export interface ConditionReport {
+  id: number;
+  user: string;
+  status: string;
+  status_label: string;
+  note: string;
+  created_at: string;
+}
+
+export interface LatestCondition {
+  status: string;
+  status_label: string;
+  note: string;
+  user: string;
   created_at: string;
 }
 
@@ -117,6 +135,18 @@ export const ACTIVITY_LABELS: Record<string, string> = {
   trail_running: "Trail running",
   mountain_biking: "Mountain biking",
   walking: "Walking",
+};
+
+export const CONDITION_LABELS: Record<string, string> = {
+  good: "Good / clear",
+  dry: "Dry",
+  muddy: "Muddy",
+  wet: "Wet",
+  snow: "Snow",
+  icy: "Icy",
+  overgrown: "Overgrown",
+  flooded: "Flooded",
+  closed: "Closed",
 };
 
 export const ROUTE_TAGS: Record<string, string> = {

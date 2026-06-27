@@ -222,13 +222,20 @@ SPECTACULAR_SETTINGS = {
     "SERVE_INCLUDE_SCHEMA": False,
 }
 
-# --- CORS (FASE 2 web frontend) ---
-CORS_ALLOWED_ORIGINS = env.list(
-    "CORS_ALLOWED_ORIGINS", default=["http://localhost:3000"]
-)
+# --- CORS / CSRF (web frontend) ---
+def _origins(name, default):
+    """Read an origin list, tolerating trailing slashes and whitespace.
+
+    django-cors-headers rejects origins that include a path (e.g. a trailing
+    slash), which is an easy mistake when copying a site URL — normalize it.
+    """
+    return [o.strip().rstrip("/") for o in env.list(name, default=default) if o.strip()]
+
+
+CORS_ALLOWED_ORIGINS = _origins("CORS_ALLOWED_ORIGINS", ["http://localhost:3000"])
 
 # Trusted origins for CSRF (admin login when served behind a proxy/HTTPS).
-CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS", default=[])
+CSRF_TRUSTED_ORIGINS = _origins("CSRF_TRUSTED_ORIGINS", [])
 
 # --- Logging ---
 # Send everything to stdout/stderr so the platform (Render, Docker, etc.)

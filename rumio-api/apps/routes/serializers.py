@@ -9,7 +9,17 @@ from core.geo import classify_route_type, metrics_from_coords
 from core.gpx import GPXParseError, parse_gpx
 from core.thumbnail import render_track_thumbnail, validate_image_size
 
-from .models import Route, RoutePhoto, Waypoint
+from .models import ROUTE_TAGS, Route, RoutePhoto, Waypoint
+
+
+def validate_tag_slugs(value):
+    """Reject unknown tag slugs; de-duplicate and cap the list."""
+    invalid = [t for t in value if t not in ROUTE_TAGS]
+    if invalid:
+        raise serializers.ValidationError(
+            f"Unknown tags: {', '.join(invalid)}"
+        )
+    return list(dict.fromkeys(value))[:8]
 
 
 def attach_track_thumbnail(route, coords):
@@ -81,6 +91,7 @@ class RouteListSerializer(serializers.ModelSerializer):
             "activity_type",
             "difficulty",
             "route_type",
+            "tags",
             "distance_km",
             "elevation_gain_m",
             "duration_min",
@@ -120,6 +131,7 @@ class RouteDetailSerializer(serializers.ModelSerializer):
             "activity_type",
             "difficulty",
             "route_type",
+            "tags",
             "distance_km",
             "elevation_gain_m",
             "duration_min",
@@ -168,6 +180,9 @@ class RouteDetailSerializer(serializers.ModelSerializer):
         review = obj.reviews.filter(user=request.user).only("rating").first()
         return review.rating if review else None
 
+    def validate_tags(self, value):
+        return validate_tag_slugs(value)
+
 
 class RouteCreateSerializer(serializers.ModelSerializer):
     """Create a route from either an uploaded GPX file or a drawn path.
@@ -201,10 +216,14 @@ class RouteCreateSerializer(serializers.ModelSerializer):
             "title",
             "description",
             "activity_type",
+            "tags",
             "gpx_file",
             "path",
             "is_public",
         )
+
+    def validate_tags(self, value):
+        return validate_tag_slugs(value)
 
     def validate_gpx_file(self, value):
         if value and value.size > settings.MAX_GPX_UPLOAD_BYTES:

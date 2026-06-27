@@ -31,6 +31,7 @@ import { formatDistance, formatDuration, formatElevation } from "@/lib/format";
 import { StarsDisplay, StarsInput } from "@/components/Stars";
 import {
   DIFFICULTY_LABELS,
+  ROUTE_TAGS,
   ROUTE_TYPE_LABELS,
   type Comment,
   type Review,
@@ -190,6 +191,15 @@ export default function RouteDetailScreen() {
           <Text style={styles.routeType}>
             {ROUTE_TYPE_LABELS[route.route_type] ?? route.route_type}
           </Text>
+        )}
+        {route.tags.length > 0 && (
+          <View style={styles.tagRow}>
+            {route.tags.map((t) => (
+              <Text key={t} style={styles.tag}>
+                {ROUTE_TAGS[t] ?? t}
+              </Text>
+            ))}
+          </View>
         )}
         <Pressable
           onPress={() => router.push(`/user/${route.user}`)}
@@ -363,6 +373,16 @@ const styles = StyleSheet.create({
   likeText: { fontWeight: "700", color: "#111827" },
   sectionTitle: { fontSize: 16, fontWeight: "700", color: "#111827", marginTop: 18 },
   routeType: { fontSize: 13, color: "#15803d", fontWeight: "600", marginTop: 2 },
+  tagRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 8 },
+  tag: {
+    backgroundColor: "#f3f4f6",
+    color: "#4b5563",
+    fontSize: 11,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+    overflow: "hidden",
+  },
   reviewHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   rateRow: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 8 },
   rateLabel: { fontSize: 13, color: "#4b5563" },

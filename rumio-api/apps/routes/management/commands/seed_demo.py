@@ -86,6 +86,16 @@ ROUTES = [
 ]
 
 
+DEMO_TAGS = {
+    "Sierra de Grazalema Loop": ["scenic", "forest", "wildlife"],
+    "Guadalquivir Riverside Ride": ["paved", "river", "kid_friendly", "dog_friendly"],
+    "Mulhacén Summit Push": ["mountain", "scenic", "no_shade"],
+    "Doñana Coastal Trail Run": ["coastal", "wildlife", "forest"],
+    "Ronda Gorge Circuit": ["scenic", "historic", "kid_friendly"],
+    "Montseny Massif Climb": ["forest", "mountain", "scenic"],
+}
+
+
 def _interpolate(anchors, per_segment=12):
     """Densify anchor points into a smoother track (lat, lon, ele)."""
     pts = []
@@ -158,14 +168,17 @@ class Command(BaseCommand):
                 has_thumb = bool(existing.thumbnail) and existing.thumbnail.storage.exists(
                     existing.thumbnail.name
                 )
-                changed = False
                 if not has_thumb and existing.path:
                     attach_track_thumbnail(existing, list(existing.path.coords))
+                update_fields = []
                 if not existing.route_type and existing.path:
                     existing.route_type = classify_route_type(list(existing.path.coords))
-                    changed = True
-                if changed:
-                    existing.save(update_fields=["route_type"])
+                    update_fields.append("route_type")
+                if not existing.tags and title in DEMO_TAGS:
+                    existing.tags = DEMO_TAGS[title]
+                    update_fields.append("tags")
+                if update_fields:
+                    existing.save(update_fields=update_fields)
                 continue
             gpx = _build_gpx(title, anchors)
             parsed = parse_gpx(SimpleUploadedFile(
@@ -180,6 +193,7 @@ class Command(BaseCommand):
                     parsed.elevation_gain_m, parsed.distance_km
                 ),
                 route_type=classify_route_type(list(parsed.path.coords)),
+                tags=DEMO_TAGS.get(title, []),
                 distance_km=parsed.distance_km,
                 elevation_gain_m=parsed.elevation_gain_m,
                 duration_min=parsed.duration_min,

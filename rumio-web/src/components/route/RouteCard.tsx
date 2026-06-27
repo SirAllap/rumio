@@ -8,6 +8,7 @@ import type { RouteListItem } from "@/lib/types";
 import {
   ACTIVITY_LABELS,
   DIFFICULTY_LABELS,
+  ROUTE_TAGS,
   formatDistance,
   formatDuration,
   formatElevation,
@@ -63,6 +64,18 @@ export function RouteCard({ route }: { route: RouteListItem }) {
               <Heart className="h-4 w-4" /> {route.likes_count}
             </span>
           </div>
+          {route.tags.length > 0 && (
+            <div className="flex flex-wrap gap-1 pt-1">
+              {route.tags.slice(0, 3).map((t) => (
+                <span
+                  key={t}
+                  className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground"
+                >
+                  {ROUTE_TAGS[t] ?? t}
+                </span>
+              ))}
+            </div>
+          )}
         </CardContent>
       </Card>
     </Link>

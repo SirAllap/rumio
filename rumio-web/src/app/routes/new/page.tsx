@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { createRoute, createRouteFromPath } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { ACTIVITY_LABELS, formatApiError } from "@/lib/utils";
+import { ACTIVITY_LABELS, ROUTE_TAGS, formatApiError } from "@/lib/utils";
 
 type Mode = "upload" | "draw";
 
@@ -27,6 +27,10 @@ export default function NewRoutePage() {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [activity, setActivity] = useState("hiking");
+  const [tags, setTags] = useState<string[]>([]);
+
+  const toggleTag = (t: string) =>
+    setTags((cur) => (cur.includes(t) ? cur.filter((x) => x !== t) : [...cur, t]));
 
   useEffect(() => {
     if (!loading && !user) router.replace("/login?next=/routes/new");
@@ -42,6 +46,7 @@ export default function NewRoutePage() {
       const isPublic = (formEl.elements.namedItem("is_public") as HTMLInputElement)
         ?.checked;
       form.set("is_public", isPublic ? "true" : "false");
+      tags.forEach((t) => form.append("tags", t));
       const route = await createRoute(form);
       router.push(`/routes/${route.id}`);
     } catch (err) {
@@ -66,6 +71,7 @@ export default function NewRoutePage() {
         title: title.trim(),
         description: description.trim() || undefined,
         activity_type: activity,
+        tags,
         path: points,
       });
       router.push(`/routes/${route.id}`);
@@ -76,6 +82,32 @@ export default function NewRoutePage() {
   }
 
   if (loading || !user) return null;
+
+  const tagPicker = (
+    <div>
+      <Label>Tags</Label>
+      <div className="flex flex-wrap gap-1.5 pt-1">
+        {Object.entries(ROUTE_TAGS).map(([slug, label]) => {
+          const on = tags.includes(slug);
+          return (
+            <button
+              key={slug}
+              type="button"
+              onClick={() => toggleTag(slug)}
+              aria-pressed={on}
+              className={`rounded-full border px-3 py-1 text-xs transition-colors ${
+                on
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "border-input bg-background hover:bg-muted"
+              }`}
+            >
+              {label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
 
   return (
     <div className="container max-w-3xl py-8">
@@ -139,6 +171,7 @@ export default function NewRoutePage() {
                   ))}
                 </select>
               </div>
+              {tagPicker}
               <label className="flex items-center gap-2 text-sm">
                 <input type="checkbox" name="is_public" value="true" defaultChecked />
                 Public route
@@ -210,6 +243,7 @@ export default function NewRoutePage() {
                   ))}
                 </select>
               </div>
+              {tagPicker}
               {error && <p className="text-sm text-destructive">{error}</p>}
               <Button onClick={submitDraw} disabled={pending}>
                 {pending ? "Saving…" : "Save route"}

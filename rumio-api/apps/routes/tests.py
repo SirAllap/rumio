@@ -335,6 +335,34 @@ class RouteAPITests(APITestCase):
         resp = self.client.get("/api/routes/?search=waterfall")
         self.assertEqual(resp.data["count"], 1)
 
+    def test_tags_create_validate_and_filter(self):
+        self.authenticate()
+        # Valid tags accepted on create.
+        resp = self.client.post(
+            "/api/routes/",
+            {
+                "title": "Tagged",
+                "activity_type": "hiking",
+                "gpx_file": gpx_upload(),
+                "tags": ["dog_friendly", "waterfall"],
+            },
+            format="multipart",
+        )
+        self.assertEqual(resp.status_code, 201, resp.data)
+        self.assertCountEqual(resp.data["tags"], ["dog_friendly", "waterfall"])
+        rid = resp.data["id"]
+        # Filter by tag.
+        f = self.client.get("/api/routes/?tags=dog_friendly").data
+        self.assertIn(rid, [r["id"] for r in f["results"]])
+        # Unknown tag rejected.
+        bad = self.client.post(
+            "/api/routes/",
+            {"title": "Bad", "activity_type": "hiking", "gpx_file": gpx_upload(),
+             "tags": ["not_a_tag"]},
+            format="multipart",
+        )
+        self.assertEqual(bad.status_code, 400)
+
     def test_route_type_classified_and_filterable(self):
         from core.geo import classify_route_type
 

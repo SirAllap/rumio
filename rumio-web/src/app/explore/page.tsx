@@ -9,7 +9,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { listRoutes } from "@/lib/api";
 import type { RouteFilters, RouteListItem } from "@/lib/types";
-import { ACTIVITY_LABELS, DIFFICULTY_LABELS, ROUTE_TYPE_LABELS } from "@/lib/utils";
+import {
+  ACTIVITY_LABELS,
+  DIFFICULTY_LABELS,
+  ROUTE_TAGS,
+  ROUTE_TYPE_LABELS,
+} from "@/lib/utils";
 
 export default function ExplorePage() {
   const [routes, setRoutes] = useState<RouteListItem[]>([]);
@@ -19,7 +24,16 @@ export default function ExplorePage() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [page, setPage] = useState(1);
   const [hasNext, setHasNext] = useState(false);
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const debounce = useRef<ReturnType<typeof setTimeout>>();
+
+  function toggleTag(slug: string) {
+    setSelectedTags((cur) => {
+      const next = cur.includes(slug) ? cur.filter((t) => t !== slug) : [...cur, slug];
+      setFilters((f) => ({ ...f, tags: next.length ? next.join(",") : undefined }));
+      return next;
+    });
+  }
 
   const fetchPage = useCallback(
     async (nextPage: number) => {
@@ -219,6 +233,30 @@ export default function ExplorePage() {
             <option value="3">3+ stars</option>
             <option value="2">2+ stars</option>
           </select>
+        </div>
+      </div>
+
+      <div className="mb-4">
+        <Label>Tags</Label>
+        <div className="flex flex-wrap gap-1.5 pt-1">
+          {Object.entries(ROUTE_TAGS).map(([slug, label]) => {
+            const on = selectedTags.includes(slug);
+            return (
+              <button
+                key={slug}
+                type="button"
+                onClick={() => toggleTag(slug)}
+                aria-pressed={on}
+                className={`rounded-full border px-3 py-1 text-xs transition-colors ${
+                  on
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-input bg-background hover:bg-muted"
+                }`}
+              >
+                {label}
+              </button>
+            );
+          })}
         </div>
       </div>
 

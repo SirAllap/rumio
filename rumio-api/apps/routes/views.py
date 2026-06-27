@@ -2,7 +2,7 @@ from django.contrib.gis.geos import Point, Polygon
 from django.contrib.gis.measure import D
 from django.core.cache import cache
 from django.db.models import Count, Q
-from django.http import FileResponse, Http404
+from django.http import FileResponse, Http404, HttpResponse
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnly
@@ -10,6 +10,7 @@ from rest_framework.response import Response
 
 from apps.social.models import Download, Follow, Like, Saved
 from apps.social.serializers import CommentSerializer
+from core.gpx import build_gpx_track
 
 from .models import Route
 from .permissions import IsOwnerOrReadOnly
@@ -115,17 +116,33 @@ class RouteViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["get"], permission_classes=[])
     def gpx(self, request, pk=None):
         route = self.get_object()
-        if not route.gpx_file:
-            raise Http404("This route has no GPX file.")
         Download.objects.create(
             route=route,
             user=request.user if request.user.is_authenticated else None,
         )
-        return FileResponse(
-            route.gpx_file.open("rb"),
-            as_attachment=True,
-            filename=f"rumio-route-{route.pk}.gpx",
-        )
+        filename = f"rumio-route-{route.pk}.gpx"
+
+        # Serve the originally uploaded file when it's available. On ephemeral
+        # storage (free tier) the file can vanish on redeploy, and drawn routes
+        # never had one — fall back to regenerating GPX from the stored
+        # geometry, which lives in the database.
+        if route.gpx_file:
+            try:
+                return FileResponse(
+                    route.gpx_file.open("rb"),
+                    as_attachment=True,
+                    filename=filename,
+                )
+            except (FileNotFoundError, OSError):
+                pass
+
+        if not route.path:
+            raise Http404("This route has no track to export.")
+        elevations = [p[1] for p in (route.elevation_profile or [])]
+        gpx_text = build_gpx_track(route.title, route.path.coords, elevations)
+        response = HttpResponse(gpx_text, content_type="application/gpx+xml")
+        response["Content-Disposition"] = f'attachment; filename="{filename}"'
+        return response
 
     @action(detail=True, methods=["post", "delete"], permission_classes=[IsAuthenticated])
     def like(self, request, pk=None):

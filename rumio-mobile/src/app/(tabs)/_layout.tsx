@@ -1,6 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Tabs } from "expo-router";
 
+import { HeaderBell } from "@/components/HeaderBell";
+
 export default function TabsLayout() {
   return (
     <Tabs
@@ -16,6 +18,7 @@ export default function TabsLayout() {
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="compass-outline" color={color} size={size} />
           ),
+          headerRight: () => <HeaderBell />,
         }}
       />
       <Tabs.Screen

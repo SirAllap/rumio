@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from .models import Comment, ConditionReport, Review
+from .models import Comment, ConditionReport, Notification, Review
 
 
 class CommentSerializer(serializers.ModelSerializer):
@@ -51,3 +51,19 @@ class ConditionReportSerializer(serializers.ModelSerializer):
         model = ConditionReport
         fields = ("id", "user", "status", "status_label", "note", "created_at")
         read_only_fields = ("id", "user", "status_label", "created_at")
+
+
+class NotificationSerializer(serializers.ModelSerializer):
+    actor = serializers.ReadOnlyField(source="actor.username")
+    verb_label = serializers.CharField(source="get_verb_display", read_only=True)
+    route_id = serializers.IntegerField(source="route.id", read_only=True, default=None)
+    route_title = serializers.CharField(
+        source="route.title", read_only=True, default=None
+    )
+
+    class Meta:
+        model = Notification
+        fields = (
+            "id", "actor", "verb", "verb_label",
+            "route_id", "route_title", "read", "created_at",
+        )

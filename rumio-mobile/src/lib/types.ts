@@ -90,6 +90,17 @@ export interface LatestCondition {
   created_at: string;
 }
 
+export interface Notification {
+  id: number;
+  actor: string;
+  verb: string;
+  verb_label: string;
+  route_id: number | null;
+  route_title: string | null;
+  read: boolean;
+  created_at: string;
+}
+
 export interface Challenge {
   id: number;
   title: string;

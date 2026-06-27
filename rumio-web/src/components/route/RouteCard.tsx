@@ -4,7 +4,13 @@ import { Heart, Mountain, Route as RouteIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import type { RouteListItem } from "@/lib/types";
-import { ACTIVITY_LABELS, DIFFICULTY_LABELS, formatDuration } from "@/lib/utils";
+import {
+  ACTIVITY_LABELS,
+  DIFFICULTY_LABELS,
+  formatDistance,
+  formatDuration,
+  formatElevation,
+} from "@/lib/utils";
 
 export function RouteCard({ route }: { route: RouteListItem }) {
   return (
@@ -37,10 +43,10 @@ export function RouteCard({ route }: { route: RouteListItem }) {
           <p className="text-xs text-muted-foreground">by {route.user}</p>
           <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1 text-sm text-muted-foreground">
             <span className="flex items-center gap-1">
-              <RouteIcon className="h-4 w-4" /> {route.distance_km} km
+              <RouteIcon className="h-4 w-4" /> {formatDistance(route.distance_km)}
             </span>
             <span className="flex items-center gap-1">
-              <Mountain className="h-4 w-4" /> {route.elevation_gain_m} m
+              <Mountain className="h-4 w-4" /> {formatElevation(route.elevation_gain_m)}
             </span>
             <span>{formatDuration(route.duration_min)}</span>
             <span className="flex items-center gap-1">

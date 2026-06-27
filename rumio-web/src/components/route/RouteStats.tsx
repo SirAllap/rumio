@@ -1,12 +1,17 @@
 import { Clock, Gauge, Mountain, Route as RouteIcon } from "lucide-react";
 
 import type { RouteDetail } from "@/lib/types";
-import { DIFFICULTY_LABELS, formatDuration } from "@/lib/utils";
+import {
+  DIFFICULTY_LABELS,
+  formatDistance,
+  formatDuration,
+  formatElevation,
+} from "@/lib/utils";
 
 export function RouteStats({ route }: { route: RouteDetail }) {
   const items = [
-    { icon: RouteIcon, label: "Distance", value: `${route.distance_km} km` },
-    { icon: Mountain, label: "Elevation gain", value: `${route.elevation_gain_m} m` },
+    { icon: RouteIcon, label: "Distance", value: formatDistance(route.distance_km) },
+    { icon: Mountain, label: "Elevation gain", value: formatElevation(route.elevation_gain_m) },
     { icon: Clock, label: "Duration", value: formatDuration(route.duration_min) },
     {
       icon: Gauge,

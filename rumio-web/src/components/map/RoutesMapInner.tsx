@@ -11,6 +11,7 @@ import {
 } from "react-leaflet";
 
 import type { RouteListItem } from "@/lib/types";
+import { formatDistance, formatElevation } from "@/lib/utils";
 import "leaflet/dist/leaflet.css";
 
 function LocateControl() {
@@ -102,7 +103,7 @@ export default function RoutesMapInner({
                 {route.title}
               </Link>
               <div className="text-xs text-muted-foreground">
-                {route.distance_km} km · {route.elevation_gain_m} m D+
+                {formatDistance(route.distance_km)} · {formatElevation(route.elevation_gain_m)} D+
               </div>
             </Popup>
           </CircleMarker>

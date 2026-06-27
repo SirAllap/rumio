@@ -27,6 +27,16 @@ export function formatDuration(minutes: number): string {
   return h > 0 ? `${h}h ${m}min` : `${m}min`;
 }
 
+/** Distance: metres under 1 km, otherwise km with two decimals. */
+export function formatDistance(km: number): string {
+  return km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(2)} km`;
+}
+
+/** Elevation gain in whole metres. */
+export function formatElevation(meters: number): string {
+  return `${Math.round(meters)} m`;
+}
+
 export const DIFFICULTY_LABELS: Record<string, string> = {
   easy: "Easy",
   moderate: "Moderate",

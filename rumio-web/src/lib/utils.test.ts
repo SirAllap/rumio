@@ -6,7 +6,9 @@ import {
   DIFFICULTY_LABELS,
   cn,
   formatApiError,
+  formatDistance,
   formatDuration,
+  formatElevation,
 } from "./utils";
 
 describe("formatDuration", () => {
@@ -18,6 +20,22 @@ describe("formatDuration", () => {
   });
   it("rounds fractional minutes", () => {
     expect(formatDuration(59.6)).toBe("1h 0min");
+  });
+});
+
+describe("formatDistance", () => {
+  it("uses metres under 1 km", () => {
+    expect(formatDistance(0.479)).toBe("479 m");
+  });
+  it("uses km with two decimals at or above 1 km", () => {
+    expect(formatDistance(2.84)).toBe("2.84 km");
+  });
+});
+
+describe("formatElevation", () => {
+  it("rounds to whole metres", () => {
+    expect(formatElevation(123.5)).toBe("124 m");
+    expect(formatElevation(30)).toBe("30 m");
   });
 });
 

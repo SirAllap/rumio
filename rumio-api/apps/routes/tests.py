@@ -335,6 +335,18 @@ class RouteAPITests(APITestCase):
         resp = self.client.get("/api/routes/?search=waterfall")
         self.assertEqual(resp.data["count"], 1)
 
+    def test_media_is_served_in_production_mode(self):
+        # The Django test runner forces DEBUG=False, so this exercises the
+        # production path: with local storage, uploaded media must still be
+        # served (otherwise every thumbnail/photo 404s in production).
+        self.authenticate()
+        rid = self._create_route("Imaged")
+        route = Route.objects.get(pk=rid)
+        self.assertTrue(route.thumbnail)
+        resp = self.client.get(f"/media/{route.thumbnail.name}")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp["Content-Type"], "image/png")
+
     def test_gpx_download_from_stored_file(self):
         self.authenticate()
         rid = self._create_route("Downloadable")

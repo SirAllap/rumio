@@ -263,5 +263,5 @@ export const followUser = (username: string) =>
 export const unfollowUser = (username: string) =>
   apiFetch<void>(`/api/users/${username}/follow/`, { method: "DELETE", auth: true });
 
-export const getUserRoutes = (username: string) =>
-  apiFetch<Paginated<RouteListItem>>(`/api/users/${username}/routes/`);
+export const getUserRoutes = (username: string, page = 1) =>
+  apiFetch<Paginated<RouteListItem>>(`/api/users/${username}/routes/?page=${page}`);

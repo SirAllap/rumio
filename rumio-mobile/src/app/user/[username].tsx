@@ -1,5 +1,5 @@
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -22,17 +22,41 @@ export default function UserProfileScreen() {
   const [routes, setRoutes] = useState<RouteListItem[]>([]);
   const [following, setFollowing] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(1);
+  const [hasNext, setHasNext] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const reqId = useRef(0);
 
   useEffect(() => {
-    Promise.all([getUser(username), getUserRoutes(username)])
+    Promise.all([getUser(username), getUserRoutes(username, 1)])
       .then(([u, r]) => {
         setProfile(u);
         setFollowing(u.is_following);
         setRoutes(r.results);
+        setHasNext(Boolean(r.next));
+        setPage(1);
       })
       .catch(() => setProfile(null))
       .finally(() => setLoading(false));
   }, [username]);
+
+  async function loadMore() {
+    if (!hasNext || loadingMore) return;
+    const next = page + 1;
+    const id = ++reqId.current;
+    setLoadingMore(true);
+    try {
+      const r = await getUserRoutes(username, next);
+      if (id !== reqId.current) return;
+      setRoutes((prev) => [...prev, ...r.results]);
+      setHasNext(Boolean(r.next));
+      setPage(next);
+    } catch {
+      /* keep what we have */
+    } finally {
+      if (id === reqId.current) setLoadingMore(false);
+    }
+  }
 
   async function toggleFollow() {
     if (!me) {
@@ -66,6 +90,13 @@ export default function UserProfileScreen() {
       keyExtractor={(r) => String(r.id)}
       renderItem={({ item }) => <RouteCard route={item} />}
       contentContainerStyle={{ padding: 12 }}
+      onEndReachedThreshold={0.5}
+      onEndReached={loadMore}
+      ListFooterComponent={
+        loadingMore ? (
+          <ActivityIndicator style={{ marginVertical: 16 }} color="#15803d" />
+        ) : null
+      }
       ListHeaderComponent={
         <View style={styles.header}>
           <Stack.Screen options={{ title: profile.username }} />

@@ -1,7 +1,8 @@
 import { useRouter } from "expo-router";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useFocusEffect } from "expo-router";
 import {
+  ActivityIndicator,
   FlatList,
   Pressable,
   StyleSheet,
@@ -18,15 +19,34 @@ export default function ProfileScreen() {
   const { user, loading, logout } = useAuth();
   const router = useRouter();
   const [routes, setRoutes] = useState<RouteListItem[]>([]);
+  const [page, setPage] = useState(1);
+  const [hasNext, setHasNext] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const reqId = useRef(0);
+
+  const load = useCallback(
+    async (nextPage: number, username: string) => {
+      const id = ++reqId.current;
+      if (nextPage > 1) setLoadingMore(true);
+      try {
+        const d = await getUserRoutes(username, nextPage);
+        if (id !== reqId.current) return;
+        setRoutes((prev) => (nextPage === 1 ? d.results : [...prev, ...d.results]));
+        setHasNext(Boolean(d.next));
+        setPage(nextPage);
+      } catch {
+        if (id === reqId.current && nextPage === 1) setRoutes([]);
+      } finally {
+        if (id === reqId.current) setLoadingMore(false);
+      }
+    },
+    []
+  );
 
   useFocusEffect(
     useCallback(() => {
-      if (user) {
-        getUserRoutes(user.username)
-          .then((d) => setRoutes(d.results))
-          .catch(() => setRoutes([]));
-      }
-    }, [user])
+      if (user) load(1, user.username);
+    }, [user, load])
   );
 
   if (loading) return null;
@@ -52,6 +72,15 @@ export default function ProfileScreen() {
       keyExtractor={(r) => String(r.id)}
       renderItem={({ item }) => <RouteCard route={item} />}
       contentContainerStyle={{ padding: 12 }}
+      onEndReachedThreshold={0.5}
+      onEndReached={() => {
+        if (user && hasNext && !loadingMore) load(page + 1, user.username);
+      }}
+      ListFooterComponent={
+        loadingMore ? (
+          <ActivityIndicator style={{ marginVertical: 16 }} color="#15803d" />
+        ) : null
+      }
       ListHeaderComponent={
         <View style={styles.header}>
           <View style={styles.avatar}>

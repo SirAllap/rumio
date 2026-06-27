@@ -45,14 +45,20 @@ export function FollowButton({ username }: { username: string }) {
   }
 
   return (
-    <Button variant={following ? "outline" : "default"} onClick={toggle} disabled={pending}>
+    <Button
+      variant={following ? "outline" : "default"}
+      onClick={toggle}
+      disabled={pending}
+      aria-pressed={following}
+      aria-label={following ? `Unfollow ${username}` : `Follow ${username}`}
+    >
       {following ? (
         <>
-          <UserCheck className="h-4 w-4" /> Following
+          <UserCheck className="h-4 w-4" aria-hidden="true" /> Following
         </>
       ) : (
         <>
-          <UserPlus className="h-4 w-4" /> Follow
+          <UserPlus className="h-4 w-4" aria-hidden="true" /> Follow
         </>
       )}
     </Button>

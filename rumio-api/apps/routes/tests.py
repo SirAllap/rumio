@@ -335,6 +335,44 @@ class RouteAPITests(APITestCase):
         resp = self.client.get("/api/routes/?search=waterfall")
         self.assertEqual(resp.data["count"], 1)
 
+    def test_gpx_download_from_stored_file(self):
+        self.authenticate()
+        rid = self._create_route("Downloadable")
+        resp = self.client.get(f"/api/routes/{rid}/gpx/")
+        self.assertEqual(resp.status_code, 200)
+        body = b"".join(resp.streaming_content)
+        self.assertIn(b"<gpx", body)
+
+    def test_gpx_download_regenerates_when_file_missing(self):
+        # Ephemeral storage can lose the upload; the download must fall back to
+        # regenerating GPX from the stored geometry.
+        self.authenticate()
+        rid = self._create_route("Lostfile")
+        route = Route.objects.get(pk=rid)
+        route.gpx_file.delete(save=True)  # simulate the file vanishing
+        resp = self.client.get(f"/api/routes/{rid}/gpx/")
+        self.assertEqual(resp.status_code, 200)
+        body = resp.content
+        self.assertIn(b"<gpx", body)
+        self.assertIn(b"<trkpt", body)
+
+    def test_gpx_download_for_drawn_route(self):
+        # Drawn routes never had a gpx_file; it should still be exportable.
+        self.authenticate()
+        resp = self.client.post(
+            "/api/routes/",
+            {
+                "title": "Drawn",
+                "activity_type": "cycling",
+                "path": [[-5.89, 37.31], [-5.87, 37.33], [-5.85, 37.35]],
+            },
+            format="json",
+        )
+        rid = resp.data["id"]
+        dl = self.client.get(f"/api/routes/{rid}/gpx/")
+        self.assertEqual(dl.status_code, 200)
+        self.assertIn(b"<trkpt", dl.content)
+
     def test_is_public_defaults_true_on_multipart(self):
         # Regression: DRF BooleanField defaults to False on multipart when the
         # field is omitted; DefaultTrueBooleanField must keep it True.

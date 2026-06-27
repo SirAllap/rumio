@@ -16,6 +16,34 @@ from django.contrib.gis.geos import LineString, Point, Polygon
 DEFAULT_SPEED_KMH = 4.5
 
 
+def _xml_escape(text: str) -> str:
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def build_gpx_track(name, coords, elevations=None) -> str:
+    """Build a GPX 1.1 document from a track.
+
+    coords: iterable of (lng, lat). elevations: optional list of metres aligned
+    to coords. Used to regenerate a downloadable GPX from a route's persisted
+    geometry when the original upload is unavailable (e.g. ephemeral storage)
+    or never existed (drawn routes).
+    """
+    rows = []
+    for i, (lng, lat) in enumerate(coords):
+        ele = ""
+        if elevations and i < len(elevations) and elevations[i] is not None:
+            ele = f"<ele>{float(elevations[i]):.1f}</ele>"
+        rows.append(f'<trkpt lat="{lat:.6f}" lon="{lng:.6f}">{ele}</trkpt>')
+    body = "\n".join(rows)
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<gpx version="1.1" creator="rumio" '
+        'xmlns="http://www.topografix.com/GPX/1/1">\n'
+        f"<trk><name>{_xml_escape(str(name or 'route'))}</name><trkseg>\n"
+        f"{body}\n</trkseg></trk>\n</gpx>\n"
+    )
+
+
 @dataclass
 class ParsedGPX:
     coordinates: list[tuple[float, float, float | None]] = field(default_factory=list)

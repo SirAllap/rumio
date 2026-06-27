@@ -149,7 +149,16 @@ class Command(BaseCommand):
 
         created_routes = []
         for title, activity, description, anchors in ROUTES:
-            if Route.objects.filter(user=owner, title=title).exists():
+            existing = Route.objects.filter(user=owner, title=title).first()
+            if existing:
+                # Free-tier disks are ephemeral, so a previously generated
+                # thumbnail can be gone after a redeploy even though the DB row
+                # remains — regenerate it from the stored geometry.
+                has_thumb = bool(existing.thumbnail) and existing.thumbnail.storage.exists(
+                    existing.thumbnail.name
+                )
+                if not has_thumb and existing.path:
+                    attach_track_thumbnail(existing, list(existing.path.coords))
                 continue
             gpx = _build_gpx(title, anchors)
             parsed = parse_gpx(SimpleUploadedFile(

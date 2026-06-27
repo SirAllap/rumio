@@ -1,15 +1,17 @@
 # Rumio mobile (Expo)
 
-The Rumio mobile app (FASE 3) — React Native + Expo, consuming the same Django
-API as the web. Browse routes, view them on a map, and **record a track with
-GPS** that gets turned into a GPX and uploaded.
+The Rumio mobile app — React Native + Expo, consuming the same Django API as the
+web. Browse routes, view them on a map, **record a track with GPS** that gets
+turned into a GPX and uploaded, and use the social features (like, comment,
+follow, save, challenges).
 
 ## Stack
 
 - Expo SDK 56 + Expo Router (TypeScript)
 - `react-native-maps` for route + recording maps
-- `expo-location` for GPS tracking, `expo-file-system` to build the GPX upload
-- JWT auth against the Rumio API, tokens persisted with AsyncStorage
+- `expo-location` for GPS tracking, `expo-file-system` (the File/Paths API) to
+  build the GPX upload
+- JWT auth against the Rumio API, tokens stored securely with `expo-secure-store`
 
 ## Run it (Expo Go)
 
@@ -25,10 +27,17 @@ GPS** that gets turned into a GPX and uploaded.
 
 ## Screens
 
-- **Explore** — searchable list of routes from the API.
-- **Route detail** — map of the track + stats (distance, elevation, duration, difficulty).
-- **Record** — start/stop GPS recording, live distance, then upload as a route.
-- **Profile** — your account and your routes; login / register.
+- **Explore** — searchable, filterable, paginated list of routes from the API.
+- **Route detail** — map of the track + stats (distance, elevation, duration,
+  difficulty); like, comment (and delete your own), save.
+- **Record** — start/stop GPS recording with a live distance readout, then
+  upload as a route. GPS fixes with poor accuracy are filtered out.
+- **Planner** — draw a route on the map and save it without recording.
+- **Challenges** — browse and join community challenges.
+- **Saved** — your bookmarked routes.
+- **Profile** — your account and routes; edit profile, change password.
+- **User profile** — another user's routes, with follow / unfollow.
+- **Login / Register**.
 
 ## Deferred to a custom dev build (not Expo Go)
 

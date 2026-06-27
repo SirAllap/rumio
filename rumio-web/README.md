@@ -1,36 +1,55 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Rumio web
 
-## Getting Started
+The Rumio web app — Next.js 14 (App Router) + TypeScript + Tailwind, consuming
+the [Rumio API](../rumio-api). Route detail pages are server-rendered for SEO and
+social sharing; maps and charts render on the client.
 
-First, run the development server:
+## Stack
+
+- Next.js 14 (App Router) + TypeScript + Tailwind CSS
+- `react-leaflet` for maps (route view, explore, drawing) — loaded client-side
+- `recharts` for the elevation profile
+- JWT auth against the Rumio API with silent access-token refresh
+- PWA: web manifest + service worker; security headers / CSP via `next.config`
+- Vitest for unit tests
+
+## Run it
+
+1. Point the app at an API — copy `.env.example` to `.env.local` and set
+   `NEXT_PUBLIC_API_URL` (defaults to `http://localhost:8000`). Optionally set
+   `NEXT_PUBLIC_SITE_URL` so Open Graph / Twitter image URLs resolve to absolute
+   URLs in production.
+2. Install and start the dev server:
+   ```bash
+   npm install
+   npm run dev
+   ```
+3. Open <http://localhost:3000>.
+
+## Scripts
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm run dev      # dev server
+npm run build    # production build
+npm start        # serve the production build
+npx tsc --noEmit # typecheck
+npm test         # Vitest unit tests
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Pages
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- **Home** — featured/recent routes.
+- **Explore** (`/explore`) — map + filters and spatial (bbox) search.
+- **Route detail** (`/routes/[id]`) — SSR; map, elevation profile, weather,
+  likes/save, comments, photos.
+- **New route** (`/routes/new`) — upload a GPX or draw the route on the map.
+- **Edit route** (`/routes/[id]/edit`) — owner-only.
+- **Heatmap** (`/heatmap`) — popular-area density layer.
+- **Profile** (`/profile/[username]`) — a user's routes, followers/following.
+- **Saved** (`/saved`), **Challenges** (`/challenges`), **Settings**
+  (`/settings`), **Login** / **Register**.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Deploy
 
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Deployed on Vercel with **Root Directory** set to `rumio-web` and
+`NEXT_PUBLIC_API_URL` pointing at the hosted API. See [`../DEPLOY.md`](../DEPLOY.md).

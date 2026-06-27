@@ -1,122 +1,139 @@
 # Rumio
 
-Plataforma para compartir y descubrir rutas GPS al aire libre (senderismo,
-ciclismo, trail running). Backend en Django + GeoDjango sobre PostGIS, web en
-Next.js (SSR para SEO) y app móvil en Expo, todas sobre la misma API.
+A platform to share and discover outdoor GPS routes (hiking, cycling, trail
+running). Django + GeoDjango backend on PostGIS, a Next.js web app (SSR for SEO)
+and an Expo mobile app, all built on the same API.
 
 ```
 rumio/
-├── rumio-api/          # Backend Django (DRF + GeoDjango, PostGIS)
-├── rumio-web/          # Web Next.js 14 (App Router, TypeScript, Tailwind)
-├── rumio-mobile/       # App móvil Expo (React Native, TypeScript)
-├── docker-compose.yml  # PostGIS + API para desarrollo
-├── render.yaml         # Blueprint de despliegue del backend (Render)
-└── DEPLOY.md           # Guía de despliegue gratuito (Render + Vercel)
+├── rumio-api/          # Django backend (DRF + GeoDjango, PostGIS)
+├── rumio-web/          # Next.js 14 web app (App Router, TypeScript, Tailwind)
+├── rumio-mobile/       # Expo mobile app (React Native, TypeScript)
+├── docker-compose.yml  # PostGIS + API for local development
+├── render.yaml         # Backend deployment blueprint (Render)
+└── DEPLOY.md           # Free deployment guide (Render + Vercel)
 ```
 
-## Funcionalidades
+## Features
 
-- **Rutas**: subir un GPX **o** dibujar la ruta en el mapa; métricas (distancia,
-  desnivel, duración) y dificultad calculadas automáticamente; thumbnail del
-  track autogenerado; perfil de elevación; clima en tiempo real (Open-Meteo).
-- **Descubrimiento**: explorar con mapa + filtros (actividad, dificultad,
-  rangos de distancia/desnivel), búsqueda por título y descripción, búsqueda
-  espacial (bbox / cercanía), heatmap de zonas populares, paginación.
-- **Social**: likes, comentarios, seguir usuarios, feed de seguidos, guardar
-  rutas (bookmarks), fotos y waypoints, retos comunitarios con progreso.
-- **Cuentas**: registro/login (JWT), edición de perfil, cambio de contraseña.
-- **Móvil**: grabación de track por GPS y subida, además de explorar, ver,
-  dar like/comentar, guardar y retos.
+- **Routes**: upload a GPX **or** draw the route on the map; distance, elevation
+  gain and duration plus difficulty are computed automatically; an auto-generated
+  track thumbnail; elevation profile; real-time weather (Open-Meteo).
+- **Discovery**: explore with a map + filters (activity, difficulty,
+  distance/elevation ranges), full-text search over title and description,
+  spatial search (bounding box / nearby), a heatmap of popular areas, pagination.
+- **Social**: likes, comments, following users, a feed of people you follow,
+  saved routes (bookmarks), photos and waypoints, community challenges with
+  progress tracking.
+- **Accounts**: registration/login (JWT with refresh-token rotation and
+  blacklist-on-logout), profile editing, password change.
+- **Mobile**: record a GPS track and upload it, plus explore, view, like,
+  comment, save, and challenges.
 
 ## Apps
 
-| Carpeta | Qué es | Cómo arrancar |
+| Folder | What it is | How to start |
 |---|---|---|
-| `rumio-api/` | API Django/GeoDjango | `docker compose up` (ver abajo) |
-| `rumio-web/` | Web Next.js (SSR/SEO) | `cd rumio-web && npm install && npm run dev` |
-| `rumio-mobile/` | App Expo | `cd rumio-mobile && npm install && npx expo start` |
+| `rumio-api/` | Django/GeoDjango API | `docker compose up` (see below) |
+| `rumio-web/` | Next.js web (SSR/SEO) | `cd rumio-web && npm install && npm run dev` |
+| `rumio-mobile/` | Expo app | `cd rumio-mobile && npm install && npx expo start` |
 
-CI (GitHub Actions) ejecuta los tests del backend y el typecheck/tests/build de
-web y móvil en cada PR. Despliegue gratuito documentado en
+CI (GitHub Actions) runs the backend tests and the typecheck/tests/build for web
+and mobile on every PR. Free deployment is documented in
 [`DEPLOY.md`](./DEPLOY.md).
 
 ## Stack
 
 - **Django 5 + Django REST Framework + GeoDjango**
-- **PostgreSQL + PostGIS** para geometrías y consultas espaciales
-- **SimpleJWT** para autenticación
-- **drf-spectacular** para el esquema OpenAPI / Swagger
-- **gpxpy** para parsear archivos GPX
-- **django-storages + boto3** (preparado para Cloudflare R2; almacenamiento
-  local por defecto en desarrollo)
+- **PostgreSQL + PostGIS** for geometries and spatial queries
+- **SimpleJWT** for authentication (rotation + blacklist)
+- **drf-spectacular** for the OpenAPI schema / Swagger UI
+- **gpxpy** for parsing GPX files, **Pillow** for thumbnails
+- **Redis** for caching when `REDIS_URL` is set (in-memory cache otherwise)
+- **django-storages + boto3** (Cloudflare R2-ready; local storage by default in
+  development)
 
-## Puesta en marcha (Docker)
+## Getting started (Docker)
 
 ```bash
-cp .env.example .env          # ajusta valores si quieres
+cp .env.example .env          # adjust values if you like
 docker compose up --build
 ```
 
 - API: <http://localhost:8000>
 - Swagger UI: <http://localhost:8000/api/docs/>
 - Admin: <http://localhost:8000/admin/>
+- Health check: <http://localhost:8000/api/health/>
 
-La extensión PostGIS se habilita automáticamente al aplicar las migraciones
-(el usuario de BD tiene permisos de superuser en desarrollo).
+The PostGIS extension is enabled automatically when migrations are applied (the
+dev database user has superuser permissions).
 
-Crear un superusuario:
+Create a superuser:
 
 ```bash
 docker compose exec api python manage.py createsuperuser
 ```
 
-## Endpoints principales
+## Main endpoints
 
 ```
 POST   /api/auth/register/
 POST   /api/auth/login/            → JWT (access + refresh)
 POST   /api/auth/refresh/
+POST   /api/auth/logout/           → blacklist the refresh token
+GET    /api/auth/me/               → current user
+PUT    /api/auth/password/         → change password
 
-GET    /api/routes/                → listado + filtros + búsqueda espacial
-POST   /api/routes/                → crear ruta (subida de GPX, métricas auto)
-GET    /api/routes/{id}/           → detalle (geometría GeoJSON)
-PATCH  /api/routes/{id}/           → editar (solo owner)
-DELETE /api/routes/{id}/           → eliminar (solo owner)
-GET    /api/routes/{id}/gpx/       → descargar GPX original
-POST   /api/routes/{id}/like/      DELETE para quitar
-GET    /api/routes/{id}/comments/  POST para comentar
+GET    /api/routes/                → list + filters + spatial search
+POST   /api/routes/                → create a route (GPX upload or drawn path)
+GET    /api/routes/{id}/           → detail (GeoJSON geometry)
+PATCH  /api/routes/{id}/           → edit (owner only)
+DELETE /api/routes/{id}/           → delete (owner only)
+GET    /api/routes/{id}/gpx/       → download the original GPX
+POST   /api/routes/{id}/like/      DELETE to unlike
+POST   /api/routes/{id}/save/      DELETE to unsave
+GET    /api/routes/saved/          → your bookmarked routes
+GET    /api/routes/{id}/comments/  POST to comment
+GET    /api/routes/{id}/photos/    POST to add a photo
+GET    /api/routes/{id}/waypoints/ POST to add a waypoint (owner only)
+GET    /api/routes/feed/           → routes from people you follow
+GET    /api/routes/heatmap/        → aggregated popular-area points
+
+DELETE /api/comments/{id}/         → delete your own comment
 
 GET    /api/users/{username}/
 GET    /api/users/{username}/routes/
-POST   /api/users/{username}/follow/   DELETE para dejar de seguir
+POST   /api/users/{username}/follow/    DELETE to unfollow
+GET    /api/users/{username}/followers/
+GET    /api/users/{username}/following/
 
 GET    /api/challenges/
 POST   /api/challenges/{id}/join/
 ```
 
-### Búsqueda espacial
+### Spatial search
 
 ```bash
-# Rutas cuyo punto de inicio cae dentro de un bounding box (Sevilla)
+# Routes whose start point falls inside a bounding box (Seville)
 GET /api/routes/?bbox=-5.9,37.3,-5.8,37.4
 
-# Rutas cerca de un punto (lng,lat) dentro de un radio en km
+# Routes near a point (lng,lat) within a radius in km
 GET /api/routes/?near=-5.89,37.31&radius_km=20
 
-# Filtros combinables
+# Combinable filters
 GET /api/routes/?activity_type=hiking&difficulty=moderate&search=sierra
 ```
 
-### Subir una ruta
+### Upload a route
 
 ```bash
 curl -X POST http://localhost:8000/api/routes/ \
   -H "Authorization: Bearer <token>" \
   -F "gpx_file=@test.gpx" \
-  -F "title=Mi primera ruta" \
+  -F "title=My first route" \
   -F "activity_type=hiking"
-# → devuelve distance_km, elevation_gain_m, duration_min y difficulty calculados,
-#   y la geometría guardada en PostGIS.
+# → returns the computed distance_km, elevation_gain_m, duration_min and
+#   difficulty, with the geometry stored in PostGIS.
 ```
 
 ## Tests
@@ -130,10 +147,10 @@ docker compose run --rm api python manage.py test
 See [`DEPLOY.md`](./DEPLOY.md) — backend on Render (free PostGIS via the
 `render.yaml` blueprint) and the web app on Vercel.
 
-## Almacenamiento (Cloudflare R2)
+## Storage (Cloudflare R2)
 
-En desarrollo se usa almacenamiento local (`media/`). Para usar R2 en producción,
-en `.env`:
+Local storage (`media/`) is used in development. To use R2 in production, set the
+following in `.env` (no code changes needed — it's configuration only):
 
 ```
 USE_R2=True
@@ -143,4 +160,5 @@ R2_BUCKET_NAME=...
 R2_ENDPOINT_URL=https://<account>.r2.cloudflarestorage.com
 ```
 
-No hace falta tocar código: el cambio es solo de configuración.
+The bucket must be publicly readable for images to load — see the R2 note in
+[`DEPLOY.md`](./DEPLOY.md).

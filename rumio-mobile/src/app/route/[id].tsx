@@ -155,12 +155,22 @@ export default function RouteDetailScreen() {
       )}
       <View style={styles.content}>
         <Text style={styles.title}>{route.title}</Text>
-        <Pressable onPress={() => router.push(`/user/${route.user}`)}>
+        <Pressable
+          onPress={() => router.push(`/user/${route.user}`)}
+          accessibilityRole="link"
+          accessibilityLabel={`View ${route.user}'s profile`}
+        >
           <Text style={styles.author}>by {route.user}</Text>
         </Pressable>
 
         <View style={styles.actionRow}>
-          <Pressable style={styles.likeBtn} onPress={toggleLike}>
+          <Pressable
+            style={styles.likeBtn}
+            onPress={toggleLike}
+            accessibilityRole="button"
+            accessibilityState={{ selected: liked }}
+            accessibilityLabel={liked ? "Unlike this route" : "Like this route"}
+          >
             <Ionicons
               name={liked ? "heart" : "heart-outline"}
               size={20}
@@ -168,7 +178,13 @@ export default function RouteDetailScreen() {
             />
             <Text style={styles.likeText}>{likes}</Text>
           </Pressable>
-          <Pressable style={styles.likeBtn} onPress={toggleSave}>
+          <Pressable
+            style={styles.likeBtn}
+            onPress={toggleSave}
+            accessibilityRole="button"
+            accessibilityState={{ selected: saved }}
+            accessibilityLabel={saved ? "Remove from saved" : "Save this route"}
+          >
             <Ionicons
               name={saved ? "bookmark" : "bookmark-outline"}
               size={20}
@@ -202,18 +218,31 @@ export default function RouteDetailScreen() {
             onChangeText={setBody}
             editable={!!user}
           />
-          <Pressable style={styles.sendBtn} onPress={submitComment}>
+          <Pressable
+            style={styles.sendBtn}
+            onPress={submitComment}
+            accessibilityRole="button"
+            accessibilityLabel="Post comment"
+          >
             <Ionicons name="send" size={16} color="#fff" />
           </Pressable>
         </View>
         {comments.map((c) => (
           <View key={c.id} style={styles.comment}>
             <View style={styles.commentHead}>
-              <Pressable onPress={() => router.push(`/user/${c.user}`)}>
+              <Pressable
+                onPress={() => router.push(`/user/${c.user}`)}
+                accessibilityRole="link"
+                accessibilityLabel={`View ${c.user}'s profile`}
+              >
                 <Text style={styles.commentUser}>{c.user}</Text>
               </Pressable>
               {user?.username === c.user && (
-                <Pressable onPress={() => removeComment(c.id)}>
+                <Pressable
+                  onPress={() => removeComment(c.id)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Delete comment"
+                >
                   <Ionicons name="trash-outline" size={16} color="#dc2626" />
                 </Pressable>
               )}

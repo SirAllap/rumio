@@ -103,6 +103,9 @@ export default function PlannerScreen() {
               key={k}
               onPress={() => setActivity(k)}
               style={[styles.chip, activity === k && styles.chipActive]}
+              accessibilityRole="button"
+              accessibilityState={{ selected: activity === k }}
+              accessibilityLabel={`Activity: ${label}`}
             >
               <Text style={[styles.chipText, activity === k && styles.chipTextActive]}>
                 {label}

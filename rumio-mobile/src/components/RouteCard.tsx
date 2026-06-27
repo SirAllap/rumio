@@ -9,7 +9,13 @@ import { DIFFICULTY_LABELS, type RouteListItem } from "@/lib/types";
 export function RouteCard({ route }: { route: RouteListItem }) {
   return (
     <Link href={`/route/${route.id}`} asChild>
-      <Pressable style={styles.card}>
+      <Pressable
+        style={styles.card}
+        accessibilityRole="link"
+        accessibilityLabel={`${route.title}, ${formatDistance(
+          route.distance_km
+        )}, ${DIFFICULTY_LABELS[route.difficulty] ?? route.difficulty}`}
+      >
         <View style={styles.thumb}>
           {route.thumbnail ? (
             <Image source={{ uri: route.thumbnail }} style={styles.thumbImg} contentFit="cover" />

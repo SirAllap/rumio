@@ -274,6 +274,24 @@ class RouteAPITests(APITestCase):
             format="multipart",
         ).data["id"]
 
+    def test_photo_url_is_absolute_and_consistent(self):
+        # The photos action and the nested route-detail photos must both
+        # return absolute URLs (the action used to omit serializer context).
+        self.authenticate()
+        rid = self._create_route("Withphoto")
+        add = self.client.post(
+            f"/api/routes/{rid}/photos/", {"photo": png_upload()}, format="multipart"
+        )
+        self.assertEqual(add.status_code, 201, add.data)
+        self.assertTrue(
+            add.data["photo"].startswith("http"),
+            f"photos action returned a relative URL: {add.data['photo']}",
+        )
+        listed = self.client.get(f"/api/routes/{rid}/photos/")
+        self.assertTrue(listed.data[0]["photo"].startswith("http"))
+        detail = self.client.get(f"/api/routes/{rid}/")
+        self.assertEqual(detail.data["photos"][0]["photo"], listed.data[0]["photo"])
+
     def test_add_and_list_waypoint_owner_only(self):
         self.authenticate()
         rid = self._create_route()

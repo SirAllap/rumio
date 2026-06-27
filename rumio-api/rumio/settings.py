@@ -262,6 +262,12 @@ LOGGING = {
             "level": "WARNING",
             "propagate": False,
         },
+        # Pillow is very chatty at DEBUG (plugin imports on every image op).
+        "PIL": {
+            "handlers": ["console"],
+            "level": "INFO",
+            "propagate": False,
+        },
     },
 }
 

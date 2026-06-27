@@ -12,10 +12,13 @@ services:
     runtime: docker
     plan: free
     rootDir: rumio-api
+    # 2 workers + a request timeout: the free tier has 512 MB and each
+    # GeoDjango/GDAL worker is memory-hungry, so 3 workers can OOM. Worker count
+    # is read from WEB_CONCURRENCY (below) so it can be tuned without editing.
     dockerCommand: >-
       sh -c "python manage.py migrate &&
              python manage.py collectstatic --noinput &&
-             gunicorn rumio.wsgi:application --bind 0.0.0.0:$PORT --workers 3"
+             gunicorn rumio.wsgi:application --bind 0.0.0.0:$PORT --workers ${WEB_CONCURRENCY:-2} --timeout 60"
     healthCheckPath: /api/health/
     envVars:
       - key: DATABASE_URL
@@ -30,6 +33,9 @@ services:
         value: ".onrender.com"
       - key: PYTHONUNBUFFERED
         value: "1"
+      # Gunicorn worker count. Keep at 2 on the free tier to stay under 512 MB.
+      - key: WEB_CONCURRENCY
+        value: "2"
       # Optional: a Redis URL so rate-limit counters are shared across workers.
       - key: REDIS_URL
         sync: false

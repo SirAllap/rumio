@@ -145,7 +145,15 @@ docker compose run --rm api python manage.py test
 ## Deploy (free)
 
 See [`DEPLOY.md`](./DEPLOY.md) — backend on Render (free PostGIS via the
-`render.yaml` blueprint) and the web app on Vercel.
+`render.yaml` blueprint) and the web app on Vercel. For a step-by-step,
+copy-paste checklist use [`docs/RUNBOOK.md`](./docs/RUNBOOK.md).
+
+## Documentation
+
+- [`DEPLOY.md`](./DEPLOY.md) — free deployment guide (Render + Vercel).
+- [`docs/RUNBOOK.md`](./docs/RUNBOOK.md) — ordered, copy-paste deploy checklist.
+- [`docs/BRANDING.md`](./docs/BRANDING.md) — placeholder assets to replace before launch.
+- [`docs/legal/`](./docs/legal/) — Terms of Service and Privacy Policy templates.
 
 ## Storage (Cloudflare R2)
 

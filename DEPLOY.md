@@ -53,9 +53,24 @@ R2_ACCESS_KEY_ID=...
 R2_SECRET_ACCESS_KEY=...
 R2_BUCKET_NAME=rumio
 R2_ENDPOINT_URL=https://<account-id>.r2.cloudflarestorage.com
+# Optional: serve files from a public custom domain (see note below)
+R2_CUSTOM_DOMAIN=files.example.com
 ```
 
+The storage backend is configured with `querystring_auth=False`, so it returns
+plain (unsigned) object URLs. For images to load in the browser the bucket must
+be **publicly readable** — either enable R2's public bucket / `r2.dev` URL or
+attach a custom domain and set `R2_CUSTOM_DOMAIN` to it. Without public access,
+upload still works but the URLs will 403.
+
 (The browsing experience works fine without R2; only file persistence needs it.)
+
+## Optional — tuning memory (gunicorn workers)
+
+The container starts gunicorn with a worker count from `WEB_CONCURRENCY`
+(default `3`) and a `--timeout 60`. On a memory-constrained free tier (e.g.
+Render's 512 MB), GeoDjango + GDAL per worker can OOM — set `WEB_CONCURRENCY=2`
+(or `1`) on the service to stay within the limit.
 
 ## Alternatives
 

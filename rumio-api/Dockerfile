@@ -19,7 +19,15 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
+# Run as an unprivileged user instead of root.
+RUN useradd --create-home --uid 10001 appuser \
+    && chown -R appuser:appuser /app
+USER appuser
+
 EXPOSE 8000
 
+# Worker count is env-driven (gunicorn reads WEB_CONCURRENCY) so constrained
+# hosts can dial it down to avoid OOM; --timeout guards against stuck workers.
+ENV WEB_CONCURRENCY=3
 # Production default. docker-compose overrides this with runserver for dev.
-CMD ["gunicorn", "rumio.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "3"]
+CMD ["gunicorn", "rumio.wsgi:application", "--bind", "0.0.0.0:8000", "--timeout", "60"]

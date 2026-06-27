@@ -21,6 +21,39 @@ def haversine_km(a: tuple[float, float], b: tuple[float, float]) -> float:
     return 2 * r * math.asin(math.sqrt(h))
 
 
+def classify_route_type(coords: list[tuple[float, float]]) -> str:
+    """Classify a track as loop / out_and_back / point_to_point from geometry.
+
+    coords: list of (lng, lat).
+    - ends far apart relative to total length → point_to_point
+    - ends near the start: distinguish by self-overlap. An out-and-back
+      retraces itself, so most points have a "twin" elsewhere on the track;
+      a loop visits distinct points and has overlap only at the closure.
+    """
+    if len(coords) < 3:
+        return ""
+    total = sum(haversine_km(coords[i - 1], coords[i]) for i in range(1, len(coords)))
+    if total <= 0:
+        return ""
+    if haversine_km(coords[0], coords[-1]) > 0.25 * total and (
+        haversine_km(coords[0], coords[-1]) > 0.5
+    ):
+        return "point_to_point"
+
+    # Downsample large tracks to keep the O(n^2) overlap check cheap.
+    pts = coords if len(coords) <= 120 else coords[:: max(1, len(coords) // 120)]
+    n = len(pts)
+    scale = max(haversine_km(pts[0], p) for p in pts) or 1e-9
+    threshold = 0.10 * scale
+    twins = 0
+    for i in range(n):
+        for jj in range(n):
+            if abs(jj - i) > 1 and haversine_km(pts[i], pts[jj]) < threshold:
+                twins += 1
+                break
+    return "out_and_back" if twins / n > 0.5 else "loop"
+
+
 def metrics_from_coords(coords: list[tuple[float, float]]) -> dict:
     """Build route geometry + metrics from a list of (lng, lat) points.
 

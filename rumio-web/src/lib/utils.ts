@@ -44,6 +44,12 @@ export const DIFFICULTY_LABELS: Record<string, string> = {
   very_hard: "Very hard",
 };
 
+export const ROUTE_TYPE_LABELS: Record<string, string> = {
+  loop: "Loop",
+  out_and_back: "Out & back",
+  point_to_point: "Point to point",
+};
+
 export const ACTIVITY_LABELS: Record<string, string> = {
   hiking: "Hiking",
   cycling: "Cycling",

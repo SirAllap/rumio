@@ -335,6 +335,34 @@ class RouteAPITests(APITestCase):
         resp = self.client.get("/api/routes/?search=waterfall")
         self.assertEqual(resp.data["count"], 1)
 
+    def test_route_type_classified_and_filterable(self):
+        from core.geo import classify_route_type
+
+        # Pure geometry classification.
+        out_back = [
+            (0, 0), (0, 0.01), (0, 0.02), (0, 0.03), (0, 0.02), (0, 0.01), (0, 0)
+        ]  # straight out and retrace back
+        self.assertEqual(classify_route_type(out_back), "out_and_back")
+        loop = [(0, 0), (0.01, 0), (0.01, 0.01), (0, 0.01), (0, 0)]  # square circuit
+        self.assertEqual(classify_route_type(loop), "loop")
+        line = [(0, 0), (0.05, 0.05), (0.1, 0.1)]  # linear
+        self.assertEqual(classify_route_type(line), "point_to_point")
+
+        # End-to-end: a drawn point-to-point route is classified and filterable.
+        self.authenticate()
+        resp = self.client.post(
+            "/api/routes/",
+            {
+                "title": "Linear",
+                "activity_type": "hiking",
+                "path": [[-5.9, 37.3], [-5.8, 37.4], [-5.7, 37.5]],
+            },
+            format="json",
+        )
+        self.assertEqual(resp.data["route_type"], "point_to_point")
+        filtered = self.client.get("/api/routes/?route_type=point_to_point").data
+        self.assertGreaterEqual(filtered["count"], 1)
+
     def test_review_create_update_and_aggregate(self):
         self.authenticate()
         rid = self._create_route("Reviewed")

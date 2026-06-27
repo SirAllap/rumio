@@ -31,6 +31,7 @@ import { formatDistance, formatDuration, formatElevation } from "@/lib/format";
 import { StarsDisplay, StarsInput } from "@/components/Stars";
 import {
   DIFFICULTY_LABELS,
+  ROUTE_TYPE_LABELS,
   type Comment,
   type Review,
   type RouteDetail,
@@ -185,6 +186,11 @@ export default function RouteDetailScreen() {
       )}
       <View style={styles.content}>
         <Text style={styles.title}>{route.title}</Text>
+        {!!route.route_type && (
+          <Text style={styles.routeType}>
+            {ROUTE_TYPE_LABELS[route.route_type] ?? route.route_type}
+          </Text>
+        )}
         <Pressable
           onPress={() => router.push(`/user/${route.user}`)}
           accessibilityRole="link"
@@ -356,6 +362,7 @@ const styles = StyleSheet.create({
   },
   likeText: { fontWeight: "700", color: "#111827" },
   sectionTitle: { fontSize: 16, fontWeight: "700", color: "#111827", marginTop: 18 },
+  routeType: { fontSize: 13, color: "#15803d", fontWeight: "600", marginTop: 2 },
   reviewHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   rateRow: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 8 },
   rateLabel: { fontSize: 13, color: "#4b5563" },

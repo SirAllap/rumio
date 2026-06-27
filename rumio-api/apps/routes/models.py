@@ -13,6 +13,12 @@ class ActivityType(models.TextChoices):
     WALKING = "walking", "Walking"
 
 
+class RouteType(models.TextChoices):
+    LOOP = "loop", "Loop"
+    OUT_AND_BACK = "out_and_back", "Out & back"
+    POINT_TO_POINT = "point_to_point", "Point to point"
+
+
 class Route(models.Model):
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -28,6 +34,10 @@ class Route(models.Model):
     )
     difficulty = models.CharField(
         max_length=10, choices=DIFFICULTY_CHOICES, blank=True
+    )
+    # Loop / out-and-back / point-to-point, classified from the geometry.
+    route_type = models.CharField(
+        max_length=20, choices=RouteType.choices, blank=True
     )
 
     # Metrics computed from the GPX on upload.

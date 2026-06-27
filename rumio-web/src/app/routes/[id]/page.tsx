@@ -20,6 +20,7 @@ import type { RouteDetail } from "@/lib/types";
 import {
   ACTIVITY_LABELS,
   DIFFICULTY_LABELS,
+  ROUTE_TYPE_LABELS,
   formatDistance,
   formatElevation,
 } from "@/lib/utils";
@@ -84,6 +85,11 @@ export default async function RoutePage({
             <Badge variant="outline">
               {DIFFICULTY_LABELS[route.difficulty] ?? route.difficulty}
             </Badge>
+            {route.route_type && (
+              <Badge variant="outline">
+                {ROUTE_TYPE_LABELS[route.route_type] ?? route.route_type}
+              </Badge>
+            )}
           </div>
           <h1 className="break-words text-3xl font-bold">{route.title}</h1>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">

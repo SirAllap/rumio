@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { listRoutes } from "@/lib/api";
 import type { RouteFilters, RouteListItem } from "@/lib/types";
-import { ACTIVITY_LABELS, DIFFICULTY_LABELS } from "@/lib/utils";
+import { ACTIVITY_LABELS, DIFFICULTY_LABELS, ROUTE_TYPE_LABELS } from "@/lib/utils";
 
 export default function ExplorePage() {
   const [routes, setRoutes] = useState<RouteListItem[]>([]);
@@ -167,7 +167,7 @@ export default function ExplorePage() {
         </div>
       </div>
 
-      <div className="mb-4 grid gap-3 sm:grid-cols-2">
+      <div className="mb-4 grid gap-3 sm:grid-cols-3">
         <div>
           <Label htmlFor="ordering">Sort by</Label>
           <select
@@ -183,6 +183,23 @@ export default function ExplorePage() {
             <option value="distance">Shortest</option>
             <option value="-distance">Longest</option>
             <option value="elevation">Most elevation</option>
+          </select>
+        </div>
+        <div>
+          <Label htmlFor="route_type">Route type</Label>
+          <select
+            id="route_type"
+            className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+            onChange={(e) =>
+              setFilters((f) => ({ ...f, route_type: e.target.value || undefined }))
+            }
+          >
+            <option value="">Any</option>
+            {Object.entries(ROUTE_TYPE_LABELS).map(([v, l]) => (
+              <option key={v} value={v}>
+                {l}
+              </option>
+            ))}
           </select>
         </div>
         <div>

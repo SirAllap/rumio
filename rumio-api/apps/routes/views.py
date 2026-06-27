@@ -55,6 +55,10 @@ class RouteViewSet(viewsets.ModelViewSet):
         if difficulty:
             qs = qs.filter(difficulty=difficulty)
 
+        route_type = params.get("route_type")
+        if route_type:
+            qs = qs.filter(route_type=route_type)
+
         search = params.get("search")
         if search:
             qs = qs.filter(

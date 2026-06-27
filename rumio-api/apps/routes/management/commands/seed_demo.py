@@ -24,6 +24,7 @@ from apps.routes.models import Route
 from apps.routes.serializers import attach_track_thumbnail
 from apps.social.models import Comment, Follow, Like, Review
 from core.difficulty import calculate_difficulty
+from core.geo import classify_route_type
 from core.gpx import parse_gpx
 
 User = get_user_model()
@@ -157,8 +158,14 @@ class Command(BaseCommand):
                 has_thumb = bool(existing.thumbnail) and existing.thumbnail.storage.exists(
                     existing.thumbnail.name
                 )
+                changed = False
                 if not has_thumb and existing.path:
                     attach_track_thumbnail(existing, list(existing.path.coords))
+                if not existing.route_type and existing.path:
+                    existing.route_type = classify_route_type(list(existing.path.coords))
+                    changed = True
+                if changed:
+                    existing.save(update_fields=["route_type"])
                 continue
             gpx = _build_gpx(title, anchors)
             parsed = parse_gpx(SimpleUploadedFile(
@@ -172,6 +179,7 @@ class Command(BaseCommand):
                 difficulty=calculate_difficulty(
                     parsed.elevation_gain_m, parsed.distance_km
                 ),
+                route_type=classify_route_type(list(parsed.path.coords)),
                 distance_km=parsed.distance_km,
                 elevation_gain_m=parsed.elevation_gain_m,
                 duration_min=parsed.duration_min,

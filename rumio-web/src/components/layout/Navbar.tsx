@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Mountain, Plus } from "lucide-react";
 
+import { NotificationBell } from "@/components/layout/NotificationBell";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth";
@@ -35,6 +36,7 @@ export function Navbar() {
 
           {!loading && user ? (
             <>
+              <NotificationBell />
               <Button size="sm" onClick={() => router.push("/routes/new")}>
                 <Plus className="h-4 w-4" /> Upload
               </Button>

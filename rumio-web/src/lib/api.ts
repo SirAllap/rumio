@@ -3,6 +3,7 @@ import type {
   Challenge,
   Comment,
   ConditionReport,
+  Notification,
   Paginated,
   Review,
   RouteDetail,
@@ -263,6 +264,23 @@ export const followUser = (username: string) =>
 
 export const unfollowUser = (username: string) =>
   apiFetch<void>(`/api/users/${username}/follow/`, { method: "DELETE", auth: true });
+
+// --- Notifications ---
+export const listNotifications = (page = 1) =>
+  apiFetch<Paginated<Notification>>(`/api/notifications/?page=${page}`, {
+    auth: true,
+  });
+
+export const getUnreadCount = () =>
+  apiFetch<{ count: number }>(`/api/notifications/unread_count/`, {
+    auth: true,
+  });
+
+export const markNotificationsRead = () =>
+  apiFetch<void>(`/api/notifications/mark_read/`, {
+    method: "POST",
+    auth: true,
+  });
 
 // --- Challenges ---
 export const listChallenges = () =>

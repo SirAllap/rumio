@@ -6,6 +6,7 @@ import type {
   Challenge,
   Comment,
   ConditionReport,
+  Notification,
   Paginated,
   Review,
   RouteDetail,
@@ -231,6 +232,22 @@ export const unsaveRoute = (id: number) =>
 
 export const deleteComment = (commentId: number) =>
   apiFetch<void>(`/api/comments/${commentId}/`, { method: "DELETE", auth: true });
+
+export const listNotifications = (page = 1) =>
+  apiFetch<Paginated<Notification>>(`/api/notifications/?page=${page}`, {
+    auth: true,
+  });
+
+export const getUnreadCount = () =>
+  apiFetch<{ count: number }>(`/api/notifications/unread_count/`, {
+    auth: true,
+  });
+
+export const markNotificationsRead = () =>
+  apiFetch<void>(`/api/notifications/mark_read/`, {
+    method: "POST",
+    auth: true,
+  });
 
 export const listChallenges = () =>
   apiFetch<Paginated<Challenge>>(`/api/challenges/`);

@@ -112,6 +112,38 @@ class Saved(models.Model):
         ordering = ["-created_at"]
 
 
+class Notification(models.Model):
+    """An in-app notification: actor did <verb> on the recipient's content."""
+
+    class Verb(models.TextChoices):
+        LIKED = "liked", "liked your route"
+        COMMENTED = "commented", "commented on your route"
+        REVIEWED = "reviewed", "reviewed your route"
+        CONDITION = "condition", "reported conditions on your route"
+        FOLLOWED = "followed", "started following you"
+
+    recipient = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="notifications",
+    )
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="+",
+    )
+    verb = models.CharField(max_length=20, choices=Verb.choices)
+    route = models.ForeignKey(
+        Route, on_delete=models.CASCADE, null=True, blank=True
+    )
+    read = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["recipient", "read"])]
+
+
 class Download(models.Model):
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,

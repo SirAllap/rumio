@@ -3,6 +3,7 @@ import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -14,6 +15,7 @@ import MapView, { Marker, Polyline, type Region } from "react-native-maps";
 
 import {
   deleteComment,
+  errorMessage,
   getComments,
   getRoute,
   likeRoute,
@@ -100,9 +102,9 @@ export default function RouteDetailScreen() {
     try {
       const c = await postComment(Number(id), body.trim());
       setComments((prev) => [c, ...prev]);
-      setBody("");
-    } catch {
-      /* ignore */
+      setBody(""); // keep the draft on failure so the user can retry
+    } catch (e) {
+      Alert.alert("Error", errorMessage(e, "Could not post your comment."));
     }
   }
 

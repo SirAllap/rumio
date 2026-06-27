@@ -3,6 +3,7 @@ import { useCallback, useState } from "react";
 import { useFocusEffect } from "expo-router";
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   Pressable,
   StyleSheet,
@@ -10,7 +11,7 @@ import {
   View,
 } from "react-native";
 
-import { joinChallenge, listChallenges } from "@/lib/api";
+import { errorMessage, joinChallenge, listChallenges } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { ACTIVITY_LABELS, type Challenge } from "@/lib/types";
 
@@ -19,6 +20,7 @@ export default function ChallengesScreen() {
   const router = useRouter();
   const [challenges, setChallenges] = useState<Challenge[]>([]);
   const [loading, setLoading] = useState(true);
+  const [joining, setJoining] = useState<number | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -34,6 +36,7 @@ export default function ChallengesScreen() {
       router.push("/login");
       return;
     }
+    setJoining(id);
     try {
       await joinChallenge(id);
       setChallenges((prev) =>
@@ -43,8 +46,10 @@ export default function ChallengesScreen() {
             : c
         )
       );
-    } catch {
-      /* ignore */
+    } catch (e) {
+      Alert.alert("Error", errorMessage(e, "Could not join the challenge."));
+    } finally {
+      setJoining(null);
     }
   }
 
@@ -72,10 +77,14 @@ export default function ChallengesScreen() {
           <Pressable
             style={[styles.btn, item.joined && styles.btnJoined]}
             onPress={() => join(item.id)}
-            disabled={item.joined}
+            disabled={item.joined || joining === item.id}
           >
             <Text style={[styles.btnText, item.joined && styles.btnTextJoined]}>
-              {item.joined ? "Joined" : "Join challenge"}
+              {item.joined
+                ? "Joined"
+                : joining === item.id
+                  ? "Joining…"
+                  : "Join challenge"}
             </Text>
           </Pressable>
         </View>

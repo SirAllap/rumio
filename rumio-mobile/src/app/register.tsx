@@ -9,7 +9,7 @@ import {
   View,
 } from "react-native";
 
-import { ApiError } from "@/lib/api";
+import { errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 
 export default function RegisterScreen() {
@@ -33,11 +33,7 @@ export default function RegisterScreen() {
       });
       router.replace("/(tabs)/profile");
     } catch (e) {
-      if (e instanceof ApiError && e.data && typeof e.data === "object") {
-        setError(Object.values(e.data as Record<string, unknown>).flat().join(" "));
-      } else {
-        setError("Registration failed.");
-      }
+      setError(errorMessage(e, "Registration failed."));
     } finally {
       setPending(false);
     }

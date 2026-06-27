@@ -11,7 +11,7 @@ import {
 } from "react-native";
 import MapView, { Marker, Polyline, type MapPressEvent } from "react-native-maps";
 
-import { createRouteFromPath } from "@/lib/api";
+import { createRouteFromPath, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { ACTIVITY_LABELS } from "@/lib/types";
 
@@ -52,8 +52,8 @@ export default function PlannerScreen() {
         path: points.map((c) => [c.longitude, c.latitude]),
       });
       router.replace(`/route/${route.id}`);
-    } catch {
-      Alert.alert("Error", "Could not save the route.");
+    } catch (e) {
+      Alert.alert("Error", errorMessage(e, "Could not save the route."));
       setSaving(false);
     }
   }

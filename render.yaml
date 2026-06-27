@@ -12,13 +12,11 @@ services:
     runtime: docker
     plan: free
     rootDir: rumio-api
-    # 2 workers + a request timeout: the free tier has 512 MB and each
-    # GeoDjango/GDAL worker is memory-hungry, so 3 workers can OOM. Worker count
-    # is read from WEB_CONCURRENCY (below) so it can be tuned without editing.
-    dockerCommand: >-
-      sh -c "python manage.py migrate &&
-             python manage.py collectstatic --noinput &&
-             gunicorn rumio.wsgi:application --bind 0.0.0.0:$PORT --workers ${WEB_CONCURRENCY:-2} --timeout 60"
+    # Startup lives in start.sh (migrate + collectstatic + gunicorn) so the
+    # command stays a single, quote-free token Render can't mangle. Worker
+    # count comes from WEB_CONCURRENCY (below); 2 keeps the free 512 MB tier
+    # from OOM-ing on GeoDjango/GDAL.
+    dockerCommand: sh start.sh
     healthCheckPath: /api/health/
     envVars:
       - key: DATABASE_URL

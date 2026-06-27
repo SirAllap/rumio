@@ -34,7 +34,19 @@ export interface RouteListItem {
   thumbnail: string | null;
   start_point: GeoPoint | null;
   likes_count: number;
+  rating_avg: number | null;
+  rating_count: number;
   created_at: string;
+}
+
+export interface Review {
+  id: number;
+  user: string;
+  user_avatar: string | null;
+  rating: number;
+  body: string;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface RouteDetail extends RouteListItem {
@@ -44,6 +56,9 @@ export interface RouteDetail extends RouteListItem {
   gpx_file: string | null;
   is_public: boolean;
   comments_count: number;
+  reviews_count: number;
+  rating_avg: number | null;
+  my_rating: number | null;
   is_liked: boolean;
   is_saved: boolean;
 }
@@ -87,6 +102,8 @@ export interface RouteFilters {
   max_distance?: number;
   min_elevation?: number;
   max_elevation?: number;
+  min_rating?: number;
+  ordering?: string;
   page?: number;
 }
 

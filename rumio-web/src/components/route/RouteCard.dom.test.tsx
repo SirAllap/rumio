@@ -16,6 +16,8 @@ const route: RouteListItem = {
   thumbnail: null,
   start_point: null,
   likes_count: 4,
+  rating_avg: 4.5,
+  rating_count: 8,
   created_at: "2024-01-01T00:00:00Z",
 };
 

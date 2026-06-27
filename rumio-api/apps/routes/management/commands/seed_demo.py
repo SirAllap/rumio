@@ -22,7 +22,7 @@ from django.utils import timezone
 from apps.challenges.models import Challenge
 from apps.routes.models import Route
 from apps.routes.serializers import attach_track_thumbnail
-from apps.social.models import Comment, Follow, Like
+from apps.social.models import Comment, Follow, Like, Review
 from core.difficulty import calculate_difficulty
 from core.gpx import parse_gpx
 
@@ -202,6 +202,19 @@ class Command(BaseCommand):
                 user=users["trailblazer"], route=first,
                 body="Did this last spring — the ridge section is unforgettable!",
             )
+
+        # Star ratings + written reviews so routes show an aggregate rating.
+        review_texts = {
+            users["trailblazer"].id: "Well-marked and stunning views the whole way.",
+            users["summit_seeker"].id: "Tougher than it looks — bring plenty of water.",
+        }
+        for idx, route in enumerate(Route.objects.filter(user=owner).order_by("id")):
+            for offset, fan in enumerate(fans):
+                rating = 5 - ((idx + offset) % 2)  # a mix of 4s and 5s
+                Review.objects.get_or_create(
+                    user=fan, route=route,
+                    defaults={"rating": rating, "body": review_texts.get(fan.id, "")},
+                )
 
         # Challenges.
         today = timezone.now().date()

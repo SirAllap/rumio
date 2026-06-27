@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from .models import Comment
+from .models import Comment, Review
 
 
 class CommentSerializer(serializers.ModelSerializer):
@@ -10,3 +10,34 @@ class CommentSerializer(serializers.ModelSerializer):
         model = Comment
         fields = ("id", "user", "body", "created_at")
         read_only_fields = ("id", "user", "created_at")
+
+
+class ReviewSerializer(serializers.ModelSerializer):
+    user = serializers.ReadOnlyField(source="user.username")
+    user_avatar = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Review
+        fields = (
+            "id",
+            "user",
+            "user_avatar",
+            "rating",
+            "body",
+            "created_at",
+            "updated_at",
+        )
+        read_only_fields = ("id", "user", "created_at", "updated_at")
+
+    def get_user_avatar(self, obj) -> str | None:
+        avatar = getattr(obj.user, "avatar", None)
+        if not avatar:
+            return None
+        request = self.context.get("request")
+        url = avatar.url
+        return request.build_absolute_uri(url) if request else url
+
+    def validate_rating(self, value):
+        if not 1 <= value <= 5:
+            raise serializers.ValidationError("Rating must be between 1 and 5.")
+        return value

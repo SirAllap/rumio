@@ -11,6 +11,8 @@ import { RouteStats } from "@/components/route/RouteStats";
 import { WeatherWidget } from "@/components/route/WeatherWidget";
 import { CommentSection } from "@/components/social/CommentSection";
 import { LikeSaveBar } from "@/components/social/LikeSaveBar";
+import { ReviewSection } from "@/components/social/ReviewSection";
+import { StarRatingDisplay } from "@/components/ui/StarRating";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ApiError, getRoute, gpxDownloadUrl } from "@/lib/api";
@@ -84,12 +86,17 @@ export default async function RoutePage({
             </Badge>
           </div>
           <h1 className="break-words text-3xl font-bold">{route.title}</h1>
-          <p className="text-sm text-muted-foreground">
-            by{" "}
-            <Link href={`/profile/${route.user}`} className="text-primary">
-              {route.user}
-            </Link>
-          </p>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <p className="text-sm text-muted-foreground">
+              by{" "}
+              <Link href={`/profile/${route.user}`} className="text-primary">
+                {route.user}
+              </Link>
+            </p>
+            {route.rating_avg != null && (
+              <StarRatingDisplay value={route.rating_avg} count={route.reviews_count} />
+            )}
+          </div>
         </div>
         <div className="flex flex-wrap gap-2">
           <RouteOwnerActions routeId={route.id} owner={route.user} />
@@ -149,6 +156,12 @@ export default async function RoutePage({
 
         <aside className="space-y-6">
           <WeatherWidget weather={weather} />
+          <ReviewSection
+            routeId={route.id}
+            ratingAvg={route.rating_avg}
+            ratingCount={route.reviews_count}
+            myRating={route.my_rating}
+          />
           <CommentSection routeId={route.id} />
         </aside>
       </div>

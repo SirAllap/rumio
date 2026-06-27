@@ -1,15 +1,15 @@
 from django.contrib.gis.geos import Point, Polygon
 from django.contrib.gis.measure import D
 from django.core.cache import cache
-from django.db.models import Count, Q
+from django.db.models import Avg, Count, F, Q
 from django.http import FileResponse, Http404, HttpResponse
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnly
 from rest_framework.response import Response
 
-from apps.social.models import Download, Follow, Like, Saved
-from apps.social.serializers import CommentSerializer
+from apps.social.models import Download, Follow, Like, Review, Saved
+from apps.social.serializers import CommentSerializer, ReviewSerializer
 from core.gpx import build_gpx_track
 
 from .models import Route
@@ -30,8 +30,13 @@ class RouteViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         user = self.request.user
+        # Avg is unaffected by the like-join row multiplication (each rating is
+        # duplicated uniformly), and the counts use distinct — so all three
+        # annotations are safe together.
         base = Route.objects.select_related("user").annotate(
-            likes_total=Count("likes", distinct=True)
+            likes_total=Count("likes", distinct=True),
+            rating_avg=Avg("reviews__rating"),
+            rating_count=Count("reviews", distinct=True),
         )
         if user.is_authenticated:
             qs = base.filter(Q(is_public=True) | Q(user=user))
@@ -97,7 +102,37 @@ class RouteViewSet(viewsets.ModelViewSet):
                 # Routes whose track comes within the radius of the point.
                 qs = qs.filter(path__distance_lte=(point, D(km=radius_km)))
 
-        return qs
+        # Minimum average rating (e.g. 4+ stars).
+        min_rating = params.get("min_rating")
+        if min_rating:
+            try:
+                qs = qs.filter(rating_avg__gte=float(min_rating))
+            except (ValueError, TypeError):
+                pass
+
+        return self._apply_ordering(qs)
+
+    # Whitelisted sort keys → ORM ordering. Nulls handled so unrated/zero
+    # routes sort last on descending popularity/rating.
+    _ORDERING = {
+        "recent": ("-created_at",),
+        "oldest": ("created_at",),
+        "popular": ("-likes_total", "-created_at"),
+        "rating": ("-rating_avg", "-rating_count", "-created_at"),
+        "distance": ("distance_km",),
+        "-distance": ("-distance_km",),
+        "elevation": ("-elevation_gain_m",),
+    }
+
+    def _apply_ordering(self, qs):
+        key = self.request.query_params.get("ordering", "recent")
+        fields = self._ORDERING.get(key, self._ORDERING["recent"])
+        if key in ("rating", "popular"):
+            # Push NULL aggregates to the end regardless of direction.
+            first = fields[0].lstrip("-")
+            qs = qs.order_by(F(first).desc(nulls_last=True), *fields[1:])
+            return qs
+        return qs.order_by(*fields)
 
     def get_serializer_class(self):
         if self.action == "create":
@@ -200,6 +235,38 @@ class RouteViewSet(viewsets.ModelViewSet):
             return Response(serializer.data, status=status.HTTP_201_CREATED)
         qs = route.comments.all()
         serializer = CommentSerializer(qs, many=True, context=ctx)
+        return Response(serializer.data)
+
+    @action(
+        detail=True,
+        methods=["get", "post", "delete"],
+        permission_classes=[IsAuthenticatedOrReadOnly],
+    )
+    def reviews(self, request, pk=None):
+        """List reviews, or upsert/remove the current user's own review.
+
+        GET: all reviews for the route. POST: create or update the caller's
+        star rating (1–5) + optional text. DELETE: remove the caller's review.
+        """
+        route = self.get_object()
+        ctx = self.get_serializer_context()
+
+        if request.method == "POST":
+            existing = Review.objects.filter(user=request.user, route=route).first()
+            serializer = ReviewSerializer(
+                instance=existing, data=request.data, context=ctx
+            )
+            serializer.is_valid(raise_exception=True)
+            serializer.save(user=request.user, route=route)
+            code = status.HTTP_200_OK if existing else status.HTTP_201_CREATED
+            return Response(serializer.data, status=code)
+
+        if request.method == "DELETE":
+            Review.objects.filter(user=request.user, route=route).delete()
+            return Response(status=status.HTTP_204_NO_CONTENT)
+
+        qs = route.reviews.select_related("user").all()
+        serializer = ReviewSerializer(qs, many=True, context=ctx)
         return Response(serializer.data)
 
     @action(

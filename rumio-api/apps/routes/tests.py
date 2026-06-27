@@ -335,6 +335,50 @@ class RouteAPITests(APITestCase):
         resp = self.client.get("/api/routes/?search=waterfall")
         self.assertEqual(resp.data["count"], 1)
 
+    def test_review_create_update_and_aggregate(self):
+        self.authenticate()
+        rid = self._create_route("Reviewed")
+        # First review (create).
+        r1 = self.client.post(
+            f"/api/routes/{rid}/reviews/",
+            {"rating": 4, "body": "Solid."},
+            format="json",
+        )
+        self.assertEqual(r1.status_code, 201, r1.data)
+        # Posting again updates the same review (no duplicate).
+        r2 = self.client.post(
+            f"/api/routes/{rid}/reviews/", {"rating": 5}, format="json"
+        )
+        self.assertEqual(r2.status_code, 200)
+        self.assertEqual(self.client.get(f"/api/routes/{rid}/reviews/").data.__len__(), 1)
+        detail = self.client.get(f"/api/routes/{rid}/").data
+        self.assertEqual(detail["rating_avg"], 5.0)
+        self.assertEqual(detail["my_rating"], 5)
+        self.assertEqual(detail["reviews_count"], 1)
+
+    def test_review_rating_out_of_range_rejected(self):
+        self.authenticate()
+        rid = self._create_route("Badrating")
+        resp = self.client.post(
+            f"/api/routes/{rid}/reviews/", {"rating": 6}, format="json"
+        )
+        self.assertEqual(resp.status_code, 400)
+
+    def test_ordering_and_min_rating_filter(self):
+        self.authenticate()
+        low = self._create_route("Lowrated")
+        high = self._create_route("Highrated")
+        self.client.post(f"/api/routes/{low}/reviews/", {"rating": 2}, format="json")
+        self.client.post(f"/api/routes/{high}/reviews/", {"rating": 5}, format="json")
+        # Sort by rating: highest first.
+        ordered = self.client.get("/api/routes/?ordering=rating").data["results"]
+        self.assertEqual(ordered[0]["id"], high)
+        # min_rating filter excludes the low-rated route.
+        filtered = self.client.get("/api/routes/?min_rating=4").data["results"]
+        ids = [r["id"] for r in filtered]
+        self.assertIn(high, ids)
+        self.assertNotIn(low, ids)
+
     def test_media_is_served_in_production_mode(self):
         # The Django test runner forces DEBUG=False, so this exercises the
         # production path: with local storage, uploaded media must still be

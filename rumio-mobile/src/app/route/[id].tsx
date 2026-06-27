@@ -17,16 +17,24 @@ import {
   deleteComment,
   errorMessage,
   getComments,
+  getReviews,
   getRoute,
   likeRoute,
   postComment,
+  postReview,
   saveRoute,
   unlikeRoute,
   unsaveRoute,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatDistance, formatDuration, formatElevation } from "@/lib/format";
-import { DIFFICULTY_LABELS, type Comment, type RouteDetail } from "@/lib/types";
+import { StarsDisplay, StarsInput } from "@/components/Stars";
+import {
+  DIFFICULTY_LABELS,
+  type Comment,
+  type Review,
+  type RouteDetail,
+} from "@/lib/types";
 
 export default function RouteDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -39,6 +47,8 @@ export default function RouteDetailScreen() {
   const [saved, setSaved] = useState(false);
   const [comments, setComments] = useState<Comment[]>([]);
   const [body, setBody] = useState("");
+  const [reviews, setReviews] = useState<Review[]>([]);
+  const [myRating, setMyRating] = useState(0);
 
   useEffect(() => {
     getRoute(id)
@@ -47,11 +57,31 @@ export default function RouteDetailScreen() {
         setLiked(r.is_liked);
         setLikes(r.likes_count);
         setSaved(r.is_saved);
+        setMyRating(r.my_rating ?? 0);
       })
       .catch(() => setRoute(null))
       .finally(() => setLoading(false));
     getComments(id).then(setComments).catch(() => setComments([]));
+    getReviews(id).then(setReviews).catch(() => setReviews([]));
   }, [id]);
+
+  async function rate(n: number) {
+    if (!user) {
+      router.push("/login");
+      return;
+    }
+    const prev = myRating;
+    setMyRating(n);
+    try {
+      const saved = await postReview(Number(id), n);
+      setReviews((rs) => [saved, ...rs.filter((r) => r.user !== saved.user)]);
+      const fresh = await getRoute(id);
+      setRoute(fresh);
+    } catch (e) {
+      setMyRating(prev);
+      Alert.alert("Error", errorMessage(e, "Could not save your rating."));
+    }
+  }
 
   async function toggleLike() {
     if (!user) {
@@ -209,6 +239,26 @@ export default function RouteDetailScreen() {
           <Text style={styles.description}>{route.description}</Text>
         ) : null}
 
+        <View style={styles.reviewHead}>
+          <Text style={styles.sectionTitle}>Reviews ({route.reviews_count})</Text>
+          <StarsDisplay value={route.rating_avg} count={route.reviews_count} />
+        </View>
+        <View style={styles.rateRow}>
+          <Text style={styles.rateLabel}>
+            {myRating ? "Your rating" : "Tap to rate"}
+          </Text>
+          <StarsInput value={myRating} onChange={rate} size={30} />
+        </View>
+        {reviews.map((rv) => (
+          <View key={rv.id} style={styles.comment}>
+            <View style={styles.commentHead}>
+              <Text style={styles.commentUser}>{rv.user}</Text>
+              <StarsDisplay value={rv.rating} size={12} />
+            </View>
+            {!!rv.body && <Text style={styles.commentBody}>{rv.body}</Text>}
+          </View>
+        ))}
+
         <Text style={styles.sectionTitle}>Comments ({comments.length})</Text>
         <View style={styles.commentForm}>
           <TextInput
@@ -306,6 +356,9 @@ const styles = StyleSheet.create({
   },
   likeText: { fontWeight: "700", color: "#111827" },
   sectionTitle: { fontSize: 16, fontWeight: "700", color: "#111827", marginTop: 18 },
+  reviewHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  rateRow: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 8 },
+  rateLabel: { fontSize: 13, color: "#4b5563" },
   commentForm: { flexDirection: "row", gap: 8, marginTop: 8 },
   commentInput: {
     flex: 1,

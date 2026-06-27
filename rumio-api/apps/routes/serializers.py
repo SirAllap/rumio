@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.core.files.base import ContentFile
+from django.db.models import Avg
 from rest_framework import serializers
 from rest_framework_gis.fields import GeometryField
 
@@ -55,11 +56,21 @@ class RouteListSerializer(serializers.ModelSerializer):
     user = serializers.ReadOnlyField(source="user.username")
     start_point = GeometryField(read_only=True)
     likes_count = serializers.SerializerMethodField()
+    rating_avg = serializers.SerializerMethodField()
+    rating_count = serializers.SerializerMethodField()
 
     def get_likes_count(self, obj) -> int:
         # Prefer an annotated count (avoids an N+1 on list endpoints).
         annotated = getattr(obj, "likes_total", None)
         return annotated if annotated is not None else obj.likes.count()
+
+    def get_rating_avg(self, obj) -> float | None:
+        avg = getattr(obj, "rating_avg", None)
+        return round(avg, 1) if avg is not None else None
+
+    def get_rating_count(self, obj) -> int:
+        annotated = getattr(obj, "rating_count", None)
+        return annotated if annotated is not None else obj.reviews.count()
 
     class Meta:
         model = Route
@@ -75,6 +86,8 @@ class RouteListSerializer(serializers.ModelSerializer):
             "thumbnail",
             "start_point",
             "likes_count",
+            "rating_avg",
+            "rating_count",
             "created_at",
         )
 
@@ -92,6 +105,9 @@ class RouteDetailSerializer(serializers.ModelSerializer):
     )
     is_liked = serializers.SerializerMethodField()
     is_saved = serializers.SerializerMethodField()
+    reviews_count = serializers.IntegerField(source="reviews.count", read_only=True)
+    rating_avg = serializers.SerializerMethodField()
+    my_rating = serializers.SerializerMethodField()
 
     class Meta:
         model = Route
@@ -116,6 +132,9 @@ class RouteDetailSerializer(serializers.ModelSerializer):
             "photos",
             "likes_count",
             "comments_count",
+            "reviews_count",
+            "rating_avg",
+            "my_rating",
             "is_liked",
             "is_saved",
             "created_at",
@@ -132,6 +151,20 @@ class RouteDetailSerializer(serializers.ModelSerializer):
         if not request or not request.user.is_authenticated:
             return False
         return obj.saves.filter(user=request.user).exists()
+
+    def get_rating_avg(self, obj) -> float | None:
+        avg = getattr(obj, "rating_avg", None)
+        if avg is None:
+            agg = obj.reviews.aggregate(a=Avg("rating"))["a"]
+            avg = agg
+        return round(avg, 1) if avg is not None else None
+
+    def get_my_rating(self, obj) -> int | None:
+        request = self.context.get("request")
+        if not request or not request.user.is_authenticated:
+            return None
+        review = obj.reviews.filter(user=request.user).only("rating").first()
+        return review.rating if review else None
 
 
 class RouteCreateSerializer(serializers.ModelSerializer):

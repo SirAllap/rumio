@@ -1,12 +1,41 @@
 # Branding & assets checklist
 
-Rumio currently ships with **placeholder / template assets** (the Next.js default
-favicon and the Expo starter images). This document lists exactly what to replace
-before a public launch or app-store submission, with file paths and required
-sizes. Theme color is already set to Rumio green `#15803d`.
+Rumio now ships with a **generated brand mark** — a white winding route/trail
+line with start and end dots on the Rumio green field (`#15803d`), echoing the
+green route polylines used for route thumbnails. All the placeholder Next.js and
+Expo starter assets have been replaced.
 
-> You only need the source logo in a few master sizes; the rest can be exported
-> from it. A simple, high-contrast mark works best at small icon sizes.
+All icons are produced by [`scripts/gen_brand_assets.py`](../scripts/gen_brand_assets.py)
+(Pillow). Re-run it to regenerate every size after tweaking the mark:
+
+```bash
+python3 scripts/gen_brand_assets.py
+```
+
+> The generated mark is intentionally simple and deterministic (no external
+> design tools). Swap in a professionally designed logo later by replacing the
+> `draw_mark`/`glyph_only` functions in that script, or the files directly.
+
+## What was generated
+
+**Web** — `favicon.ico` (16/32/48), `src/app/icon.png` (512),
+`src/app/apple-icon.png` (180), `public/icons/icon-192|512.png`,
+`public/icons/maskable-512.png` (wired into `manifest.ts`), and
+`src/app/opengraph-image.png` + `twitter-image.png` (1200×630, with wordmark and
+tagline) for link sharing.
+
+**Mobile** — `assets/images/icon.png` (1024, used for iOS + the legacy icon),
+the three Android adaptive layers (foreground/background/monochrome),
+`favicon.png`, and `splash-icon.png`. `app.json` was updated: iOS icon repointed
+off the Expo default, adaptive background set to green, splash background set to
+white. Unused Expo starter images (`react-logo*`, `expo-*`, `tutorial-web`,
+`logo-glow`, `tabIcons/`, `expo.icon/`) were removed.
+
+---
+
+## Replacing with a professional logo (reference)
+
+If you later commission a real logo, these are the target files and sizes.
 
 ## Web (`rumio-web/`)
 

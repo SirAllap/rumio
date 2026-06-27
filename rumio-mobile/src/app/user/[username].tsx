@@ -86,6 +86,13 @@ export default function UserProfileScreen() {
             <Pressable
               style={[styles.followBtn, following && styles.followingBtn]}
               onPress={toggleFollow}
+              accessibilityRole="button"
+              accessibilityState={{ selected: following }}
+              accessibilityLabel={
+                following
+                  ? `Unfollow ${profile.username}`
+                  : `Follow ${profile.username}`
+              }
             >
               <Text style={[styles.followText, following && styles.followingText]}>
                 {following ? "Following" : "Follow"}

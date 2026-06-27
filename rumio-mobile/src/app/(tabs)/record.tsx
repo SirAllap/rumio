@@ -231,6 +231,9 @@ export default function RecordScreen() {
                   key={key}
                   onPress={() => setActivity(key)}
                   style={[styles.chip, activity === key && styles.chipActive]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: activity === key }}
+                  accessibilityLabel={`Activity: ${label}`}
                 >
                   <Text style={[styles.chipText, activity === key && styles.chipTextActive]}>
                     {label}

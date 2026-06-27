@@ -230,6 +230,41 @@ CORS_ALLOWED_ORIGINS = env.list(
 # Trusted origins for CSRF (admin login when served behind a proxy/HTTPS).
 CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS", default=[])
 
+# --- Logging ---
+# Send everything to stdout/stderr so the platform (Render, Docker, etc.)
+# captures it. Level is env-driven; default to INFO in prod, DEBUG locally.
+LOG_LEVEL = env("DJANGO_LOG_LEVEL", default="DEBUG" if DEBUG else "INFO")
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "verbose": {
+            "format": "{levelname} {asctime} {name} {message}",
+            "style": "{",
+        },
+    },
+    "handlers": {
+        "console": {
+            "class": "logging.StreamHandler",
+            "formatter": "verbose",
+        },
+    },
+    "root": {"handlers": ["console"], "level": LOG_LEVEL},
+    "loggers": {
+        "django": {
+            "handlers": ["console"],
+            "level": LOG_LEVEL,
+            "propagate": False,
+        },
+        # Keep SQL noise out unless explicitly requested.
+        "django.db.backends": {
+            "handlers": ["console"],
+            "level": "WARNING",
+            "propagate": False,
+        },
+    },
+}
+
 # --- Production hardening (only when DEBUG is off) ---
 if not DEBUG:
     # Compress + hash static assets, served by WhiteNoise.

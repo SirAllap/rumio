@@ -11,7 +11,11 @@ env/
 *.sqlite3
 /rumio-api/media/
 /rumio-api/staticfiles/
+
+# Secrets / local env (keep the committed .env.example templates)
 .env
+.env.*
+!.env.example
 
 # OS / editor
 .DS_Store

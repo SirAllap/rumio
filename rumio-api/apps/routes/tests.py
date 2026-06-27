@@ -414,7 +414,7 @@ class RouteAPITests(APITestCase):
         )
         route_id = create.data["id"]
 
-        other = User.objects.create_user(
+        User.objects.create_user(
             username="intruder", email="i@x.com", password="testpass123"
         )
         login = self.client.post(

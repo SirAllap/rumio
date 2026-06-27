@@ -1,0 +1,23 @@
+# Ruff config for the Rumio backend.
+line-length = 100
+target-version = "py312"
+
+exclude = [
+    "**/migrations/**",
+    ".venv",
+    "staticfiles",
+]
+
+[lint]
+# pyflakes (F), pycodestyle errors (E) + warnings (W), isort (I),
+# pyupgrade (UP), flake8-bugbear (B), comprehensions (C4).
+select = ["F", "E", "W", "I", "UP", "B", "C4"]
+ignore = [
+    "E501",  # line length is enforced by the formatter, not the linter
+    "B008",  # function calls in argument defaults (common in DRF/Django)
+]
+
+[lint.per-file-ignores]
+# Settings and test files are allowed some latitude.
+"**/settings.py" = ["E402", "F403", "F405"]
+"**/tests.py" = ["B011"]

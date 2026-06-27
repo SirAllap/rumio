@@ -88,7 +88,7 @@ ROUTES = [
 def _interpolate(anchors, per_segment=12):
     """Densify anchor points into a smoother track (lat, lon, ele)."""
     pts = []
-    for (a, b) in zip(anchors, anchors[1:]):
+    for (a, b) in zip(anchors, anchors[1:], strict=False):
         for i in range(per_segment):
             t = i / per_segment
             pts.append((

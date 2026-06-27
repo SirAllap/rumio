@@ -15,6 +15,20 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  lint-backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rumio-api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # Ruff is a static analyzer — no project deps or GDAL needed.
+      - run: pipx install ruff
+      - run: ruff check .
+
   backend:
     runs-on: ubuntu-latest
     services:
@@ -68,6 +82,7 @@ jobs:
           cache: npm
           cache-dependency-path: rumio-web/package-lock.json
       - run: npm ci
+      - run: npm run lint
       - run: npx tsc --noEmit
       - run: npm test
       - run: npm run build

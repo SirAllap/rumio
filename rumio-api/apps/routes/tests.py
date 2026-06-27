@@ -335,6 +335,57 @@ class RouteAPITests(APITestCase):
         resp = self.client.get("/api/routes/?search=waterfall")
         self.assertEqual(resp.data["count"], 1)
 
+    def test_is_public_defaults_true_on_multipart(self):
+        # Regression: DRF BooleanField defaults to False on multipart when the
+        # field is omitted; DefaultTrueBooleanField must keep it True.
+        self.authenticate()
+        resp = self.client.post(
+            "/api/routes/",
+            {"title": "Defaults", "activity_type": "hiking", "gpx_file": gpx_upload()},
+            format="multipart",
+        )
+        self.assertEqual(resp.status_code, 201, resp.data)
+        self.assertTrue(resp.data["is_public"])
+
+    def test_private_route_hidden_from_others(self):
+        # Owner creates a private route.
+        self.authenticate()
+        resp = self.client.post(
+            "/api/routes/",
+            {
+                "title": "Secret trail",
+                "activity_type": "hiking",
+                "gpx_file": gpx_upload(),
+                "is_public": "false",
+            },
+            format="multipart",
+        )
+        self.assertEqual(resp.status_code, 201, resp.data)
+        rid = resp.data["id"]
+        self.assertFalse(resp.data["is_public"])
+
+        # Owner still sees it in the list and detail.
+        self.assertEqual(self.client.get("/api/routes/").data["count"], 1)
+        self.assertEqual(self.client.get(f"/api/routes/{rid}/").status_code, 200)
+
+        # An anonymous client sees neither the listing nor the detail.
+        self.client.credentials()  # drop auth
+        self.assertEqual(self.client.get("/api/routes/").data["count"], 0)
+        self.assertEqual(self.client.get(f"/api/routes/{rid}/").status_code, 404)
+
+        # A different authenticated user also can't see it.
+        User.objects.create_user(
+            username="snooper", email="s@x.com", password="testpass123"
+        )
+        login = self.client.post(
+            "/api/auth/login/",
+            {"username": "snooper", "password": "testpass123"},
+            format="json",
+        )
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {login.data['access']}")
+        self.assertEqual(self.client.get("/api/routes/").data["count"], 0)
+        self.assertEqual(self.client.get(f"/api/routes/{rid}/").status_code, 404)
+
     def test_distance_range_filter(self):
         self.authenticate()
         rid = self._create_route("Rangey")  # ~ a few km from SAMPLE_GPX

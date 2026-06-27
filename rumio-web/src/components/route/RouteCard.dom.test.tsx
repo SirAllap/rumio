@@ -1,0 +1,47 @@
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+
+import { RouteCard } from "./RouteCard";
+import type { RouteListItem } from "@/lib/types";
+
+const route: RouteListItem = {
+  id: 7,
+  title: "Sierra Loop",
+  user: "david",
+  activity_type: "hiking",
+  difficulty: "moderate",
+  distance_km: 0.479,
+  elevation_gain_m: 30,
+  duration_min: 75,
+  thumbnail: null,
+  start_point: null,
+  likes_count: 4,
+  created_at: "2024-01-01T00:00:00Z",
+};
+
+describe("RouteCard", () => {
+  it("renders the title, author and like count", () => {
+    render(<RouteCard route={route} />);
+    expect(screen.getByText("Sierra Loop")).toBeInTheDocument();
+    expect(screen.getByText("by david")).toBeInTheDocument();
+    expect(screen.getByText("4")).toBeInTheDocument();
+  });
+
+  it("formats distance, elevation and duration", () => {
+    render(<RouteCard route={route} />);
+    expect(screen.getByText("479 m")).toBeInTheDocument(); // sub-1km distance
+    expect(screen.getByText("30 m")).toBeInTheDocument(); // elevation gain
+    expect(screen.getByText("1h 15min")).toBeInTheDocument(); // duration
+  });
+
+  it("shows human-readable activity and difficulty labels", () => {
+    render(<RouteCard route={route} />);
+    expect(screen.getByText("Hiking")).toBeInTheDocument();
+    expect(screen.getByText("Moderate")).toBeInTheDocument();
+  });
+
+  it("links to the route detail page", () => {
+    render(<RouteCard route={route} />);
+    expect(screen.getByRole("link")).toHaveAttribute("href", "/routes/7");
+  });
+});

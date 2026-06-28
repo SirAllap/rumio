@@ -1,15 +1,10 @@
 import { Link, useRouter } from "expo-router";
 import { useState } from "react";
-import {
-  ActivityIndicator,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 
+import { Button, Input } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
+import { colors, spacing } from "@/lib/theme";
 
 export default function LoginScreen() {
   const { login } = useAuth();
@@ -34,24 +29,20 @@ export default function LoginScreen() {
 
   return (
     <View style={styles.container}>
-      <TextInput
-        style={styles.input}
+      <Input
         placeholder="Username"
         autoCapitalize="none"
         value={username}
         onChangeText={setUsername}
       />
-      <TextInput
-        style={styles.input}
+      <Input
         placeholder="Password"
         secureTextEntry
         value={password}
         onChangeText={setPassword}
       />
       {error && <Text style={styles.error}>{error}</Text>}
-      <Pressable style={styles.btn} onPress={submit} disabled={pending}>
-        {pending ? <ActivityIndicator color="#fff" /> : <Text style={styles.btnText}>Log in</Text>}
-      </Pressable>
+      <Button title="Log in" onPress={submit} loading={pending} size="lg" fullWidth />
       <Link href="/register" style={styles.link}>
         No account? Sign up
       </Link>
@@ -60,23 +51,7 @@ export default function LoginScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, padding: 20, gap: 12, backgroundColor: "#fff" },
-  input: {
-    height: 48,
-    borderWidth: 1,
-    borderColor: "#e5e7eb",
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    fontSize: 15,
-  },
-  btn: {
-    backgroundColor: "#15803d",
-    height: 48,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  btnText: { color: "#fff", fontWeight: "700", fontSize: 16 },
-  error: { color: "#dc2626" },
-  link: { color: "#15803d", textAlign: "center", marginTop: 8, fontWeight: "600" },
+  container: { flex: 1, padding: 20, gap: spacing.lg, backgroundColor: colors.surface },
+  error: { color: colors.danger },
+  link: { color: colors.primary, textAlign: "center", marginTop: spacing.md, fontWeight: "600" },
 });

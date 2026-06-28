@@ -8,6 +8,7 @@ import { AddPhoto } from "@/components/route/AddPhoto";
 import { ElevationChart } from "@/components/route/ElevationChart";
 import { RouteOwnerActions } from "@/components/route/RouteOwnerActions";
 import { RouteStats } from "@/components/route/RouteStats";
+import { TripWeatherPlanner } from "@/components/route/TripWeatherPlanner";
 import { WeatherWidget } from "@/components/route/WeatherWidget";
 import { CommentSection } from "@/components/social/CommentSection";
 import { ConditionSection } from "@/components/social/ConditionSection";
@@ -180,6 +181,13 @@ export default async function RoutePage({
 
         <aside className="space-y-6">
           <WeatherWidget weather={weather} />
+          {start && (
+            <TripWeatherPlanner
+              lat={start[1]}
+              lng={start[0]}
+              durationMin={route.duration_min}
+            />
+          )}
           {route.latest_condition && (
             <div className="rounded-lg border-l-4 border-primary bg-muted/50 p-3 text-sm">
               <p className="font-medium">

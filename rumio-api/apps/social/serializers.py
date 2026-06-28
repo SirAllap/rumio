@@ -1,9 +1,12 @@
 from rest_framework import serializers
 
+from core.thumbnail import validate_image_size
+
 from .models import (
     Collection,
     Comment,
     Completion,
+    CompletionPhoto,
     ConditionReport,
     Notification,
     Review,
@@ -60,13 +63,34 @@ class ConditionReportSerializer(serializers.ModelSerializer):
         read_only_fields = ("id", "user", "status_label", "created_at")
 
 
+class CompletionPhotoSerializer(serializers.ModelSerializer):
+    photo = serializers.ImageField(validators=[validate_image_size])
+
+    class Meta:
+        model = CompletionPhoto
+        fields = ("id", "photo", "created_at")
+        read_only_fields = ("id", "created_at")
+
+
 class CompletionSerializer(serializers.ModelSerializer):
     user = serializers.ReadOnlyField(source="user.username")
+    user_avatar = serializers.SerializerMethodField()
+    photos = CompletionPhotoSerializer(many=True, read_only=True)
 
     class Meta:
         model = Completion
-        fields = ("id", "user", "completed_on", "note", "created_at")
+        fields = (
+            "id", "user", "user_avatar", "completed_on",
+            "note", "photos", "created_at",
+        )
         read_only_fields = ("id", "user", "created_at")
+
+    def get_user_avatar(self, obj) -> str | None:
+        avatar = getattr(obj.user, "avatar", None)
+        if not avatar:
+            return None
+        request = self.context.get("request")
+        return request.build_absolute_uri(avatar.url) if request else avatar.url
 
 
 class CollectionSerializer(serializers.ModelSerializer):

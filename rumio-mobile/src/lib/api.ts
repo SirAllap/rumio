@@ -7,6 +7,7 @@ import type {
   Collection,
   CollectionDetail,
   Comment,
+  Completion,
   ConditionReport,
   Notification,
   Paginated,
@@ -375,3 +376,6 @@ export const uncompleteRoute = (id: number) =>
     method: "DELETE",
     auth: true,
   });
+
+export const getCompletions = (id: number | string) =>
+  apiFetch<Completion[]>(`/api/routes/${id}/complete/`);

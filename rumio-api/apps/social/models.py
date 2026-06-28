@@ -207,6 +207,19 @@ class Completion(models.Model):
         indexes = [models.Index(fields=["user", "route"])]
 
 
+class CompletionPhoto(models.Model):
+    """A photo attached to a completion — turns a logbook entry into a trip report."""
+
+    completion = models.ForeignKey(
+        Completion, on_delete=models.CASCADE, related_name="photos"
+    )
+    photo = models.ImageField(upload_to="completion_photos/")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at"]
+
+
 class Download(models.Model):
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,

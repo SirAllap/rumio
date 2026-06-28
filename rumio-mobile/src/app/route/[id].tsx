@@ -36,6 +36,7 @@ import { API_URL } from "@/lib/config";
 import { formatDistance, formatDuration, formatElevation } from "@/lib/format";
 import { AddToListModal } from "@/components/AddToListModal";
 import { StarsDisplay, StarsInput } from "@/components/Stars";
+import { TripReports } from "@/components/TripReports";
 import {
   CONDITION_LABELS,
   DIFFICULTY_LABELS,
@@ -388,6 +389,8 @@ export default function RouteDetailScreen() {
             {!!c.note && <Text style={styles.commentBody}>{c.note}</Text>}
           </View>
         ))}
+
+        <TripReports routeId={Number(id)} />
 
         <View style={styles.reviewHead}>
           <Text style={styles.sectionTitle}>Reviews ({route.reviews_count})</Text>

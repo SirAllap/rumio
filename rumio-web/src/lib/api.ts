@@ -4,6 +4,8 @@ import type {
   Collection,
   CollectionDetail,
   Comment,
+  Completion,
+  CompletionPhoto,
   ConditionReport,
   Notification,
   Paginated,
@@ -244,7 +246,7 @@ export const postCondition = (id: number, status: string, note?: string) =>
   });
 
 export const completeRoute = (id: number, note?: string) =>
-  apiFetch<void>(`/api/routes/${id}/complete/`, {
+  apiFetch<Completion>(`/api/routes/${id}/complete/`, {
     method: "POST",
     body: { note: note ?? "" },
     auth: true,
@@ -253,6 +255,16 @@ export const completeRoute = (id: number, note?: string) =>
 export const uncompleteRoute = (id: number) =>
   apiFetch<void>(`/api/routes/${id}/complete/`, {
     method: "DELETE",
+    auth: true,
+  });
+
+export const getCompletions = (id: number | string) =>
+  apiFetch<Completion[]>(`/api/routes/${id}/complete/`);
+
+export const addCompletionPhoto = (completionId: number, data: FormData) =>
+  apiFetch<CompletionPhoto>(`/api/completions/${completionId}/photos/`, {
+    method: "POST",
+    body: data,
     auth: true,
   });
 

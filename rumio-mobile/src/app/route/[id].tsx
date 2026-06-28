@@ -35,6 +35,7 @@ import {
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { API_URL, WEB_URL } from "@/lib/config";
+import { notifySuccess, tapLight } from "@/lib/haptics";
 import { formatDistance, formatDuration, formatElevation } from "@/lib/format";
 import { AddToListModal } from "@/components/AddToListModal";
 import { NearbyRoutes } from "@/components/NearbyRoutes";
@@ -126,6 +127,7 @@ export default function RouteDetailScreen() {
       return;
     }
     const next = !liked;
+    if (next) tapLight();
     setLiked(next);
     setLikes((n) => n + (next ? 1 : -1));
     try {
@@ -142,6 +144,7 @@ export default function RouteDetailScreen() {
       return;
     }
     const next = !saved;
+    if (next) tapLight();
     setSaved(next);
     try {
       await (next ? saveRoute(Number(id)) : unsaveRoute(Number(id)));
@@ -156,6 +159,7 @@ export default function RouteDetailScreen() {
       return;
     }
     const next = !completed;
+    if (next) notifySuccess();
     setCompleted(next);
     try {
       await (next ? completeRoute(Number(id)) : uncompleteRoute(Number(id)));

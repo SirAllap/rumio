@@ -1,3 +1,4 @@
+import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import { useFocusEffect } from "expo-router";
@@ -87,7 +88,11 @@ export default function ProfileScreen() {
       ListHeaderComponent={
         <View style={styles.header}>
           <View style={styles.avatar}>
-            <Text style={styles.avatarText}>{user.username.charAt(0).toUpperCase()}</Text>
+            {user.avatar ? (
+              <Image source={{ uri: user.avatar }} style={styles.avatarImg} contentFit="cover" />
+            ) : (
+              <Text style={styles.avatarText}>{user.username.charAt(0).toUpperCase()}</Text>
+            )}
           </View>
           <Text style={styles.name}>{user.name || user.username}</Text>
           <Text style={styles.handle}>@{user.username}</Text>
@@ -142,7 +147,9 @@ const styles = StyleSheet.create({
     backgroundColor: "#dcfce7",
     alignItems: "center",
     justifyContent: "center",
+    overflow: "hidden",
   },
+  avatarImg: { width: "100%", height: "100%" },
   avatarText: { fontSize: 28, fontWeight: "800", color: "#15803d" },
   name: { fontSize: 20, fontWeight: "800", color: "#111827", marginTop: 6 },
   handle: { color: "#6b7280" },

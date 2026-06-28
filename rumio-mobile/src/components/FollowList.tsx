@@ -11,6 +11,7 @@ import {
 
 import { followUser, getFollowers, getFollowing, unfollowUser } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { tapLight } from "@/lib/haptics";
 import type { Paginated, User } from "@/lib/types";
 
 type Kind = "followers" | "following";
@@ -99,6 +100,7 @@ function UserRow({ user, isMe }: { user: User; isMe: boolean }) {
       return;
     }
     const next = !following;
+    if (next) tapLight();
     setFollowing(next);
     try {
       await (next ? followUser(user.username) : unfollowUser(user.username));

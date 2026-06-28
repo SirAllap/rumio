@@ -19,6 +19,7 @@ import MapView, { Marker, Polyline } from "react-native-maps";
 import { createRoute, createWaypoint, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatClock, formatDistance, formatPace } from "@/lib/format";
+import { tapMedium } from "@/lib/haptics";
 import { buildGpx, haversine, type TrackPoint } from "@/lib/gpx";
 import { ACTIVITY_LABELS } from "@/lib/types";
 
@@ -165,6 +166,7 @@ export default function RecordScreen() {
     const here = lastCoord.current;
     if (!here) return;
     const name = wpName.trim() || `Waypoint ${waypoints.length + 1}`;
+    tapMedium();
     setWaypoints((prev) => [
       ...prev,
       { name, point: [here.longitude, here.latitude] },

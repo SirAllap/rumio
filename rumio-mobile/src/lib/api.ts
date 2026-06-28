@@ -358,6 +358,10 @@ export async function logout(): Promise<void> {
 export const updateMe = (data: { name?: string; bio?: string }) =>
   apiFetch<User>(`/api/auth/me/`, { method: "PATCH", body: data, auth: true });
 
+// Upload a new profile photo (multipart). Returns the refreshed profile.
+export const updateAvatar = (avatar: FormData) =>
+  apiFetch<User>(`/api/auth/me/`, { method: "PATCH", body: avatar, auth: true });
+
 export const changePassword = (old_password: string, new_password: string) =>
   apiFetch<void>(`/api/auth/password/`, {
     method: "POST",

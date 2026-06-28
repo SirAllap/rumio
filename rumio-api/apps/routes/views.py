@@ -1,3 +1,4 @@
+from django.contrib.gis.db.models.functions import Distance
 from django.contrib.gis.geos import Point, Polygon
 from django.contrib.gis.measure import D
 from django.core.cache import cache
@@ -427,6 +428,26 @@ class RouteViewSet(viewsets.ModelViewSet):
         points = [[lat, lng, weight] for (lat, lng), weight in cells.items()]
         cache.set(_HEATMAP_CACHE_KEY, points, 300)  # 5 minutes
         return Response(points)
+
+    @action(detail=True, methods=["get"], permission_classes=[])
+    def nearby(self, request, pk=None):
+        """Other public routes that start near this one — for discovery."""
+        route = self.get_object()
+        if not route.start_point:
+            return Response([])
+        qs = (
+            Route.objects.filter(is_public=True)
+            .exclude(pk=route.pk)
+            .filter(start_point__distance_lte=(route.start_point, D(km=30)))
+            .annotate(dist=Distance("start_point", route.start_point))
+            .annotate(likes_total=Count("likes", distinct=True))
+            .select_related("user")
+            .order_by("dist")[:6]
+        )
+        serializer = RouteListSerializer(
+            qs, many=True, context=self.get_serializer_context()
+        )
+        return Response(serializer.data)
 
     @action(detail=False, methods=["get"], permission_classes=[IsAuthenticated])
     def feed(self, request):

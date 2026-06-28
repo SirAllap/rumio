@@ -7,6 +7,7 @@ import {
   Linking,
   Pressable,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   TextInput,
@@ -32,9 +33,10 @@ import {
   unsaveRoute,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { API_URL } from "@/lib/config";
+import { API_URL, WEB_URL } from "@/lib/config";
 import { formatDistance, formatDuration, formatElevation } from "@/lib/format";
 import { AddToListModal } from "@/components/AddToListModal";
+import { NearbyRoutes } from "@/components/NearbyRoutes";
 import { StarsDisplay, StarsInput } from "@/components/Stars";
 import { TripReports } from "@/components/TripReports";
 import {
@@ -347,6 +349,19 @@ export default function RouteDetailScreen() {
             <Ionicons name="download-outline" size={16} color="#15803d" />
             <Text style={styles.exportText}>KML</Text>
           </Pressable>
+          <Pressable
+            style={styles.exportBtn}
+            onPress={() =>
+              Share.share({
+                message: `${route.title} on Rumio — ${WEB_URL}/routes/${id}`,
+              })
+            }
+            accessibilityRole="button"
+            accessibilityLabel="Share this route"
+          >
+            <Ionicons name="share-outline" size={16} color="#15803d" />
+            <Text style={styles.exportText}>Share</Text>
+          </Pressable>
         </View>
         <AddToListModal
           routeId={Number(id)}
@@ -453,6 +468,8 @@ export default function RouteDetailScreen() {
             <Text style={styles.commentBody}>{c.body}</Text>
           </View>
         ))}
+
+        <NearbyRoutes routeId={Number(id)} />
       </View>
     </ScrollView>
   );

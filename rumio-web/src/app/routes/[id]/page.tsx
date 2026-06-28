@@ -9,11 +9,14 @@ import { AddPhoto } from "@/components/route/AddPhoto";
 import { ElevationChart } from "@/components/route/ElevationChart";
 import { RouteOwnerActions } from "@/components/route/RouteOwnerActions";
 import { RouteStats } from "@/components/route/RouteStats";
+import { TripWeatherPlanner } from "@/components/route/TripWeatherPlanner";
 import { WeatherWidget } from "@/components/route/WeatherWidget";
 import { CommentSection } from "@/components/social/CommentSection";
 import { ConditionSection } from "@/components/social/ConditionSection";
 import { AddToListButton } from "@/components/social/AddToListButton";
 import { LikeSaveBar } from "@/components/social/LikeSaveBar";
+import { NearbyRoutes } from "@/components/route/NearbyRoutes";
+import { ShareButton } from "@/components/route/ShareButton";
 import { ReviewSection } from "@/components/social/ReviewSection";
 import { TripReportSection } from "@/components/social/TripReportSection";
 import { StarRatingDisplay } from "@/components/ui/StarRating";
@@ -150,6 +153,17 @@ export default async function RoutePage({
             initialCompleted={route.is_completed}
           />
           <AddToListButton routeId={route.id} />
+          <ShareButton title={route.title} />
+          <a href={gpxDownloadUrl(route.id)}>
+            <Button variant="outline">
+              <Download className="h-4 w-4" /> GPX
+            </Button>
+          </a>
+          <a href={kmlDownloadUrl(route.id)}>
+            <Button variant="outline">
+              <Download className="h-4 w-4" /> KML
+            </Button>
+          </a>
         </div>
       </header>
 
@@ -226,11 +240,17 @@ export default async function RoutePage({
           </div>
 
           <WeatherWidget weather={weather} />
-
+          {start && (
+            <TripWeatherPlanner
+              lat={start[1]}
+              lng={start[0]}
+              durationMin={route.duration_min}
+            />
+          )}
           {route.latest_condition && (
             <div className="rounded-2xl border-l-4 border-primary bg-primary/5 p-4 text-sm">
               <p className="font-semibold">
-                Latest condition: {route.latest_condition.status_label}
+                Latest cond ition: {route.latest_condition.status_label}
               </p>
               {route.latest_condition.note && (
                 <p className="mt-1 text-muted-foreground">
@@ -254,6 +274,8 @@ export default async function RoutePage({
           <CommentSection routeId={route.id} />
         </aside>
       </div>
+
+      <NearbyRoutes routeId={route.id} />
     </article>
   );
 }

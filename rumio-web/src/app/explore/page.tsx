@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import RoutesMap from "@/components/map/RoutesMap";
 import { RouteCard } from "@/components/route/RouteCard";
+import { RouteCardGridSkeleton } from "@/components/route/RouteCardSkeleton";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -268,11 +269,18 @@ export default function ExplorePage() {
           <p className="mb-2 text-sm text-muted-foreground">
             {loading ? "Loading…" : `${routes.length} route(s) in view`}
           </p>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            {routes.map((route) => (
-              <RouteCard key={route.id} route={route} />
-            ))}
-          </div>
+          {loading ? (
+            <RouteCardGridSkeleton
+              count={4}
+              className="grid grid-cols-1 gap-4 sm:grid-cols-2"
+            />
+          ) : (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {routes.map((route) => (
+                <RouteCard key={route.id} route={route} />
+              ))}
+            </div>
+          )}
           {hasNext && (
             <div className="mt-4 flex justify-center">
               <Button

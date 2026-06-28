@@ -5,7 +5,9 @@ import { useEffect, useState } from "react";
 import { Trash2 } from "lucide-react";
 
 import { RouteCard } from "@/components/route/RouteCard";
+import { RouteCardGridSkeleton } from "@/components/route/RouteCardSkeleton";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   deleteCollection,
   getCollection,
@@ -37,7 +39,15 @@ export default function CollectionPage({
       </div>
     );
   if (!collection)
-    return <div className="container py-16 text-muted-foreground">Loading…</div>;
+    return (
+      <div className="container py-8">
+        <div className="mb-6 space-y-2">
+          <Skeleton className="h-8 w-1/2" />
+          <Skeleton className="h-4 w-1/3" />
+        </div>
+        <RouteCardGridSkeleton />
+      </div>
+    );
 
   const isOwner = user?.username === collection.owner;
 

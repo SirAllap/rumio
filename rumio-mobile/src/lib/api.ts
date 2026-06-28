@@ -8,16 +8,20 @@ import type {
   CollectionDetail,
   Comment,
   Completion,
+  CompletionPhoto,
   ConditionReport,
+  HeatPoint,
   Notification,
   Paginated,
   Review,
   RouteDetail,
   RouteFilters,
   RouteListItem,
+  RoutePhoto,
   User,
   UserBadges,
   UserStats,
+  Waypoint,
 } from "./types";
 
 const ACCESS_KEY = "rumio_access";
@@ -179,6 +183,28 @@ export const getRoute = (id: number | string) =>
 
 export const createRoute = (data: FormData) =>
   apiFetch<RouteDetail>(`/api/routes/`, { method: "POST", body: data, auth: true });
+
+// Owner-only metadata edit. Geometry/metrics stay server-computed.
+export const updateRoute = (
+  id: number,
+  data: {
+    title?: string;
+    description?: string;
+    activity_type?: string;
+    difficulty?: string;
+    route_type?: string;
+    tags?: string[];
+    is_public?: boolean;
+  },
+) =>
+  apiFetch<RouteDetail>(`/api/routes/${id}/`, {
+    method: "PATCH",
+    body: data,
+    auth: true,
+  });
+
+export const deleteRoute = (id: number) =>
+  apiFetch<void>(`/api/routes/${id}/`, { method: "DELETE", auth: true });
 
 export const createRouteFromPath = (data: {
   title: string;
@@ -343,6 +369,10 @@ export async function logout(): Promise<void> {
 export const updateMe = (data: { name?: string; bio?: string }) =>
   apiFetch<User>(`/api/auth/me/`, { method: "PATCH", body: data, auth: true });
 
+// Upload a new profile photo (multipart). Returns the refreshed profile.
+export const updateAvatar = (avatar: FormData) =>
+  apiFetch<User>(`/api/auth/me/`, { method: "PATCH", body: avatar, auth: true });
+
 export const changePassword = (old_password: string, new_password: string) =>
   apiFetch<void>(`/api/auth/password/`, {
     method: "POST",
@@ -408,3 +438,48 @@ export const getNearbyRoutes = (id: number | string) =>
 
 export const getPopularRoutes = () =>
   apiFetch<RouteListItem[]>(`/api/routes/popular/`);
+
+// Routes from people the current user follows, newest first.
+export const getFeed = (page = 1) =>
+  apiFetch<Paginated<RouteListItem>>(`/api/routes/feed/?page=${page}`, {
+    auth: true,
+  });
+
+// Weighted, grid-snapped [lat, lng, weight] points of public-route starts.
+export const getHeatmap = () => apiFetch<HeatPoint[]>(`/api/routes/heatmap/`);
+
+export const getWaypoints = (id: number | string) =>
+  apiFetch<Waypoint[]>(`/api/routes/${id}/waypoints/`);
+
+// Add a waypoint to a route the caller owns. `point` is [lng, lat].
+export const createWaypoint = (
+  id: number,
+  data: { name: string; description?: string; point: [number, number] },
+) =>
+  apiFetch<Waypoint>(`/api/routes/${id}/waypoints/`, {
+    method: "POST",
+    body: {
+      name: data.name,
+      description: data.description ?? "",
+      point: { type: "Point", coordinates: data.point },
+    },
+    auth: true,
+  });
+
+export const getRoutePhotos = (id: number | string) =>
+  apiFetch<RoutePhoto[]>(`/api/routes/${id}/photos/`);
+
+export const uploadRoutePhoto = (id: number, photo: FormData) =>
+  apiFetch<RoutePhoto>(`/api/routes/${id}/photos/`, {
+    method: "POST",
+    body: photo,
+    auth: true,
+  });
+
+// Attach a photo to one of the caller's own completions (trip report).
+export const uploadCompletionPhoto = (completionId: number, photo: FormData) =>
+  apiFetch<CompletionPhoto>(`/api/completions/${completionId}/photos/`, {
+    method: "POST",
+    body: photo,
+    auth: true,
+  });

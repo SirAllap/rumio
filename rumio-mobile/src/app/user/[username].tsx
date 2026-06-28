@@ -1,3 +1,4 @@
+import { Image } from "expo-image";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -22,6 +23,7 @@ import {
   unfollowUser,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { tapLight } from "@/lib/haptics";
 import type { RouteListItem, User } from "@/lib/types";
 
 export default function UserProfileScreen() {
@@ -90,6 +92,7 @@ export default function UserProfileScreen() {
       return;
     }
     const next = !following;
+    if (next) tapLight();
     setFollowing(next);
     try {
       await (next ? followUser(username) : unfollowUser(username));
@@ -127,9 +130,13 @@ export default function UserProfileScreen() {
         <View style={styles.header}>
           <Stack.Screen options={{ title: profile.username }} />
           <View style={styles.avatar}>
-            <Text style={styles.avatarText}>
-              {profile.username.charAt(0).toUpperCase()}
-            </Text>
+            {profile.avatar ? (
+              <Image source={{ uri: profile.avatar }} style={styles.avatarImg} contentFit="cover" />
+            ) : (
+              <Text style={styles.avatarText}>
+                {profile.username.charAt(0).toUpperCase()}
+              </Text>
+            )}
           </View>
           <Text style={styles.name}>{profile.name || profile.username}</Text>
           <Text style={styles.handle}>@{profile.username}</Text>
@@ -204,7 +211,9 @@ const styles = StyleSheet.create({
     backgroundColor: "#dcfce7",
     alignItems: "center",
     justifyContent: "center",
+    overflow: "hidden",
   },
+  avatarImg: { width: "100%", height: "100%" },
   avatarText: { fontSize: 28, fontWeight: "800", color: "#15803d" },
   name: { fontSize: 20, fontWeight: "800", color: "#111827", marginTop: 6 },
   handle: { color: "#6b7280" },

@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { formatDistance, formatDuration, formatElevation } from "./format";
+import {
+  formatClock,
+  formatDistance,
+  formatDuration,
+  formatElevation,
+  formatPace,
+} from "./format";
 
 describe("formatDuration", () => {
   it("formats minutes under an hour", () => {
@@ -28,5 +34,31 @@ describe("formatElevation", () => {
   it("rounds to whole metres", () => {
     expect(formatElevation(123.5)).toBe("124 m");
     expect(formatElevation(0)).toBe("0 m");
+  });
+});
+
+describe("formatClock", () => {
+  it("uses M:SS under an hour", () => {
+    expect(formatClock(0)).toBe("0:00");
+    expect(formatClock(65)).toBe("1:05");
+  });
+  it("uses H:MM:SS at or above an hour", () => {
+    expect(formatClock(3661)).toBe("1:01:01");
+  });
+  it("clamps negatives to zero", () => {
+    expect(formatClock(-5)).toBe("0:00");
+  });
+});
+
+describe("formatPace", () => {
+  it("returns a dash without enough movement", () => {
+    expect(formatPace(0, 0)).toBe("—");
+    expect(formatPace(10, 30)).toBe("—");
+  });
+  it("computes minutes per km", () => {
+    // 1 km in 300 s = 5:00 /km
+    expect(formatPace(1000, 300)).toBe("5:00 /km");
+    // 2 km in 600 s = 5:00 /km
+    expect(formatPace(2000, 600)).toBe("5:00 /km");
   });
 });

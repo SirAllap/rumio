@@ -8,9 +8,11 @@ follow, save, challenges).
 ## Stack
 
 - Expo SDK 56 + Expo Router (TypeScript)
-- `react-native-maps` for route + recording maps
+- `react-native-maps` for route, recording, heatmap + explore maps
 - `expo-location` for GPS tracking, `expo-file-system` (the File/Paths API) to
   build the GPX upload
+- `expo-image-picker` for route/trip/avatar photos, `expo-haptics` for tactile
+  feedback
 - JWT auth against the Rumio API, tokens stored securely with `expo-secure-store`
 
 ## Run it (Expo Go)
@@ -58,16 +60,22 @@ preview build for testing — not a Play Store release.)
 
 ## Screens
 
-- **Explore** — searchable, filterable, paginated list of routes from the API.
-- **Route detail** — map of the track + stats (distance, elevation, duration,
-  difficulty); like, comment (and delete your own), save.
-- **Record** — start/stop GPS recording with a live distance readout, then
-  upload as a route. GPS fixes with poor accuracy are filtered out.
+- **Explore** — searchable, filterable, paginated list of routes, with a
+  list/map toggle that plots route start points and recenters on your location.
+- **Feed** — latest public routes from people you follow.
+- **Heatmap** — community heatmap of popular trailheads (opened from Explore).
+- **Route detail** — map of the track with waypoint markers + stats; like,
+  comment, save, rate, report conditions, trip reports, photo gallery (add your
+  own), GPX/KML export. Owners get an inline edit/delete screen.
+- **Record** — start/stop GPS recording with live distance, time, pace and
+  elevation gain; drop named waypoints mid-route that attach on upload. Poor
+  accuracy fixes are filtered out.
 - **Planner** — draw a route on the map and save it without recording.
 - **Challenges** — browse and join community challenges.
 - **Saved** — your bookmarked routes.
-- **Profile** — your account and routes; edit profile, change password.
-- **User profile** — another user's routes, with follow / unfollow.
+- **Profile** — your account and routes, profile photo, badges and stats;
+  tappable followers / following lists; edit profile, change password.
+- **User profile** — another user's routes and followers, with follow / unfollow.
 - **Login / Register**.
 
 ## Feature parity with the web app

@@ -74,6 +74,22 @@ export interface CompletionPhoto {
   created_at: string;
 }
 
+export interface Waypoint {
+  id: number;
+  name: string;
+  description: string;
+  point: GeoPoint;
+  photo: string | null;
+}
+
+export interface RoutePhoto {
+  id: number;
+  photo: string;
+  point: GeoPoint | null;
+  user: string;
+  created_at: string;
+}
+
 export interface Completion {
   id: number;
   user: string;
@@ -173,6 +189,9 @@ export interface Challenge {
   progress: number;
   completed: boolean;
 }
+
+// Heatmap cell: [latitude, longitude, weight].
+export type HeatPoint = [number, number, number];
 
 export interface Paginated<T> {
   count: number;

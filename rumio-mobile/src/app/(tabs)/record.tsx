@@ -7,6 +7,7 @@ import {
   ActivityIndicator,
   Alert,
   Linking,
+  Modal,
   Pressable,
   StyleSheet,
   Text,
@@ -15,16 +16,23 @@ import {
 } from "react-native";
 import MapView, { Marker, Polyline } from "react-native-maps";
 
-import { createRoute, errorMessage } from "@/lib/api";
+import { createRoute, createWaypoint, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { formatDistance } from "@/lib/format";
+import { formatClock, formatDistance, formatPace } from "@/lib/format";
+import { tapMedium } from "@/lib/haptics";
 import { buildGpx, haversine, type TrackPoint } from "@/lib/gpx";
 import { ACTIVITY_LABELS } from "@/lib/types";
 
 type Coord = { latitude: number; longitude: number };
 
+// A point of interest dropped while recording. `point` is [lng, lat] to match
+// the API's GeoJSON ordering. Posted to the route after it's uploaded.
+type PendingWaypoint = { name: string; point: [number, number] };
+
 // GPS fixes with an accuracy radius worse than this (metres) are discarded.
 const GPS_ACCURACY_LIMIT_M = 50;
+// Ignore tiny altitude jitter when summing elevation gain.
+const ELEVATION_NOISE_M = 1;
 
 export default function RecordScreen() {
   const { user } = useAuth();
@@ -33,15 +41,29 @@ export default function RecordScreen() {
   const [recording, setRecording] = useState(false);
   const [points, setPoints] = useState<TrackPoint[]>([]);
   const [distanceM, setDistanceM] = useState(0);
+  const [elevationM, setElevationM] = useState(0);
+  const [elapsed, setElapsed] = useState(0); // seconds
   const [coords, setCoords] = useState<Coord[]>([]);
   const [title, setTitle] = useState("");
   const [activity, setActivity] = useState("hiking");
   const [uploading, setUploading] = useState(false);
 
+  const [waypoints, setWaypoints] = useState<PendingWaypoint[]>([]);
+  const [wpModal, setWpModal] = useState(false);
+  const [wpName, setWpName] = useState("");
+
   const sub = useRef<Location.LocationSubscription | null>(null);
   const lastCoord = useRef<Coord | null>(null);
+  const lastAltitude = useRef<number | null>(null);
+  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  useEffect(() => () => sub.current?.remove(), []);
+  useEffect(
+    () => () => {
+      sub.current?.remove();
+      if (timer.current) clearInterval(timer.current);
+    },
+    [],
+  );
 
   async function start() {
     const { status, canAskAgain } =
@@ -69,8 +91,14 @@ export default function RecordScreen() {
     setPoints([]);
     setCoords([]);
     setDistanceM(0);
+    setElevationM(0);
+    setElapsed(0);
+    setWaypoints([]);
     lastCoord.current = null;
+    lastAltitude.current = null;
     setRecording(true);
+
+    timer.current = setInterval(() => setElapsed((s) => s + 1), 1000);
 
     sub.current = await Location.watchPositionAsync(
       { accuracy: Location.Accuracy.BestForNavigation, distanceInterval: 5, timeInterval: 2000 },
@@ -83,6 +111,15 @@ export default function RecordScreen() {
         const c = { latitude: loc.coords.latitude, longitude: loc.coords.longitude };
         if (lastCoord.current) setDistanceM((d) => d + haversine(lastCoord.current!, c));
         lastCoord.current = c;
+        // Accumulate positive altitude changes as elevation gain.
+        const alt = loc.coords.altitude;
+        if (alt != null) {
+          if (lastAltitude.current != null) {
+            const gain = alt - lastAltitude.current;
+            if (gain > ELEVATION_NOISE_M) setElevationM((e) => e + gain);
+          }
+          lastAltitude.current = alt;
+        }
         setCoords((prev) => [...prev, c]);
         setPoints((prev) => [
           ...prev,
@@ -100,6 +137,10 @@ export default function RecordScreen() {
   function stop() {
     sub.current?.remove();
     sub.current = null;
+    if (timer.current) {
+      clearInterval(timer.current);
+      timer.current = null;
+    }
     setRecording(false);
   }
 
@@ -107,6 +148,30 @@ export default function RecordScreen() {
     setPoints([]);
     setCoords([]);
     setDistanceM(0);
+    setElevationM(0);
+    setElapsed(0);
+    setWaypoints([]);
+  }
+
+  function openWaypoint() {
+    if (!lastCoord.current) {
+      Alert.alert("No fix yet", "Wait for a GPS fix before dropping a waypoint.");
+      return;
+    }
+    setWpName("");
+    setWpModal(true);
+  }
+
+  function saveWaypoint() {
+    const here = lastCoord.current;
+    if (!here) return;
+    const name = wpName.trim() || `Waypoint ${waypoints.length + 1}`;
+    tapMedium();
+    setWaypoints((prev) => [
+      ...prev,
+      { name, point: [here.longitude, here.latitude] },
+    ]);
+    setWpModal(false);
   }
 
   async function upload() {
@@ -136,6 +201,13 @@ export default function RecordScreen() {
       form.append("activity_type", activity);
 
       const route = await createRoute(form);
+      // Attach any waypoints dropped during the recording. Best-effort: a failed
+      // waypoint shouldn't block opening the freshly created route.
+      await Promise.allSettled(
+        waypoints.map((w) =>
+          createWaypoint(route.id, { name: w.name, point: w.point }),
+        ),
+      );
       discard();
       setTitle("");
       router.push(`/route/${route.id}`);
@@ -168,6 +240,11 @@ export default function RecordScreen() {
   }
 
   const stopped = !recording && points.length > 0;
+  const waypointCoords = waypoints.map((w) => ({
+    latitude: w.point[1],
+    longitude: w.point[0],
+    name: w.name,
+  }));
 
   return (
     <View style={styles.container}>
@@ -184,18 +261,22 @@ export default function RecordScreen() {
       >
         <Polyline coordinates={coords} strokeColor="#15803d" strokeWidth={4} />
         {coords.length > 0 && <Marker coordinate={coords[coords.length - 1]} />}
+        {waypointCoords.map((w, i) => (
+          <Marker
+            key={`${w.latitude},${w.longitude},${i}`}
+            coordinate={{ latitude: w.latitude, longitude: w.longitude }}
+            title={w.name}
+            pinColor="#f59e0b"
+          />
+        ))}
       </MapView>
 
       <View style={styles.panel}>
         <View style={styles.metrics}>
-          <View>
-            <Text style={styles.metricLabel}>Distance</Text>
-            <Text style={styles.metricValue}>{formatDistance(distanceM / 1000)}</Text>
-          </View>
-          <View>
-            <Text style={styles.metricLabel}>Points</Text>
-            <Text style={styles.metricValue}>{points.length}</Text>
-          </View>
+          <Metric label="Distance" value={formatDistance(distanceM / 1000)} />
+          <Metric label="Time" value={formatClock(elapsed)} />
+          <Metric label="Pace" value={formatPace(distanceM, elapsed)} />
+          <Metric label="Elev. gain" value={`${Math.round(elevationM)} m`} />
         </View>
 
         {!recording && points.length === 0 && (
@@ -211,14 +292,31 @@ export default function RecordScreen() {
         )}
 
         {recording && (
-          <Pressable style={[styles.primaryBtn, styles.stopBtn]} onPress={stop}>
-            <Ionicons name="stop" size={18} color="#fff" />
-            <Text style={styles.primaryBtnText}>Stop</Text>
-          </Pressable>
+          <View style={styles.recordRow}>
+            <Pressable
+              style={[styles.primaryBtn, styles.waypointBtn]}
+              onPress={openWaypoint}
+            >
+              <Ionicons name="flag" size={18} color="#15803d" />
+              <Text style={styles.waypointBtnText}>
+                Waypoint{waypoints.length > 0 ? ` (${waypoints.length})` : ""}
+              </Text>
+            </Pressable>
+            <Pressable style={[styles.primaryBtn, styles.stopBtn]} onPress={stop}>
+              <Ionicons name="stop" size={18} color="#fff" />
+              <Text style={styles.primaryBtnText}>Stop</Text>
+            </Pressable>
+          </View>
         )}
 
         {stopped && (
           <View style={styles.form}>
+            {waypoints.length > 0 && (
+              <Text style={styles.waypointNote}>
+                {waypoints.length} waypoint{waypoints.length > 1 ? "s" : ""} will be
+                saved with this route.
+              </Text>
+            )}
             <TextInput
               style={styles.input}
               placeholder="Route title"
@@ -257,6 +355,40 @@ export default function RecordScreen() {
           </View>
         )}
       </View>
+
+      <Modal visible={wpModal} transparent animationType="fade" onRequestClose={() => setWpModal(false)}>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Name this waypoint</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="e.g. Summit, Water source, Junction"
+              value={wpName}
+              onChangeText={setWpName}
+              autoFocus
+              onSubmitEditing={saveWaypoint}
+              returnKeyType="done"
+            />
+            <View style={styles.modalActions}>
+              <Pressable onPress={() => setWpModal(false)}>
+                <Text style={styles.modalCancel}>Cancel</Text>
+              </Pressable>
+              <Pressable style={styles.modalSave} onPress={saveWaypoint}>
+                <Text style={styles.primaryBtnText}>Save</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </View>
+  );
+}
+
+function Metric({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.metric}>
+      <Text style={styles.metricLabel}>{label}</Text>
+      <Text style={styles.metricValue}>{value}</Text>
     </View>
   );
 }
@@ -267,9 +399,10 @@ const styles = StyleSheet.create({
   gateText: { color: "#4b5563", fontSize: 16, textAlign: "center" },
   map: { flex: 1 },
   panel: { padding: 16, gap: 12, borderTopWidth: 1, borderTopColor: "#e5e7eb" },
-  metrics: { flexDirection: "row", justifyContent: "space-around" },
+  metrics: { flexDirection: "row", justifyContent: "space-between" },
+  metric: { alignItems: "center", flex: 1 },
   metricLabel: { fontSize: 12, color: "#6b7280", textAlign: "center" },
-  metricValue: { fontSize: 22, fontWeight: "800", color: "#111827", textAlign: "center" },
+  metricValue: { fontSize: 19, fontWeight: "800", color: "#111827", textAlign: "center" },
   primaryBtn: {
     flexDirection: "row",
     gap: 8,
@@ -279,10 +412,19 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  stopBtn: { backgroundColor: "#dc2626" },
+  recordRow: { flexDirection: "row", gap: 12 },
+  waypointBtn: {
+    flex: 1,
+    backgroundColor: "#fff",
+    borderWidth: 1,
+    borderColor: "#15803d",
+  },
+  waypointBtnText: { color: "#15803d", fontWeight: "700", fontSize: 16 },
+  stopBtn: { flex: 1, backgroundColor: "#dc2626" },
   primaryBtnText: { color: "#fff", fontWeight: "700", fontSize: 16 },
   planLink: { color: "#15803d", fontWeight: "600", textAlign: "center", paddingVertical: 8 },
   form: { gap: 10 },
+  waypointNote: { color: "#15803d", fontSize: 13, fontWeight: "600" },
   input: {
     height: 44,
     borderWidth: 1,
@@ -303,4 +445,25 @@ const styles = StyleSheet.create({
   chipText: { color: "#4b5563", fontSize: 13 },
   chipTextActive: { color: "#15803d", fontWeight: "700" },
   discard: { textAlign: "center", color: "#dc2626", paddingVertical: 6 },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.4)",
+    justifyContent: "center",
+    padding: 24,
+  },
+  modalCard: {
+    backgroundColor: "#fff",
+    borderRadius: 14,
+    padding: 18,
+    gap: 12,
+  },
+  modalTitle: { fontSize: 17, fontWeight: "800", color: "#111827" },
+  modalActions: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 18 },
+  modalCancel: { color: "#6b7280", fontWeight: "600" },
+  modalSave: {
+    backgroundColor: "#15803d",
+    paddingHorizontal: 22,
+    paddingVertical: 10,
+    borderRadius: 10,
+  },
 });

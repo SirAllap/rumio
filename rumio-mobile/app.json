@@ -42,6 +42,13 @@
         {
           "locationWhenInUsePermission": "Rumio uses your location to record outdoor routes."
         }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Rumio uses your photos to share pictures of trails and trips.",
+          "cameraPermission": "Rumio uses your camera to capture photos of trails and trips."
+        }
       ]
     ],
     "experiments": {

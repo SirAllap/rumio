@@ -370,8 +370,19 @@ export const markNotificationsRead = () =>
 export const listChallenges = () =>
   apiFetch<Paginated<Challenge>>(`/api/challenges/`);
 
+export interface ChallengeParticipation {
+  id: number;
+  challenge: number;
+  user: number;
+  progress: number;
+  completed_at: string | null;
+}
+
 export const joinChallenge = (id: number) =>
-  apiFetch<unknown>(`/api/challenges/${id}/join/`, { method: "POST", auth: true });
+  apiFetch<ChallengeParticipation>(`/api/challenges/${id}/join/`, {
+    method: "POST",
+    auth: true,
+  });
 
 // --- Auth ---
 export const register = (data: {

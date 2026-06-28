@@ -38,11 +38,17 @@ export default function ChallengesScreen() {
     }
     setJoining(id);
     try {
-      await joinChallenge(id);
+      const participation = await joinChallenge(id);
       setChallenges((prev) =>
         prev.map((c) =>
           c.id === id
-            ? { ...c, joined: true, participants_count: c.participants_count + 1 }
+            ? {
+                ...c,
+                joined: true,
+                participants_count: c.participants_count + 1,
+                progress: participation.progress,
+                completed: participation.completed_at != null,
+              }
             : c
         )
       );
@@ -74,6 +80,33 @@ export default function ChallengesScreen() {
           <Text style={styles.meta}>
             {item.start_date} → {item.end_date} · {item.participants_count} joined
           </Text>
+          {item.joined && (
+            <View style={styles.progressWrap}>
+              <View style={styles.progressHeader}>
+                <Text style={[styles.progressLabel, item.completed && styles.progressDone]}>
+                  {item.completed ? "Completed 🎉" : "Your progress"}
+                </Text>
+                <Text style={styles.meta}>
+                  {Math.min(item.progress, item.target_count)} / {item.target_count}
+                </Text>
+              </View>
+              <View style={styles.progressTrack}>
+                <View
+                  style={[
+                    styles.progressFill,
+                    {
+                      width: `${Math.min(
+                        100,
+                        item.target_count > 0
+                          ? (item.progress / item.target_count) * 100
+                          : 0
+                      )}%`,
+                    },
+                  ]}
+                />
+              </View>
+            </View>
+          )}
           <Pressable
             style={[styles.btn, item.joined && styles.btnJoined]}
             onPress={() => join(item.id)}
@@ -81,7 +114,9 @@ export default function ChallengesScreen() {
           >
             <Text style={[styles.btnText, item.joined && styles.btnTextJoined]}>
               {item.joined
-                ? "Joined"
+                ? item.completed
+                  ? "Completed"
+                  : "Joined"
                 : joining === item.id
                   ? "Joining…"
                   : "Join challenge"}
@@ -118,4 +153,15 @@ const styles = StyleSheet.create({
   btnText: { color: "#fff", fontWeight: "700" },
   btnTextJoined: { color: "#15803d" },
   empty: { textAlign: "center", color: "#6b7280", marginTop: 40 },
+  progressWrap: { marginTop: 8, gap: 4 },
+  progressHeader: { flexDirection: "row", justifyContent: "space-between" },
+  progressLabel: { fontSize: 12, fontWeight: "600", color: "#6b7280" },
+  progressDone: { color: "#15803d" },
+  progressTrack: {
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: "#e5e7eb",
+    overflow: "hidden",
+  },
+  progressFill: { height: "100%", borderRadius: 4, backgroundColor: "#15803d" },
 });

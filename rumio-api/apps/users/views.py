@@ -11,7 +11,8 @@ from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.routes.models import Route
 from apps.routes.serializers import RouteListSerializer
-from apps.social.models import Completion, Follow
+from apps.social.models import Collection, Completion, Follow
+from apps.social.serializers import CollectionSerializer
 from core.badges import compute_badges
 
 from .serializers import (
@@ -169,6 +170,19 @@ class UserBadgesView(APIView):
                 "badges": badges,
             }
         )
+
+
+class UserCollectionsView(generics.ListAPIView):
+    """A user's collections — public ones, plus your own private ones."""
+
+    serializer_class = CollectionSerializer
+
+    def get_queryset(self):
+        user = get_object_or_404(User, username=self.kwargs["username"])
+        qs = Collection.objects.filter(owner=user)
+        if self.request.user != user:
+            qs = qs.filter(is_public=True)
+        return qs
 
 
 class UserCompletedView(generics.ListAPIView):

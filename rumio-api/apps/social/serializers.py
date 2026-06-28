@@ -1,6 +1,13 @@
 from rest_framework import serializers
 
-from .models import Comment, Completion, ConditionReport, Notification, Review
+from .models import (
+    Collection,
+    Comment,
+    Completion,
+    ConditionReport,
+    Notification,
+    Review,
+)
 
 
 class CommentSerializer(serializers.ModelSerializer):
@@ -60,6 +67,42 @@ class CompletionSerializer(serializers.ModelSerializer):
         model = Completion
         fields = ("id", "user", "completed_on", "note", "created_at")
         read_only_fields = ("id", "user", "created_at")
+
+
+class CollectionSerializer(serializers.ModelSerializer):
+    owner = serializers.ReadOnlyField(source="owner.username")
+    route_count = serializers.IntegerField(source="items.count", read_only=True)
+    cover = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Collection
+        fields = (
+            "id", "name", "description", "is_public", "owner",
+            "route_count", "cover", "created_at", "updated_at",
+        )
+        read_only_fields = ("id", "owner", "created_at", "updated_at")
+
+    def get_cover(self, obj) -> str | None:
+        item = obj.items.select_related("route").first()
+        if not item or not item.route.thumbnail:
+            return None
+        request = self.context.get("request")
+        url = item.route.thumbnail.url
+        return request.build_absolute_uri(url) if request else url
+
+
+class CollectionDetailSerializer(CollectionSerializer):
+    routes = serializers.SerializerMethodField()
+
+    class Meta(CollectionSerializer.Meta):
+        fields = (*CollectionSerializer.Meta.fields, "routes")
+
+    def get_routes(self, obj):
+        # Imported here to avoid a circular import with apps.routes.
+        from apps.routes.serializers import RouteListSerializer
+
+        routes = [item.route for item in obj.items.select_related("route__user")]
+        return RouteListSerializer(routes, many=True, context=self.context).data
 
 
 class NotificationSerializer(serializers.ModelSerializer):

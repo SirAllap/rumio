@@ -1,0 +1,112 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { Trash2 } from "lucide-react";
+
+import { RouteCard } from "@/components/route/RouteCard";
+import { Button } from "@/components/ui/button";
+import {
+  deleteCollection,
+  getCollection,
+  removeRouteFromCollection,
+} from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import type { CollectionDetail } from "@/lib/types";
+
+export default function CollectionPage({
+  params,
+}: {
+  params: { id: string };
+}) {
+  const router = useRouter();
+  const { user } = useAuth();
+  const [collection, setCollection] = useState<CollectionDetail | null>(null);
+  const [notFound, setNotFound] = useState(false);
+
+  useEffect(() => {
+    getCollection(params.id)
+      .then(setCollection)
+      .catch(() => setNotFound(true));
+  }, [params.id]);
+
+  if (notFound)
+    return (
+      <div className="container py-16 text-center text-muted-foreground">
+        This list doesn&apos;t exist or is private.
+      </div>
+    );
+  if (!collection)
+    return <div className="container py-16 text-muted-foreground">Loading…</div>;
+
+  const isOwner = user?.username === collection.owner;
+
+  async function handleDelete() {
+    if (!collection) return;
+    if (!confirm(`Delete the list "${collection.name}"?`)) return;
+    await deleteCollection(collection.id);
+    router.push(`/profile/${collection.owner}`);
+  }
+
+  async function handleRemove(routeId: number) {
+    if (!collection) return;
+    await removeRouteFromCollection(collection.id, routeId);
+    setCollection({
+      ...collection,
+      routes: collection.routes.filter((r) => r.id !== routeId),
+      route_count: collection.route_count - 1,
+    });
+  }
+
+  return (
+    <div className="container py-8">
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold">{collection.name}</h1>
+          <p className="text-sm text-muted-foreground">
+            A list by{" "}
+            <a
+              href={`/profile/${collection.owner}`}
+              className="hover:text-primary"
+            >
+              @{collection.owner}
+            </a>{" "}
+            · {collection.route_count}{" "}
+            {collection.route_count === 1 ? "route" : "routes"}
+            {!collection.is_public && " · Private"}
+          </p>
+          {collection.description && (
+            <p className="mt-2 max-w-2xl text-sm">{collection.description}</p>
+          )}
+        </div>
+        {isOwner && (
+          <Button variant="outline" onClick={handleDelete}>
+            <Trash2 className="h-4 w-4" /> Delete list
+          </Button>
+        )}
+      </div>
+
+      {collection.routes.length === 0 ? (
+        <p className="text-muted-foreground">No routes in this list yet.</p>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {collection.routes.map((r) => (
+            <div key={r.id} className="relative">
+              <RouteCard route={r} />
+              {isOwner && (
+                <button
+                  type="button"
+                  onClick={() => handleRemove(r.id)}
+                  aria-label="Remove from list"
+                  className="absolute right-2 top-2 rounded-full bg-background/90 p-1.5 shadow hover:bg-background"
+                >
+                  <Trash2 className="h-4 w-4 text-destructive" />
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

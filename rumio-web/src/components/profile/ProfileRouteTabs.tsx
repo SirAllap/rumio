@@ -2,11 +2,12 @@
 
 import { useState } from "react";
 
+import { CollectionList } from "@/components/profile/CollectionList";
 import { PaginatedRouteList } from "@/components/route/PaginatedRouteList";
 import { getUserCompleted, getUserRoutes } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
-type Tab = "routes" | "completed";
+type Tab = "routes" | "completed" | "lists";
 
 export function ProfileRouteTabs({ username }: { username: string }) {
   const [tab, setTab] = useState<Tab>("routes");
@@ -14,7 +15,7 @@ export function ProfileRouteTabs({ username }: { username: string }) {
   return (
     <div>
       <div className="mb-4 flex gap-2 border-b">
-        {(["routes", "completed"] as Tab[]).map((t) => (
+        {(["routes", "completed", "lists"] as Tab[]).map((t) => (
           <button
             key={t}
             type="button"
@@ -31,19 +32,21 @@ export function ProfileRouteTabs({ username }: { username: string }) {
         ))}
       </div>
 
-      {tab === "routes" ? (
+      {tab === "routes" && (
         <PaginatedRouteList
           key="routes"
           fetchPage={(page) => getUserRoutes(username, page)}
           emptyText="No public routes yet."
         />
-      ) : (
+      )}
+      {tab === "completed" && (
         <PaginatedRouteList
           key="completed"
           fetchPage={(page) => getUserCompleted(username, page)}
           emptyText="No completed routes logged yet."
         />
       )}
+      {tab === "lists" && <CollectionList username={username} />}
     </div>
   );
 }

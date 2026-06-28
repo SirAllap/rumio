@@ -1,0 +1,47 @@
+"use client";
+
+import Link from "next/link";
+
+import RoutesMap from "@/components/map/RoutesMap";
+import { FeedSection } from "@/components/route/FeedSection";
+import { HomeLatestRoutes } from "@/components/route/HomeLatestRoutes";
+import { Button } from "@/components/ui/button";
+import type { RouteListItem } from "@/lib/types";
+
+export function AppHomePage({ routes }: { routes: RouteListItem[] }) {
+  return (
+    <div>
+      <section className="border-b bg-gradient-to-b from-primary/10 to-background">
+        <div className="container py-12 text-center">
+          <h1 className="text-balance text-4xl font-bold tracking-tight sm:text-5xl">
+            Discover your next adventure
+          </h1>
+          <p className="mx-auto mt-3 max-w-2xl text-balance text-muted-foreground">
+            Free hiking, cycling and trail running routes — with maps, elevation
+            profiles and live weather. Plan it, walk it, share it.
+          </p>
+          <div className="mt-6 flex justify-center gap-3">
+            <Link href="/explore">
+              <Button size="lg">Explore routes</Button>
+            </Link>
+            <Link href="/routes/new">
+              <Button size="lg" variant="outline">
+                Upload a route
+              </Button>
+            </Link>
+          </div>
+        </div>
+      </section>
+
+      <FeedSection />
+
+      <section className="container py-8">
+        <div className="mb-6 h-[360px] overflow-hidden rounded-lg border">
+          <RoutesMap routes={routes} />
+        </div>
+        <h2 className="mb-4 text-2xl font-semibold">Latest routes</h2>
+        <HomeLatestRoutes />
+      </section>
+    </div>
+  );
+}

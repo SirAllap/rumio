@@ -1,9 +1,12 @@
+from datetime import timedelta
+
 from django.contrib.gis.db.models.functions import Distance
 from django.contrib.gis.geos import Point, Polygon
 from django.contrib.gis.measure import D
 from django.core.cache import cache
 from django.db.models import Avg, Count, F, Q
 from django.http import FileResponse, Http404, HttpResponse
+from django.utils import timezone
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnly
@@ -443,6 +446,30 @@ class RouteViewSet(viewsets.ModelViewSet):
             .annotate(likes_total=Count("likes", distinct=True))
             .select_related("user")
             .order_by("dist")[:6]
+        )
+        serializer = RouteListSerializer(
+            qs, many=True, context=self.get_serializer_context()
+        )
+        return Response(serializer.data)
+
+    @action(detail=False, methods=["get"], permission_classes=[])
+    def popular(self, request):
+        """The most popular public routes — recent likes weighted, then all-time."""
+        since = timezone.now() - timedelta(days=30)
+        qs = (
+            Route.objects.filter(is_public=True)
+            .select_related("user")
+            .annotate(
+                likes_total=Count("likes", distinct=True),
+                rating_avg=Avg("reviews__rating"),
+                rating_count=Count("reviews", distinct=True),
+                recent_likes=Count(
+                    "likes",
+                    filter=Q(likes__created_at__gte=since),
+                    distinct=True,
+                ),
+            )
+            .order_by("-recent_likes", "-likes_total", "-id")[:8]
         )
         serializer = RouteListSerializer(
             qs, many=True, context=self.get_serializer_context()

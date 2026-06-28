@@ -11,6 +11,7 @@ import {
   View,
 } from "react-native";
 
+import { PopularRoutes } from "@/components/PopularRoutes";
 import { RouteCard } from "@/components/RouteCard";
 import { listRoutes } from "@/lib/api";
 import {
@@ -156,6 +157,9 @@ export default function ExploreScreen() {
           keyExtractor={(r) => String(r.id)}
           renderItem={({ item }) => <RouteCard route={item} />}
           contentContainerStyle={styles.list}
+          ListHeaderComponent={
+            Object.keys(filters).length === 0 ? <PopularRoutes /> : null
+          }
           onEndReached={loadMore}
           onEndReachedThreshold={0.5}
           ListFooterComponent={

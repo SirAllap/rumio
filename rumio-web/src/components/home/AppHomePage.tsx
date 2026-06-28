@@ -5,6 +5,7 @@ import Link from "next/link";
 import RoutesMap from "@/components/map/RoutesMap";
 import { FeedSection } from "@/components/route/FeedSection";
 import { HomeLatestRoutes } from "@/components/route/HomeLatestRoutes";
+import { PopularRoutes } from "@/components/route/PopularRoutes";
 import { Button } from "@/components/ui/button";
 import type { RouteListItem } from "@/lib/types";
 
@@ -34,6 +35,8 @@ export function AppHomePage({ routes }: { routes: RouteListItem[] }) {
       </section>
 
       <FeedSection />
+
+      <PopularRoutes />
 
       <section className="container py-8">
         <div className="mb-6 h-[360px] overflow-hidden rounded-lg border">

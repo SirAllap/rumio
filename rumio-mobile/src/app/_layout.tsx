@@ -2,11 +2,13 @@ import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { AuthProvider } from "@/lib/auth";
 
 export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
+      <ErrorBoundary>
       <AuthProvider>
         <StatusBar style="dark" />
         <Stack screenOptions={{ headerTintColor: "#15803d" }}>
@@ -29,6 +31,7 @@ export default function RootLayout() {
           <Stack.Screen name="register" options={{ title: "Sign up" }} />
         </Stack>
       </AuthProvider>
+      </ErrorBoundary>
     </GestureHandlerRootView>
   );
 }

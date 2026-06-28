@@ -14,7 +14,9 @@ import MapView, { Marker, Polyline, type MapPressEvent } from "react-native-maps
 
 import { createRouteFromPath, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { MAPS_ENABLED } from "@/lib/maps";
 import { ACTIVITY_LABELS } from "@/lib/types";
+import { MapUnavailable } from "@/components/MapUnavailable";
 import { TagPrivacyFields } from "@/components/TagPrivacyFields";
 
 type Coord = { latitude: number; longitude: number };
@@ -66,23 +68,30 @@ export default function PlannerScreen() {
 
   return (
     <View style={styles.container}>
-      <MapView
-        style={styles.map}
-        onPress={addPoint}
-        initialRegion={{
-          latitude: 40.4168,
-          longitude: -3.7038,
-          latitudeDelta: 4,
-          longitudeDelta: 4,
-        }}
-      >
-        {points.length > 1 && (
-          <Polyline coordinates={points} strokeColor="#15803d" strokeWidth={4} />
-        )}
-        {points.map((c, i) => (
-          <Marker key={i} coordinate={c} />
-        ))}
-      </MapView>
+      {MAPS_ENABLED ? (
+        <MapView
+          style={styles.map}
+          onPress={addPoint}
+          initialRegion={{
+            latitude: 40.4168,
+            longitude: -3.7038,
+            latitudeDelta: 4,
+            longitudeDelta: 4,
+          }}
+        >
+          {points.length > 1 && (
+            <Polyline coordinates={points} strokeColor="#15803d" strokeWidth={4} />
+          )}
+          {points.map((c, i) => (
+            <Marker key={i} coordinate={c} />
+          ))}
+        </MapView>
+      ) : (
+        <MapUnavailable
+          style={styles.map}
+          message="Drawing a route needs maps, which aren't available in this build."
+        />
+      )}
 
       <ScrollView
         style={styles.panel}

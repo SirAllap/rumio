@@ -11,6 +11,8 @@ import {
 import MapView, { Circle, Heatmap, type Region } from "react-native-maps";
 
 import { getHeatmap } from "@/lib/api";
+import { MAPS_ENABLED } from "@/lib/maps";
+import { MapUnavailable } from "@/components/MapUnavailable";
 import type { HeatPoint } from "@/lib/types";
 
 // Fallback view centre when there are no points yet (central Spain).
@@ -97,6 +99,10 @@ export default function HeatmapScreen() {
 
   if (!points) {
     return <ActivityIndicator style={{ flex: 1 }} color="#15803d" />;
+  }
+
+  if (!MAPS_ENABLED) {
+    return <MapUnavailable style={{ flex: 1 }} />;
   }
 
   return (

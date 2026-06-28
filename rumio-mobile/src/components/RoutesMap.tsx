@@ -5,6 +5,8 @@ import { StyleSheet, Text, View } from "react-native";
 import MapView, { Marker, type Region } from "react-native-maps";
 
 import { formatDistance } from "@/lib/format";
+import { MAPS_ENABLED } from "@/lib/maps";
+import { MapUnavailable } from "@/components/MapUnavailable";
 import { DIFFICULTY_LABELS, type RouteListItem } from "@/lib/types";
 
 // Central Spain — matches the recording screen's fallback.
@@ -77,6 +79,10 @@ export function RoutesMap({ routes }: { routes: RouteListItem[] }) {
       active = false;
     };
   }, []);
+
+  if (!MAPS_ENABLED) {
+    return <MapUnavailable style={{ flex: 1 }} />;
+  }
 
   return (
     <View style={styles.container}>

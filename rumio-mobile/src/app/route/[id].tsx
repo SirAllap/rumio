@@ -40,6 +40,8 @@ import { formatDistance, formatDuration, formatElevation } from "@/lib/format";
 import { Image } from "expo-image";
 
 import { Button } from "@/components/ui";
+import { MapUnavailable } from "@/components/MapUnavailable";
+import { MAPS_ENABLED } from "@/lib/maps";
 import { AddToListModal } from "@/components/AddToListModal";
 import { ElevationProfile } from "@/components/ElevationProfile";
 import { NearbyRoutes } from "@/components/NearbyRoutes";
@@ -254,7 +256,8 @@ export default function RouteDetailScreen() {
               : undefined,
         }}
       />
-      {region && (
+      {region && !MAPS_ENABLED && <MapUnavailable style={styles.map} />}
+      {region && MAPS_ENABLED && (
         <MapView style={styles.map} initialRegion={region}>
           <Polyline coordinates={coords} strokeColor="#15803d" strokeWidth={4} />
           {coords.length > 0 && <Marker coordinate={coords[0]} title="Start" />}

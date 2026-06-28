@@ -17,7 +17,9 @@ import {
   nextAhead,
 } from "@/lib/gpx";
 import { notifySuccess, warn } from "@/lib/haptics";
+import { MAPS_ENABLED } from "@/lib/maps";
 import { colors, radius, shadows, spacing } from "@/lib/theme";
+import { MapUnavailable } from "@/components/MapUnavailable";
 
 // GPS fixes worse than this accuracy (m) are ignored, as in the recorder.
 const GPS_ACCURACY_LIMIT_M = 50;
@@ -192,6 +194,15 @@ export default function NavigateScreen() {
     return (
       <View style={styles.center}>
         <Text style={styles.muted}>This route has no track to follow.</Text>
+        <Button title="Go back" variant="secondary" onPress={() => router.back()} />
+      </View>
+    );
+  }
+  if (!MAPS_ENABLED) {
+    return (
+      <View style={styles.center}>
+        <Stack.Screen options={{ title: "Navigate" }} />
+        <MapUnavailable message="Live trail navigation needs maps, which aren't available in this build." />
         <Button title="Go back" variant="secondary" onPress={() => router.back()} />
       </View>
     );

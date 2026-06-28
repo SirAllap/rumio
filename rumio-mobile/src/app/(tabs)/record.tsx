@@ -36,7 +36,9 @@ import {
   type PickedPhoto,
   PhotoPermissionError,
 } from "@/lib/photos";
+import { MAPS_ENABLED } from "@/lib/maps";
 import { ACTIVITY_LABELS } from "@/lib/types";
+import { MapUnavailable } from "@/components/MapUnavailable";
 import { TagPrivacyFields } from "@/components/TagPrivacyFields";
 
 type Coord = { latitude: number; longitude: number };
@@ -408,28 +410,35 @@ export default function RecordScreen() {
 
   return (
     <View style={styles.container}>
-      <MapView
-        style={styles.map}
-        showsUserLocation
-        followsUserLocation={recording}
-        initialRegion={{
-          latitude: coords[0]?.latitude ?? 40.4168,
-          longitude: coords[0]?.longitude ?? -3.7038,
-          latitudeDelta: 0.02,
-          longitudeDelta: 0.02,
-        }}
-      >
-        <Polyline coordinates={coords} strokeColor="#15803d" strokeWidth={4} />
-        {coords.length > 0 && <Marker coordinate={coords[coords.length - 1]} />}
-        {waypointCoords.map((w, i) => (
-          <Marker
-            key={`${w.latitude},${w.longitude},${i}`}
-            coordinate={{ latitude: w.latitude, longitude: w.longitude }}
-            title={w.name}
-            pinColor="#f59e0b"
-          />
-        ))}
-      </MapView>
+      {MAPS_ENABLED ? (
+        <MapView
+          style={styles.map}
+          showsUserLocation
+          followsUserLocation={recording}
+          initialRegion={{
+            latitude: coords[0]?.latitude ?? 40.4168,
+            longitude: coords[0]?.longitude ?? -3.7038,
+            latitudeDelta: 0.02,
+            longitudeDelta: 0.02,
+          }}
+        >
+          <Polyline coordinates={coords} strokeColor="#15803d" strokeWidth={4} />
+          {coords.length > 0 && <Marker coordinate={coords[coords.length - 1]} />}
+          {waypointCoords.map((w, i) => (
+            <Marker
+              key={`${w.latitude},${w.longitude},${i}`}
+              coordinate={{ latitude: w.latitude, longitude: w.longitude }}
+              title={w.name}
+              pinColor="#f59e0b"
+            />
+          ))}
+        </MapView>
+      ) : (
+        <MapUnavailable
+          style={styles.map}
+          message="Map preview unavailable — recording still works."
+        />
+      )}
 
       <ScrollView
         style={styles.panel}

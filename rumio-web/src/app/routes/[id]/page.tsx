@@ -14,6 +14,7 @@ import { ConditionSection } from "@/components/social/ConditionSection";
 import { AddToListButton } from "@/components/social/AddToListButton";
 import { LikeSaveBar } from "@/components/social/LikeSaveBar";
 import { NearbyRoutes } from "@/components/route/NearbyRoutes";
+import { ShareButton } from "@/components/route/ShareButton";
 import { ReviewSection } from "@/components/social/ReviewSection";
 import { TripReportSection } from "@/components/social/TripReportSection";
 import { StarRatingDisplay } from "@/components/ui/StarRating";
@@ -128,6 +129,7 @@ export default async function RoutePage({
             initialCompleted={route.is_completed}
           />
           <AddToListButton routeId={route.id} />
+          <ShareButton title={route.title} />
           <a href={gpxDownloadUrl(route.id)}>
             <Button variant="outline">
               <Download className="h-4 w-4" /> GPX

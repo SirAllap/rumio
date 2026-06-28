@@ -43,6 +43,7 @@ import { NearbyRoutes } from "@/components/NearbyRoutes";
 import { RoutePhotos } from "@/components/RoutePhotos";
 import { StarsDisplay, StarsInput } from "@/components/Stars";
 import { TripReports } from "@/components/TripReports";
+import { WeatherWidget } from "@/components/WeatherWidget";
 import {
   CONDITION_LABELS,
   DIFFICULTY_LABELS,
@@ -360,6 +361,11 @@ export default function RouteDetailScreen() {
         {route.description ? (
           <Text style={styles.description}>{route.description}</Text>
         ) : null}
+
+        <WeatherWidget
+          lat={route.start_point?.coordinates[1] ?? null}
+          lng={route.start_point?.coordinates[0] ?? null}
+        />
 
         <View style={styles.exportRow}>
           <Pressable

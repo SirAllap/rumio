@@ -4,6 +4,7 @@ import {
   ActivityIndicator,
   Alert,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -14,6 +15,7 @@ import MapView, { Marker, Polyline, type MapPressEvent } from "react-native-maps
 import { createRouteFromPath, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { ACTIVITY_LABELS } from "@/lib/types";
+import { TagPrivacyFields } from "@/components/TagPrivacyFields";
 
 type Coord = { latitude: number; longitude: number };
 
@@ -23,6 +25,8 @@ export default function PlannerScreen() {
   const [points, setPoints] = useState<Coord[]>([]);
   const [title, setTitle] = useState("");
   const [activity, setActivity] = useState("hiking");
+  const [tags, setTags] = useState<string[]>([]);
+  const [isPublic, setIsPublic] = useState(true);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -50,6 +54,8 @@ export default function PlannerScreen() {
         title: title.trim(),
         activity_type: activity,
         path: points.map((c) => [c.longitude, c.latitude]),
+        tags,
+        is_public: isPublic,
       });
       router.replace(`/route/${route.id}`);
     } catch (e) {
@@ -78,7 +84,11 @@ export default function PlannerScreen() {
         ))}
       </MapView>
 
-      <View style={styles.panel}>
+      <ScrollView
+        style={styles.panel}
+        contentContainerStyle={styles.panelContent}
+        keyboardShouldPersistTaps="handled"
+      >
         <Text style={styles.hint}>
           Tap the map to draw. Drawn routes have no elevation data.
         </Text>
@@ -113,6 +123,16 @@ export default function PlannerScreen() {
             </Pressable>
           ))}
         </View>
+        <TagPrivacyFields
+          tags={tags}
+          onToggleTag={(slug) =>
+            setTags((prev) =>
+              prev.includes(slug) ? prev.filter((t) => t !== slug) : [...prev, slug],
+            )
+          }
+          isPublic={isPublic}
+          onChangePublic={setIsPublic}
+        />
         <Pressable style={styles.save} onPress={save} disabled={saving}>
           {saving ? (
             <ActivityIndicator color="#fff" />
@@ -120,7 +140,7 @@ export default function PlannerScreen() {
             <Text style={styles.saveText}>Save route</Text>
           )}
         </Pressable>
-      </View>
+      </ScrollView>
     </View>
   );
 }
@@ -128,7 +148,8 @@ export default function PlannerScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#fff" },
   map: { flex: 1 },
-  panel: { padding: 14, gap: 10, borderTopWidth: 1, borderTopColor: "#e5e7eb" },
+  panel: { maxHeight: "55%", borderTopWidth: 1, borderTopColor: "#e5e7eb" },
+  panelContent: { padding: 14, gap: 10 },
   hint: { fontSize: 12, color: "#6b7280" },
   row: { flexDirection: "row", alignItems: "center", gap: 16 },
   count: { flex: 1, color: "#4b5563" },

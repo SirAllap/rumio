@@ -64,13 +64,18 @@ preview build for testing — not a Play Store release.)
   list/map toggle that plots route start points and recenters on your location.
 - **Feed** — latest public routes from people you follow.
 - **Heatmap** — community heatmap of popular trailheads (opened from Explore).
-- **Route detail** — map of the track with waypoint markers + stats; like,
-  comment, save, rate, report conditions, trip reports, photo gallery (add your
-  own), GPX/KML export. Owners get an inline edit/delete screen.
+- **Route detail** — map of the track with waypoint markers + stats; current
+  weather at the trailhead; like, comment, save, rate, report conditions, trip
+  reports, photo gallery (add your own), GPX/KML export. Owners get an inline
+  edit/delete screen.
 - **Record** — start/stop GPS recording with live distance, time, pace and
-  elevation gain; drop named waypoints mid-route that attach on upload. Poor
-  accuracy fixes are filtered out.
-- **Planner** — draw a route on the map and save it without recording.
+  elevation gain; drop named waypoints mid-route that attach on upload; set tags
+  and public/private before uploading. Poor accuracy fixes are filtered out.
+  Recordings are **persisted to disk** — if the app is killed, the phone dies, or
+  you're offline at the trailhead, the track is restored on next launch and can
+  be uploaded when you're back online (a hike is never lost).
+- **Planner** — draw a route on the map and save it (with tags + privacy)
+  without recording.
 - **Challenges** — browse and join community challenges.
 - **Saved** — your bookmarked routes.
 - **Profile** — your account and routes, profile photo, badges and stats;

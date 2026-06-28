@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
 
+import { BottomNav } from "@/components/layout/BottomNav";
 import { Navbar } from "@/components/layout/Navbar";
 import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
 import { AuthProvider } from "@/lib/auth";
@@ -47,7 +48,9 @@ export default function RootLayout({
         <AuthProvider>
           <ServiceWorkerRegister />
           <Navbar />
-          <main className="min-h-[calc(100vh-3.5rem)]">{children}</main>
+          {/* Pad the bottom on mobile so content clears the fixed tab bar. */}
+          <main className="min-h-[calc(100vh-3.5rem)] pb-16 md:pb-0">{children}</main>
+          <BottomNav />
         </AuthProvider>
       </body>
     </html>

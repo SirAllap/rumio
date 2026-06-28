@@ -379,3 +379,6 @@ export const uncompleteRoute = (id: number) =>
 
 export const getCompletions = (id: number | string) =>
   apiFetch<Completion[]>(`/api/routes/${id}/complete/`);
+
+export const getNearbyRoutes = (id: number | string) =>
+  apiFetch<RouteListItem[]>(`/api/routes/${id}/nearby/`);

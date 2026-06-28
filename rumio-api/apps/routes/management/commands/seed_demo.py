@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management.base import BaseCommand
@@ -172,11 +173,13 @@ class Command(BaseCommand):
             if existing:
                 # Free-tier disks are ephemeral, so a previously generated
                 # thumbnail can be gone after a redeploy even though the DB row
-                # remains — regenerate it from the stored geometry.
+                # remains — regenerate it from the stored geometry. Also refresh
+                # when map-tile thumbnails are enabled so existing demo cards get
+                # upgraded from the plain background to a real map.
                 has_thumb = bool(existing.thumbnail) and existing.thumbnail.storage.exists(
                     existing.thumbnail.name
                 )
-                if not has_thumb and existing.path:
+                if (not has_thumb or settings.THUMBNAIL_TILES) and existing.path:
                     attach_track_thumbnail(existing, list(existing.path.coords))
                 update_fields = []
                 if not existing.route_type and existing.path:

@@ -1,9 +1,13 @@
+from unittest import mock
+
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase, override_settings
+from PIL import Image
 from rest_framework.test import APITestCase
 
+from core import thumbnail
 from core.difficulty import (
     EASY,
     HARD,
@@ -16,6 +20,35 @@ from core.gpx import GPXParseError, parse_gpx
 from .models import Route
 
 User = get_user_model()
+
+_TRACK = [(-5.365, 36.760), (-5.352, 36.768), (-5.340, 36.775), (-5.330, 36.770)]
+
+
+class ThumbnailTests(SimpleTestCase):
+    def _png(self, data) -> bool:
+        return bool(data) and data[:8] == b"\x89PNG\r\n\x1a\n"
+
+    @override_settings(THUMBNAIL_TILES=False)
+    def test_plain_thumbnail(self):
+        self.assertTrue(self._png(thumbnail.render_track_thumbnail(_TRACK)))
+
+    def test_empty_track_returns_none(self):
+        self.assertIsNone(thumbnail.render_track_thumbnail([]))
+
+    @override_settings(THUMBNAIL_TILES=True)
+    def test_tiled_thumbnail_composits_tiles(self):
+        tile = Image.new("RGB", (thumbnail.TILE_SIZE, thumbnail.TILE_SIZE), (200, 210, 190))
+        with mock.patch.object(thumbnail, "_fetch_tile", return_value=tile) as fetch:
+            data = thumbnail.render_track_thumbnail(_TRACK)
+        self.assertTrue(self._png(data))
+        self.assertTrue(fetch.called)  # tiles were actually requested
+
+    @override_settings(THUMBNAIL_TILES=True)
+    def test_tile_failure_falls_back_to_plain(self):
+        with mock.patch.object(thumbnail, "_fetch_tile", side_effect=OSError("boom")):
+            data = thumbnail.render_track_thumbnail(_TRACK)
+        # Still produces a valid PNG rather than raising.
+        self.assertTrue(self._png(data))
 
 # Small GPX track near Seville with elevation and timestamps.
 SAMPLE_GPX = """<?xml version="1.0" encoding="UTF-8"?>

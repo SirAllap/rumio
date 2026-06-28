@@ -139,7 +139,7 @@ export function NotificationBell() {
                         <span className="font-semibold">{n.actor}</span>{" "}
                         {n.verb_label}
                         {n.route_title ? (
-                          <span className="font-medium"> "{n.route_title}"</span>
+                          <span className="font-medium"> &ldquo;{n.route_title}&rdquo;</span>
                         ) : null}
                       </span>
                       <div className="mt-0.5 text-xs text-muted-foreground">

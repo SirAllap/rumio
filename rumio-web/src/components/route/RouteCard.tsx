@@ -24,10 +24,8 @@ export function RouteCard({ route }: { route: RouteListItem }) {
   const remaining = route.tags.length - visibleTags.length;
 
   return (
-    <Card
-      className="h-full cursor-pointer overflow-hidden transition-shadow hover:shadow-md"
-      onClick={() => router.push(`/routes/${route.id}`)}
-    >
+    <Link href={`/routes/${route.id}`} className="block h-full">
+      <Card className="h-full cursor-pointer overflow-hidden transition-shadow hover:shadow-md">
       <div className="aspect-[16/9] w-full bg-muted">
         {route.thumbnail ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -55,13 +53,25 @@ export function RouteCard({ route }: { route: RouteListItem }) {
         <div className="flex items-center justify-between">
           <p className="text-xs text-muted-foreground">
             by{" "}
-            <Link
-              href={`/profile/${route.user}`}
-              className="hover:underline"
-              onClick={(e) => e.stopPropagation()}
+            <span
+              role="link"
+              tabIndex={0}
+              className="cursor-pointer hover:underline"
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                router.push(`/profile/${route.user}`);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  router.push(`/profile/${route.user}`);
+                }
+              }}
             >
               {route.user}
-            </Link>
+            </span>
             <span className="ml-2 text-muted-foreground/60">· {formatRelativeTime(route.created_at)}</span>
           </p>
           {route.rating_avg != null && (
@@ -102,6 +112,7 @@ export function RouteCard({ route }: { route: RouteListItem }) {
           </div>
         )}
       </CardContent>
-    </Card>
+      </Card>
+    </Link>
   );
 }

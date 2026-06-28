@@ -402,6 +402,21 @@ export const getHeatmap = () => apiFetch<HeatPoint[]>(`/api/routes/heatmap/`);
 export const getWaypoints = (id: number | string) =>
   apiFetch<Waypoint[]>(`/api/routes/${id}/waypoints/`);
 
+// Add a waypoint to a route the caller owns. `point` is [lng, lat].
+export const createWaypoint = (
+  id: number,
+  data: { name: string; description?: string; point: [number, number] },
+) =>
+  apiFetch<Waypoint>(`/api/routes/${id}/waypoints/`, {
+    method: "POST",
+    body: {
+      name: data.name,
+      description: data.description ?? "",
+      point: { type: "Point", coordinates: data.point },
+    },
+    auth: true,
+  });
+
 export const getRoutePhotos = (id: number | string) =>
   apiFetch<RoutePhoto[]>(`/api/routes/${id}/photos/`);
 

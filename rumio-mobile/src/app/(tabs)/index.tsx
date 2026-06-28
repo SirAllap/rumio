@@ -1,3 +1,4 @@
+import { Ionicons } from "@expo/vector-icons";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -13,6 +14,7 @@ import {
 
 import { PopularRoutes } from "@/components/PopularRoutes";
 import { RouteCard } from "@/components/RouteCard";
+import { RoutesMap } from "@/components/RoutesMap";
 import { listRoutes } from "@/lib/api";
 import {
   ACTIVITY_LABELS,
@@ -40,6 +42,7 @@ export default function ExploreScreen() {
   const [maxDist, setMaxDist] = useState("");
   // Applied filters (drive the query)
   const [filters, setFilters] = useState<RouteFilters>({});
+  const [mapView, setMapView] = useState(false);
 
   const run = useCallback(
     async (nextPage: number) => {
@@ -105,6 +108,18 @@ export default function ExploreScreen() {
             onSubmitEditing={applyTextFilters}
             returnKeyType="search"
           />
+          <Pressable
+            style={styles.viewToggle}
+            onPress={() => setMapView((m) => !m)}
+            accessibilityRole="button"
+            accessibilityLabel={mapView ? "Show list view" : "Show map view"}
+          >
+            <Ionicons
+              name={mapView ? "list" : "map"}
+              size={20}
+              color="#15803d"
+            />
+          </Pressable>
         </View>
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chips}>
@@ -151,6 +166,8 @@ export default function ExploreScreen() {
 
       {loading ? (
         <ActivityIndicator style={{ marginTop: 32 }} color="#15803d" />
+      ) : mapView ? (
+        <RoutesMap routes={routes} />
       ) : (
         <FlatList
           data={routes}
@@ -219,8 +236,9 @@ function Chip({
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#f9fafb" },
   filters: { paddingTop: 8, backgroundColor: "#fff", borderBottomWidth: 1, borderBottomColor: "#e5e7eb" },
-  searchRow: { paddingHorizontal: 12 },
+  searchRow: { flexDirection: "row", gap: 8, paddingHorizontal: 12, alignItems: "center" },
   search: {
+    flex: 1,
     height: 44,
     borderWidth: 1,
     borderColor: "#e5e7eb",
@@ -228,6 +246,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     backgroundColor: "#fff",
     fontSize: 15,
+  },
+  viewToggle: {
+    width: 44,
+    height: 44,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "#15803d",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#fff",
   },
   chips: { paddingHorizontal: 12, paddingVertical: 6 },
   chip: {

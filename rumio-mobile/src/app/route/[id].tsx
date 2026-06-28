@@ -202,7 +202,7 @@ export default function RouteDetailScreen() {
 
   const coords = useMemo(
     () =>
-      route?.path.coordinates.map(([lng, lat]) => ({
+      route?.path?.coordinates?.map(([lng, lat]) => ({
         latitude: lat,
         longitude: lng,
       })) ?? [],
@@ -261,18 +261,20 @@ export default function RouteDetailScreen() {
         <MapView style={styles.map} initialRegion={region}>
           <Polyline coordinates={coords} strokeColor="#15803d" strokeWidth={4} />
           {coords.length > 0 && <Marker coordinate={coords[0]} title="Start" />}
-          {waypoints.map((w) => (
-            <Marker
-              key={w.id}
-              coordinate={{
-                latitude: w.point.coordinates[1],
-                longitude: w.point.coordinates[0],
-              }}
-              title={w.name}
-              description={w.description || undefined}
-              pinColor="#f59e0b"
-            />
-          ))}
+          {waypoints
+            .filter((w) => w.point?.coordinates?.length === 2)
+            .map((w) => (
+              <Marker
+                key={w.id}
+                coordinate={{
+                  latitude: w.point.coordinates[1],
+                  longitude: w.point.coordinates[0],
+                }}
+                title={w.name}
+                description={w.description || undefined}
+                pinColor="#f59e0b"
+              />
+            ))}
         </MapView>
       )}
       <View style={styles.content}>

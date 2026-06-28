@@ -60,20 +60,24 @@ export function RoutesMap({ routes }: { routes: RouteListItem[] }) {
   useEffect(() => {
     let active = true;
     (async () => {
-      const { status } = await Location.getForegroundPermissionsAsync();
-      if (status !== "granted") return;
-      const loc = await Location.getLastKnownPositionAsync();
-      if (!active || !loc) return;
-      setLocated(true);
-      mapRef.current?.animateToRegion(
-        {
-          latitude: loc.coords.latitude,
-          longitude: loc.coords.longitude,
-          latitudeDelta: 0.2,
-          longitudeDelta: 0.2,
-        },
-        600,
-      );
+      try {
+        const { status } = await Location.getForegroundPermissionsAsync();
+        if (status !== "granted") return;
+        const loc = await Location.getLastKnownPositionAsync();
+        if (!active || !loc) return;
+        setLocated(true);
+        mapRef.current?.animateToRegion(
+          {
+            latitude: loc.coords.latitude,
+            longitude: loc.coords.longitude,
+            latitudeDelta: 0.2,
+            longitudeDelta: 0.2,
+          },
+          600,
+        );
+      } catch {
+        /* location unavailable — leave the map at its default region */
+      }
     })();
     return () => {
       active = false;

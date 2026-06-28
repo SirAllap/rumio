@@ -73,11 +73,13 @@ export default function NavigateScreen() {
 
         const wps = await getWaypoints(id).catch(() => []);
         if (!active) return;
-        const pins = wps.map((w) => ({
-          name: w.name,
-          latitude: w.point.coordinates[1],
-          longitude: w.point.coordinates[0],
-        }));
+        const pins = wps
+          .filter((w) => w.point?.coordinates?.length === 2)
+          .map((w) => ({
+            name: w.name,
+            latitude: w.point.coordinates[1],
+            longitude: w.point.coordinates[0],
+          }));
         const along: WaypointAlong[] = pins
           .map((p) => ({
             name: p.name,
@@ -123,7 +125,9 @@ export default function NavigateScreen() {
         if (!cancelled) setDenied(true);
         return;
       }
-      const s = await Location.watchPositionAsync(
+      let s: Location.LocationSubscription;
+      try {
+        s = await Location.watchPositionAsync(
         {
           accuracy: Location.Accuracy.BestForNavigation,
           distanceInterval: 5,
@@ -162,7 +166,11 @@ export default function NavigateScreen() {
             notifySuccess();
           }
         },
-      );
+        );
+      } catch {
+        if (!cancelled) setDenied(true);
+        return;
+      }
       if (cancelled) s.remove();
       else sub.current = s;
     })();

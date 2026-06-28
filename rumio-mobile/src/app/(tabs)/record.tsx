@@ -225,7 +225,8 @@ export default function RecordScreen() {
 
     timer.current = setInterval(() => setElapsed((s) => s + 1), 1000);
 
-    sub.current = await Location.watchPositionAsync(
+    try {
+      sub.current = await Location.watchPositionAsync(
       { accuracy: Location.Accuracy.BestForNavigation, distanceInterval: 5, timeInterval: 2000 },
       (loc) => {
         // Drop noisy fixes: a large accuracy radius means the position is
@@ -256,7 +257,14 @@ export default function RecordScreen() {
           },
         ]);
       }
-    );
+      );
+    } catch {
+      stop();
+      Alert.alert(
+        "Couldn't start GPS",
+        "Location tracking is unavailable right now. Please try again.",
+      );
+    }
   }
 
   function stop() {

@@ -211,6 +211,8 @@ export const createRouteFromPath = (data: {
   description?: string;
   activity_type: string;
   path: [number, number][]; // [[lng, lat], ...]
+  tags?: string[];
+  is_public?: boolean;
 }) => apiFetch<RouteDetail>(`/api/routes/`, { method: "POST", body: data, auth: true });
 
 export const likeRoute = (id: number) =>

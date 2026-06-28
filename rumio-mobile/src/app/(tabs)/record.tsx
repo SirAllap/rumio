@@ -6,9 +6,11 @@ import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  AppState,
   Linking,
   Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -18,10 +20,17 @@ import MapView, { Marker, Polyline } from "react-native-maps";
 
 import { createRoute, createWaypoint, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import {
+  clearDraft,
+  loadDraft,
+  saveDraft,
+  type RecordingDraft,
+} from "@/lib/drafts";
 import { formatClock, formatDistance, formatPace } from "@/lib/format";
 import { tapMedium } from "@/lib/haptics";
 import { buildGpx, haversine, type TrackPoint } from "@/lib/gpx";
 import { ACTIVITY_LABELS } from "@/lib/types";
+import { TagPrivacyFields } from "@/components/TagPrivacyFields";
 
 type Coord = { latitude: number; longitude: number };
 
@@ -46,7 +55,11 @@ export default function RecordScreen() {
   const [coords, setCoords] = useState<Coord[]>([]);
   const [title, setTitle] = useState("");
   const [activity, setActivity] = useState("hiking");
+  const [tags, setTags] = useState<string[]>([]);
+  const [isPublic, setIsPublic] = useState(true);
   const [uploading, setUploading] = useState(false);
+  // True after we rehydrate a recording that was saved on a previous run.
+  const [restored, setRestored] = useState(false);
 
   const [waypoints, setWaypoints] = useState<PendingWaypoint[]>([]);
   const [wpModal, setWpModal] = useState(false);
@@ -64,6 +77,100 @@ export default function RecordScreen() {
     },
     [],
   );
+
+  // Mirror live state into a ref so the mount-time AppState handler can read the
+  // latest values without being re-registered on every render.
+  const liveRef = useRef({
+    recording,
+    points,
+    waypoints,
+    title,
+    activity,
+    tags,
+    isPublic,
+    distanceM,
+    elevationM,
+    elapsed,
+  });
+  liveRef.current = {
+    recording,
+    points,
+    waypoints,
+    title,
+    activity,
+    tags,
+    isPublic,
+    distanceM,
+    elevationM,
+    elapsed,
+  };
+
+  function currentDraft(): RecordingDraft {
+    return {
+      points,
+      waypoints,
+      title,
+      activity,
+      tags,
+      isPublic,
+      distanceM,
+      elevationM,
+      elapsed,
+      savedAt: Date.now(),
+    };
+  }
+
+  // Restore an unfinished recording saved on a previous run (crash, app kill, or
+  // an offline upload that never went through), so a hike is never lost.
+  useEffect(() => {
+    let active = true;
+    loadDraft().then((d) => {
+      if (!active || !d || d.points.length < 2) return;
+      setPoints(d.points);
+      setCoords(
+        d.points.map((p) => ({ latitude: p.latitude, longitude: p.longitude })),
+      );
+      setDistanceM(d.distanceM);
+      setElevationM(d.elevationM);
+      setElapsed(d.elapsed);
+      setWaypoints(d.waypoints);
+      setTitle(d.title);
+      setActivity(d.activity);
+      setTags(d.tags ?? []);
+      setIsPublic(d.isPublic ?? true);
+      const last = d.points[d.points.length - 1];
+      lastCoord.current = { latitude: last.latitude, longitude: last.longitude };
+      lastAltitude.current = last.altitude ?? null;
+      setRestored(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Persist the track if the app is backgrounded mid-recording, so an OS suspend
+  // or kill can't lose it.
+  useEffect(() => {
+    const onChange = (next: string) => {
+      if (next === "active") return;
+      const L = liveRef.current;
+      if (!L.recording || L.points.length === 0) return;
+      saveDraft({
+        points: L.points,
+        waypoints: L.waypoints,
+        title: L.title,
+        activity: L.activity,
+        tags: L.tags,
+        isPublic: L.isPublic,
+        distanceM: L.distanceM,
+        elevationM: L.elevationM,
+        elapsed: L.elapsed,
+        savedAt: Date.now(),
+      });
+    };
+    const subscription = AppState.addEventListener("change", onChange);
+    return () => subscription.remove();
+  }, []);
 
   async function start() {
     const { status, canAskAgain } =
@@ -94,6 +201,8 @@ export default function RecordScreen() {
     setElevationM(0);
     setElapsed(0);
     setWaypoints([]);
+    setRestored(false);
+    clearDraft();
     lastCoord.current = null;
     lastAltitude.current = null;
     setRecording(true);
@@ -142,6 +251,8 @@ export default function RecordScreen() {
       timer.current = null;
     }
     setRecording(false);
+    // Persist the finished track immediately so it survives until uploaded.
+    if (points.length > 0) saveDraft(currentDraft());
   }
 
   function discard() {
@@ -151,6 +262,10 @@ export default function RecordScreen() {
     setElevationM(0);
     setElapsed(0);
     setWaypoints([]);
+    setTags([]);
+    setIsPublic(true);
+    setRestored(false);
+    clearDraft();
   }
 
   function openWaypoint() {
@@ -199,6 +314,9 @@ export default function RecordScreen() {
       } as unknown as Blob);
       form.append("title", title.trim());
       form.append("activity_type", activity);
+      form.append("is_public", isPublic ? "true" : "false");
+      // DRF reads repeated multipart keys as a list for the tags ArrayField.
+      tags.forEach((t) => form.append("tags", t));
 
       const route = await createRoute(form);
       // Attach any waypoints dropped during the recording. Best-effort: a failed
@@ -208,13 +326,20 @@ export default function RecordScreen() {
           createWaypoint(route.id, { name: w.name, point: w.point }),
         ),
       );
+      clearDraft();
       discard();
       setTitle("");
       router.push(`/route/${route.id}`);
     } catch (err) {
+      // Keep the recording safe on disk so the user can retry later (e.g. once
+      // they're back in signal) instead of losing the whole hike.
+      saveDraft(currentDraft());
       Alert.alert(
-        "Upload failed",
-        errorMessage(err, "Could not save the route. Check your connection.")
+        "Saved on your device",
+        errorMessage(
+          err,
+          "We couldn't upload right now. Your recording is saved — tap Upload again when you're back online.",
+        ),
       );
     } finally {
       // Always remove the temporary GPX from the cache, success or not.
@@ -271,7 +396,19 @@ export default function RecordScreen() {
         ))}
       </MapView>
 
-      <View style={styles.panel}>
+      <ScrollView
+        style={styles.panel}
+        contentContainerStyle={styles.panelContent}
+        keyboardShouldPersistTaps="handled"
+      >
+        {restored && stopped && (
+          <View style={styles.restoredBanner}>
+            <Ionicons name="save-outline" size={16} color="#15803d" />
+            <Text style={styles.restoredText}>
+              Restored your last recording — finish and upload it below.
+            </Text>
+          </View>
+        )}
         <View style={styles.metrics}>
           <Metric label="Distance" value={formatDistance(distanceM / 1000)} />
           <Metric label="Time" value={formatClock(elapsed)} />
@@ -339,6 +476,18 @@ export default function RecordScreen() {
                 </Pressable>
               ))}
             </View>
+            <TagPrivacyFields
+              tags={tags}
+              onToggleTag={(slug) =>
+                setTags((prev) =>
+                  prev.includes(slug)
+                    ? prev.filter((t) => t !== slug)
+                    : [...prev, slug],
+                )
+              }
+              isPublic={isPublic}
+              onChangePublic={setIsPublic}
+            />
             <Pressable style={styles.primaryBtn} onPress={upload} disabled={uploading}>
               {uploading ? (
                 <ActivityIndicator color="#fff" />
@@ -354,7 +503,7 @@ export default function RecordScreen() {
             </Pressable>
           </View>
         )}
-      </View>
+      </ScrollView>
 
       <Modal visible={wpModal} transparent animationType="fade" onRequestClose={() => setWpModal(false)}>
         <View style={styles.modalBackdrop}>
@@ -398,7 +547,19 @@ const styles = StyleSheet.create({
   center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12, padding: 24 },
   gateText: { color: "#4b5563", fontSize: 16, textAlign: "center" },
   map: { flex: 1 },
-  panel: { padding: 16, gap: 12, borderTopWidth: 1, borderTopColor: "#e5e7eb" },
+  panel: { maxHeight: "60%", borderTopWidth: 1, borderTopColor: "#e5e7eb" },
+  panelContent: { padding: 16, gap: 12 },
+  restoredBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "#f0fdf4",
+    borderWidth: 1,
+    borderColor: "#bbf7d0",
+    borderRadius: 10,
+    padding: 10,
+  },
+  restoredText: { flex: 1, color: "#15803d", fontSize: 13, fontWeight: "600" },
   metrics: { flexDirection: "row", justifyContent: "space-between" },
   metric: { alignItems: "center", flex: 1 },
   metricLabel: { fontSize: 12, color: "#6b7280", textAlign: "center" },

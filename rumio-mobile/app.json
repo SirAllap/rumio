@@ -8,9 +8,11 @@
     "scheme": "rumiomobile",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/images/icon.png"
+      "icon": "./assets/images/icon.png",
+      "bundleIdentifier": "com.rumio.mobile"
     },
     "android": {
+      "package": "com.rumio.mobile",
       "adaptiveIcon": {
         "backgroundColor": "#15803d",
         "foregroundImage": "./assets/images/android-icon-foreground.png",

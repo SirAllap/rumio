@@ -25,6 +25,37 @@ follow, save, challenges).
    ```
 3. Install **Expo Go** from the Play Store / App Store and scan the QR code.
 
+## Get an installable APK (no computer needed)
+
+Expo Go is great for live development, but if you just want the real app on an
+Android phone — to click around, compare it against the web, and use native
+features — grab a prebuilt APK from CI. No laptop, Android SDK, or Expo
+account required.
+
+The **Mobile APK** GitHub Actions workflow
+(`.github/workflows/mobile-apk.yml`) builds a standalone, self-signed release
+APK and publishes it two ways:
+
+- **Releases → "Preview APK (latest)" → `rumio-preview.apk`** — a direct
+  one-tap download, ideal on a phone.
+- The **`rumio-apk`** artifact on the workflow run (a `.zip` with the same APK).
+
+It runs automatically on every push to the mobile app, and you can also trigger
+it by hand from **Actions → Mobile APK → Run workflow**, where you can type the
+API URL to bake in (defaults to the Render API in `render.yaml`).
+
+To install on Android:
+
+1. Open the APK download link on the phone.
+2. When prompted, allow installing apps from this source (Settings → "Install
+   unknown apps").
+3. Open it and install.
+
+The API URL is fixed at build time via `EXPO_PUBLIC_API_URL`. To point a build
+at a different backend, pass it as the workflow input or set an
+`EXPO_PUBLIC_API_URL` repository variable. (This is an unsigned-for-Play
+preview build for testing — not a Play Store release.)
+
 ## Screens
 
 - **Explore** — searchable, filterable, paginated list of routes from the API.

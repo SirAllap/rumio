@@ -52,6 +52,7 @@ THIRD_PARTY_APPS = [
 ]
 
 LOCAL_APPS = [
+    "apps.storage",
     "apps.users",
     "apps.routes",
     "apps.social",
@@ -185,8 +186,13 @@ if USE_R2:
         },
     }
 else:
+    # No object storage configured. Free hosts give the web service an
+    # ephemeral disk that is wiped on redeploy/cold start, so FileSystemStorage
+    # would lose every avatar/thumbnail/photo on the next reload. Persist them
+    # in the (durable) database instead so uploads survive. See
+    # apps.storage.backends.DatabaseStorage.
     STORAGES = {
-        "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+        "default": {"BACKEND": "apps.storage.backends.DatabaseStorage"},
         "staticfiles": {
             "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"
         },

@@ -46,8 +46,11 @@ services:
         sync: false
       - key: CSRF_TRUSTED_ORIGINS
         sync: false
-      # Optional — Cloudflare R2 so uploaded GPX/photos persist (free hosts have
-      # ephemeral disks). Leave USE_R2=False to skip (uploads won't persist).
+      # Uploads (avatars, route thumbnails, photos, GPX) persist by default:
+      # with USE_R2=False they're stored in the PostgreSQL database, which
+      # survives redeploys (the free disk is ephemeral and would lose them).
+      # Set USE_R2=True to move uploads to Cloudflare R2 object storage instead
+      # (recommended once media grows large). See DEPLOY.md.
       - key: USE_R2
         value: "False"
       - key: R2_ACCESS_KEY_ID

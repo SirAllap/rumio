@@ -1,12 +1,12 @@
 from django.conf import settings
-from django.conf.urls.static import static
 from django.contrib import admin
 from django.urls import include, path, re_path
-from django.views.static import serve as serve_media
 from drf_spectacular.views import (
     SpectacularAPIView,
     SpectacularSwaggerView,
 )
+
+from apps.storage.views import serve_stored_file
 
 from .health import health
 
@@ -29,17 +29,16 @@ urlpatterns = [
 ]
 
 # Serve user-uploaded media. With cloud storage (R2) the bucket serves files
-# directly. With local storage we must serve them ourselves: WhiteNoise only
-# serves collected *static* files, and Django doesn't serve media in production
-# by default — without this, every thumbnail/photo URL 404s. Django's static
-# serve view is not high-performance, but it's fine for a free-tier deploy.
-if settings.DEBUG:
-    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
-elif not settings.USE_R2:
+# directly. Otherwise files live in the database (DatabaseStorage) and we serve
+# them ourselves — WhiteNoise only serves collected *static* files, and Django
+# doesn't serve media in production by default, so without this every
+# thumbnail/photo/avatar URL 404s.
+if not settings.USE_R2:
+    media_path = settings.MEDIA_URL.lstrip("/")
     urlpatterns += [
         re_path(
-            r"^media/(?P<path>.*)$",
-            serve_media,
-            {"document_root": settings.MEDIA_ROOT},
+            rf"^{media_path}(?P<path>.*)$",
+            serve_stored_file,
+            name="stored-file",
         ),
     ]

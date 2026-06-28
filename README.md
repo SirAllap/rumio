@@ -19,6 +19,11 @@ rumio/
 - **Routes**: upload a GPX **or** draw the route on the map; distance, elevation
   gain and duration plus difficulty are computed automatically; an auto-generated
   track thumbnail; elevation profile; real-time weather (Open-Meteo).
+- **Plan-ahead weather**: pick a future date and start time and get the forecast
+  across the whole trip duration — an averaged outlook, an hour-by-hour
+  breakdown when conditions vary, a suggested best start time, and
+  season/heat/rain/wind/daylight recommendations. Forecasts are cached locally
+  so a planned trip stays available offline.
 - **Discovery**: explore with a map + filters (activity, difficulty,
   distance/elevation ranges), full-text search over title and description,
   spatial search (bounding box / nearby), a heatmap of popular areas, pagination.

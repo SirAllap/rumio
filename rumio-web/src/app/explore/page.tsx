@@ -27,6 +27,13 @@ export default function ExplorePage() {
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const debounce = useRef<ReturnType<typeof setTimeout>>();
 
+  const activeFilterCount = Object.values(filters).filter((v) => v !== undefined).length;
+
+  function clearFilters() {
+    setFilters({});
+    setSelectedTags([]);
+  }
+
   function toggleTag(slug: string) {
     setSelectedTags((cur) => {
       const next = cur.includes(slug) ? cur.filter((t) => t !== slug) : [...cur, slug];
@@ -265,9 +272,20 @@ export default function ExplorePage() {
           <RoutesMap routes={routes} onBoundsChange={onBoundsChange} />
         </div>
         <div>
-          <p className="mb-2 text-sm text-muted-foreground">
-            {loading ? "Loading…" : `${routes.length} route(s) in view`}
-          </p>
+          <div className="mb-2 flex items-center gap-3">
+            <p className="text-sm text-muted-foreground">
+              {loading ? "Loading…" : `${routes.length} result${routes.length !== 1 ? "s" : ""}`}
+            </p>
+            {activeFilterCount > 0 && (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="rounded-full border border-primary bg-primary/10 px-2.5 py-0.5 text-xs text-primary hover:bg-primary/20"
+              >
+                {activeFilterCount} filter{activeFilterCount !== 1 ? "s" : ""} active · Clear all
+              </button>
+            )}
+          </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             {routes.map((route) => (
               <RouteCard key={route.id} route={route} />

@@ -15,7 +15,16 @@ export function BadgeShelf({ username }: { username: string }) {
       .catch(() => setData(null));
   }, [username]);
 
-  if (!data || data.earned_count === 0) return null;
+  if (!data) return null;
+
+  if (data.earned_count === 0) {
+    return (
+      <div className="mb-8">
+        <h2 className="mb-2 text-sm font-semibold text-muted-foreground">Achievements</h2>
+        <p className="text-sm text-muted-foreground">No badges earned yet.</p>
+      </div>
+    );
+  }
 
   return (
     <div className="mb-8">

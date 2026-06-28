@@ -1,8 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { RouteCard } from "@/components/route/RouteCard";
+import { Button } from "@/components/ui/button";
 import { getFeed } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type { RouteListItem } from "@/lib/types";
@@ -10,12 +12,33 @@ import type { RouteListItem } from "@/lib/types";
 export function FeedSection() {
   const { user } = useAuth();
   const [routes, setRoutes] = useState<RouteListItem[]>([]);
+  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
-    if (user) getFeed().then((d) => setRoutes(d.results)).catch(() => setRoutes([]));
+    if (!user) return;
+    getFeed()
+      .then((d) => setRoutes(d.results))
+      .catch(() => setRoutes([]))
+      .finally(() => setLoaded(true));
   }, [user]);
 
-  if (!user || routes.length === 0) return null;
+  if (!user) return null;
+
+  if (loaded && routes.length === 0) {
+    return (
+      <section className="container pt-8">
+        <h2 className="mb-2 text-2xl font-semibold">Your feed</h2>
+        <p className="mb-3 text-sm text-muted-foreground">
+          Follow other explorers to see their routes here.
+        </p>
+        <Link href="/explore">
+          <Button variant="outline" size="sm">Explore routes</Button>
+        </Link>
+      </section>
+    );
+  }
+
+  if (!loaded || routes.length === 0) return null;
 
   return (
     <section className="container pt-8">

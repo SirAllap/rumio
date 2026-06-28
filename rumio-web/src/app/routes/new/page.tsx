@@ -118,14 +118,14 @@ export default function NewRoutePage() {
             <Button
               size="sm"
               variant={mode === "upload" ? "default" : "outline"}
-              onClick={() => setMode("upload")}
+              onClick={() => { setMode("upload"); setTags([]); }}
             >
               Upload GPX
             </Button>
             <Button
               size="sm"
               variant={mode === "draw" ? "default" : "outline"}
-              onClick={() => setMode("draw")}
+              onClick={() => { setMode("draw"); setTags([]); }}
             >
               Draw on map
             </Button>
@@ -194,7 +194,12 @@ export default function NewRoutePage() {
                 />
               </div>
               <div className="flex items-center justify-between text-sm">
-                <span className="text-muted-foreground">{points.length} point(s)</span>
+                <span className="text-muted-foreground">
+                  {points.length} point{points.length !== 1 ? "s" : ""}
+                  {points.length < 2 && (
+                    <span className="ml-1 text-muted-foreground/60">(at least 2 required)</span>
+                  )}
+                </span>
                 <div className="flex gap-2">
                   <Button
                     type="button"

@@ -19,7 +19,15 @@ export function ProfileStats({ username }: { username: string }) {
       .catch(() => setStats(null));
   }, [username]);
 
-  if (!stats || stats.total_activities === 0) return null;
+  if (!stats) return null;
+
+  if (stats.total_activities === 0) {
+    return (
+      <div className="mb-8">
+        <p className="text-sm text-muted-foreground">No activities logged yet.</p>
+      </div>
+    );
+  }
 
   const cards = [
     { label: "Routes done", value: String(stats.routes_completed) },

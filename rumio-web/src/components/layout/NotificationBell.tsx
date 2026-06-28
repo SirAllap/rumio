@@ -2,7 +2,15 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Bell } from "lucide-react";
+import {
+  Bell,
+  ChevronRight,
+  CloudRain,
+  MessageSquare,
+  Star,
+  Trophy,
+  UserPlus,
+} from "lucide-react";
 
 import {
   getUnreadCount,
@@ -23,6 +31,16 @@ function timeAgo(iso: string): string {
   const days = Math.floor(hours / 24);
   if (days < 7) return `${days}d ago`;
   return new Date(iso).toLocaleDateString();
+}
+
+function VerbIcon({ verb }: { verb: string }) {
+  const cls = "h-4 w-4 shrink-0 text-muted-foreground";
+  if (verb.includes("follow")) return <UserPlus className={cls} />;
+  if (verb.includes("comment")) return <MessageSquare className={cls} />;
+  if (verb.includes("review")) return <Star className={cls} />;
+  if (verb.includes("condition")) return <CloudRain className={cls} />;
+  if (verb.includes("challenge")) return <Trophy className={cls} />;
+  return <Bell className={cls} />;
 }
 
 export function NotificationBell() {
@@ -47,7 +65,6 @@ export function NotificationBell() {
     return () => clearInterval(id);
   }, [refreshCount]);
 
-  // Close the dropdown when clicking outside of it.
   useEffect(() => {
     if (!open) return;
     function onClick(e: MouseEvent) {
@@ -110,22 +127,28 @@ export function NotificationBell() {
               </p>
             ) : (
               items.map((n) => {
-                const body = (
+                const content = (
                   <div
-                    className={`flex flex-col gap-0.5 px-4 py-3 text-sm hover:bg-accent ${
+                    className={`flex items-start gap-3 px-4 py-3 text-sm ${
                       n.read ? "" : "bg-accent/40"
                     }`}
                   >
-                    <span>
-                      <span className="font-semibold">{n.actor}</span>{" "}
-                      {n.verb_label}
-                      {n.route_title ? (
-                        <span className="font-medium"> “{n.route_title}”</span>
-                      ) : null}
-                    </span>
-                    <span className="text-xs text-muted-foreground">
-                      {timeAgo(n.created_at)}
-                    </span>
+                    <VerbIcon verb={n.verb} />
+                    <div className="flex-1">
+                      <span>
+                        <span className="font-semibold">{n.actor}</span>{" "}
+                        {n.verb_label}
+                        {n.route_title ? (
+                          <span className="font-medium"> "{n.route_title}"</span>
+                        ) : null}
+                      </span>
+                      <div className="mt-0.5 text-xs text-muted-foreground">
+                        {timeAgo(n.created_at)}
+                      </div>
+                    </div>
+                    {n.route_id && (
+                      <ChevronRight className="h-4 w-4 shrink-0 self-center text-muted-foreground" />
+                    )}
                   </div>
                 );
                 return n.route_id ? (
@@ -133,11 +156,12 @@ export function NotificationBell() {
                     key={n.id}
                     href={`/routes/${n.route_id}`}
                     onClick={() => setOpen(false)}
+                    className="block hover:bg-accent"
                   >
-                    {body}
+                    {content}
                   </Link>
                 ) : (
-                  <div key={n.id}>{body}</div>
+                  <div key={n.id}>{content}</div>
                 );
               })
             )}

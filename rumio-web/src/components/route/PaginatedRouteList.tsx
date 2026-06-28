@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 
 import { RouteCard } from "@/components/route/RouteCard";
 import { Button } from "@/components/ui/button";
@@ -9,9 +9,11 @@ import type { Paginated, RouteListItem } from "@/lib/types";
 export function PaginatedRouteList({
   fetchPage,
   emptyText = "No routes yet.",
+  emptyNode,
 }: {
   fetchPage: (page: number) => Promise<Paginated<RouteListItem>>;
   emptyText?: string;
+  emptyNode?: React.ReactNode;
 }) {
   const [routes, setRoutes] = useState<RouteListItem[]>([]);
   const [page, setPage] = useState(0);
@@ -46,8 +48,10 @@ export function PaginatedRouteList({
   }, []);
 
   if (loading) return <p className="text-muted-foreground">Loading…</p>;
-  if (routes.length === 0)
+  if (routes.length === 0) {
+    if (emptyNode) return <>{emptyNode}</>;
     return <p className="text-muted-foreground">{emptyText}</p>;
+  }
 
   return (
     <>

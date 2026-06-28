@@ -1,0 +1,112 @@
+name: Mobile APK
+
+# Builds a standalone, installable Android APK of the Rumio mobile app so you
+# can sideload it on a phone and compare it against the web app.
+#
+# The APK is a *release* build whose release buildType is signed with the
+# Expo/RN debug keystore (the default in the prebuild template), so it installs
+# without any signing secrets and runs on its own — no Metro dev server needed.
+#
+# Two ways to get the file:
+#   - Releases → "Preview APK (latest)" → download the .apk directly (best on a
+#     phone: one tap, no unzipping).
+#   - The run's "rumio-apk" artifact (a .zip containing the same .apk).
+
+on:
+  workflow_dispatch:
+    inputs:
+      api_url:
+        description: "API the app talks to (baked in as EXPO_PUBLIC_API_URL)"
+        required: false
+        default: "https://rumio-api.onrender.com"
+  push:
+    branches:
+      - claude/mobile-app-apk-testing-pcl7vs
+    paths:
+      - "rumio-mobile/**"
+      - ".github/workflows/mobile-apk.yml"
+
+# Need write access to publish the APK as a release asset.
+permissions:
+  contents: write
+
+concurrency:
+  group: mobile-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rumio-mobile
+    env:
+      # Override per-run via the workflow_dispatch input, or set an
+      # EXPO_PUBLIC_API_URL repository variable; otherwise default to the
+      # Render API named in render.yaml.
+      EXPO_PUBLIC_API_URL: ${{ github.event.inputs.api_url || vars.EXPO_PUBLIC_API_URL || 'https://rumio-api.onrender.com' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: rumio-mobile/package-lock.json
+
+      # RN 0.85 / AGP need JDK 17.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      # Ensures the Android SDK + cmdline-tools are present and licenses are
+      # accepted; Gradle/Expo auto-provision the pinned NDK from here.
+      - uses: android-actions/setup-android@v3
+
+      - run: npm ci
+
+      - name: Generate the native Android project
+        run: npx expo prebuild --platform android --no-install
+
+      - name: Build release APK
+        working-directory: rumio-mobile/android
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: Stage APK for upload
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk \
+             "$GITHUB_WORKSPACE/rumio-preview.apk"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rumio-apk
+          path: rumio-preview.apk
+          if-no-files-found: error
+
+      - name: Publish APK as a pre-release asset
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: preview-apk
+          name: Preview APK (latest)
+          prerelease: true
+          body: |
+            Latest sideloadable Rumio Android build.
+
+            - Commit: ${{ github.sha }}
+            - API: `${{ env.EXPO_PUBLIC_API_URL }}`
+
+            Download **rumio-preview.apk** below, open it on your phone, and
+            allow installing from this source when prompted.
+          files: rumio-preview.apk
+
+      - name: Summary
+        run: |
+          {
+            echo "### Rumio APK built ✅"
+            echo ""
+            echo "- API baked in: \`$EXPO_PUBLIC_API_URL\`"
+            echo "- Download: Releases → **Preview APK (latest)** → \`rumio-preview.apk\`"
+            echo "- Or grab the **rumio-apk** artifact from this run."
+          } >> "$GITHUB_STEP_SUMMARY"

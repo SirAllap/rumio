@@ -35,6 +35,7 @@ import { useAuth } from "@/lib/auth";
 import { API_URL } from "@/lib/config";
 import { formatDistance, formatDuration, formatElevation } from "@/lib/format";
 import { AddToListModal } from "@/components/AddToListModal";
+import { NearbyRoutes } from "@/components/NearbyRoutes";
 import { StarsDisplay, StarsInput } from "@/components/Stars";
 import { TripReports } from "@/components/TripReports";
 import {
@@ -453,6 +454,8 @@ export default function RouteDetailScreen() {
             <Text style={styles.commentBody}>{c.body}</Text>
           </View>
         ))}
+
+        <NearbyRoutes routeId={Number(id)} />
       </View>
     </ScrollView>
   );

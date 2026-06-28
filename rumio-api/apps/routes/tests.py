@@ -308,6 +308,16 @@ class RouteAPITests(APITestCase):
             format="multipart",
         ).data["id"]
 
+    def test_nearby_returns_other_routes_near_the_start(self):
+        self.authenticate()
+        a = self._create_route("Anchor")
+        b = self._create_route("Neighbour")  # same sample GPX → same start area
+        resp = self.client.get(f"/api/routes/{a}/nearby/")
+        self.assertEqual(resp.status_code, 200)
+        ids = [r["id"] for r in resp.data]
+        self.assertIn(b, ids)
+        self.assertNotIn(a, ids)  # never includes itself
+
     def test_photo_url_is_absolute_and_consistent(self):
         # The photos action and the nested route-detail photos must both
         # return absolute URLs (the action used to omit serializer context).

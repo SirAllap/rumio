@@ -13,6 +13,7 @@ import { CommentSection } from "@/components/social/CommentSection";
 import { ConditionSection } from "@/components/social/ConditionSection";
 import { AddToListButton } from "@/components/social/AddToListButton";
 import { LikeSaveBar } from "@/components/social/LikeSaveBar";
+import { NearbyRoutes } from "@/components/route/NearbyRoutes";
 import { ReviewSection } from "@/components/social/ReviewSection";
 import { TripReportSection } from "@/components/social/TripReportSection";
 import { StarRatingDisplay } from "@/components/ui/StarRating";
@@ -207,6 +208,8 @@ export default async function RoutePage({
           <CommentSection routeId={route.id} />
         </aside>
       </div>
+
+      <NearbyRoutes routeId={route.id} />
     </article>
   );
 }

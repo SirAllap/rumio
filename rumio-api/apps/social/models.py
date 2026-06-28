@@ -113,6 +113,43 @@ class Saved(models.Model):
         ordering = ["-created_at"]
 
 
+class Collection(models.Model):
+    """A user-curated, named list of routes (e.g. "Wishlist", "Summer trips")."""
+
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="collections",
+    )
+    name = models.CharField(max_length=120)
+    description = models.TextField(blank=True)
+    is_public = models.BooleanField(default=True)
+    routes = models.ManyToManyField(
+        Route, through="CollectionItem", related_name="collections"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-updated_at"]
+
+
+class CollectionItem(models.Model):
+    """A route's membership in a collection."""
+
+    collection = models.ForeignKey(
+        Collection, on_delete=models.CASCADE, related_name="items"
+    )
+    route = models.ForeignKey(
+        Route, on_delete=models.CASCADE, related_name="collection_items"
+    )
+    added_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ("collection", "route")
+        ordering = ["-added_at"]
+
+
 class Notification(models.Model):
     """An in-app notification: actor did <verb> on the recipient's content."""
 

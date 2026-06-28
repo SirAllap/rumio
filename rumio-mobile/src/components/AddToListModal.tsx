@@ -1,0 +1,174 @@
+import { Ionicons } from "@expo/vector-icons";
+import { useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  Modal,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+
+import {
+  addRouteToCollection,
+  createCollection,
+  listMyCollections,
+} from "@/lib/api";
+import type { Collection } from "@/lib/types";
+
+export function AddToListModal({
+  routeId,
+  visible,
+  onClose,
+}: {
+  routeId: number;
+  visible: boolean;
+  onClose: () => void;
+}) {
+  const [collections, setCollections] = useState<Collection[]>([]);
+  const [added, setAdded] = useState<Set<number>>(new Set());
+  const [newName, setNewName] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!visible) return;
+    setLoading(true);
+    listMyCollections()
+      .then((d) => setCollections(d.results))
+      .catch(() => setCollections([]))
+      .finally(() => setLoading(false));
+  }, [visible]);
+
+  async function addTo(collectionId: number) {
+    setBusy(true);
+    try {
+      await addRouteToCollection(collectionId, routeId);
+      setAdded((s) => new Set(s).add(collectionId));
+    } catch {
+      /* ignore */
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function createAndAdd() {
+    const name = newName.trim();
+    if (!name) return;
+    setBusy(true);
+    try {
+      const created = await createCollection({ name });
+      await addRouteToCollection(created.id, routeId);
+      setCollections((c) => [created, ...c]);
+      setAdded((s) => new Set(s).add(created.id));
+      setNewName("");
+    } catch {
+      /* ignore */
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType="slide"
+      onRequestClose={onClose}
+    >
+      <Pressable style={styles.backdrop} onPress={onClose}>
+        <Pressable style={styles.sheet} onPress={(e) => e.stopPropagation()}>
+          <View style={styles.headerRow}>
+            <Text style={styles.title}>Add to list</Text>
+            <Pressable onPress={onClose} accessibilityLabel="Close">
+              <Ionicons name="close" size={22} color="#6b7280" />
+            </Pressable>
+          </View>
+
+          {loading ? (
+            <ActivityIndicator style={{ marginVertical: 20 }} color="#15803d" />
+          ) : collections.length === 0 ? (
+            <Text style={styles.empty}>No lists yet — create one below.</Text>
+          ) : (
+            collections.map((c) => (
+              <Pressable
+                key={c.id}
+                style={styles.row}
+                disabled={busy || added.has(c.id)}
+                onPress={() => addTo(c.id)}
+              >
+                <Text style={styles.rowText}>{c.name}</Text>
+                {added.has(c.id) && (
+                  <Ionicons name="checkmark" size={18} color="#15803d" />
+                )}
+              </Pressable>
+            ))
+          )}
+
+          <View style={styles.createRow}>
+            <TextInput
+              style={styles.input}
+              placeholder="New list name"
+              value={newName}
+              onChangeText={setNewName}
+            />
+            <Pressable
+              style={[styles.addBtn, (busy || !newName.trim()) && styles.addBtnOff]}
+              disabled={busy || !newName.trim()}
+              onPress={createAndAdd}
+            >
+              <Text style={styles.addBtnText}>Add</Text>
+            </Pressable>
+          </View>
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.4)", justifyContent: "flex-end" },
+  sheet: {
+    backgroundColor: "#fff",
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
+    padding: 16,
+    paddingBottom: 32,
+    maxHeight: "70%",
+  },
+  headerRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 8,
+  },
+  title: { fontSize: 18, fontWeight: "700", color: "#111827" },
+  empty: { color: "#6b7280", paddingVertical: 16, textAlign: "center" },
+  row: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: "#e5e7eb",
+  },
+  rowText: { fontSize: 15, color: "#111827" },
+  createRow: { flexDirection: "row", gap: 8, marginTop: 14 },
+  input: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: "#d1d5db",
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  addBtn: {
+    backgroundColor: "#15803d",
+    borderRadius: 8,
+    paddingHorizontal: 18,
+    justifyContent: "center",
+  },
+  addBtnOff: { opacity: 0.5 },
+  addBtnText: { color: "#fff", fontWeight: "700" },
+});

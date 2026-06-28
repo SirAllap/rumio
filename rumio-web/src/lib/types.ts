@@ -109,6 +109,22 @@ export interface RouteDetail extends RouteListItem {
   is_saved: boolean;
 }
 
+export interface Collection {
+  id: number;
+  name: string;
+  description: string;
+  is_public: boolean;
+  owner: string;
+  route_count: number;
+  cover: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CollectionDetail extends Collection {
+  routes: RouteListItem[];
+}
+
 export interface Badge {
   slug: string;
   name: string;

@@ -23,6 +23,7 @@ from apps.challenges.models import Challenge
 from apps.routes.models import Route
 from apps.routes.serializers import attach_track_thumbnail
 from apps.social.models import (
+    Collection,
     Comment,
     Completion,
     ConditionReport,
@@ -268,6 +269,20 @@ class Command(BaseCommand):
                 ConditionReport.objects.create(
                     user=users["summit_seeker"], route=route, status=st, note=note
                 )
+
+        # A curated collection so the Lists feature isn't empty on a fresh deploy.
+        owner_routes = list(Route.objects.filter(user=owner).order_by("id"))
+        if owner_routes:
+            collection, _ = Collection.objects.get_or_create(
+                owner=owner,
+                name="Andalusian Favourites",
+                defaults={
+                    "description": "A handful of standout routes across the south.",
+                    "is_public": True,
+                },
+            )
+            for route in owner_routes[:3]:
+                collection.routes.add(route)
 
         # Challenges.
         for title, activity, target, desc in [

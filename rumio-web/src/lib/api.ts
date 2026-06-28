@@ -1,6 +1,8 @@
 import type {
   AuthTokens,
   Challenge,
+  Collection,
+  CollectionDetail,
   Comment,
   ConditionReport,
   Notification,
@@ -293,6 +295,47 @@ export const followUser = (username: string) =>
 
 export const unfollowUser = (username: string) =>
   apiFetch<void>(`/api/users/${username}/follow/`, { method: "DELETE", auth: true });
+
+// --- Collections / lists ---
+export const listMyCollections = () =>
+  apiFetch<Paginated<Collection>>(`/api/collections/`, { auth: true });
+
+export const createCollection = (data: {
+  name: string;
+  description?: string;
+  is_public?: boolean;
+}) =>
+  apiFetch<Collection>(`/api/collections/`, {
+    method: "POST",
+    body: data,
+    auth: true,
+  });
+
+export const getCollection = (id: number | string) =>
+  apiFetch<CollectionDetail>(`/api/collections/${id}/`);
+
+export const deleteCollection = (id: number) =>
+  apiFetch<void>(`/api/collections/${id}/`, { method: "DELETE", auth: true });
+
+export const addRouteToCollection = (collectionId: number, routeId: number) =>
+  apiFetch<void>(`/api/collections/${collectionId}/routes/${routeId}/`, {
+    method: "POST",
+    auth: true,
+  });
+
+export const removeRouteFromCollection = (
+  collectionId: number,
+  routeId: number,
+) =>
+  apiFetch<void>(`/api/collections/${collectionId}/routes/${routeId}/`, {
+    method: "DELETE",
+    auth: true,
+  });
+
+export const getUserCollections = (username: string, page = 1) =>
+  apiFetch<Paginated<Collection>>(
+    `/api/users/${username}/collections/?page=${page}`,
+  );
 
 // --- Notifications ---
 export const listNotifications = (page = 1) =>

@@ -10,6 +10,7 @@ import {
 } from "react-native";
 
 import { BadgeShelf } from "@/components/BadgeShelf";
+import { CollectionsRow } from "@/components/CollectionsRow";
 import { ProfileStats } from "@/components/ProfileStats";
 import { RouteCard } from "@/components/RouteCard";
 import { followUser, getUser, getUserRoutes, unfollowUser } from "@/lib/api";
@@ -134,6 +135,7 @@ export default function UserProfileScreen() {
           )}
           <ProfileStats username={profile.username} />
           <BadgeShelf username={profile.username} />
+          <CollectionsRow username={profile.username} />
           <Text style={styles.section}>Routes</Text>
         </View>
       }

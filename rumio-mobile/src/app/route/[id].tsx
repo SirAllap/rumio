@@ -34,6 +34,7 @@ import {
 import { useAuth } from "@/lib/auth";
 import { API_URL } from "@/lib/config";
 import { formatDistance, formatDuration, formatElevation } from "@/lib/format";
+import { AddToListModal } from "@/components/AddToListModal";
 import { StarsDisplay, StarsInput } from "@/components/Stars";
 import {
   CONDITION_LABELS,
@@ -56,6 +57,7 @@ export default function RouteDetailScreen() {
   const [likes, setLikes] = useState(0);
   const [saved, setSaved] = useState(false);
   const [completed, setCompleted] = useState(false);
+  const [listModal, setListModal] = useState(false);
   const [comments, setComments] = useState<Comment[]>([]);
   const [body, setBody] = useState("");
   const [reviews, setReviews] = useState<Review[]>([]);
@@ -313,6 +315,21 @@ export default function RouteDetailScreen() {
         <View style={styles.exportRow}>
           <Pressable
             style={styles.exportBtn}
+            onPress={() => {
+              if (!user) {
+                router.push("/login");
+                return;
+              }
+              setListModal(true);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Add to list"
+          >
+            <Ionicons name="list-outline" size={16} color="#15803d" />
+            <Text style={styles.exportText}>Add to list</Text>
+          </Pressable>
+          <Pressable
+            style={styles.exportBtn}
             onPress={() => Linking.openURL(`${API_URL}/api/routes/${id}/gpx/`)}
             accessibilityRole="button"
             accessibilityLabel="Download GPX"
@@ -330,6 +347,11 @@ export default function RouteDetailScreen() {
             <Text style={styles.exportText}>KML</Text>
           </Pressable>
         </View>
+        <AddToListModal
+          routeId={Number(id)}
+          visible={listModal}
+          onClose={() => setListModal(false)}
+        />
 
         <Text style={styles.sectionTitle}>Trail conditions</Text>
         {route.latest_condition && (

@@ -11,6 +11,7 @@ import { RouteStats } from "@/components/route/RouteStats";
 import { WeatherWidget } from "@/components/route/WeatherWidget";
 import { CommentSection } from "@/components/social/CommentSection";
 import { ConditionSection } from "@/components/social/ConditionSection";
+import { AddToListButton } from "@/components/social/AddToListButton";
 import { LikeSaveBar } from "@/components/social/LikeSaveBar";
 import { ReviewSection } from "@/components/social/ReviewSection";
 import { StarRatingDisplay } from "@/components/ui/StarRating";
@@ -124,6 +125,7 @@ export default async function RoutePage({
             initialSaved={route.is_saved}
             initialCompleted={route.is_completed}
           />
+          <AddToListButton routeId={route.id} />
           <a href={gpxDownloadUrl(route.id)}>
             <Button variant="outline">
               <Download className="h-4 w-4" /> GPX

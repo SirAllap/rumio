@@ -1,6 +1,9 @@
 from django.urls import path
 
 from .views import (
+    CollectionDetailView,
+    CollectionListCreateView,
+    CollectionRouteView,
     CommentDeleteView,
     NotificationListView,
     mark_read,
@@ -16,4 +19,15 @@ urlpatterns = [
         name="notifications-unread",
     ),
     path("notifications/mark_read/", mark_read, name="notifications-read"),
+    path("collections/", CollectionListCreateView.as_view(), name="collections"),
+    path(
+        "collections/<int:pk>/",
+        CollectionDetailView.as_view(),
+        name="collection-detail",
+    ),
+    path(
+        "collections/<int:pk>/routes/<int:route_id>/",
+        CollectionRouteView.as_view(),
+        name="collection-route",
+    ),
 ]

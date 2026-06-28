@@ -1,7 +1,10 @@
+import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import {
+  ActivityIndicator,
+  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -10,8 +13,19 @@ import {
   View,
 } from "react-native";
 
-import { completeRoute, getCompletions } from "@/lib/api";
+import {
+  completeRoute,
+  errorMessage,
+  getCompletions,
+  uploadCompletionPhoto,
+} from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import {
+  choosePhoto,
+  explainPermission,
+  photoFormData,
+  PhotoPermissionError,
+} from "@/lib/photos";
 import type { Completion } from "@/lib/types";
 
 export function TripReports({ routeId }: { routeId: number }) {
@@ -20,6 +34,7 @@ export function TripReports({ routeId }: { routeId: number }) {
   const [reports, setReports] = useState<Completion[]>([]);
   const [note, setNote] = useState("");
   const [pending, setPending] = useState(false);
+  const [photoPending, setPhotoPending] = useState<number | null>(null);
 
   useEffect(() => {
     getCompletions(routeId)
@@ -38,6 +53,28 @@ export function TripReports({ routeId }: { routeId: number }) {
       /* ignore */
     } finally {
       setPending(false);
+    }
+  }
+
+  async function addPhoto(completionId: number) {
+    try {
+      const picked = await choosePhoto();
+      if (!picked) return;
+      setPhotoPending(completionId);
+      const created = await uploadCompletionPhoto(
+        completionId,
+        photoFormData(picked),
+      );
+      setReports((prev) =>
+        prev.map((r) =>
+          r.id === completionId ? { ...r, photos: [...r.photos, created] } : r,
+        ),
+      );
+    } catch (e) {
+      if (e instanceof PhotoPermissionError) explainPermission(e);
+      else Alert.alert("Error", errorMessage(e, "Could not add the photo."));
+    } finally {
+      setPhotoPending(null);
     }
   }
 
@@ -96,6 +133,24 @@ export function TripReports({ routeId }: { routeId: number }) {
                 ))}
               </ScrollView>
             )}
+            {user?.username === r.user && (
+              <Pressable
+                style={[styles.addPhoto, photoPending === r.id && styles.off]}
+                onPress={() => addPhoto(r.id)}
+                disabled={photoPending === r.id}
+                accessibilityRole="button"
+                accessibilityLabel="Add a photo to this trip report"
+              >
+                {photoPending === r.id ? (
+                  <ActivityIndicator size="small" color="#15803d" />
+                ) : (
+                  <>
+                    <Ionicons name="camera-outline" size={15} color="#15803d" />
+                    <Text style={styles.addPhotoText}>Add photo</Text>
+                  </>
+                )}
+              </Pressable>
+            )}
           </View>
         ))
       )}
@@ -150,4 +205,19 @@ const styles = StyleSheet.create({
   note: { marginTop: 6, color: "#374151", lineHeight: 20 },
   photos: { marginTop: 8 },
   photo: { width: 96, height: 96, borderRadius: 8, marginRight: 8 },
+  addPhoto: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    alignSelf: "flex-start",
+    marginTop: 8,
+    borderWidth: 1,
+    borderColor: "#15803d",
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    minWidth: 110,
+    justifyContent: "center",
+  },
+  addPhotoText: { color: "#15803d", fontWeight: "600", fontSize: 13 },
 });

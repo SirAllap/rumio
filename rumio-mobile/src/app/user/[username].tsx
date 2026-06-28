@@ -112,8 +112,20 @@ export default function UserProfileScreen() {
           <Text style={styles.handle}>@{profile.username}</Text>
           <View style={styles.counts}>
             <Text style={styles.count}>{profile.routes_count} routes</Text>
-            <Text style={styles.count}>{profile.followers_count} followers</Text>
-            <Text style={styles.count}>{profile.following_count} following</Text>
+            <Pressable
+              onPress={() => router.push(`/followers/${profile.username}`)}
+              accessibilityRole="link"
+              accessibilityLabel={`View ${profile.username}'s followers`}
+            >
+              <Text style={styles.count}>{profile.followers_count} followers</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => router.push(`/following/${profile.username}`)}
+              accessibilityRole="link"
+              accessibilityLabel={`View who ${profile.username} follows`}
+            >
+              <Text style={styles.count}>{profile.following_count} following</Text>
+            </Pressable>
           </View>
           {!!profile.bio && <Text style={styles.bio}>{profile.bio}</Text>}
           {!isSelf && (

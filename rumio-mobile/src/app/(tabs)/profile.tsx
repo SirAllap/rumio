@@ -93,8 +93,20 @@ export default function ProfileScreen() {
           <Text style={styles.handle}>@{user.username}</Text>
           <View style={styles.counts}>
             <Text style={styles.count}>{user.routes_count} routes</Text>
-            <Text style={styles.count}>{user.followers_count} followers</Text>
-            <Text style={styles.count}>{user.following_count} following</Text>
+            <Pressable
+              onPress={() => router.push(`/followers/${user.username}`)}
+              accessibilityRole="link"
+              accessibilityLabel="View followers"
+            >
+              <Text style={styles.count}>{user.followers_count} followers</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => router.push(`/following/${user.username}`)}
+              accessibilityRole="link"
+              accessibilityLabel="View following"
+            >
+              <Text style={styles.count}>{user.following_count} following</Text>
+            </Pressable>
           </View>
           <View style={styles.headerActions}>
             <Pressable style={styles.editBtn} onPress={() => router.push("/settings")}>

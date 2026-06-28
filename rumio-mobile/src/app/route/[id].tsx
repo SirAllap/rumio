@@ -23,6 +23,7 @@ import {
   getConditions,
   getReviews,
   getRoute,
+  getWaypoints,
   likeRoute,
   postComment,
   postCondition,
@@ -37,6 +38,7 @@ import { API_URL, WEB_URL } from "@/lib/config";
 import { formatDistance, formatDuration, formatElevation } from "@/lib/format";
 import { AddToListModal } from "@/components/AddToListModal";
 import { NearbyRoutes } from "@/components/NearbyRoutes";
+import { RoutePhotos } from "@/components/RoutePhotos";
 import { StarsDisplay, StarsInput } from "@/components/Stars";
 import { TripReports } from "@/components/TripReports";
 import {
@@ -48,6 +50,7 @@ import {
   type ConditionReport,
   type Review,
   type RouteDetail,
+  type Waypoint,
 } from "@/lib/types";
 
 export default function RouteDetailScreen() {
@@ -66,6 +69,7 @@ export default function RouteDetailScreen() {
   const [reviews, setReviews] = useState<Review[]>([]);
   const [myRating, setMyRating] = useState(0);
   const [conditions, setConditions] = useState<ConditionReport[]>([]);
+  const [waypoints, setWaypoints] = useState<Waypoint[]>([]);
 
   useEffect(() => {
     getRoute(id)
@@ -82,6 +86,7 @@ export default function RouteDetailScreen() {
     getComments(id).then(setComments).catch(() => setComments([]));
     getReviews(id).then(setReviews).catch(() => setReviews([]));
     getConditions(id).then(setConditions).catch(() => setConditions([]));
+    getWaypoints(id).then(setWaypoints).catch(() => setWaypoints([]));
   }, [id]);
 
   async function reportCondition(statusKey: string) {
@@ -227,6 +232,18 @@ export default function RouteDetailScreen() {
         <MapView style={styles.map} initialRegion={region}>
           <Polyline coordinates={coords} strokeColor="#15803d" strokeWidth={4} />
           {coords.length > 0 && <Marker coordinate={coords[0]} title="Start" />}
+          {waypoints.map((w) => (
+            <Marker
+              key={w.id}
+              coordinate={{
+                latitude: w.point.coordinates[1],
+                longitude: w.point.coordinates[0],
+              }}
+              title={w.name}
+              description={w.description || undefined}
+              pinColor="#f59e0b"
+            />
+          ))}
         </MapView>
       )}
       <View style={styles.content}>
@@ -368,6 +385,29 @@ export default function RouteDetailScreen() {
           visible={listModal}
           onClose={() => setListModal(false)}
         />
+
+        {waypoints.length > 0 && (
+          <>
+            <Text style={styles.sectionTitle}>
+              Waypoints ({waypoints.length})
+            </Text>
+            {waypoints.map((w, i) => (
+              <View key={w.id} style={styles.waypoint}>
+                <View style={styles.waypointNum}>
+                  <Text style={styles.waypointNumText}>{i + 1}</Text>
+                </View>
+                <View style={styles.waypointBody}>
+                  <Text style={styles.waypointName}>{w.name}</Text>
+                  {!!w.description && (
+                    <Text style={styles.waypointDesc}>{w.description}</Text>
+                  )}
+                </View>
+              </View>
+            ))}
+          </>
+        )}
+
+        <RoutePhotos routeId={Number(id)} />
 
         <Text style={styles.sectionTitle}>Trail conditions</Text>
         {route.latest_condition && (
@@ -597,4 +637,18 @@ const styles = StyleSheet.create({
   commentHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   commentUser: { fontWeight: "700", fontSize: 13, color: "#111827" },
   commentBody: { fontSize: 14, color: "#374151", marginTop: 2 },
+  waypoint: { flexDirection: "row", alignItems: "flex-start", gap: 10, marginTop: 10 },
+  waypointNum: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: "#f59e0b",
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 1,
+  },
+  waypointNumText: { color: "#fff", fontWeight: "800", fontSize: 12 },
+  waypointBody: { flex: 1 },
+  waypointName: { fontWeight: "700", color: "#111827" },
+  waypointDesc: { color: "#4b5563", marginTop: 1, lineHeight: 19 },
 });

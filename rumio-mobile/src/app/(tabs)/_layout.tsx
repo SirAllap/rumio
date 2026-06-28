@@ -2,6 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { Tabs } from "expo-router";
 
 import { HeaderBell } from "@/components/HeaderBell";
+import { HeaderMapButton } from "@/components/HeaderMapButton";
 
 export default function TabsLayout() {
   return (
@@ -18,7 +19,17 @@ export default function TabsLayout() {
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="compass-outline" color={color} size={size} />
           ),
+          headerLeft: () => <HeaderMapButton />,
           headerRight: () => <HeaderBell />,
+        }}
+      />
+      <Tabs.Screen
+        name="feed"
+        options={{
+          title: "Feed",
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons name="people-outline" color={color} size={size} />
+          ),
         }}
       />
       <Tabs.Screen

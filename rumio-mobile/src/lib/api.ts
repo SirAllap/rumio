@@ -8,16 +8,20 @@ import type {
   CollectionDetail,
   Comment,
   Completion,
+  CompletionPhoto,
   ConditionReport,
+  HeatPoint,
   Notification,
   Paginated,
   Review,
   RouteDetail,
   RouteFilters,
   RouteListItem,
+  RoutePhoto,
   User,
   UserBadges,
   UserStats,
+  Waypoint,
 } from "./types";
 
 const ACCESS_KEY = "rumio_access";
@@ -385,3 +389,43 @@ export const getNearbyRoutes = (id: number | string) =>
 
 export const getPopularRoutes = () =>
   apiFetch<RouteListItem[]>(`/api/routes/popular/`);
+
+// Routes from people the current user follows, newest first.
+export const getFeed = (page = 1) =>
+  apiFetch<Paginated<RouteListItem>>(`/api/routes/feed/?page=${page}`, {
+    auth: true,
+  });
+
+// Weighted, grid-snapped [lat, lng, weight] points of public-route starts.
+export const getHeatmap = () => apiFetch<HeatPoint[]>(`/api/routes/heatmap/`);
+
+export const getWaypoints = (id: number | string) =>
+  apiFetch<Waypoint[]>(`/api/routes/${id}/waypoints/`);
+
+export const getRoutePhotos = (id: number | string) =>
+  apiFetch<RoutePhoto[]>(`/api/routes/${id}/photos/`);
+
+export const uploadRoutePhoto = (id: number, photo: FormData) =>
+  apiFetch<RoutePhoto>(`/api/routes/${id}/photos/`, {
+    method: "POST",
+    body: photo,
+    auth: true,
+  });
+
+// Attach a photo to one of the caller's own completions (trip report).
+export const uploadCompletionPhoto = (completionId: number, photo: FormData) =>
+  apiFetch<CompletionPhoto>(`/api/completions/${completionId}/photos/`, {
+    method: "POST",
+    body: photo,
+    auth: true,
+  });
+
+export const getFollowers = (username: string, page = 1) =>
+  apiFetch<Paginated<User>>(`/api/users/${username}/followers/?page=${page}`, {
+    auth: true,
+  });
+
+export const getFollowing = (username: string, page = 1) =>
+  apiFetch<Paginated<User>>(`/api/users/${username}/following/?page=${page}`, {
+    auth: true,
+  });

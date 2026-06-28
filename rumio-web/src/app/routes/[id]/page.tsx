@@ -16,7 +16,7 @@ import { ReviewSection } from "@/components/social/ReviewSection";
 import { StarRatingDisplay } from "@/components/ui/StarRating";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ApiError, getRoute, gpxDownloadUrl } from "@/lib/api";
+import { ApiError, getRoute, gpxDownloadUrl, kmlDownloadUrl } from "@/lib/api";
 import type { RouteDetail } from "@/lib/types";
 import {
   ACTIVITY_LABELS,
@@ -124,13 +124,16 @@ export default async function RoutePage({
             initialSaved={route.is_saved}
             initialCompleted={route.is_completed}
           />
-          {route.gpx_file && (
-            <a href={gpxDownloadUrl(route.id)}>
-              <Button variant="outline">
-                <Download className="h-4 w-4" /> GPX
-              </Button>
-            </a>
-          )}
+          <a href={gpxDownloadUrl(route.id)}>
+            <Button variant="outline">
+              <Download className="h-4 w-4" /> GPX
+            </Button>
+          </a>
+          <a href={kmlDownloadUrl(route.id)}>
+            <Button variant="outline">
+              <Download className="h-4 w-4" /> KML
+            </Button>
+          </a>
         </div>
       </div>
 

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -31,6 +32,7 @@ import {
   unsaveRoute,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { API_URL } from "@/lib/config";
 import { formatDistance, formatDuration, formatElevation } from "@/lib/format";
 import { StarsDisplay, StarsInput } from "@/components/Stars";
 import {
@@ -308,6 +310,27 @@ export default function RouteDetailScreen() {
           <Text style={styles.description}>{route.description}</Text>
         ) : null}
 
+        <View style={styles.exportRow}>
+          <Pressable
+            style={styles.exportBtn}
+            onPress={() => Linking.openURL(`${API_URL}/api/routes/${id}/gpx/`)}
+            accessibilityRole="button"
+            accessibilityLabel="Download GPX"
+          >
+            <Ionicons name="download-outline" size={16} color="#15803d" />
+            <Text style={styles.exportText}>GPX</Text>
+          </Pressable>
+          <Pressable
+            style={styles.exportBtn}
+            onPress={() => Linking.openURL(`${API_URL}/api/routes/${id}/kml/`)}
+            accessibilityRole="button"
+            accessibilityLabel="Download KML"
+          >
+            <Ionicons name="download-outline" size={16} color="#15803d" />
+            <Text style={styles.exportText}>KML</Text>
+          </Pressable>
+        </View>
+
         <Text style={styles.sectionTitle}>Trail conditions</Text>
         {route.latest_condition && (
           <View style={styles.conditionBanner}>
@@ -447,6 +470,18 @@ const styles = StyleSheet.create({
   statLabel: { fontSize: 12, color: "#6b7280", marginTop: 2 },
   statValue: { fontSize: 16, fontWeight: "700", color: "#111827" },
   description: { marginTop: 12, fontSize: 14, lineHeight: 20, color: "#374151" },
+  exportRow: { flexDirection: "row", gap: 10, marginTop: 14 },
+  exportBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    borderWidth: 1,
+    borderColor: "#15803d",
+    borderRadius: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+  },
+  exportText: { color: "#15803d", fontWeight: "600" },
   actionRow: { flexDirection: "row", gap: 10, marginTop: 8 },
   likeBtn: {
     flexDirection: "row",

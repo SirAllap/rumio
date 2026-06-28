@@ -475,6 +475,20 @@ class RouteAPITests(APITestCase):
         body = b"".join(resp.streaming_content)
         self.assertIn(b"<gpx", body)
 
+    def test_kml_download(self):
+        self.authenticate()
+        rid = self._create_route("Exportable")
+        resp = self.client.get(f"/api/routes/{rid}/kml/")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(
+            resp["Content-Type"], "application/vnd.google-earth.kml+xml"
+        )
+        self.assertIn(".kml", resp["Content-Disposition"])
+        body = resp.content
+        self.assertIn(b"<kml", body)
+        self.assertIn(b"<LineString", body)
+        self.assertIn(b"<coordinates>", body)
+
     def test_gpx_download_regenerates_when_file_missing(self):
         # Ephemeral storage can lose the upload; the download must fall back to
         # regenerating GPX from the stored geometry.

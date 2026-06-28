@@ -23,6 +23,7 @@ from apps.social.serializers import (
     ReviewSerializer,
 )
 from core.gpx import build_gpx_track
+from core.kml import build_kml
 
 from .models import Route
 from .permissions import IsOwnerOrReadOnly
@@ -199,6 +200,27 @@ class RouteViewSet(viewsets.ModelViewSet):
         elevations = [p[1] for p in (route.elevation_profile or [])]
         gpx_text = build_gpx_track(route.title, route.path.coords, elevations)
         response = HttpResponse(gpx_text, content_type="application/gpx+xml")
+        response["Content-Disposition"] = f'attachment; filename="{filename}"'
+        return response
+
+    @action(detail=True, methods=["get"], permission_classes=[])
+    def kml(self, request, pk=None):
+        """Export the route as KML (Google Earth, Gaia, OsmAnd, ...)."""
+        route = self.get_object()
+        if not route.path:
+            raise Http404("This route has no track to export.")
+        Download.objects.create(
+            route=route,
+            user=request.user if request.user.is_authenticated else None,
+        )
+        elevations = [p[1] for p in (route.elevation_profile or [])]
+        kml_text = build_kml(
+            route.title, route.path.coords, elevations, route.description
+        )
+        response = HttpResponse(
+            kml_text, content_type="application/vnd.google-earth.kml+xml"
+        )
+        filename = f"rumio-route-{route.pk}.kml"
         response["Content-Disposition"] = f'attachment; filename="{filename}"'
         return response
 

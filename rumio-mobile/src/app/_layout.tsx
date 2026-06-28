@@ -23,8 +23,7 @@ export default function RootLayout() {
           />
           <Stack.Screen name="planner" options={{ title: "Plan a route" }} />
           <Stack.Screen name="user/[username]" options={{ title: "Profile" }} />
-          <Stack.Screen name="followers/[username]" options={{ title: "Followers" }} />
-          <Stack.Screen name="following/[username]" options={{ title: "Following" }} />
+          <Stack.Screen name="connections" options={{ title: "People" }} />
           <Stack.Screen name="login" options={{ title: "Log in" }} />
           <Stack.Screen name="register" options={{ title: "Sign up" }} />
         </Stack>

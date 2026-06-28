@@ -19,9 +19,14 @@ import { listRoutes } from "@/lib/api";
 import {
   ACTIVITY_LABELS,
   DIFFICULTY_LABELS,
+  ROUTE_ORDERING,
+  ROUTE_TAGS,
+  ROUTE_TYPE_LABELS,
   type RouteFilters,
   type RouteListItem,
 } from "@/lib/types";
+
+const RATINGS = [3, 4] as const;
 
 export default function ExploreScreen() {
   const [routes, setRoutes] = useState<RouteListItem[]>([]);
@@ -36,13 +41,18 @@ export default function ExploreScreen() {
   // slow earlier request can't clobber the results of a newer one.
   const reqId = useRef(0);
 
-  // Input state
+  // Input state (numeric fields are applied via the Apply button)
   const [searchText, setSearchText] = useState("");
   const [minDist, setMinDist] = useState("");
   const [maxDist, setMaxDist] = useState("");
-  // Applied filters (drive the query)
-  const [filters, setFilters] = useState<RouteFilters>({});
+  const [minElev, setMinElev] = useState("");
+  const [maxElev, setMaxElev] = useState("");
+  const [showMore, setShowMore] = useState(false);
+  // Applied filters (drive the query). Default sort matches the API default.
+  const [filters, setFilters] = useState<RouteFilters>({ ordering: "recent" });
   const [mapView, setMapView] = useState(false);
+
+  const selectedTags = filters.tags ? filters.tags.split(",") : [];
 
   const run = useCallback(
     async (nextPage: number) => {
@@ -79,18 +89,56 @@ export default function ExploreScreen() {
     run(1);
   }, [run]);
 
+  function num(v: string): number | undefined {
+    return v ? Number(v) : undefined;
+  }
+
   function applyTextFilters() {
     setFilters((f) => ({
       ...f,
       search: searchText || undefined,
-      min_distance: minDist ? Number(minDist) : undefined,
-      max_distance: maxDist ? Number(maxDist) : undefined,
+      min_distance: num(minDist),
+      max_distance: num(maxDist),
+      min_elevation: num(minElev),
+      max_elevation: num(maxElev),
     }));
   }
 
-  function setChip(key: "activity_type" | "difficulty", value?: string) {
+  function setChip(
+    key: "activity_type" | "difficulty" | "route_type",
+    value?: string
+  ) {
     setFilters((f) => ({ ...f, [key]: f[key] === value ? undefined : value }));
   }
+
+  function setRating(value: number) {
+    setFilters((f) => ({
+      ...f,
+      min_rating: f.min_rating === value ? undefined : value,
+    }));
+  }
+
+  function toggleTag(slug: string) {
+    setFilters((f) => {
+      const current = f.tags ? f.tags.split(",") : [];
+      const next = current.includes(slug)
+        ? current.filter((t) => t !== slug)
+        : [...current, slug];
+      return { ...f, tags: next.length ? next.join(",") : undefined };
+    });
+  }
+
+  function setOrdering(value: string) {
+    setFilters((f) => ({ ...f, ordering: value }));
+  }
+
+  // Count of active "More filters" selections, for the toggle badge.
+  const advancedCount =
+    (filters.route_type ? 1 : 0) +
+    (filters.min_rating ? 1 : 0) +
+    selectedTags.length +
+    (filters.min_distance != null || filters.max_distance != null ? 1 : 0) +
+    (filters.min_elevation != null || filters.max_elevation != null ? 1 : 0);
 
   function loadMore() {
     if (hasNext && !loadingMore && !loading) run(page + 1);
@@ -143,25 +191,115 @@ export default function ExploreScreen() {
           ))}
         </ScrollView>
 
-        <View style={styles.rangeRow}>
-          <TextInput
-            style={styles.range}
-            placeholder="Min km"
-            keyboardType="numeric"
-            value={minDist}
-            onChangeText={setMinDist}
-          />
-          <TextInput
-            style={styles.range}
-            placeholder="Max km"
-            keyboardType="numeric"
-            value={maxDist}
-            onChangeText={setMaxDist}
-          />
-          <Pressable style={styles.apply} onPress={applyTextFilters}>
-            <Text style={styles.applyText}>Apply</Text>
-          </Pressable>
+        <View style={styles.sortRow}>
+          <Ionicons name="swap-vertical" size={14} color="#6b7280" />
+          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+            {ROUTE_ORDERING.map((o) => (
+              <Chip
+                key={o.value}
+                label={o.label}
+                active={(filters.ordering ?? "recent") === o.value}
+                onPress={() => setOrdering(o.value)}
+              />
+            ))}
+          </ScrollView>
         </View>
+
+        <Pressable
+          style={styles.moreToggle}
+          onPress={() => setShowMore((s) => !s)}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: showMore }}
+          accessibilityLabel="Toggle more filters"
+        >
+          <Ionicons
+            name={showMore ? "chevron-up" : "chevron-down"}
+            size={16}
+            color="#15803d"
+          />
+          <Text style={styles.moreText}>
+            More filters{advancedCount > 0 ? ` (${advancedCount})` : ""}
+          </Text>
+        </Pressable>
+
+        {showMore && (
+          <View style={styles.more}>
+            <Text style={styles.groupLabel}>Route type</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chips}>
+              {Object.entries(ROUTE_TYPE_LABELS).map(([k, label]) => (
+                <Chip
+                  key={k}
+                  label={label}
+                  active={filters.route_type === k}
+                  onPress={() => setChip("route_type", k)}
+                />
+              ))}
+            </ScrollView>
+
+            <Text style={styles.groupLabel}>Minimum rating</Text>
+            <View style={styles.chipsWrap}>
+              {RATINGS.map((r) => (
+                <Chip
+                  key={r}
+                  label={`${r}★+`}
+                  active={filters.min_rating === r}
+                  onPress={() => setRating(r)}
+                />
+              ))}
+            </View>
+
+            <Text style={styles.groupLabel}>Tags</Text>
+            <View style={styles.chipsWrap}>
+              {Object.entries(ROUTE_TAGS).map(([k, label]) => (
+                <Chip
+                  key={k}
+                  label={label}
+                  active={selectedTags.includes(k)}
+                  onPress={() => toggleTag(k)}
+                />
+              ))}
+            </View>
+
+            <Text style={styles.groupLabel}>Distance (km)</Text>
+            <View style={styles.rangeRow}>
+              <TextInput
+                style={styles.range}
+                placeholder="Min"
+                keyboardType="numeric"
+                value={minDist}
+                onChangeText={setMinDist}
+              />
+              <TextInput
+                style={styles.range}
+                placeholder="Max"
+                keyboardType="numeric"
+                value={maxDist}
+                onChangeText={setMaxDist}
+              />
+            </View>
+
+            <Text style={styles.groupLabel}>Elevation gain (m)</Text>
+            <View style={styles.rangeRow}>
+              <TextInput
+                style={styles.range}
+                placeholder="Min"
+                keyboardType="numeric"
+                value={minElev}
+                onChangeText={setMinElev}
+              />
+              <TextInput
+                style={styles.range}
+                placeholder="Max"
+                keyboardType="numeric"
+                value={maxElev}
+                onChangeText={setMaxElev}
+              />
+              <Pressable style={styles.apply} onPress={applyTextFilters}>
+                <Text style={styles.applyText}>Apply</Text>
+              </Pressable>
+            </View>
+          </View>
+        )}
       </View>
 
       {loading ? (
@@ -258,6 +396,13 @@ const styles = StyleSheet.create({
     backgroundColor: "#fff",
   },
   chips: { paddingHorizontal: 12, paddingVertical: 6 },
+  chipsWrap: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
   chip: {
     paddingHorizontal: 12,
     paddingVertical: 6,
@@ -269,7 +414,24 @@ const styles = StyleSheet.create({
   chipActive: { backgroundColor: "#dcfce7", borderColor: "#15803d" },
   chipText: { color: "#4b5563", fontSize: 13 },
   chipTextActive: { color: "#15803d", fontWeight: "700" },
-  rangeRow: { flexDirection: "row", gap: 8, paddingHorizontal: 12, paddingBottom: 10 },
+  sortRow: { flexDirection: "row", alignItems: "center", gap: 4, paddingLeft: 12 },
+  moreToggle: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  moreText: { color: "#15803d", fontWeight: "600", fontSize: 13 },
+  more: { paddingBottom: 8, borderTopWidth: 1, borderTopColor: "#f3f4f6" },
+  groupLabel: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#6b7280",
+    paddingHorizontal: 12,
+    marginTop: 8,
+  },
+  rangeRow: { flexDirection: "row", gap: 8, paddingHorizontal: 12, paddingVertical: 6 },
   range: {
     flex: 1,
     height: 40,

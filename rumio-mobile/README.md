@@ -78,6 +78,12 @@ preview build for testing — not a Play Store release.)
 - **User profile** — another user's routes and followers, with follow / unfollow.
 - **Login / Register**.
 
+## Feature parity with the web app
+
+The mobile app tracks the web feature set in staged phases. See
+[`docs/MOBILE_PARITY.md`](../docs/MOBILE_PARITY.md) for what's done and what's
+left (photos, following feed, route edit/delete, heatmap, weather, …).
+
 ## Deferred to a custom dev build (not Expo Go)
 
 - Background GPS (`expo-task-manager`) so recording continues with the screen off.

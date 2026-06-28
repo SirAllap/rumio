@@ -10,7 +10,12 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { changePassword, updateMe } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { formatApiError } from "@/lib/utils";
+import { cn, formatApiError } from "@/lib/utils";
+
+interface Msg {
+  text: string;
+  ok: boolean;
+}
 
 export default function SettingsPage() {
   const { user, loading, refreshUser } = useAuth();
@@ -18,8 +23,8 @@ export default function SettingsPage() {
 
   const [name, setName] = useState("");
   const [bio, setBio] = useState("");
-  const [profileMsg, setProfileMsg] = useState<string | null>(null);
-  const [pwMsg, setPwMsg] = useState<string | null>(null);
+  const [profileMsg, setProfileMsg] = useState<Msg | null>(null);
+  const [pwMsg, setPwMsg] = useState<Msg | null>(null);
   const [savingProfile, setSavingProfile] = useState(false);
   const [savingPw, setSavingPw] = useState(false);
 
@@ -46,9 +51,9 @@ export default function SettingsPage() {
       if (avatar) form.set("avatar", avatar);
       await updateMe(form);
       await refreshUser();
-      setProfileMsg("Profile saved.");
+      setProfileMsg({ text: "Profile saved.", ok: true });
     } catch (err) {
-      setProfileMsg(formatApiError(err, "Could not save profile."));
+      setProfileMsg({ text: formatApiError(err, "Could not save profile."), ok: false });
     } finally {
       setSavingProfile(false);
     }
@@ -61,12 +66,18 @@ export default function SettingsPage() {
     const formEl = e.currentTarget;
     const oldP = (formEl.elements.namedItem("old") as HTMLInputElement).value;
     const newP = (formEl.elements.namedItem("new") as HTMLInputElement).value;
+    const confirmP = (formEl.elements.namedItem("confirm") as HTMLInputElement).value;
+    if (newP !== confirmP) {
+      setPwMsg({ text: "New passwords do not match.", ok: false });
+      setSavingPw(false);
+      return;
+    }
     try {
       await changePassword(oldP, newP);
-      setPwMsg("Password changed.");
+      setPwMsg({ text: "Password changed.", ok: true });
       formEl.reset();
     } catch (err) {
-      setPwMsg(formatApiError(err, "Could not change password."));
+      setPwMsg({ text: formatApiError(err, "Could not change password."), ok: false });
     } finally {
       setSavingPw(false);
     }
@@ -92,7 +103,11 @@ export default function SettingsPage() {
               <Label htmlFor="avatar">Avatar</Label>
               <Input id="avatar" name="avatar" type="file" accept="image/*" />
             </div>
-            {profileMsg && <p className="text-sm text-muted-foreground">{profileMsg}</p>}
+            {profileMsg && (
+              <p className={cn("text-sm", profileMsg.ok ? "text-green-600 dark:text-green-400" : "text-destructive")}>
+                {profileMsg.text}
+              </p>
+            )}
             <Button type="submit" disabled={savingProfile}>
               {savingProfile ? "Saving…" : "Save profile"}
             </Button>
@@ -114,7 +129,15 @@ export default function SettingsPage() {
               <Label htmlFor="new">New password</Label>
               <Input id="new" name="new" type="password" required minLength={8} autoComplete="new-password" />
             </div>
-            {pwMsg && <p className="text-sm text-muted-foreground">{pwMsg}</p>}
+            <div>
+              <Label htmlFor="confirm">Confirm new password</Label>
+              <Input id="confirm" name="confirm" type="password" required minLength={8} autoComplete="new-password" />
+            </div>
+            {pwMsg && (
+              <p className={cn("text-sm", pwMsg.ok ? "text-green-600 dark:text-green-400" : "text-destructive")}>
+                {pwMsg.text}
+              </p>
+            )}
             <Button type="submit" disabled={savingPw}>
               {savingPw ? "Saving…" : "Change password"}
             </Button>

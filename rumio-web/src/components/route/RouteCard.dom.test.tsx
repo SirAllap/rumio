@@ -1,8 +1,12 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { RouteCard } from "./RouteCard";
 import type { RouteListItem } from "@/lib/types";
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn() }),
+}));
 
 const route: RouteListItem = {
   id: 7,
@@ -27,7 +31,7 @@ describe("RouteCard", () => {
   it("renders the title, author and like count", () => {
     render(<RouteCard route={route} />);
     expect(screen.getByText("Sierra Loop")).toBeInTheDocument();
-    expect(screen.getByText("by david")).toBeInTheDocument();
+    expect(screen.getByText("david")).toBeInTheDocument();
     expect(screen.getByText("4")).toBeInTheDocument();
   });
 
@@ -46,6 +50,14 @@ describe("RouteCard", () => {
 
   it("links to the route detail page", () => {
     render(<RouteCard route={route} />);
-    expect(screen.getByRole("link")).toHaveAttribute("href", "/routes/7");
+    const cardLink = screen
+      .getAllByRole("link")
+      .find((el) => el.getAttribute("href") === "/routes/7");
+    expect(cardLink).toBeDefined();
+  });
+
+  it("exposes the author as a profile link", () => {
+    render(<RouteCard route={route} />);
+    expect(screen.getByText("david")).toHaveAttribute("role", "link");
   });
 });

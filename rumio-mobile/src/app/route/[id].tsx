@@ -38,6 +38,7 @@ import { API_URL, WEB_URL } from "@/lib/config";
 import { notifySuccess, tapLight } from "@/lib/haptics";
 import { formatDistance, formatDuration, formatElevation } from "@/lib/format";
 import { AddToListModal } from "@/components/AddToListModal";
+import { ElevationProfile } from "@/components/ElevationProfile";
 import { NearbyRoutes } from "@/components/NearbyRoutes";
 import { RoutePhotos } from "@/components/RoutePhotos";
 import { StarsDisplay, StarsInput } from "@/components/Stars";
@@ -348,6 +349,13 @@ export default function RouteDetailScreen() {
             value={DIFFICULTY_LABELS[route.difficulty] ?? route.difficulty}
           />
         </View>
+
+        {route.elevation_profile?.length > 1 && (
+          <>
+            <Text style={styles.sectionTitle}>Elevation</Text>
+            <ElevationProfile profile={route.elevation_profile} />
+          </>
+        )}
 
         {route.description ? (
           <Text style={styles.description}>{route.description}</Text>

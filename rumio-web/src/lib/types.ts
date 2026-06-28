@@ -194,6 +194,8 @@ export interface Challenge {
   end_date: string;
   participants_count: number;
   joined: boolean;
+  progress: number;
+  completed: boolean;
 }
 
 export interface Paginated<T> {

@@ -169,8 +169,56 @@ export function localTimeLabel(iso: string): string {
   return m ? m[1] : iso;
 }
 
-/** Build a forecast request URL covering the planned date (± a day of slack). */
-function forecastUrl(lat: number, lng: number, date: string): string {
+/** How many days ahead Open-Meteo's free hourly forecast actually reaches. */
+export const FORECAST_HORIZON_DAYS = 16;
+
+function pad2(n: number): string {
+  return String(n).padStart(2, "0");
+}
+
+/** "YYYY-MM-DD" (+/− whole days) → "YYYY-MM-DD". */
+export function addDaysIso(date: string, days: number): string {
+  const base = parseLocal(date.slice(0, 10));
+  if (Number.isNaN(base)) return date;
+  const d = new Date(base + days * 86_400_000);
+  return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(
+    d.getUTCDate()
+  )}`;
+}
+
+/**
+ * The [start_date, end_date] range to request so the hourly data covers a trip
+ * of `durationMin` that starts anywhere on `startDate`. We add a full day on
+ * top of the trip length so a late start that spills past midnight — and the
+ * best-start scan, which probes every hour of the day — always has data. The
+ * end is clamped to Open-Meteo's forecast horizon (relative to `todayIso`);
+ * beyond that the API has nothing, so we simply show as much as exists.
+ */
+export function tripDateRange(
+  startDate: string,
+  durationMin: number,
+  todayIso: string
+): { startDate: string; endDate: string } {
+  const dayMin = 24 * 60;
+  const spanDays = Math.ceil((dayMin + Math.max(0, durationMin)) / dayMin);
+  let endDate = addDaysIso(startDate, spanDays);
+  const horizon = addDaysIso(todayIso, FORECAST_HORIZON_DAYS);
+  if (endDate > horizon) endDate = horizon;
+  if (endDate < startDate) endDate = startDate;
+  return { startDate, endDate };
+}
+
+/**
+ * Build the upstream Open-Meteo request URL spanning the trip. Called
+ * server-side from the /api/forecast route handler — never directly from the
+ * browser, which the CSP's tight `connect-src` deliberately forbids.
+ */
+export function forecastUrl(
+  lat: number,
+  lng: number,
+  startDate: string,
+  endDate: string
+): string {
   const params = new URLSearchParams({
     latitude: String(lat),
     longitude: String(lng),
@@ -178,8 +226,8 @@ function forecastUrl(lat: number, lng: number, date: string): string {
       "temperature_2m,apparent_temperature,precipitation_probability,precipitation,windspeed_10m,weathercode,is_day",
     daily: "sunrise,sunset,temperature_2m_max,temperature_2m_min",
     timezone: "auto",
-    start_date: date,
-    end_date: date,
+    start_date: startDate,
+    end_date: endDate,
   });
   return `https://api.open-meteo.com/v1/forecast?${params.toString()}`;
 }
@@ -240,14 +288,28 @@ function parseForecast(
   };
 }
 
-/** Fetch the hourly forecast for a given date at a location. */
+/**
+ * Fetch the hourly forecast for a given date at a location.
+ *
+ * Runs in the browser, so it goes through our own same-origin `/api/forecast`
+ * proxy rather than calling Open-Meteo directly: the app's CSP restricts
+ * `connect-src` to 'self' (and the Rumio API) to guard against token
+ * exfiltration, which would otherwise block a cross-origin fetch here.
+ */
 export async function getTripForecast(
   lat: number,
   lng: number,
-  date: string
+  date: string,
+  durationMin: number
 ): Promise<TripForecast | null> {
   try {
-    const res = await fetch(forecastUrl(lat, lng, date));
+    const params = new URLSearchParams({
+      lat: String(lat),
+      lng: String(lng),
+      date,
+      duration: String(Math.max(0, Math.round(durationMin))),
+    });
+    const res = await fetch(`/api/forecast?${params.toString()}`);
     if (!res.ok) return null;
     return parseForecast(lat, lng, (await res.json()) as OpenMeteoResponse);
   } catch {

@@ -323,8 +323,19 @@ export const getUserCollections = (username: string, page = 1) =>
 export const listChallenges = () =>
   apiFetch<Paginated<Challenge>>(`/api/challenges/`);
 
+export interface ChallengeParticipation {
+  id: number;
+  challenge: number;
+  user: number;
+  progress: number;
+  completed_at: string | null;
+}
+
 export const joinChallenge = (id: number) =>
-  apiFetch<unknown>(`/api/challenges/${id}/join/`, { method: "POST", auth: true });
+  apiFetch<ChallengeParticipation>(`/api/challenges/${id}/join/`, {
+    method: "POST",
+    auth: true,
+  });
 
 // --- Auth / users ---
 export const register = (data: {
@@ -394,6 +405,18 @@ export const getUserCompleted = (username: string, page = 1) =>
     `/api/users/${username}/completed/?page=${page}`,
   );
 
+// Auth attached so each listed user's is_following reflects the viewer (works
+// anonymously too).
+export const getFollowers = (username: string, page = 1) =>
+  apiFetch<Paginated<User>>(`/api/users/${username}/followers/?page=${page}`, {
+    auth: true,
+  });
+
+export const getFollowing = (username: string, page = 1) =>
+  apiFetch<Paginated<User>>(`/api/users/${username}/following/?page=${page}`, {
+    auth: true,
+  });
+
 export const completeRoute = (id: number, note = "") =>
   apiFetch<void>(`/api/routes/${id}/complete/`, {
     method: "POST",
@@ -458,15 +481,5 @@ export const uploadCompletionPhoto = (completionId: number, photo: FormData) =>
   apiFetch<CompletionPhoto>(`/api/completions/${completionId}/photos/`, {
     method: "POST",
     body: photo,
-    auth: true,
-  });
-
-export const getFollowers = (username: string, page = 1) =>
-  apiFetch<Paginated<User>>(`/api/users/${username}/followers/?page=${page}`, {
-    auth: true,
-  });
-
-export const getFollowing = (username: string, page = 1) =>
-  apiFetch<Paginated<User>>(`/api/users/${username}/following/?page=${page}`, {
     auth: true,
   });

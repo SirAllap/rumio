@@ -1,6 +1,6 @@
 import { Image } from "expo-image";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -13,8 +13,15 @@ import {
 import { BadgeShelf } from "@/components/BadgeShelf";
 import { CollectionsRow } from "@/components/CollectionsRow";
 import { ProfileStats } from "@/components/ProfileStats";
+import { ProfileTabs, type ProfileTab } from "@/components/ProfileTabs";
 import { RouteCard } from "@/components/RouteCard";
-import { followUser, getUser, getUserRoutes, unfollowUser } from "@/lib/api";
+import {
+  followUser,
+  getUser,
+  getUserCompleted,
+  getUserRoutes,
+  unfollowUser,
+} from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { tapLight } from "@/lib/haptics";
 import type { RouteListItem, User } from "@/lib/types";
@@ -24,6 +31,7 @@ export default function UserProfileScreen() {
   const { user: me } = useAuth();
   const router = useRouter();
   const [profile, setProfile] = useState<User | null>(null);
+  const [tab, setTab] = useState<ProfileTab>("routes");
   const [routes, setRoutes] = useState<RouteListItem[]>([]);
   const [following, setFollowing] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -32,35 +40,50 @@ export default function UserProfileScreen() {
   const [loadingMore, setLoadingMore] = useState(false);
   const reqId = useRef(0);
 
+  const loadList = useCallback(
+    async (nextPage: number, which: ProfileTab) => {
+      const id = ++reqId.current;
+      if (nextPage > 1) setLoadingMore(true);
+      try {
+        const fetcher = which === "completed" ? getUserCompleted : getUserRoutes;
+        const r = await fetcher(username, nextPage);
+        if (id !== reqId.current) return;
+        setRoutes((prev) => (nextPage === 1 ? r.results : [...prev, ...r.results]));
+        setHasNext(Boolean(r.next));
+        setPage(nextPage);
+      } catch {
+        if (id === reqId.current && nextPage === 1) setRoutes([]);
+      } finally {
+        if (id === reqId.current) setLoadingMore(false);
+      }
+    },
+    [username]
+  );
+
   useEffect(() => {
-    Promise.all([getUser(username), getUserRoutes(username, 1)])
-      .then(([u, r]) => {
+    setLoading(true);
+    getUser(username)
+      .then((u) => {
         setProfile(u);
         setFollowing(u.is_following);
-        setRoutes(r.results);
-        setHasNext(Boolean(r.next));
-        setPage(1);
       })
       .catch(() => setProfile(null))
       .finally(() => setLoading(false));
   }, [username]);
 
-  async function loadMore() {
-    if (!hasNext || loadingMore) return;
-    const next = page + 1;
-    const id = ++reqId.current;
-    setLoadingMore(true);
-    try {
-      const r = await getUserRoutes(username, next);
-      if (id !== reqId.current) return;
-      setRoutes((prev) => [...prev, ...r.results]);
-      setHasNext(Boolean(r.next));
-      setPage(next);
-    } catch {
-      /* keep what we have */
-    } finally {
-      if (id === reqId.current) setLoadingMore(false);
-    }
+  // Load the active tab's list (also re-runs when the tab changes).
+  useEffect(() => {
+    loadList(1, tab);
+  }, [loadList, tab]);
+
+  function changeTab(next: ProfileTab) {
+    if (next === tab) return;
+    setRoutes([]);
+    setTab(next);
+  }
+
+  function loadMore() {
+    if (hasNext && !loadingMore) loadList(page + 1, tab);
   }
 
   async function toggleFollow() {
@@ -120,18 +143,26 @@ export default function UserProfileScreen() {
           <View style={styles.counts}>
             <Text style={styles.count}>{profile.routes_count} routes</Text>
             <Pressable
-              onPress={() => router.push(`/followers/${profile.username}`)}
+              onPress={() =>
+                router.push(`/connections?username=${profile.username}&mode=followers`)
+              }
               accessibilityRole="link"
-              accessibilityLabel={`View ${profile.username}'s followers`}
+              accessibilityLabel="View followers"
             >
-              <Text style={styles.count}>{profile.followers_count} followers</Text>
+              <Text style={[styles.count, styles.countLink]}>
+                {profile.followers_count} followers
+              </Text>
             </Pressable>
             <Pressable
-              onPress={() => router.push(`/following/${profile.username}`)}
+              onPress={() =>
+                router.push(`/connections?username=${profile.username}&mode=following`)
+              }
               accessibilityRole="link"
-              accessibilityLabel={`View who ${profile.username} follows`}
+              accessibilityLabel="View following"
             >
-              <Text style={styles.count}>{profile.following_count} following</Text>
+              <Text style={[styles.count, styles.countLink]}>
+                {profile.following_count} following
+              </Text>
             </Pressable>
           </View>
           {!!profile.bio && <Text style={styles.bio}>{profile.bio}</Text>}
@@ -155,10 +186,16 @@ export default function UserProfileScreen() {
           <ProfileStats username={profile.username} />
           <BadgeShelf username={profile.username} />
           <CollectionsRow username={profile.username} />
-          <Text style={styles.section}>Routes</Text>
+          <ProfileTabs tab={tab} onChange={changeTab} />
         </View>
       }
-      ListEmptyComponent={<Text style={styles.empty}>No public routes yet.</Text>}
+      ListEmptyComponent={
+        <Text style={styles.empty}>
+          {tab === "completed"
+            ? "No completed routes yet."
+            : "No public routes yet."}
+        </Text>
+      }
     />
   );
 }
@@ -182,6 +219,7 @@ const styles = StyleSheet.create({
   handle: { color: "#6b7280" },
   counts: { flexDirection: "row", gap: 16, marginTop: 6 },
   count: { color: "#4b5563", fontSize: 13 },
+  countLink: { color: "#15803d", fontWeight: "600" },
   bio: { color: "#374151", textAlign: "center", marginTop: 6, paddingHorizontal: 16 },
   followBtn: {
     marginTop: 12,
@@ -193,12 +231,5 @@ const styles = StyleSheet.create({
   followingBtn: { backgroundColor: "#dcfce7" },
   followText: { color: "#fff", fontWeight: "700" },
   followingText: { color: "#15803d" },
-  section: {
-    alignSelf: "flex-start",
-    fontSize: 16,
-    fontWeight: "700",
-    marginTop: 16,
-    color: "#111827",
-  },
   empty: { textAlign: "center", color: "#6b7280", marginTop: 20 },
 });

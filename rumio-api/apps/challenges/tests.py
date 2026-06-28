@@ -81,6 +81,48 @@ class ChallengeTests(APITestCase):
         cu = ChallengeUser.objects.get(challenge=self.challenge, user=self.user)
         self.assertEqual(cu.progress, 0)
 
+    def _upload_route(self, title="Hike", activity="hiking"):
+        return self.client.post(
+            "/api/routes/",
+            {
+                "title": title,
+                "activity_type": activity,
+                "gpx_file": SimpleUploadedFile(
+                    "r.gpx", SAMPLE_GPX.encode(), content_type="application/gpx+xml"
+                ),
+            },
+            format="multipart",
+        )
+
+    def test_join_backfills_existing_routes(self):
+        # Routes logged *before* joining must still count toward progress.
+        self._upload_route("Hike 1")
+        self._upload_route("Hike 2")
+        resp = self.client.post(f"/api/challenges/{self.challenge.id}/join/")
+        self.assertEqual(resp.status_code, 201)
+        self.assertEqual(resp.data["progress"], 2)
+        self.assertIsNone(resp.data["completed_at"])
+
+    def test_list_exposes_progress_and_completion(self):
+        self.challenge.target_count = 1
+        self.challenge.save()
+        self.client.post(f"/api/challenges/{self.challenge.id}/join/")
+        self._upload_route("Hike")
+
+        resp = self.client.get("/api/challenges/")
+        self.assertEqual(resp.status_code, 200)
+        data = resp.data["results"][0]
+        self.assertTrue(data["joined"])
+        self.assertEqual(data["progress"], 1)
+        self.assertTrue(data["completed"])
+
+    def test_list_progress_is_zero_when_not_joined(self):
+        resp = self.client.get("/api/challenges/")
+        data = resp.data["results"][0]
+        self.assertFalse(data["joined"])
+        self.assertEqual(data["progress"], 0)
+        self.assertFalse(data["completed"])
+
     def test_completion_sets_completed_at(self):
         self.challenge.target_count = 1
         self.challenge.save()

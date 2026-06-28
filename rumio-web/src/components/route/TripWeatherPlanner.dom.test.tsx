@@ -43,7 +43,7 @@ describe("TripWeatherPlanner", () => {
 
   it("fetches and renders an averaged trip forecast", async () => {
     const fetchMock = vi.fn(async (url: string) => {
-      const date = new URL(url).searchParams.get("start_date")!;
+      const date = new URL(url, "http://localhost").searchParams.get("date")!;
       return {
         ok: true,
         json: async () => meteoResponse(date),
@@ -64,7 +64,7 @@ describe("TripWeatherPlanner", () => {
   it("falls back to a cached forecast when the network fails (offline)", async () => {
     // First render: succeeds and writes to the cache.
     const okFetch = vi.fn(async (url: string) => {
-      const date = new URL(url).searchParams.get("start_date")!;
+      const date = new URL(url, "http://localhost").searchParams.get("date")!;
       return { ok: true, json: async () => meteoResponse(date) } as Response;
     });
     vi.stubGlobal("fetch", okFetch);

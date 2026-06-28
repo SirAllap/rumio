@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { StarRatingDisplay, StarRatingInput } from "@/components/ui/StarRating";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { deleteReview, getReviews, postReview } from "@/lib/api";
@@ -120,9 +121,14 @@ export function ReviewSection({
         {reviews.map((r) => (
           <li key={r.id} className="rounded-lg border p-3">
             <div className="flex items-center justify-between">
-              <Link href={`/profile/${r.user}`} className="text-sm font-medium">
-                {r.user}
-              </Link>
+              <div className="flex items-center gap-1.5">
+                <Link href={`/profile/${r.user}`} className="text-sm font-medium">
+                  {r.user}
+                </Link>
+                {user?.username === r.user && (
+                  <Badge variant="secondary" className="text-xs">You</Badge>
+                )}
+              </div>
               <span className="text-xs text-muted-foreground">
                 {new Date(r.created_at).toLocaleDateString()}
               </span>

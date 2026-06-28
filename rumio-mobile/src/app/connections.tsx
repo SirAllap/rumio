@@ -1,4 +1,4 @@
-import { Link, useRouter } from "expo-router";
+import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -11,38 +11,33 @@ import {
 
 import { followUser, getFollowers, getFollowing, unfollowUser } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { tapLight } from "@/lib/haptics";
-import type { Paginated, User } from "@/lib/types";
+import type { User } from "@/lib/types";
 
-type Kind = "followers" | "following";
-
-const fetchers: Record<
-  Kind,
-  (username: string, page: number) => Promise<Paginated<User>>
-> = {
-  followers: getFollowers,
-  following: getFollowing,
-};
-
-export function FollowList({ username, kind }: { username: string; kind: Kind }) {
+export default function ConnectionsScreen() {
+  const { username, mode } = useLocalSearchParams<{
+    username: string;
+    mode: "followers" | "following";
+  }>();
   const { user: me } = useAuth();
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
   const [page, setPage] = useState(1);
   const [hasNext, setHasNext] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const reqId = useRef(0);
+
+  const fetchPage = mode === "following" ? getFollowing : getFollowers;
+  const title = mode === "following" ? "Following" : "Followers";
 
   const load = useCallback(
     async (nextPage: number) => {
       const id = ++reqId.current;
       if (nextPage > 1) setLoadingMore(true);
-      else setLoading(true);
       try {
-        const data = await fetchers[kind](username, nextPage);
+        const d = await fetchPage(username, nextPage);
         if (id !== reqId.current) return;
-        setUsers((prev) => (nextPage === 1 ? data.results : [...prev, ...data.results]));
-        setHasNext(Boolean(data.next));
+        setUsers((prev) => (nextPage === 1 ? d.results : [...prev, ...d.results]));
+        setHasNext(Boolean(d.next));
         setPage(nextPage);
       } catch {
         if (id === reqId.current && nextPage === 1) setUsers([]);
@@ -53,7 +48,7 @@ export function FollowList({ username, kind }: { username: string; kind: Kind })
         }
       }
     },
-    [username, kind],
+    [fetchPage, username]
   );
 
   useEffect(() => {
@@ -63,44 +58,52 @@ export function FollowList({ username, kind }: { username: string; kind: Kind })
   if (loading) return <ActivityIndicator style={{ flex: 1 }} color="#15803d" />;
 
   return (
-    <FlatList
-      style={styles.container}
-      data={users}
-      keyExtractor={(u) => String(u.id)}
-      renderItem={({ item }) => (
-        <UserRow user={item} isMe={me?.username === item.username} />
-      )}
-      contentContainerStyle={styles.list}
-      onEndReachedThreshold={0.5}
-      onEndReached={() => {
-        if (hasNext && !loadingMore) load(page + 1);
-      }}
-      ListFooterComponent={
-        loadingMore ? (
-          <ActivityIndicator style={{ marginVertical: 16 }} color="#15803d" />
-        ) : null
-      }
-      ListEmptyComponent={
-        <Text style={styles.empty}>
-          {kind === "followers" ? "No followers yet." : "Not following anyone yet."}
-        </Text>
-      }
-    />
+    <View style={styles.container}>
+      <Stack.Screen options={{ title }} />
+      <FlatList
+        data={users}
+        keyExtractor={(u) => u.username}
+        contentContainerStyle={{ padding: 12 }}
+        onEndReachedThreshold={0.5}
+        onEndReached={() => {
+          if (hasNext && !loadingMore) load(page + 1);
+        }}
+        renderItem={({ item }) => (
+          <UserRow user={item} isMe={me?.username === item.username} canFollow={!!me} />
+        )}
+        ListFooterComponent={
+          loadingMore ? (
+            <ActivityIndicator style={{ marginVertical: 16 }} color="#15803d" />
+          ) : null
+        }
+        ListEmptyComponent={
+          <Text style={styles.empty}>
+            {mode === "following" ? "Not following anyone yet." : "No followers yet."}
+          </Text>
+        }
+      />
+    </View>
   );
 }
 
-function UserRow({ user, isMe }: { user: User; isMe: boolean }) {
-  const { user: me } = useAuth();
+function UserRow({
+  user,
+  isMe,
+  canFollow,
+}: {
+  user: User;
+  isMe: boolean;
+  canFollow: boolean;
+}) {
   const router = useRouter();
   const [following, setFollowing] = useState(user.is_following);
 
   async function toggle() {
-    if (!me) {
+    if (!canFollow) {
       router.push("/login");
       return;
     }
     const next = !following;
-    if (next) tapLight();
     setFollowing(next);
     try {
       await (next ? followUser(user.username) : unfollowUser(user.username));
@@ -111,27 +114,22 @@ function UserRow({ user, isMe }: { user: User; isMe: boolean }) {
 
   return (
     <View style={styles.row}>
-      <Link href={`/user/${user.username}`} asChild>
-        <Pressable
-          style={styles.rowMain}
-          accessibilityRole="link"
-          accessibilityLabel={`View ${user.username}'s profile`}
-        >
-          <View style={styles.avatar}>
-            <Text style={styles.avatarText}>
-              {user.username.charAt(0).toUpperCase()}
-            </Text>
-          </View>
-          <View style={styles.rowText}>
-            <Text style={styles.name} numberOfLines={1}>
-              {user.name || user.username}
-            </Text>
-            <Text style={styles.handle} numberOfLines={1}>
-              @{user.username}
-            </Text>
-          </View>
-        </Pressable>
-      </Link>
+      <Pressable
+        style={styles.rowMain}
+        onPress={() => router.push(`/user/${user.username}`)}
+        accessibilityRole="link"
+        accessibilityLabel={`View ${user.username}'s profile`}
+      >
+        <View style={styles.avatar}>
+          <Text style={styles.avatarText}>
+            {user.username.charAt(0).toUpperCase()}
+          </Text>
+        </View>
+        <View style={styles.names}>
+          <Text style={styles.name}>{user.name || user.username}</Text>
+          <Text style={styles.handle}>@{user.username}</Text>
+        </View>
+      </Pressable>
       {!isMe && (
         <Pressable
           style={[styles.followBtn, following && styles.followingBtn]}
@@ -152,17 +150,19 @@ function UserRow({ user, isMe }: { user: User; isMe: boolean }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#fff" },
-  list: { padding: 12, flexGrow: 1 },
+  container: { flex: 1, backgroundColor: "#f9fafb" },
   row: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: "#f3f4f6",
+    justifyContent: "space-between",
+    backgroundColor: "#fff",
+    borderRadius: 10,
+    padding: 10,
+    marginBottom: 8,
+    borderWidth: 1,
+    borderColor: "#e5e7eb",
   },
-  rowMain: { flex: 1, flexDirection: "row", alignItems: "center", gap: 12 },
+  rowMain: { flexDirection: "row", alignItems: "center", gap: 12, flex: 1 },
   avatar: {
     width: 44,
     height: 44,
@@ -172,14 +172,16 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   avatarText: { fontSize: 18, fontWeight: "800", color: "#15803d" },
-  rowText: { flex: 1 },
-  name: { fontWeight: "700", color: "#111827" },
+  names: { flexShrink: 1 },
+  name: { fontSize: 15, fontWeight: "700", color: "#111827" },
   handle: { color: "#6b7280", fontSize: 13 },
   followBtn: {
+    borderWidth: 1,
+    borderColor: "#15803d",
     backgroundColor: "#15803d",
-    paddingHorizontal: 16,
-    paddingVertical: 7,
     borderRadius: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
   },
   followingBtn: { backgroundColor: "#dcfce7" },
   followText: { color: "#fff", fontWeight: "700", fontSize: 13 },

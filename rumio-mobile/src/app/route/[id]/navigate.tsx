@@ -1,0 +1,324 @@
+import { Ionicons } from "@expo/vector-icons";
+import * as Location from "expo-location";
+import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Alert, Linking, StyleSheet, Text, View } from "react-native";
+import MapView, { Marker, Polyline, type Region } from "react-native-maps";
+
+import { Button, LoadingState } from "@/components/ui";
+import { getRoute, getWaypoints } from "@/lib/api";
+import { formatDistance } from "@/lib/format";
+import {
+  cumulativeDistances,
+  distanceAlong,
+  distanceRemaining,
+  type LatLng,
+  nearestOnPath,
+  nextAhead,
+} from "@/lib/gpx";
+import { notifySuccess, warn } from "@/lib/haptics";
+import { colors, radius, shadows, spacing } from "@/lib/theme";
+
+// GPS fixes worse than this accuracy (m) are ignored, as in the recorder.
+const GPS_ACCURACY_LIMIT_M = 50;
+// How far off the polyline (m) counts as "off route".
+const OFF_ROUTE_THRESHOLD_M = 40;
+// Distance to the end (m) that counts as "arrived".
+const ARRIVAL_M = 25;
+
+type WaypointAlong = { name: string; alongM: number };
+
+export default function NavigateScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const router = useRouter();
+
+  const [coords, setCoords] = useState<LatLng[]>([]);
+  const [waypointPins, setWaypointPins] = useState<
+    { name: string; latitude: number; longitude: number }[]
+  >([]);
+  const [waypointsAlong, setWaypointsAlong] = useState<WaypointAlong[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [denied, setDenied] = useState(false);
+
+  const [offRouteM, setOffRouteM] = useState<number | null>(null);
+  const [remainingM, setRemainingM] = useState<number | null>(null);
+  const [nextWp, setNextWp] = useState<WaypointAlong | null>(null);
+  const [arrived, setArrived] = useState(false);
+
+  const sub = useRef<Location.LocationSubscription | null>(null);
+  const wasOffRoute = useRef(false);
+  const hasArrived = useRef(false);
+  // Recomputed when coords change; read inside the location callback.
+  const pathRef = useRef<LatLng[]>([]);
+  const cumRef = useRef<number[]>([]);
+  const wpRef = useRef<WaypointAlong[]>([]);
+
+  // Load the route geometry + waypoints, then start watching location.
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const route = await getRoute(id);
+        if (!active) return;
+        const path: LatLng[] = route.path.coordinates.map(([lng, lat]) => ({
+          latitude: lat,
+          longitude: lng,
+        }));
+        const cum = cumulativeDistances(path);
+        pathRef.current = path;
+        cumRef.current = cum;
+        setCoords(path);
+
+        const wps = await getWaypoints(id).catch(() => []);
+        if (!active) return;
+        const pins = wps.map((w) => ({
+          name: w.name,
+          latitude: w.point.coordinates[1],
+          longitude: w.point.coordinates[0],
+        }));
+        const along: WaypointAlong[] = pins
+          .map((p) => ({
+            name: p.name,
+            alongM: distanceAlong(
+              path,
+              nearestOnPath({ latitude: p.latitude, longitude: p.longitude }, path),
+              cum,
+            ),
+          }))
+          .sort((a, b) => a.alongM - b.alongM);
+        wpRef.current = along;
+        setWaypointPins(pins);
+        setWaypointsAlong(along);
+      } catch {
+        if (active) setCoords([]);
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [id]);
+
+  // Start the GPS subscription once the path is known.
+  useEffect(() => {
+    if (coords.length === 0) return;
+    let cancelled = false;
+    (async () => {
+      const { status, canAskAgain } =
+        await Location.requestForegroundPermissionsAsync();
+      if (status !== "granted") {
+        if (!canAskAgain) {
+          Alert.alert(
+            "Location is off",
+            "Enable location access for Rumio in Settings to follow a trail.",
+            [
+              { text: "Not now", style: "cancel" },
+              { text: "Open settings", onPress: () => Linking.openSettings() },
+            ],
+          );
+        }
+        if (!cancelled) setDenied(true);
+        return;
+      }
+      const s = await Location.watchPositionAsync(
+        {
+          accuracy: Location.Accuracy.BestForNavigation,
+          distanceInterval: 5,
+          timeInterval: 2000,
+        },
+        (loc) => {
+          if (
+            loc.coords.accuracy != null &&
+            loc.coords.accuracy > GPS_ACCURACY_LIMIT_M
+          ) {
+            return;
+          }
+          const here = {
+            latitude: loc.coords.latitude,
+            longitude: loc.coords.longitude,
+          };
+          const path = pathRef.current;
+          const cum = cumRef.current;
+          const nearest = nearestOnPath(here, path);
+          const along = distanceAlong(path, nearest, cum);
+          const remaining = distanceRemaining(path, nearest, cum);
+          setOffRouteM(nearest.distanceM);
+          setRemainingM(remaining);
+          setNextWp(nextAhead(wpRef.current, along));
+
+          // Edge-triggered off-route alert (fires once on departure).
+          const off = nearest.distanceM > OFF_ROUTE_THRESHOLD_M;
+          if (off && !wasOffRoute.current) warn();
+          if (!off && wasOffRoute.current) notifySuccess();
+          wasOffRoute.current = off;
+
+          // Edge-triggered arrival.
+          if (remaining <= ARRIVAL_M && !hasArrived.current) {
+            hasArrived.current = true;
+            setArrived(true);
+            notifySuccess();
+          }
+        },
+      );
+      if (cancelled) s.remove();
+      else sub.current = s;
+    })();
+    return () => {
+      cancelled = true;
+      sub.current?.remove();
+      sub.current = null;
+    };
+  }, [coords.length]);
+
+  const region = useMemo<Region | undefined>(() => {
+    if (coords.length === 0) return undefined;
+    const lats = coords.map((c) => c.latitude);
+    const lngs = coords.map((c) => c.longitude);
+    const minLat = Math.min(...lats);
+    const maxLat = Math.max(...lats);
+    const minLng = Math.min(...lngs);
+    const maxLng = Math.max(...lngs);
+    return {
+      latitude: (minLat + maxLat) / 2,
+      longitude: (minLng + maxLng) / 2,
+      latitudeDelta: Math.max((maxLat - minLat) * 1.4, 0.01),
+      longitudeDelta: Math.max((maxLng - minLng) * 1.4, 0.01),
+    };
+  }, [coords]);
+
+  if (loading) return <LoadingState />;
+  if (coords.length === 0) {
+    return (
+      <View style={styles.center}>
+        <Text style={styles.muted}>This route has no track to follow.</Text>
+        <Button title="Go back" variant="secondary" onPress={() => router.back()} />
+      </View>
+    );
+  }
+
+  const isOff = offRouteM != null && offRouteM > OFF_ROUTE_THRESHOLD_M;
+  // Distance to the next waypoint = its along-track position minus how far we've come.
+  const total = cumRef.current[cumRef.current.length - 1] ?? 0;
+  const currentAlong = remainingM == null ? 0 : total - remainingM;
+  const distToNextKm = nextWp ? Math.max(0, nextWp.alongM - currentAlong) / 1000 : 0;
+
+  return (
+    <View style={styles.container}>
+      <Stack.Screen options={{ headerShown: false }} />
+      <MapView
+        style={StyleSheet.absoluteFill}
+        initialRegion={region}
+        showsUserLocation
+        followsUserLocation
+      >
+        <Polyline coordinates={coords} strokeColor={colors.mapTrack} strokeWidth={4} />
+        <Marker coordinate={coords[0]} title="Start" pinColor={colors.primary} />
+        <Marker coordinate={coords[coords.length - 1]} title="Finish" />
+        {waypointPins.map((w, i) => (
+          <Marker
+            key={`${w.latitude},${w.longitude},${i}`}
+            coordinate={{ latitude: w.latitude, longitude: w.longitude }}
+            title={w.name}
+            pinColor={colors.waypoint}
+          />
+        ))}
+      </MapView>
+
+      {(isOff || denied) && (
+        <View style={[styles.banner, denied && styles.bannerNeutral]}>
+          <Ionicons
+            name={denied ? "location-outline" : "warning"}
+            size={16}
+            color={colors.white}
+          />
+          <Text style={styles.bannerText}>
+            {denied
+              ? "Location is off — enable it to follow your position."
+              : `Off route — ${Math.round(offRouteM ?? 0)} m from the trail`}
+          </Text>
+        </View>
+      )}
+
+      <View style={styles.hud}>
+        {arrived ? (
+          <Text style={styles.arrived}>You&apos;ve reached the end 🎉</Text>
+        ) : (
+          <View style={styles.metrics}>
+            <Metric
+              label="Remaining"
+              value={remainingM == null ? "—" : formatDistance(remainingM / 1000)}
+            />
+            <Metric
+              label="Off track"
+              value={offRouteM == null ? "—" : `${Math.round(offRouteM)} m`}
+            />
+          </View>
+        )}
+        {nextWp && !arrived && (
+          <Text style={styles.next}>
+            <Ionicons name="flag" size={13} color={colors.waypoint} /> Next:{" "}
+            {nextWp.name}
+            {remainingM != null ? ` · ${formatDistance(distToNextKm)}` : ""}
+          </Text>
+        )}
+        <Button
+          title="Exit navigation"
+          variant="secondary"
+          icon="close"
+          onPress={() => router.back()}
+        />
+      </View>
+    </View>
+  );
+}
+
+function Metric({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.metric}>
+      <Text style={styles.metricLabel}>{label}</Text>
+      <Text style={styles.metricValue}>{value}</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.surface },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: spacing.lg, padding: spacing.xxl },
+  muted: { color: colors.textMuted },
+  banner: {
+    position: "absolute",
+    top: 52,
+    left: spacing.lg,
+    right: spacing.lg,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    backgroundColor: colors.danger,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    borderRadius: radius.md,
+    ...shadows.card,
+  },
+  bannerNeutral: { backgroundColor: colors.textMuted },
+  bannerText: { color: colors.white, fontWeight: "700", flex: 1 },
+  hud: {
+    position: "absolute",
+    bottom: 24,
+    left: spacing.lg,
+    right: spacing.lg,
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.lg,
+    gap: spacing.lg,
+    ...shadows.card,
+  },
+  metrics: { flexDirection: "row", justifyContent: "space-around" },
+  metric: { alignItems: "center" },
+  metricLabel: { fontSize: 12, color: colors.textMuted },
+  metricValue: { fontSize: 22, fontWeight: "800", color: colors.text },
+  next: { color: colors.text, fontWeight: "600" },
+  arrived: { fontSize: 18, fontWeight: "800", color: colors.primary, textAlign: "center" },
+});

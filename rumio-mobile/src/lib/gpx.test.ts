@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
 
-import { buildGpx, haversine, type TrackPoint } from "./gpx";
+import {
+  buildGpx,
+  cumulativeDistances,
+  distanceRemaining,
+  haversine,
+  type LatLng,
+  nearestOnPath,
+  nearestOnSegment,
+  nextAhead,
+  type TrackPoint,
+} from "./gpx";
 
 const points: TrackPoint[] = [
   { latitude: 37.31, longitude: -5.89, altitude: 50, timestamp: 1700000000000 },
@@ -46,5 +56,79 @@ describe("haversine", () => {
     const d = haversine(points[0], points[1]);
     expect(d).toBeGreaterThan(2000);
     expect(d).toBeLessThan(3500);
+  });
+});
+
+// A straight ~north-south path near the equator (so 1° lng ≈ 1° lat scale).
+const straight: LatLng[] = [
+  { latitude: 0, longitude: 0 },
+  { latitude: 0.01, longitude: 0 },
+  { latitude: 0.02, longitude: 0 },
+];
+
+describe("nearestOnSegment", () => {
+  it("finds the perpendicular foot on a segment", () => {
+    const a = { latitude: 0, longitude: 0 };
+    const b = { latitude: 0.02, longitude: 0 };
+    // Point beside the midpoint — foot should be at the midpoint.
+    const r = nearestOnSegment({ latitude: 0.01, longitude: 0.001 }, a, b);
+    expect(r.t).toBeCloseTo(0.5, 2);
+    expect(r.point.latitude).toBeCloseTo(0.01, 4);
+    expect(r.distanceM).toBeGreaterThan(0);
+  });
+
+  it("clamps to the endpoints when the projection falls outside", () => {
+    const a = { latitude: 0, longitude: 0 };
+    const b = { latitude: 0.02, longitude: 0 };
+    expect(nearestOnSegment({ latitude: -0.05, longitude: 0 }, a, b).t).toBe(0);
+    expect(nearestOnSegment({ latitude: 0.5, longitude: 0 }, a, b).t).toBe(1);
+  });
+});
+
+describe("nearestOnPath", () => {
+  it("off-route distance equals the lateral offset", () => {
+    const offset = { latitude: 0.01, longitude: 0.001 };
+    const r = nearestOnPath(offset, straight);
+    const expected = haversine(offset, { latitude: 0.01, longitude: 0 });
+    expect(r.distanceM).toBeCloseTo(expected, 1);
+  });
+
+  it("a point on the track has ~zero distance", () => {
+    const r = nearestOnPath({ latitude: 0.015, longitude: 0 }, straight);
+    expect(r.distanceM).toBeLessThan(1);
+  });
+});
+
+describe("cumulativeDistances", () => {
+  it("last element equals the total path length", () => {
+    const cum = cumulativeDistances(straight);
+    const total =
+      haversine(straight[0], straight[1]) + haversine(straight[1], straight[2]);
+    expect(cum[0]).toBe(0);
+    expect(cum[cum.length - 1]).toBeCloseTo(total, 5);
+  });
+});
+
+describe("distanceRemaining", () => {
+  const cum = cumulativeDistances(straight);
+  const total = cum[cum.length - 1];
+
+  it("equals the total length at the start", () => {
+    const r = nearestOnPath({ latitude: 0, longitude: 0 }, straight);
+    expect(distanceRemaining(straight, r, cum)).toBeCloseTo(total, 1);
+  });
+
+  it("is ~zero at the end", () => {
+    const r = nearestOnPath({ latitude: 0.02, longitude: 0 }, straight);
+    expect(distanceRemaining(straight, r, cum)).toBeLessThan(1);
+  });
+});
+
+describe("nextAhead", () => {
+  it("returns the first item at or ahead of the position", () => {
+    const wps = [{ alongM: 100 }, { alongM: 500 }, { alongM: 900 }];
+    expect(nextAhead(wps, 300)?.alongM).toBe(500);
+    expect(nextAhead(wps, 100)?.alongM).toBe(100);
+    expect(nextAhead(wps, 950)).toBeNull();
   });
 });

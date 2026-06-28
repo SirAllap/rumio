@@ -16,3 +16,9 @@ export function notifySuccess(): void {
     () => {},
   );
 }
+
+export function warn(): void {
+  Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(
+    () => {},
+  );
+}

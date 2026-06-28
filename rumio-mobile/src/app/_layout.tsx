@@ -13,6 +13,7 @@ export default function RootLayout() {
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="route/[id]" options={{ title: "Route" }} />
           <Stack.Screen name="route/[id]/edit" options={{ title: "Edit route" }} />
+          <Stack.Screen name="route/[id]/navigate" options={{ headerShown: false }} />
           <Stack.Screen name="collection/[id]" options={{ title: "List" }} />
           <Stack.Screen name="settings" options={{ title: "Settings" }} />
           <Stack.Screen name="saved" options={{ title: "Saved routes" }} />

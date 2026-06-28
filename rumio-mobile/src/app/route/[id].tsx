@@ -37,6 +37,7 @@ import { useAuth } from "@/lib/auth";
 import { API_URL, WEB_URL } from "@/lib/config";
 import { notifySuccess, tapLight } from "@/lib/haptics";
 import { formatDistance, formatDuration, formatElevation } from "@/lib/format";
+import { Button } from "@/components/ui";
 import { AddToListModal } from "@/components/AddToListModal";
 import { ElevationProfile } from "@/components/ElevationProfile";
 import { NearbyRoutes } from "@/components/NearbyRoutes";
@@ -292,6 +293,17 @@ export default function RouteDetailScreen() {
         >
           <Text style={styles.author}>by {route.user}</Text>
         </Pressable>
+
+        {coords.length > 1 && (
+          <Button
+            title="Follow this trail"
+            icon="navigate"
+            size="lg"
+            fullWidth
+            onPress={() => router.push(`/route/${id}/navigate`)}
+            style={styles.followCta}
+          />
+        )}
 
         <View style={styles.actionRow}>
           <Pressable
@@ -599,6 +611,7 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
   },
   exportText: { color: "#15803d", fontWeight: "600" },
+  followCta: { marginTop: 14 },
   actionRow: { flexDirection: "row", gap: 10, marginTop: 8 },
   likeBtn: {
     flexDirection: "row",

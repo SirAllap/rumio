@@ -1,24 +1,18 @@
-import { Image } from "expo-image";
-import { useRouter } from "expo-router";
+import { useRouter, useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState } from "react";
-import { useFocusEffect } from "expo-router";
-import {
-  ActivityIndicator,
-  FlatList,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { BadgeShelf } from "@/components/BadgeShelf";
 import { CollectionsRow } from "@/components/CollectionsRow";
 import { ProfileStats } from "@/components/ProfileStats";
 import { ProfileTabs, type ProfileTab } from "@/components/ProfileTabs";
 import { RouteCard } from "@/components/RouteCard";
+import { Avatar, Button, LoadingState } from "@/components/ui";
 import { getUserCompleted, getUserRoutes } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { colors, spacing } from "@/lib/theme";
 import type { RouteListItem } from "@/lib/types";
+import { FlatList } from "react-native";
 
 export default function ProfileScreen() {
   const { user, loading, logout } = useAuth();
@@ -69,9 +63,7 @@ export default function ProfileScreen() {
     return (
       <View style={styles.center}>
         <Text style={styles.gateText}>Log in to see your profile and routes.</Text>
-        <Pressable style={styles.primaryBtn} onPress={() => router.push("/login")}>
-          <Text style={styles.primaryBtnText}>Log in</Text>
-        </Pressable>
+        <Button title="Log in" onPress={() => router.push("/login")} />
         <Pressable onPress={() => router.push("/register")}>
           <Text style={styles.link}>Create an account</Text>
         </Pressable>
@@ -85,25 +77,15 @@ export default function ProfileScreen() {
       data={routes}
       keyExtractor={(r) => String(r.id)}
       renderItem={({ item }) => <RouteCard route={item} />}
-      contentContainerStyle={{ padding: 12 }}
+      contentContainerStyle={{ padding: spacing.lg }}
       onEndReachedThreshold={0.5}
       onEndReached={() => {
         if (user && hasNext && !loadingMore) load(page + 1, user.username, tab);
       }}
-      ListFooterComponent={
-        loadingMore ? (
-          <ActivityIndicator style={{ marginVertical: 16 }} color="#15803d" />
-        ) : null
-      }
+      ListFooterComponent={loadingMore ? <LoadingState fill={false} /> : null}
       ListHeaderComponent={
         <View style={styles.header}>
-          <View style={styles.avatar}>
-            {user.avatar ? (
-              <Image source={{ uri: user.avatar }} style={styles.avatarImg} contentFit="cover" />
-            ) : (
-              <Text style={styles.avatarText}>{user.username.charAt(0).toUpperCase()}</Text>
-            )}
-          </View>
+          <Avatar uri={user.avatar} name={user.username} size={72} />
           <Text style={styles.name}>{user.name || user.username}</Text>
           <Text style={styles.handle}>@{user.username}</Text>
           <View style={styles.counts}>
@@ -158,44 +140,26 @@ export default function ProfileScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#f9fafb" },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12, padding: 24 },
-  gateText: { color: "#4b5563", fontSize: 16, textAlign: "center" },
-  header: { alignItems: "center", gap: 4, paddingVertical: 16 },
-  avatar: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: "#dcfce7",
-    alignItems: "center",
-    justifyContent: "center",
-    overflow: "hidden",
-  },
-  avatarImg: { width: "100%", height: "100%" },
-  avatarText: { fontSize: 28, fontWeight: "800", color: "#15803d" },
-  name: { fontSize: 20, fontWeight: "800", color: "#111827", marginTop: 6 },
-  handle: { color: "#6b7280" },
-  counts: { flexDirection: "row", gap: 16, marginTop: 6 },
-  count: { color: "#4b5563", fontSize: 13 },
-  countLink: { color: "#15803d", fontWeight: "600" },
-  headerActions: { flexDirection: "row", gap: 16, marginTop: 12, alignItems: "center" },
+  container: { flex: 1, backgroundColor: colors.bg },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: spacing.lg, padding: spacing.xxl },
+  gateText: { color: colors.textMuted, fontSize: 16, textAlign: "center" },
+  header: { alignItems: "center", gap: spacing.xs, paddingVertical: spacing.xl },
+  name: { fontSize: 20, fontWeight: "800", color: colors.text, marginTop: spacing.sm },
+  handle: { color: colors.textFaint },
+  counts: { flexDirection: "row", gap: spacing.xl, marginTop: spacing.sm },
+  count: { color: colors.textMuted, fontSize: 13 },
+  countLink: { color: colors.primary, fontWeight: "600" },
+  headerActions: { flexDirection: "row", gap: spacing.xl, marginTop: spacing.lg, alignItems: "center" },
   editBtn: {
     borderWidth: 1,
-    borderColor: "#15803d",
+    borderColor: colors.primary,
     borderRadius: 8,
     paddingHorizontal: 14,
     paddingVertical: 6,
   },
-  editText: { color: "#15803d", fontWeight: "600" },
+  editText: { color: colors.primary, fontWeight: "600" },
   logout: {},
-  logoutText: { color: "#dc2626", fontWeight: "600" },
-  primaryBtn: {
-    backgroundColor: "#15803d",
-    paddingVertical: 12,
-    paddingHorizontal: 24,
-    borderRadius: 10,
-  },
-  primaryBtnText: { color: "#fff", fontWeight: "700", fontSize: 16 },
-  link: { color: "#15803d", fontWeight: "600" },
-  empty: { textAlign: "center", color: "#6b7280", marginTop: 20 },
+  logoutText: { color: colors.danger, fontWeight: "600" },
+  link: { color: colors.primary, fontWeight: "600" },
+  empty: { textAlign: "center", color: colors.textFaint, marginTop: spacing.xl },
 });

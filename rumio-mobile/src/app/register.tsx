@@ -1,16 +1,11 @@
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import {
-  ActivityIndicator,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 
+import { Button, Input } from "@/components/ui";
 import { errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { colors, spacing } from "@/lib/theme";
 
 export default function RegisterScreen() {
   const { register } = useAuth();
@@ -41,35 +36,17 @@ export default function RegisterScreen() {
 
   return (
     <View style={styles.container}>
-      <TextInput style={styles.input} placeholder="Username" autoCapitalize="none" value={form.username} onChangeText={set("username")} />
-      <TextInput style={styles.input} placeholder="Name (optional)" value={form.name} onChangeText={set("name")} />
-      <TextInput style={styles.input} placeholder="Email" autoCapitalize="none" keyboardType="email-address" value={form.email} onChangeText={set("email")} />
-      <TextInput style={styles.input} placeholder="Password (min 8 chars)" secureTextEntry value={form.password} onChangeText={set("password")} />
+      <Input placeholder="Username" autoCapitalize="none" value={form.username} onChangeText={set("username")} />
+      <Input placeholder="Name (optional)" value={form.name} onChangeText={set("name")} />
+      <Input placeholder="Email" autoCapitalize="none" keyboardType="email-address" value={form.email} onChangeText={set("email")} />
+      <Input placeholder="Password (min 8 chars)" secureTextEntry value={form.password} onChangeText={set("password")} />
       {error && <Text style={styles.error}>{error}</Text>}
-      <Pressable style={styles.btn} onPress={submit} disabled={pending}>
-        {pending ? <ActivityIndicator color="#fff" /> : <Text style={styles.btnText}>Sign up</Text>}
-      </Pressable>
+      <Button title="Sign up" onPress={submit} loading={pending} size="lg" fullWidth />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, padding: 20, gap: 12, backgroundColor: "#fff" },
-  input: {
-    height: 48,
-    borderWidth: 1,
-    borderColor: "#e5e7eb",
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    fontSize: 15,
-  },
-  btn: {
-    backgroundColor: "#15803d",
-    height: 48,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  btnText: { color: "#fff", fontWeight: "700", fontSize: 16 },
-  error: { color: "#dc2626" },
+  container: { flex: 1, padding: 20, gap: spacing.lg, backgroundColor: colors.surface },
+  error: { color: colors.danger },
 });

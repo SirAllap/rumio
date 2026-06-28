@@ -1,16 +1,11 @@
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  ActivityIndicator,
-  FlatList,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 
+import { Avatar, LoadingState } from "@/components/ui";
 import { followUser, getFollowers, getFollowing, unfollowUser } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { colors, radius, spacing } from "@/lib/theme";
 import type { User } from "@/lib/types";
 
 export default function ConnectionsScreen() {
@@ -55,7 +50,7 @@ export default function ConnectionsScreen() {
     load(1);
   }, [load]);
 
-  if (loading) return <ActivityIndicator style={{ flex: 1 }} color="#15803d" />;
+  if (loading) return <LoadingState />;
 
   return (
     <View style={styles.container}>
@@ -71,11 +66,7 @@ export default function ConnectionsScreen() {
         renderItem={({ item }) => (
           <UserRow user={item} isMe={me?.username === item.username} canFollow={!!me} />
         )}
-        ListFooterComponent={
-          loadingMore ? (
-            <ActivityIndicator style={{ marginVertical: 16 }} color="#15803d" />
-          ) : null
-        }
+        ListFooterComponent={loadingMore ? <LoadingState fill={false} /> : null}
         ListEmptyComponent={
           <Text style={styles.empty}>
             {mode === "following" ? "Not following anyone yet." : "No followers yet."}
@@ -120,11 +111,7 @@ function UserRow({
         accessibilityRole="link"
         accessibilityLabel={`View ${user.username}'s profile`}
       >
-        <View style={styles.avatar}>
-          <Text style={styles.avatarText}>
-            {user.username.charAt(0).toUpperCase()}
-          </Text>
-        </View>
+        <Avatar uri={user.avatar} name={user.username} size={44} />
         <View style={styles.names}>
           <Text style={styles.name}>{user.name || user.username}</Text>
           <Text style={styles.handle}>@{user.username}</Text>
@@ -150,41 +137,32 @@ function UserRow({
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#f9fafb" },
+  container: { flex: 1, backgroundColor: colors.bg },
   row: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: "#fff",
-    borderRadius: 10,
-    padding: 10,
-    marginBottom: 8,
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    padding: spacing.md,
+    marginBottom: spacing.md,
     borderWidth: 1,
-    borderColor: "#e5e7eb",
+    borderColor: colors.border,
   },
-  rowMain: { flexDirection: "row", alignItems: "center", gap: 12, flex: 1 },
-  avatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: "#dcfce7",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  avatarText: { fontSize: 18, fontWeight: "800", color: "#15803d" },
+  rowMain: { flexDirection: "row", alignItems: "center", gap: spacing.lg, flex: 1 },
   names: { flexShrink: 1 },
-  name: { fontSize: 15, fontWeight: "700", color: "#111827" },
-  handle: { color: "#6b7280", fontSize: 13 },
+  name: { fontSize: 15, fontWeight: "700", color: colors.text },
+  handle: { color: colors.textMuted, fontSize: 13 },
   followBtn: {
     borderWidth: 1,
-    borderColor: "#15803d",
-    backgroundColor: "#15803d",
-    borderRadius: 8,
+    borderColor: colors.primary,
+    backgroundColor: colors.primary,
+    borderRadius: radius.sm,
     paddingHorizontal: 14,
-    paddingVertical: 6,
+    paddingVertical: spacing.sm,
   },
-  followingBtn: { backgroundColor: "#dcfce7" },
-  followText: { color: "#fff", fontWeight: "700", fontSize: 13 },
-  followingText: { color: "#15803d" },
-  empty: { textAlign: "center", color: "#6b7280", marginTop: 40 },
+  followingBtn: { backgroundColor: colors.primarySurface },
+  followText: { color: colors.white, fontWeight: "700", fontSize: 13 },
+  followingText: { color: colors.primary },
+  empty: { textAlign: "center", color: colors.textMuted, marginTop: 40 },
 });

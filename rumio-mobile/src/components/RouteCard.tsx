@@ -3,8 +3,10 @@ import { Image } from "expo-image";
 import { Link } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
+import { Badge } from "@/components/ui";
 import { StarsDisplay } from "@/components/Stars";
 import { formatDistance, formatDuration, formatElevation } from "@/lib/format";
+import { colors, radius, shadows, spacing } from "@/lib/theme";
 import { DIFFICULTY_LABELS, type RouteListItem } from "@/lib/types";
 
 export function RouteCard({ route }: { route: RouteListItem }) {
@@ -21,13 +23,11 @@ export function RouteCard({ route }: { route: RouteListItem }) {
           {route.thumbnail ? (
             <Image source={{ uri: route.thumbnail }} style={styles.thumbImg} contentFit="cover" />
           ) : (
-            <Ionicons name="map-outline" size={36} color="#9ca3af" />
+            <Ionicons name="map-outline" size={36} color={colors.icon} />
           )}
         </View>
         <View style={styles.body}>
-          <View style={styles.badges}>
-            <Text style={styles.badge}>{DIFFICULTY_LABELS[route.difficulty] ?? route.difficulty}</Text>
-          </View>
+          <Badge label={DIFFICULTY_LABELS[route.difficulty] ?? route.difficulty} />
           <Text style={styles.title} numberOfLines={1}>
             {route.title}
           </Text>
@@ -56,35 +56,25 @@ export function RouteCard({ route }: { route: RouteListItem }) {
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: "#fff",
-    borderRadius: 12,
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
     borderWidth: 1,
-    borderColor: "#e5e7eb",
+    borderColor: colors.border,
     overflow: "hidden",
-    marginBottom: 12,
+    marginBottom: spacing.lg,
+    ...shadows.card,
   },
   thumb: {
     height: 140,
-    backgroundColor: "#f1f5f0",
+    backgroundColor: colors.thumb,
     alignItems: "center",
     justifyContent: "center",
   },
   thumbImg: { width: "100%", height: "100%" },
-  body: { padding: 12, gap: 4 },
-  badges: { flexDirection: "row" },
-  badge: {
-    fontSize: 11,
-    fontWeight: "600",
-    color: "#15803d",
-    backgroundColor: "#dcfce7",
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 999,
-    overflow: "hidden",
-  },
-  title: { fontSize: 16, fontWeight: "700", color: "#111827" },
-  author: { fontSize: 12, color: "#6b7280" },
-  authorRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
-  stats: { flexDirection: "row", gap: 14, marginTop: 4 },
-  stat: { fontSize: 13, color: "#4b5563" },
+  body: { padding: spacing.lg, gap: spacing.xs },
+  title: { fontSize: 16, fontWeight: "700", color: colors.text },
+  author: { fontSize: 12, color: colors.textMuted },
+  authorRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.md },
+  stats: { flexDirection: "row", gap: 14, marginTop: spacing.xs },
+  stat: { fontSize: 13, color: colors.textMuted },
 });

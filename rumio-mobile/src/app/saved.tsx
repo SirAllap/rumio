@@ -1,16 +1,12 @@
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import {
-  ActivityIndicator,
-  FlatList,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { FlatList, StyleSheet, Text } from "react-native";
 
 import { RouteCard } from "@/components/RouteCard";
+import { LoadingState } from "@/components/ui";
 import { getSaved } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { colors, spacing } from "@/lib/theme";
 import type { RouteListItem } from "@/lib/types";
 
 export default function SavedScreen() {
@@ -48,7 +44,7 @@ export default function SavedScreen() {
   }, [authLoading, user, load, router]);
 
   if (authLoading || !user) return null;
-  if (loading) return <ActivityIndicator style={{ flex: 1 }} color="#15803d" />;
+  if (loading) return <LoadingState />;
 
   return (
     <FlatList
@@ -56,16 +52,12 @@ export default function SavedScreen() {
       data={routes}
       keyExtractor={(r) => String(r.id)}
       renderItem={({ item }) => <RouteCard route={item} />}
-      contentContainerStyle={{ padding: 12 }}
+      contentContainerStyle={{ padding: spacing.lg }}
       onEndReached={() => {
         if (hasNext && !loadingMore) load(page + 1);
       }}
       onEndReachedThreshold={0.5}
-      ListFooterComponent={
-        loadingMore ? (
-          <ActivityIndicator style={{ marginVertical: 16 }} color="#15803d" />
-        ) : null
-      }
+      ListFooterComponent={loadingMore ? <LoadingState fill={false} /> : null}
       ListEmptyComponent={
         <Text style={styles.empty}>You haven&apos;t saved any routes yet.</Text>
       }
@@ -74,6 +66,6 @@ export default function SavedScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#f9fafb" },
-  empty: { textAlign: "center", color: "#6b7280", marginTop: 40 },
+  container: { flex: 1, backgroundColor: colors.bg },
+  empty: { textAlign: "center", color: colors.textMuted, marginTop: 40 },
 });

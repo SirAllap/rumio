@@ -12,6 +12,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from apps.routes.models import Route
 from apps.routes.serializers import RouteListSerializer
 from apps.social.models import Completion, Follow
+from core.badges import compute_badges
 
 from .serializers import (
     ChangePasswordSerializer,
@@ -134,6 +135,38 @@ class UserStatsView(APIView):
                 "total_distance_km": round(totals["total_distance_km"] or 0, 1),
                 "total_elevation_m": int(totals["total_elevation_m"] or 0),
                 "by_activity": by_activity,
+            }
+        )
+
+
+class UserBadgesView(APIView):
+    """Achievement badges earned (and in-progress) for a user."""
+
+    permission_classes = [AllowAny]
+
+    def get(self, request, username):
+        user = get_object_or_404(User, username=username)
+        completions = Completion.objects.filter(user=user)
+        totals = completions.aggregate(
+            routes_completed=Count("route", distinct=True),
+            total_distance_km=Sum("route__distance_km"),
+            total_elevation_m=Sum("route__elevation_gain_m"),
+            activity_types=Count("route__activity_type", distinct=True),
+        )
+        stats = {
+            "routes_completed": totals["routes_completed"] or 0,
+            "total_distance_km": round(totals["total_distance_km"] or 0, 1),
+            "total_elevation_m": int(totals["total_elevation_m"] or 0),
+            "activity_types": totals["activity_types"] or 0,
+            "routes_created": Route.objects.filter(user=user).count(),
+            "followers": Follow.objects.filter(following=user).count(),
+        }
+        badges = compute_badges(stats)
+        return Response(
+            {
+                "earned_count": sum(1 for b in badges if b["earned"]),
+                "total_count": len(badges),
+                "badges": badges,
             }
         )
 

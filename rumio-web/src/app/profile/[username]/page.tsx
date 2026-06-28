@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { FollowButton } from "@/components/social/FollowButton";
+import { BadgeShelf } from "@/components/profile/BadgeShelf";
 import { ProfileRouteTabs } from "@/components/profile/ProfileRouteTabs";
 import { ProfileStats } from "@/components/profile/ProfileStats";
 import { ApiError, getUser } from "@/lib/api";
@@ -72,6 +73,7 @@ export default async function ProfilePage({
       {user.bio && <p className="mb-6 max-w-2xl text-sm">{user.bio}</p>}
 
       <ProfileStats username={user.username} />
+      <BadgeShelf username={user.username} />
       <ProfileRouteTabs username={user.username} />
     </div>
   );

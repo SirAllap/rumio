@@ -13,6 +13,7 @@ import type {
   RouteFilters,
   RouteListItem,
   User,
+  UserBadges,
   UserStats,
 } from "./types";
 
@@ -311,6 +312,9 @@ export const getUserRoutes = (username: string, page = 1) =>
 
 export const getUserStats = (username: string) =>
   apiFetch<UserStats>(`/api/users/${username}/stats/`);
+
+export const getUserBadges = (username: string) =>
+  apiFetch<UserBadges>(`/api/users/${username}/badges/`);
 
 export const getUserCompleted = (username: string, page = 1) =>
   apiFetch<Paginated<RouteListItem>>(

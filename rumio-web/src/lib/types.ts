@@ -109,6 +109,22 @@ export interface RouteDetail extends RouteListItem {
   is_saved: boolean;
 }
 
+export interface Badge {
+  slug: string;
+  name: string;
+  icon: string;
+  description: string;
+  earned: boolean;
+  progress: number;
+  target: number;
+}
+
+export interface UserBadges {
+  earned_count: number;
+  total_count: number;
+  badges: Badge[];
+}
+
 export interface UserStats {
   routes_created: number;
   routes_completed: number;

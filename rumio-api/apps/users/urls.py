@@ -4,6 +4,7 @@ from .views import (
     FollowersListView,
     FollowingListView,
     FollowView,
+    UserBadgesView,
     UserCompletedView,
     UserDetailView,
     UserRoutesView,
@@ -14,6 +15,7 @@ urlpatterns = [
     path("<str:username>/", UserDetailView.as_view(), name="user-detail"),
     path("<str:username>/routes/", UserRoutesView.as_view(), name="user-routes"),
     path("<str:username>/stats/", UserStatsView.as_view(), name="user-stats"),
+    path("<str:username>/badges/", UserBadgesView.as_view(), name="user-badges"),
     path(
         "<str:username>/completed/",
         UserCompletedView.as_view(),

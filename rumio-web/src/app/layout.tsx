@@ -48,8 +48,14 @@ export default function RootLayout({
         <AuthProvider>
           <ServiceWorkerRegister />
           <Navbar />
-          {/* Pad the bottom on mobile so content clears the fixed tab bar. */}
-          <main className="min-h-[calc(100vh-3.5rem)] pb-16 md:pb-0">{children}</main>
+          {/* Pad the bottom on mobile so content clears the fixed tab bar.
+              overflow-x-clip is a safety net: a stray too-wide child (e.g. a
+              horizontally-scrolling strip) can never stretch the page past the
+              viewport and break the layout. `clip` (not `hidden`) avoids
+              creating a scroll container, so sticky/fixed children still work. */}
+          <main className="min-h-[calc(100vh-3.5rem)] overflow-x-clip pb-16 md:pb-0">
+            {children}
+          </main>
           <BottomNav />
         </AuthProvider>
       </body>

@@ -168,7 +168,7 @@ export default async function RoutePage({
       </header>
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <div className="space-y-6 lg:col-span-2">
+        <div className="min-w-0 space-y-6 lg:col-span-2">
           {/* Hero map */}
           <div className="h-[340px] overflow-hidden rounded-2xl border sm:h-[460px]">
             <RouteMap route={route} />
@@ -219,7 +219,7 @@ export default async function RoutePage({
           </section>
         </div>
 
-        <aside className="space-y-6">
+        <aside className="min-w-0 space-y-6">
           {/* Download CTA card */}
           <div className="rounded-2xl border bg-card p-4">
             <p className="mb-3 text-xs font-bold uppercase tracking-wider text-muted-foreground">

@@ -32,6 +32,44 @@ function meteoResponse(date: string) {
   };
 }
 
+/** A multi-day Open-Meteo-shaped response starting at `startDate`. */
+function meteoResponseMultiDay(startDate: string, days: number) {
+  const time: string[] = [];
+  const dates: string[] = [];
+  const base = Date.parse(`${startDate}T00:00:00Z`);
+  for (let d = 0; d < days; d++) {
+    const iso = new Date(base + d * 86_400_000).toISOString().slice(0, 10);
+    dates.push(iso);
+    for (let h = 0; h < 24; h++) {
+      time.push(`${iso}T${String(h).padStart(2, "0")}:00`);
+    }
+  }
+  const fill = <T,>(v: T) => time.map(() => v);
+  return {
+    timezone: "Europe/Madrid",
+    hourly: {
+      time,
+      temperature_2m: fill(16),
+      apparent_temperature: fill(16),
+      precipitation_probability: fill(5),
+      precipitation: fill(0),
+      windspeed_10m: fill(8),
+      weathercode: fill(0),
+      is_day: time.map((t) => {
+        const h = Number(t.slice(11, 13));
+        return h >= 6 && h < 21 ? 1 : 0;
+      }),
+    },
+    daily: {
+      time: dates,
+      sunrise: dates.map((d) => `${d}T06:30`),
+      sunset: dates.map((d) => `${d}T21:00`),
+      temperature_2m_max: dates.map(() => 20),
+      temperature_2m_min: dates.map(() => 12),
+    },
+  };
+}
+
 describe("TripWeatherPlanner", () => {
   beforeEach(() => {
     window.localStorage.clear();
@@ -59,6 +97,26 @@ describe("TripWeatherPlanner", () => {
     // Best-start suggestion is computed and shown.
     expect(screen.getByText(/Best start today/)).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalled();
+  });
+
+  it("renders a day-by-day breakdown for a multi-day trip", async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      const date = new URL(url, "http://localhost").searchParams.get("date")!;
+      return {
+        ok: true,
+        json: async () => meteoResponseMultiDay(date, 5),
+      } as Response;
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    // A 50-hour trip spans multiple calendar days → day-by-day, not hourly.
+    render(<TripWeatherPlanner lat={41} lng={2} durationMin={3000} />);
+
+    expect(
+      await screen.findByText(/Day by day across the trip/)
+    ).toBeInTheDocument();
+    // Multi-day trips never fall back to the (overflow-prone) hourly strip.
+    expect(screen.queryByText(/hour-by-hour/)).not.toBeInTheDocument();
   });
 
   it("falls back to a cached forecast when the network fails (offline)", async () => {

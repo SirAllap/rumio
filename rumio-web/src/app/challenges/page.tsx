@@ -13,6 +13,18 @@ import { useAuth } from "@/lib/auth";
 import type { Challenge } from "@/lib/types";
 import { ACTIVITY_LABELS, formatApiError } from "@/lib/utils";
 
+function formatChallengeDate(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
+function daysRemaining(endDate: string): string {
+  const end = new Date(endDate);
+  const now = new Date();
+  if (end < now) return "Ended";
+  const days = Math.ceil((end.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+  return `${days} day${days !== 1 ? "s" : ""} left`;
+}
+
 export default function ChallengesPage() {
   const { user } = useAuth();
   const router = useRouter();
@@ -102,7 +114,9 @@ export default function ChallengesPage() {
               <CardContent className="space-y-3">
                 <p className="text-sm text-muted-foreground">{c.description}</p>
                 <p className="text-xs text-muted-foreground">
-                  {c.start_date} → {c.end_date} · {c.participants_count} participants
+                  {formatChallengeDate(c.start_date)} → {formatChallengeDate(c.end_date)}
+                  <span className="ml-2 font-medium">{daysRemaining(c.end_date)}</span>
+                  {" · "}{c.participants_count} participants
                 </p>
                 <Button
                   className="w-full"

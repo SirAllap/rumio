@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { CloudRain } from "lucide-react";
 
@@ -69,7 +70,14 @@ export function ConditionSection({ routeId }: { routeId: number }) {
             {pending ? "Posting…" : "Report condition"}
           </Button>
         </form>
-      ) : null}
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          <Link href="/login" className="text-primary underline">
+            Log in
+          </Link>{" "}
+          to report trail conditions.
+        </p>
+      )}
 
       <ul className="space-y-2">
         {reports.map((r) => (

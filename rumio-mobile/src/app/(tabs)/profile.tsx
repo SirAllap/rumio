@@ -13,14 +13,16 @@ import {
 import { BadgeShelf } from "@/components/BadgeShelf";
 import { CollectionsRow } from "@/components/CollectionsRow";
 import { ProfileStats } from "@/components/ProfileStats";
+import { ProfileTabs, type ProfileTab } from "@/components/ProfileTabs";
 import { RouteCard } from "@/components/RouteCard";
-import { getUserRoutes } from "@/lib/api";
+import { getUserCompleted, getUserRoutes } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type { RouteListItem } from "@/lib/types";
 
 export default function ProfileScreen() {
   const { user, loading, logout } = useAuth();
   const router = useRouter();
+  const [tab, setTab] = useState<ProfileTab>("routes");
   const [routes, setRoutes] = useState<RouteListItem[]>([]);
   const [page, setPage] = useState(1);
   const [hasNext, setHasNext] = useState(false);
@@ -28,11 +30,12 @@ export default function ProfileScreen() {
   const reqId = useRef(0);
 
   const load = useCallback(
-    async (nextPage: number, username: string) => {
+    async (nextPage: number, username: string, which: ProfileTab) => {
       const id = ++reqId.current;
       if (nextPage > 1) setLoadingMore(true);
       try {
-        const d = await getUserRoutes(username, nextPage);
+        const fetcher = which === "completed" ? getUserCompleted : getUserRoutes;
+        const d = await fetcher(username, nextPage);
         if (id !== reqId.current) return;
         setRoutes((prev) => (nextPage === 1 ? d.results : [...prev, ...d.results]));
         setHasNext(Boolean(d.next));
@@ -46,11 +49,18 @@ export default function ProfileScreen() {
     []
   );
 
+  // Re-runs on focus and whenever the active tab changes while focused.
   useFocusEffect(
     useCallback(() => {
-      if (user) load(1, user.username);
-    }, [user, load])
+      if (user) load(1, user.username, tab);
+    }, [user, load, tab])
   );
+
+  function changeTab(next: ProfileTab) {
+    if (next === tab) return;
+    setRoutes([]);
+    setTab(next);
+  }
 
   if (loading) return null;
 
@@ -77,7 +87,7 @@ export default function ProfileScreen() {
       contentContainerStyle={{ padding: 12 }}
       onEndReachedThreshold={0.5}
       onEndReached={() => {
-        if (user && hasNext && !loadingMore) load(page + 1, user.username);
+        if (user && hasNext && !loadingMore) load(page + 1, user.username, tab);
       }}
       ListFooterComponent={
         loadingMore ? (
@@ -93,8 +103,28 @@ export default function ProfileScreen() {
           <Text style={styles.handle}>@{user.username}</Text>
           <View style={styles.counts}>
             <Text style={styles.count}>{user.routes_count} routes</Text>
-            <Text style={styles.count}>{user.followers_count} followers</Text>
-            <Text style={styles.count}>{user.following_count} following</Text>
+            <Pressable
+              onPress={() =>
+                router.push(`/connections?username=${user.username}&mode=followers`)
+              }
+              accessibilityRole="link"
+              accessibilityLabel="View followers"
+            >
+              <Text style={[styles.count, styles.countLink]}>
+                {user.followers_count} followers
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() =>
+                router.push(`/connections?username=${user.username}&mode=following`)
+              }
+              accessibilityRole="link"
+              accessibilityLabel="View following"
+            >
+              <Text style={[styles.count, styles.countLink]}>
+                {user.following_count} following
+              </Text>
+            </Pressable>
           </View>
           <View style={styles.headerActions}>
             <Pressable style={styles.editBtn} onPress={() => router.push("/settings")}>
@@ -110,10 +140,14 @@ export default function ProfileScreen() {
           <ProfileStats username={user.username} />
           <BadgeShelf username={user.username} />
           <CollectionsRow username={user.username} />
-          <Text style={styles.sectionTitle}>My routes</Text>
+          <ProfileTabs tab={tab} onChange={changeTab} />
         </View>
       }
-      ListEmptyComponent={<Text style={styles.empty}>No routes yet.</Text>}
+      ListEmptyComponent={
+        <Text style={styles.empty}>
+          {tab === "completed" ? "No completed routes yet." : "No routes yet."}
+        </Text>
+      }
     />
   );
 }
@@ -136,6 +170,7 @@ const styles = StyleSheet.create({
   handle: { color: "#6b7280" },
   counts: { flexDirection: "row", gap: 16, marginTop: 6 },
   count: { color: "#4b5563", fontSize: 13 },
+  countLink: { color: "#15803d", fontWeight: "600" },
   headerActions: { flexDirection: "row", gap: 16, marginTop: 12, alignItems: "center" },
   editBtn: {
     borderWidth: 1,
@@ -147,13 +182,6 @@ const styles = StyleSheet.create({
   editText: { color: "#15803d", fontWeight: "600" },
   logout: {},
   logoutText: { color: "#dc2626", fontWeight: "600" },
-  sectionTitle: {
-    alignSelf: "flex-start",
-    fontSize: 16,
-    fontWeight: "700",
-    marginTop: 16,
-    color: "#111827",
-  },
   primaryBtn: {
     backgroundColor: "#15803d",
     paddingVertical: 12,

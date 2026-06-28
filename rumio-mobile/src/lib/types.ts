@@ -246,6 +246,18 @@ export const ROUTE_TYPE_LABELS: Record<string, string> = {
   point_to_point: "Point to point",
 };
 
+// Sort options, mirroring the web Explore page. The `value`s are the exact
+// `ordering` keys the API whitelists (apps/routes/views.py:_ORDERING).
+export const ROUTE_ORDERING: { value: string; label: string }[] = [
+  { value: "recent", label: "Newest" },
+  { value: "rating", label: "Top rated" },
+  { value: "popular", label: "Most liked" },
+  { value: "distance", label: "Shortest" },
+  { value: "-distance", label: "Longest" },
+  { value: "elevation", label: "Most elevation" },
+  { value: "oldest", label: "Oldest" },
+];
+
 export const DIFFICULTY_LABELS: Record<string, string> = {
   easy: "Easy",
   moderate: "Moderate",

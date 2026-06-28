@@ -375,6 +375,18 @@ export const getUserCompleted = (username: string, page = 1) =>
     `/api/users/${username}/completed/?page=${page}`,
   );
 
+// Auth attached so each listed user's is_following reflects the viewer (works
+// anonymously too).
+export const getFollowers = (username: string, page = 1) =>
+  apiFetch<Paginated<User>>(`/api/users/${username}/followers/?page=${page}`, {
+    auth: true,
+  });
+
+export const getFollowing = (username: string, page = 1) =>
+  apiFetch<Paginated<User>>(`/api/users/${username}/following/?page=${page}`, {
+    auth: true,
+  });
+
 export const completeRoute = (id: number, note = "") =>
   apiFetch<void>(`/api/routes/${id}/complete/`, {
     method: "POST",

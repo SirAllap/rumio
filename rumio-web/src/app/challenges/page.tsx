@@ -7,6 +7,7 @@ import { Trophy } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { joinChallenge, listChallenges } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type { Challenge } from "@/lib/types";
@@ -62,7 +63,25 @@ export default function ChallengesPage() {
       {error && <p className="mb-4 text-sm text-destructive">{error}</p>}
 
       {loading ? (
-        <p className="text-muted-foreground">Loading…</p>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+          {Array.from({ length: 3 }).map((_, i) => (
+            <Card key={i}>
+              <CardHeader>
+                <Skeleton className="h-6 w-2/3" />
+                <div className="flex gap-2">
+                  <Skeleton className="h-5 w-20 rounded-full" />
+                  <Skeleton className="h-5 w-16 rounded-full" />
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <Skeleton className="h-4 w-full" />
+                <Skeleton className="h-4 w-5/6" />
+                <Skeleton className="h-3 w-1/2" />
+                <Skeleton className="h-10 w-full" />
+              </CardContent>
+            </Card>
+          ))}
+        </div>
       ) : challenges.length === 0 ? (
         <p className="text-muted-foreground">No challenges right now. Check back soon.</p>
       ) : (

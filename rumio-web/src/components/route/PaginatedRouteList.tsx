@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { RouteCard } from "@/components/route/RouteCard";
+import { RouteCardGridSkeleton } from "@/components/route/RouteCardSkeleton";
 import { Button } from "@/components/ui/button";
 import type { Paginated, RouteListItem } from "@/lib/types";
 
@@ -45,7 +46,7 @@ export function PaginatedRouteList({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  if (loading) return <p className="text-muted-foreground">Loading…</p>;
+  if (loading) return <RouteCardGridSkeleton />;
   if (routes.length === 0)
     return <p className="text-muted-foreground">{emptyText}</p>;
 

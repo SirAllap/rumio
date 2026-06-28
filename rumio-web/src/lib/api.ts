@@ -257,6 +257,9 @@ export const uncompleteRoute = (id: number) =>
 export const gpxDownloadUrl = (id: number | string) =>
   `${API_URL}/api/routes/${id}/gpx/`;
 
+export const kmlDownloadUrl = (id: number | string) =>
+  `${API_URL}/api/routes/${id}/kml/`;
+
 // --- Users ---
 export const getUser = (username: string) =>
   apiFetch<User>(`/api/users/${username}/`);

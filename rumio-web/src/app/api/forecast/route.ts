@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { forecastUrl } from "@/lib/weather";
+import { forecastUrl, tripDateRange } from "@/lib/weather";
 
 // Same-origin proxy for Open-Meteo's hourly forecast. The trip planner runs in
 // the browser, where the app's CSP `connect-src` is intentionally limited to
@@ -15,6 +15,7 @@ export async function GET(request: Request): Promise<NextResponse> {
   const lat = Number(searchParams.get("lat"));
   const lng = Number(searchParams.get("lng"));
   const date = searchParams.get("date") ?? "";
+  const durationMin = Number(searchParams.get("duration")) || 0;
 
   if (
     !Number.isFinite(lat) ||
@@ -28,10 +29,18 @@ export async function GET(request: Request): Promise<NextResponse> {
     return NextResponse.json({ error: "Invalid parameters" }, { status: 400 });
   }
 
+  // Span the whole trip, not just the start day, clamped to today's forecast
+  // horizon so a far-future long trip doesn't ask for data Open-Meteo lacks.
+  const now = new Date();
+  const todayIso = `${now.getUTCFullYear()}-${String(
+    now.getUTCMonth() + 1
+  ).padStart(2, "0")}-${String(now.getUTCDate()).padStart(2, "0")}`;
+  const { startDate, endDate } = tripDateRange(date, durationMin, todayIso);
+
   try {
     // Cache upstream responses briefly: forecasts don't move minute-to-minute
     // and this shields Open-Meteo from repeated planner tweaks.
-    const upstream = await fetch(forecastUrl(lat, lng, date), {
+    const upstream = await fetch(forecastUrl(lat, lng, startDate, endDate), {
       next: { revalidate: 1800 },
     });
     if (!upstream.ok) {

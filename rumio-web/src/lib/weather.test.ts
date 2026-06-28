@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  addDaysIso,
   buildRecommendations,
+  FORECAST_HORIZON_DAYS,
   hasHighVariation,
   hourPenalty,
   isWetCode,
@@ -11,6 +13,7 @@ import {
   sliceWindow,
   suggestBestStart,
   summarizeWindow,
+  tripDateRange,
   weatherEmoji,
   type HourlyPoint,
   type TripForecast,
@@ -82,6 +85,47 @@ describe("parseLocal", () => {
 describe("localTimeLabel", () => {
   it("extracts HH:MM", () => {
     expect(localTimeLabel("2026-06-29T08:15")).toBe("08:15");
+  });
+});
+
+describe("addDaysIso", () => {
+  it("adds and subtracts whole days, rolling months/years", () => {
+    expect(addDaysIso("2026-06-29", 1)).toBe("2026-06-30");
+    expect(addDaysIso("2026-06-29", 2)).toBe("2026-07-01");
+    expect(addDaysIso("2026-01-01", -1)).toBe("2025-12-31");
+    expect(addDaysIso("2026-06-29T09:00", 1)).toBe("2026-06-30");
+  });
+});
+
+describe("tripDateRange", () => {
+  const today = "2026-06-28";
+
+  it("keeps a short same-day trip within a day of slack", () => {
+    // 3h trip → ceil((1 day + 0.125 day)) = 2 days, so a late start that
+    // spills past midnight (and the best-start scan) still has data.
+    const { startDate, endDate } = tripDateRange("2026-06-29", 180, today);
+    expect(startDate).toBe("2026-06-29");
+    expect(endDate).toBe("2026-07-01");
+  });
+
+  it("spans the full duration of a multi-day trip (plus a day of slack)", () => {
+    // 131h35m ≈ 5.48 days → ceil(1 + 5.48) = 7 extra days.
+    const { startDate, endDate } = tripDateRange("2026-06-29", 7895, today);
+    expect(startDate).toBe("2026-06-29");
+    expect(endDate).toBe("2026-07-06");
+  });
+
+  it("clamps the end to Open-Meteo's forecast horizon", () => {
+    // A long trip far in the future can't exceed what the API serves.
+    const horizon = addDaysIso(today, FORECAST_HORIZON_DAYS);
+    const { endDate } = tripDateRange("2026-07-10", 7895, today);
+    expect(endDate).toBe(horizon);
+  });
+
+  it("never returns an end before the start", () => {
+    const { startDate, endDate } = tripDateRange("2026-07-20", 60, today);
+    // Start is already past the horizon; end is pinned to the start.
+    expect(endDate >= startDate).toBe(true);
   });
 });
 

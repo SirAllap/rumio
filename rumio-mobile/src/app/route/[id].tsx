@@ -227,7 +227,24 @@ export default function RouteDetailScreen() {
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 24 }}>
-      <Stack.Screen options={{ title: route.title }} />
+      <Stack.Screen
+        options={{
+          title: route.title,
+          headerRight:
+            user?.username === route.user
+              ? () => (
+                  <Pressable
+                    onPress={() => router.push(`/route/${id}/edit`)}
+                    style={{ marginRight: 12, padding: 2 }}
+                    accessibilityRole="button"
+                    accessibilityLabel="Edit route"
+                  >
+                    <Ionicons name="create-outline" size={24} color="#15803d" />
+                  </Pressable>
+                )
+              : undefined,
+        }}
+      />
       {region && (
         <MapView style={styles.map} initialRegion={region}>
           <Polyline coordinates={coords} strokeColor="#15803d" strokeWidth={4} />

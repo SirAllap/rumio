@@ -184,6 +184,28 @@ export const getRoute = (id: number | string) =>
 export const createRoute = (data: FormData) =>
   apiFetch<RouteDetail>(`/api/routes/`, { method: "POST", body: data, auth: true });
 
+// Owner-only metadata edit. Geometry/metrics stay server-computed.
+export const updateRoute = (
+  id: number,
+  data: {
+    title?: string;
+    description?: string;
+    activity_type?: string;
+    difficulty?: string;
+    route_type?: string;
+    tags?: string[];
+    is_public?: boolean;
+  },
+) =>
+  apiFetch<RouteDetail>(`/api/routes/${id}/`, {
+    method: "PATCH",
+    body: data,
+    auth: true,
+  });
+
+export const deleteRoute = (id: number) =>
+  apiFetch<void>(`/api/routes/${id}/`, { method: "DELETE", auth: true });
+
 export const createRouteFromPath = (data: {
   title: string;
   description?: string;

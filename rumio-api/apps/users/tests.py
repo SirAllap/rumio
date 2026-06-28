@@ -1,7 +1,35 @@
 from django.contrib.auth import get_user_model
+from django.test import SimpleTestCase
 from rest_framework.test import APITestCase
 
+from core.badges import BADGES, compute_badges
+
 User = get_user_model()
+
+
+class BadgeLogicTests(SimpleTestCase):
+    def test_thresholds_unlock_and_progress(self):
+        stats = {
+            "routes_completed": 5,
+            "total_distance_km": 60,
+            "total_elevation_m": 0,
+            "activity_types": 1,
+            "routes_created": 0,
+            "followers": 0,
+        }
+        badges = {b["slug"]: b for b in compute_badges(stats)}
+        self.assertEqual(len(badges), len(BADGES))
+        self.assertTrue(badges["first_steps"]["earned"])
+        self.assertTrue(badges["trailblazer"]["earned"])  # 5 completed
+        self.assertTrue(badges["half_century"]["earned"])  # 60 km
+        self.assertFalse(badges["explorer"]["earned"])  # needs 25
+        # Progress is capped at the target.
+        self.assertEqual(badges["explorer"]["progress"], 5)
+        self.assertEqual(badges["explorer"]["target"], 25)
+
+    def test_empty_stats_earn_nothing(self):
+        badges = compute_badges({})
+        self.assertTrue(all(not b["earned"] for b in badges))
 
 
 class HealthTests(APITestCase):

@@ -266,3 +266,46 @@ class CompletionTests(APITestCase):
         results = resp.data["results"] if "results" in resp.data else resp.data
         self.assertEqual(len(results), 1)
         self.assertEqual(results[0]["id"], self.route_id)
+
+    def _png_upload(self, name="trip.png"):
+        from io import BytesIO
+
+        from PIL import Image
+
+        buf = BytesIO()
+        Image.new("RGB", (8, 8), (12, 120, 60)).save(buf, "PNG")
+        return SimpleUploadedFile(name, buf.getvalue(), content_type="image/png")
+
+    def test_trip_report_with_photo(self):
+        self._auth("bob")
+        cid = self.client.post(
+            f"/api/routes/{self.route_id}/complete/",
+            {"note": "Stunning ridge views"},
+            format="json",
+        ).data["id"]
+        up = self.client.post(
+            f"/api/completions/{cid}/photos/",
+            {"photo": self._png_upload()},
+            format="multipart",
+        )
+        self.assertEqual(up.status_code, 201)
+
+        # The route's completion log surfaces the note + photo as a trip report.
+        log = self.client.get(f"/api/routes/{self.route_id}/complete/")
+        self.assertEqual(log.status_code, 200)
+        self.assertEqual(log.data[0]["note"], "Stunning ridge views")
+        self.assertEqual(len(log.data[0]["photos"]), 1)
+        self.assertIn(".png", log.data[0]["photos"][0]["photo"])
+
+    def test_cannot_add_photo_to_others_completion(self):
+        self._auth("bob")
+        cid = self.client.post(
+            f"/api/routes/{self.route_id}/complete/", format="json"
+        ).data["id"]
+        self._auth("owner")
+        resp = self.client.post(
+            f"/api/completions/{cid}/photos/",
+            {"photo": self._png_upload()},
+            format="multipart",
+        )
+        self.assertEqual(resp.status_code, 404)

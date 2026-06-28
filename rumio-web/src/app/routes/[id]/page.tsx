@@ -14,6 +14,7 @@ import { ConditionSection } from "@/components/social/ConditionSection";
 import { AddToListButton } from "@/components/social/AddToListButton";
 import { LikeSaveBar } from "@/components/social/LikeSaveBar";
 import { ReviewSection } from "@/components/social/ReviewSection";
+import { TripReportSection } from "@/components/social/TripReportSection";
 import { StarRatingDisplay } from "@/components/ui/StarRating";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -196,6 +197,7 @@ export default async function RoutePage({
             </div>
           )}
           <ConditionSection routeId={route.id} />
+          <TripReportSection routeId={route.id} />
           <ReviewSection
             routeId={route.id}
             ratingAvg={route.rating_avg}

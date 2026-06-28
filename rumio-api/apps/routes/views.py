@@ -267,7 +267,7 @@ class RouteViewSet(viewsets.ModelViewSet):
             Completion.objects.filter(user=request.user, route=route).delete()
             return Response(status=status.HTTP_204_NO_CONTENT)
 
-        qs = route.completions.select_related("user")[:50]
+        qs = route.completions.select_related("user").prefetch_related("photos")[:50]
         serializer = CompletionSerializer(qs, many=True, context=ctx)
         return Response(serializer.data)
 

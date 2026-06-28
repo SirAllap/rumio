@@ -1,0 +1,153 @@
+import { Image } from "expo-image";
+import { useRouter } from "expo-router";
+import { useEffect, useState } from "react";
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+
+import { completeRoute, getCompletions } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import type { Completion } from "@/lib/types";
+
+export function TripReports({ routeId }: { routeId: number }) {
+  const { user } = useAuth();
+  const router = useRouter();
+  const [reports, setReports] = useState<Completion[]>([]);
+  const [note, setNote] = useState("");
+  const [pending, setPending] = useState(false);
+
+  useEffect(() => {
+    getCompletions(routeId)
+      .then(setReports)
+      .catch(() => setReports([]));
+  }, [routeId]);
+
+  async function share() {
+    if (!note.trim()) return;
+    setPending(true);
+    try {
+      await completeRoute(routeId, note.trim());
+      setReports(await getCompletions(routeId));
+      setNote("");
+    } catch {
+      /* ignore */
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <View>
+      <Text style={styles.title}>Trip reports</Text>
+
+      {user ? (
+        <View style={styles.form}>
+          <TextInput
+            style={styles.input}
+            placeholder="Share how it went…"
+            value={note}
+            onChangeText={setNote}
+            multiline
+          />
+          <Pressable
+            style={[styles.shareBtn, (pending || !note.trim()) && styles.off]}
+            disabled={pending || !note.trim()}
+            onPress={share}
+          >
+            <Text style={styles.shareText}>Share</Text>
+          </Pressable>
+        </View>
+      ) : (
+        <Pressable onPress={() => router.push("/login")}>
+          <Text style={styles.loginHint}>Log in to share a trip report.</Text>
+        </Pressable>
+      )}
+
+      {reports.length === 0 ? (
+        <Text style={styles.empty}>No trip reports yet.</Text>
+      ) : (
+        reports.map((r) => (
+          <View key={r.id} style={styles.report}>
+            <View style={styles.reportHead}>
+              <View style={styles.avatar}>
+                {r.user_avatar ? (
+                  <Image source={{ uri: r.user_avatar }} style={styles.avatarImg} />
+                ) : (
+                  <Text style={styles.avatarText}>
+                    {r.user.charAt(0).toUpperCase()}
+                  </Text>
+                )}
+              </View>
+              <Text style={styles.reportUser}>{r.user}</Text>
+              <Text style={styles.reportDate}>
+                {new Date(r.completed_on).toLocaleDateString()}
+              </Text>
+            </View>
+            {r.note ? <Text style={styles.note}>{r.note}</Text> : null}
+            {r.photos.length > 0 && (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.photos}>
+                {r.photos.map((p) => (
+                  <Image key={p.id} source={{ uri: p.photo }} style={styles.photo} />
+                ))}
+              </ScrollView>
+            )}
+          </View>
+        ))
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  title: { fontSize: 16, fontWeight: "700", color: "#111827", marginTop: 18 },
+  form: { flexDirection: "row", gap: 8, marginTop: 8, alignItems: "flex-start" },
+  input: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: "#d1d5db",
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    minHeight: 40,
+  },
+  shareBtn: {
+    backgroundColor: "#15803d",
+    borderRadius: 8,
+    paddingHorizontal: 16,
+    justifyContent: "center",
+    minHeight: 40,
+  },
+  off: { opacity: 0.5 },
+  shareText: { color: "#fff", fontWeight: "700" },
+  loginHint: { color: "#15803d", marginTop: 8 },
+  empty: { color: "#6b7280", marginTop: 10 },
+  report: {
+    marginTop: 12,
+    borderWidth: 1,
+    borderColor: "#e5e7eb",
+    borderRadius: 10,
+    padding: 10,
+  },
+  reportHead: { flexDirection: "row", alignItems: "center", gap: 8 },
+  avatar: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: "#dcfce7",
+    alignItems: "center",
+    justifyContent: "center",
+    overflow: "hidden",
+  },
+  avatarImg: { width: "100%", height: "100%" },
+  avatarText: { color: "#15803d", fontWeight: "800", fontSize: 12 },
+  reportUser: { fontWeight: "600", color: "#111827" },
+  reportDate: { marginLeft: "auto", color: "#6b7280", fontSize: 12 },
+  note: { marginTop: 6, color: "#374151", lineHeight: 20 },
+  photos: { marginTop: 8 },
+  photo: { width: 96, height: 96, borderRadius: 8, marginRight: 8 },
+});

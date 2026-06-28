@@ -109,6 +109,22 @@ export interface RouteDetail extends RouteListItem {
   is_saved: boolean;
 }
 
+export interface CompletionPhoto {
+  id: number;
+  photo: string;
+  created_at: string;
+}
+
+export interface Completion {
+  id: number;
+  user: string;
+  user_avatar: string | null;
+  completed_on: string;
+  note: string;
+  photos: CompletionPhoto[];
+  created_at: string;
+}
+
 export interface Collection {
   id: number;
   name: string;

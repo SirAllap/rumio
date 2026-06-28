@@ -5,6 +5,7 @@ from .views import (
     CollectionListCreateView,
     CollectionRouteView,
     CommentDeleteView,
+    CompletionPhotoView,
     NotificationListView,
     mark_read,
     unread_count,
@@ -12,6 +13,11 @@ from .views import (
 
 urlpatterns = [
     path("comments/<int:pk>/", CommentDeleteView.as_view(), name="comment-delete"),
+    path(
+        "completions/<int:pk>/photos/",
+        CompletionPhotoView.as_view(),
+        name="completion-photos",
+    ),
     path("notifications/", NotificationListView.as_view(), name="notifications"),
     path(
         "notifications/unread_count/",

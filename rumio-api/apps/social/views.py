@@ -8,11 +8,12 @@ from rest_framework.views import APIView
 
 from apps.routes.models import Route
 
-from .models import Collection, Comment, Notification
+from .models import Collection, Comment, Completion, Notification
 from .serializers import (
     CollectionDetailSerializer,
     CollectionSerializer,
     CommentSerializer,
+    CompletionPhotoSerializer,
     NotificationSerializer,
 )
 
@@ -91,6 +92,21 @@ class CollectionRouteView(APIView):
         collection.routes.remove(route_id)
         collection.save(update_fields=["updated_at"])
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class CompletionPhotoView(APIView):
+    """Attach a photo to one of your completions (a trip report)."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        completion = get_object_or_404(Completion, pk=pk, user=request.user)
+        serializer = CompletionPhotoSerializer(
+            data=request.data, context={"request": request}
+        )
+        serializer.is_valid(raise_exception=True)
+        serializer.save(completion=completion)
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
 
 
 @api_view(["GET"])

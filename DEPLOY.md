@@ -42,10 +42,22 @@ and you'll see the route page, map, elevation profile and weather.
 
 ---
 
-## Optional — persist uploads (Cloudflare R2)
+## Uploads persist by default (database storage)
 
-Render's free disk is ephemeral, so uploaded GPX/photos vanish on redeploy.
-To keep them, create a free **Cloudflare R2** bucket and set on Render:
+Render's free disk is **ephemeral** — anything written to it (avatars, route
+map thumbnails, photos, GPX) is wiped on every redeploy or cold start, so the
+image shows right after upload then 404s on the next reload. To avoid this with
+no extra setup, uploads are stored in the **PostgreSQL database** (which *is*
+persistent) by default. This needs no external account and works out of the box
+on the free tier.
+
+This is ideal for a small/hobby deploy. If your uploads grow large, move them to
+object storage (R2) so they don't bloat the database — see below.
+
+## Optional — move uploads to Cloudflare R2 (scale)
+
+To store uploads in object storage instead of the database, create a free
+**Cloudflare R2** bucket and set on Render:
 
 ```
 USE_R2=True
@@ -63,7 +75,8 @@ be **publicly readable** — either enable R2's public bucket / `r2.dev` URL or
 attach a custom domain and set `R2_CUSTOM_DOMAIN` to it. Without public access,
 upload still works but the URLs will 403.
 
-(The browsing experience works fine without R2; only file persistence needs it.)
+(Uploads already persist via the database without R2; switch to R2 only when you
+want to keep large media out of the database.)
 
 ## Optional — tuning memory (gunicorn workers)
 

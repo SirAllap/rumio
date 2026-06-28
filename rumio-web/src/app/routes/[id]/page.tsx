@@ -250,7 +250,7 @@ export default async function RoutePage({
           {route.latest_condition && (
             <div className="rounded-2xl border-l-4 border-primary bg-primary/5 p-4 text-sm">
               <p className="font-semibold">
-                Latest cond ition: {route.latest_condition.status_label}
+                Latest condition: {route.latest_condition.status_label}
               </p>
               {route.latest_condition.note && (
                 <p className="mt-1 text-muted-foreground">

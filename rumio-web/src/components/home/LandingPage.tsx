@@ -14,6 +14,7 @@ import {
   Users,
 } from "lucide-react";
 
+import { PopularRoutes } from "@/components/route/PopularRoutes";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
@@ -26,6 +27,7 @@ export function LandingPage({ totalRoutes }: Props) {
     <div className="flex flex-col">
       <HeroSection />
       <StatsBar totalRoutes={totalRoutes} />
+      <PopularRoutes />
       <FeaturesGrid />
       <HowItWorks />
       <ActivityShowcase />

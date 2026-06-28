@@ -308,6 +308,29 @@ class RouteAPITests(APITestCase):
             format="multipart",
         ).data["id"]
 
+    def test_popular_orders_by_likes(self):
+        self.authenticate()
+        quiet = self._create_route("Quiet")
+        loved = self._create_route("Loved")
+        # A second user likes the "loved" route.
+        User.objects.create_user(
+            username="fan", email="f@x.com", password="testpass123"
+        )
+        fan = self.client.post(
+            "/api/auth/login/",
+            {"username": "fan", "password": "testpass123"},
+            format="json",
+        ).data["access"]
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {fan}")
+        self.client.post(f"/api/routes/{loved}/like/")
+
+        resp = self.client.get("/api/routes/popular/")
+        self.assertEqual(resp.status_code, 200)
+        ids = [r["id"] for r in resp.data]
+        self.assertIn(loved, ids)
+        self.assertIn(quiet, ids)
+        self.assertLess(ids.index(loved), ids.index(quiet))  # loved ranks first
+
     def test_nearby_returns_other_routes_near_the_start(self):
         self.authenticate()
         a = self._create_route("Anchor")

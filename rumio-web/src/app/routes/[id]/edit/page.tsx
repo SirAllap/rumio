@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
@@ -79,6 +80,13 @@ export default function EditRoutePage() {
 
   return (
     <div className="container max-w-2xl py-8">
+      <Link
+        href={`/routes/${id}`}
+        className="mb-4 inline-block text-sm text-muted-foreground hover:text-foreground"
+      >
+        ← Back to route
+      </Link>
+
       <Card>
         <CardHeader>
           <CardTitle>Edit route</CardTitle>
@@ -124,16 +132,21 @@ export default function EditRoutePage() {
             Public route
           </label>
           {error && <p className="text-sm text-destructive">{error}</p>}
-          <div className="flex justify-between">
-            <Button onClick={save} disabled={pending}>
-              {pending ? "Saving…" : "Save changes"}
-            </Button>
-            <Button variant="destructive" onClick={remove} disabled={pending}>
-              Delete
-            </Button>
-          </div>
+          <Button onClick={save} disabled={pending}>
+            {pending ? "Saving…" : "Save changes"}
+          </Button>
         </CardContent>
       </Card>
+
+      <div className="mt-6 rounded-lg border border-destructive/40 p-4">
+        <p className="mb-1 text-sm font-semibold text-destructive">Danger zone</p>
+        <p className="mb-3 text-xs text-muted-foreground">
+          Permanently delete this route and all associated data. This cannot be undone.
+        </p>
+        <Button variant="destructive" onClick={remove} disabled={pending} size="sm">
+          Delete route
+        </Button>
+      </div>
     </div>
   );
 }

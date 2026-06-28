@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Bookmark, CheckCircle2, Heart } from "lucide-react";
+import { Bookmark, CheckCircle2, Heart, Loader2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -16,6 +16,8 @@ import {
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
+
+type PendingAction = "like" | "save" | "complete" | null;
 
 export function LikeSaveBar({
   routeId,
@@ -36,10 +38,8 @@ export function LikeSaveBar({
   const [liked, setLiked] = useState(initialLiked);
   const [saved, setSaved] = useState(initialSaved);
   const [completed, setCompleted] = useState(initialCompleted);
-  const [pending, setPending] = useState(false);
+  const [pendingAction, setPendingAction] = useState<PendingAction>(null);
 
-  // The page is server-rendered anonymously, so reconcile the logged-in user's
-  // like/save/completed state once on mount.
   useEffect(() => {
     if (!user) return;
     getMyRouteState(routeId)
@@ -54,7 +54,7 @@ export function LikeSaveBar({
 
   async function toggleLike() {
     if (!user) return router.push("/login");
-    setPending(true);
+    setPendingAction("like");
     const next = !liked;
     setLiked(next);
     setLikes((c) => c + (next ? 1 : -1));
@@ -64,13 +64,13 @@ export function LikeSaveBar({
       setLiked(!next);
       setLikes((c) => c + (next ? -1 : 1));
     } finally {
-      setPending(false);
+      setPendingAction(null);
     }
   }
 
   async function toggleSave() {
     if (!user) return router.push("/login");
-    setPending(true);
+    setPendingAction("save");
     const next = !saved;
     setSaved(next);
     try {
@@ -78,13 +78,13 @@ export function LikeSaveBar({
     } catch {
       setSaved(!next);
     } finally {
-      setPending(false);
+      setPendingAction(null);
     }
   }
 
   async function toggleCompleted() {
     if (!user) return router.push("/login");
-    setPending(true);
+    setPendingAction("complete");
     const next = !completed;
     setCompleted(next);
     try {
@@ -92,7 +92,7 @@ export function LikeSaveBar({
     } catch {
       setCompleted(!next);
     } finally {
-      setPending(false);
+      setPendingAction(null);
     }
   }
 
@@ -101,34 +101,47 @@ export function LikeSaveBar({
       <Button
         variant={liked ? "default" : "outline"}
         onClick={toggleLike}
-        disabled={pending}
+        disabled={pendingAction !== null}
         aria-pressed={liked}
         aria-label={liked ? "Unlike this route" : "Like this route"}
       >
-        <Heart className={cn("h-4 w-4", liked && "fill-current")} aria-hidden="true" />
+        {pendingAction === "like" ? (
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+        ) : (
+          <Heart className={cn("h-4 w-4", liked && "fill-current")} aria-hidden="true" />
+        )}
         {likes}
       </Button>
       <Button
         variant={completed ? "default" : "outline"}
         onClick={toggleCompleted}
-        disabled={pending}
+        disabled={pendingAction !== null}
         aria-pressed={completed}
-        aria-label={completed ? "Remove completion" : "Mark as done"}
+        aria-label={completed ? "Remove completion" : "Log completion of this route"}
+        title="Log that you've completed this route"
       >
-        <CheckCircle2
-          className={cn("h-4 w-4", completed && "fill-current")}
-          aria-hidden="true"
-        />
-        {completed ? "Done" : "Mark done"}
+        {pendingAction === "complete" ? (
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+        ) : (
+          <CheckCircle2
+            className={cn("h-4 w-4", completed && "fill-current")}
+            aria-hidden="true"
+          />
+        )}
+        {completed ? "Completed" : "Log completion"}
       </Button>
       <Button
         variant={saved ? "default" : "outline"}
         onClick={toggleSave}
-        disabled={pending}
+        disabled={pendingAction !== null}
         aria-pressed={saved}
         aria-label={saved ? "Remove from saved" : "Save this route"}
       >
-        <Bookmark className={cn("h-4 w-4", saved && "fill-current")} aria-hidden="true" />
+        {pendingAction === "save" ? (
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+        ) : (
+          <Bookmark className={cn("h-4 w-4", saved && "fill-current")} aria-hidden="true" />
+        )}
         {saved ? "Saved" : "Save"}
       </Button>
     </>

@@ -1,9 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { RouteCard } from "@/components/route/RouteCard";
 import { RouteCardGridSkeleton } from "@/components/route/RouteCardSkeleton";
+import { Button } from "@/components/ui/button";
 import { getFeed } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type { RouteListItem } from "@/lib/types";
@@ -23,10 +25,20 @@ export function FeedSection() {
   }, [user]);
 
   if (!user) return null;
-  // Once we know the feed is empty, render nothing rather than reserving space
-  // that would only collapse — but show a placeholder while the request is in
-  // flight so the rest of the page doesn't jump down when results land.
-  if (!loading && routes.length === 0) return null;
+
+  if (!loading && routes.length === 0) {
+    return (
+      <section className="container pt-8">
+        <h2 className="mb-2 text-2xl font-semibold">Your feed</h2>
+        <p className="mb-3 text-sm text-muted-foreground">
+          Follow other explorers to see their routes here.
+        </p>
+        <Link href="/explore">
+          <Button variant="outline" size="sm">Explore routes</Button>
+        </Link>
+      </section>
+    );
+  }
 
   return (
     <section className="container pt-8">

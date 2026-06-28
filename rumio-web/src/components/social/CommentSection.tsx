@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -28,7 +29,7 @@ export function CommentSection({ routeId }: { routeId: number }) {
     setError(null);
     try {
       const created = await postComment(routeId, body.trim());
-      setComments((prev) => [created, ...prev]);
+      setComments((prev) => [...prev, created]);
       setBody(""); // keep nothing on success
     } catch (err) {
       // Keep the draft so the user can retry.
@@ -85,12 +86,15 @@ export function CommentSection({ routeId }: { routeId: number }) {
                   {new Date(c.created_at).toLocaleDateString()}
                 </span>
                 {user?.username === c.user && (
-                  <button
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-6 w-6 text-destructive hover:text-destructive"
                     onClick={() => removeComment(c.id)}
-                    className="text-xs text-destructive hover:underline"
+                    aria-label="Delete comment"
                   >
-                    Delete
-                  </button>
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </Button>
                 )}
               </div>
             </div>

@@ -134,6 +134,15 @@ else:
 MAX_GPX_UPLOAD_BYTES = env.int("MAX_GPX_UPLOAD_BYTES", default=10 * 1024 * 1024)
 MAX_PHOTO_UPLOAD_BYTES = env.int("MAX_PHOTO_UPLOAD_BYTES", default=8 * 1024 * 1024)
 
+# Route thumbnails: render real map tiles behind the track for geographic
+# context. Disabled by default (no network in tests/sandbox → deterministic
+# plain rendering); enabled in production via env. Any tile-fetch failure
+# falls back to the plain renderer, so this can never break uploads.
+THUMBNAIL_TILES = env.bool("THUMBNAIL_TILES", default=False)
+MAP_TILE_URL = env(
+    "MAP_TILE_URL", default="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+)
+
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},

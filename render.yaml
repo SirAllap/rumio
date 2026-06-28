@@ -34,6 +34,10 @@ services:
       # Gunicorn worker count. Keep at 2 on the free tier to stay under 512 MB.
       - key: WEB_CONCURRENCY
         value: "2"
+      # Render route thumbnails over real OpenStreetMap tiles (geographic
+      # context on cards). Falls back to a plain track image if tiles fail.
+      - key: THUMBNAIL_TILES
+        value: "true"
       # Optional: a Redis URL so rate-limit counters are shared across workers.
       - key: REDIS_URL
         sync: false

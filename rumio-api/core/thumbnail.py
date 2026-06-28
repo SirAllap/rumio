@@ -1,12 +1,16 @@
-"""Generate a lightweight thumbnail image of a route's track.
+"""Generate a thumbnail image of a route's track.
 
-Renders the track polyline onto a plain background with Pillow — no map tiles,
-so it works without network access and is fully deterministic. A tiled map
-background can be layered in later for production if desired.
+By default the track polyline is drawn onto a plain background with Pillow —
+no network, fully deterministic (used in tests/sandbox). In production,
+``THUMBNAIL_TILES=True`` layers the track over real OpenStreetMap tiles so the
+card shows *where* the route actually goes. Any tile-fetch failure falls back
+to the plain renderer, so thumbnail generation can never break an upload.
 """
 from __future__ import annotations
 
 import io
+import math
+import urllib.request
 
 from django.conf import settings
 from PIL import Image, ImageDraw
@@ -26,18 +30,33 @@ PADDING = 28
 BG = (232, 240, 224)
 GRID = (214, 226, 205)
 TRACK = (21, 128, 61)
+TRACK_CASING = (255, 255, 255)
 START = (22, 163, 74)
+
+TILE_SIZE = 256
+_MAX_ZOOM = 16
+_HTTP_TIMEOUT = 4  # seconds per tile; keep uploads snappy
 
 
 def render_track_thumbnail(coords: list[tuple[float, float]]) -> bytes | None:
-    """Return PNG bytes for a track given [(lng, lat), ...], or None if empty.
-
-    Coordinates are projected with a simple equirectangular scaling (good enough
-    for a small preview) and fit into the image with padding.
-    """
+    """Return PNG bytes for a track given [(lng, lat), ...], or None if empty."""
     if not coords or len(coords) < 2:
         return None
 
+    if settings.THUMBNAIL_TILES:
+        try:
+            tiled = _render_tiled(coords)
+            if tiled is not None:
+                return tiled
+        except Exception:
+            # Network/tile errors must never break uploads — fall back.
+            pass
+    return _render_plain(coords)
+
+
+# --- Plain (no tiles) renderer -------------------------------------------------
+
+def _render_plain(coords: list[tuple[float, float]]) -> bytes:
     lngs = [c[0] for c in coords]
     lats = [c[1] for c in coords]
     min_lng, max_lng = min(lngs), max(lngs)
@@ -48,15 +67,13 @@ def render_track_thumbnail(coords: list[tuple[float, float]]) -> bytes | None:
 
     draw_w = WIDTH - 2 * PADDING
     draw_h = HEIGHT - 2 * PADDING
-    # Keep aspect ratio so the track isn't distorted.
     scale = min(draw_w / span_lng, draw_h / span_lat)
     offset_x = (WIDTH - span_lng * scale) / 2
     offset_y = (HEIGHT - span_lat * scale) / 2
 
     def project(lng: float, lat: float) -> tuple[float, float]:
         x = offset_x + (lng - min_lng) * scale
-        # Invert latitude so north is up.
-        y = offset_y + (max_lat - lat) * scale
+        y = offset_y + (max_lat - lat) * scale  # invert lat so north is up
         return (x, y)
 
     img = Image.new("RGB", (WIDTH, HEIGHT), BG)
@@ -68,11 +85,102 @@ def render_track_thumbnail(coords: list[tuple[float, float]]) -> bytes | None:
 
     points = [project(lng, lat) for lng, lat in coords]
     draw.line(points, fill=TRACK, width=5, joint="curve")
+    _draw_start(draw, points[0])
+    return _encode(img)
 
-    sx, sy = points[0]
+
+# --- Tiled (real map) renderer -------------------------------------------------
+
+def _lnglat_to_px(lng: float, lat: float, z: int) -> tuple[float, float]:
+    """Web-Mercator global pixel coordinates at zoom ``z``."""
+    n = 2 ** z
+    x = (lng + 180.0) / 360.0 * n * TILE_SIZE
+    lat_rad = math.radians(lat)
+    y = (
+        (1 - math.log(math.tan(lat_rad) + 1 / math.cos(lat_rad)) / math.pi)
+        / 2
+        * n
+        * TILE_SIZE
+    )
+    return x, y
+
+
+def _pick_zoom(min_lat, max_lat, min_lng, max_lng) -> int:
+    """Largest zoom whose track bbox fits inside the padded image."""
+    avail_w = WIDTH - 2 * PADDING
+    avail_h = HEIGHT - 2 * PADDING
+    for z in range(_MAX_ZOOM, 0, -1):
+        x0, y0 = _lnglat_to_px(min_lng, max_lat, z)
+        x1, y1 = _lnglat_to_px(max_lng, min_lat, z)
+        if (x1 - x0) <= avail_w and (y1 - y0) <= avail_h:
+            return z
+    return 1
+
+
+def _fetch_tile(z: int, x: int, y: int) -> Image.Image:
+    url = settings.MAP_TILE_URL.format(z=z, x=x, y=y)
+    req = urllib.request.Request(url, headers={"User-Agent": "Rumio/1.0 (+https://rumio.app)"})
+    with urllib.request.urlopen(req, timeout=_HTTP_TIMEOUT) as resp:
+        data = resp.read()
+    return Image.open(io.BytesIO(data)).convert("RGB")
+
+
+def _render_tiled(coords: list[tuple[float, float]]) -> bytes | None:
+    lngs = [c[0] for c in coords]
+    lats = [c[1] for c in coords]
+    z = _pick_zoom(min(lats), max(lats), min(lngs), max(lngs))
+
+    pts_px = [_lnglat_to_px(lng, lat, z) for lng, lat in coords]
+    cx = (min(p[0] for p in pts_px) + max(p[0] for p in pts_px)) / 2
+    cy = (min(p[1] for p in pts_px) + max(p[1] for p in pts_px)) / 2
+
+    # Top-left of the image window in global pixel space.
+    origin_x = cx - WIDTH / 2
+    origin_y = cy - HEIGHT / 2
+
+    canvas = Image.new("RGB", (WIDTH, HEIGHT), BG)
+    n = 2 ** z
+    tx0 = math.floor(origin_x / TILE_SIZE)
+    ty0 = math.floor(origin_y / TILE_SIZE)
+    tx1 = math.floor((origin_x + WIDTH) / TILE_SIZE)
+    ty1 = math.floor((origin_y + HEIGHT) / TILE_SIZE)
+    for tx in range(tx0, tx1 + 1):
+        for ty in range(ty0, ty1 + 1):
+            if ty < 0 or ty >= n:
+                continue  # out of the map vertically
+            tile = _fetch_tile(z, tx % n, ty)  # wrap x around the globe
+            canvas.paste(tile, (int(tx * TILE_SIZE - origin_x), int(ty * TILE_SIZE - origin_y)))
+
+    draw = ImageDraw.Draw(canvas)
+    points = [(px - origin_x, py - origin_y) for px, py in pts_px]
+    # White casing under the track for contrast over busy map imagery.
+    draw.line(points, fill=TRACK_CASING, width=7, joint="curve")
+    draw.line(points, fill=TRACK, width=4, joint="curve")
+    _draw_start(draw, points[0])
+    _attribution(draw)
+    return _encode(canvas)
+
+
+# --- Shared bits ---------------------------------------------------------------
+
+def _draw_start(draw: ImageDraw.ImageDraw, point: tuple[float, float]) -> None:
+    sx, sy = point
     r = 7
-    draw.ellipse([sx - r, sy - r, sx + r, sy + r], fill=START, outline=(255, 255, 255), width=2)
+    draw.ellipse(
+        [sx - r, sy - r, sx + r, sy + r],
+        fill=START,
+        outline=(255, 255, 255),
+        width=2,
+    )
 
+
+def _attribution(draw: ImageDraw.ImageDraw) -> None:
+    text = "© OpenStreetMap"
+    draw.rectangle([WIDTH - 132, HEIGHT - 16, WIDTH, HEIGHT], fill=(255, 255, 255))
+    draw.text((WIDTH - 128, HEIGHT - 14), text, fill=(90, 90, 90))
+
+
+def _encode(img: Image.Image) -> bytes:
     buf = io.BytesIO()
     img.save(buf, format="PNG", optimize=True)
     return buf.getvalue()

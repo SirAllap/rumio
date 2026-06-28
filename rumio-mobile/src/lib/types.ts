@@ -217,6 +217,8 @@ export interface RouteFilters {
   max_elevation?: number;
   min_rating?: number;
   ordering?: string;
+  near?: string; // "lng,lat"
+  radius_km?: number;
   page?: number;
 }
 

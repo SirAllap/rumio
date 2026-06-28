@@ -1,8 +1,11 @@
 import { Ionicons } from "@expo/vector-icons";
+import * as Location from "expo-location";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
+  Linking,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -51,6 +54,50 @@ export default function ExploreScreen() {
   // Applied filters (drive the query). Default sort matches the API default.
   const [filters, setFilters] = useState<RouteFilters>({ ordering: "recent" });
   const [mapView, setMapView] = useState(false);
+  const [nearMe, setNearMe] = useState(false);
+  const [locating, setLocating] = useState(false);
+
+  async function toggleNearMe() {
+    if (nearMe) {
+      setNearMe(false);
+      setFilters((f) => {
+        const { near, radius_km, ...rest } = f;
+        return rest;
+      });
+      return;
+    }
+    setLocating(true);
+    try {
+      const { status, canAskAgain } =
+        await Location.requestForegroundPermissionsAsync();
+      if (status !== "granted") {
+        if (!canAskAgain) {
+          Alert.alert(
+            "Location is off",
+            "Enable location access for Rumio in Settings to find trails near you.",
+            [
+              { text: "Not now", style: "cancel" },
+              { text: "Open settings", onPress: () => Linking.openSettings() },
+            ],
+          );
+        }
+        return;
+      }
+      const loc = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      });
+      setNearMe(true);
+      setFilters((f) => ({
+        ...f,
+        near: `${loc.coords.longitude},${loc.coords.latitude}`,
+        radius_km: 25,
+      }));
+    } catch {
+      Alert.alert("Location error", "Couldn't get your location. Try again.");
+    } finally {
+      setLocating(false);
+    }
+  }
 
   const selectedTags = filters.tags ? filters.tags.split(",") : [];
 
@@ -156,6 +203,23 @@ export default function ExploreScreen() {
             onSubmitEditing={applyTextFilters}
             returnKeyType="search"
           />
+          <Pressable
+            style={[styles.viewToggle, nearMe && styles.viewToggleActive]}
+            onPress={toggleNearMe}
+            accessibilityRole="button"
+            accessibilityState={{ selected: nearMe }}
+            accessibilityLabel="Trails near me"
+          >
+            {locating ? (
+              <ActivityIndicator size="small" color="#15803d" />
+            ) : (
+              <Ionicons
+                name="locate"
+                size={20}
+                color={nearMe ? "#fff" : "#15803d"}
+              />
+            )}
+          </Pressable>
           <Pressable
             style={styles.viewToggle}
             onPress={() => setMapView((m) => !m)}
@@ -395,6 +459,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     backgroundColor: "#fff",
   },
+  viewToggleActive: { backgroundColor: "#15803d" },
   chips: { paddingHorizontal: 12, paddingVertical: 6 },
   chipsWrap: {
     flexDirection: "row",

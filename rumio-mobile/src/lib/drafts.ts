@@ -5,6 +5,8 @@ import type { TrackPoint } from "./gpx";
 export interface DraftWaypoint {
   name: string;
   point: [number, number]; // [lng, lat]
+  description?: string;
+  photo?: { uri: string; name: string; type: string };
 }
 
 /**

@@ -456,9 +456,35 @@ export const getWaypoints = (id: number | string) =>
 // Add a waypoint to a route the caller owns. `point` is [lng, lat].
 export const createWaypoint = (
   id: number,
-  data: { name: string; description?: string; point: [number, number] },
-) =>
-  apiFetch<Waypoint>(`/api/routes/${id}/waypoints/`, {
+  data: {
+    name: string;
+    description?: string;
+    point: [number, number];
+    photo?: { uri: string; name: string; type: string };
+  },
+) => {
+  // With a photo we must send multipart; the geometry field then arrives as a
+  // stringified GeoJSON value, which DRF's GeometryField parses.
+  if (data.photo) {
+    const form = new FormData();
+    form.append("name", data.name);
+    form.append("description", data.description ?? "");
+    form.append(
+      "point",
+      JSON.stringify({ type: "Point", coordinates: data.point }),
+    );
+    form.append("photo", {
+      uri: data.photo.uri,
+      name: data.photo.name,
+      type: data.photo.type,
+    } as unknown as Blob);
+    return apiFetch<Waypoint>(`/api/routes/${id}/waypoints/`, {
+      method: "POST",
+      body: form,
+      auth: true,
+    });
+  }
+  return apiFetch<Waypoint>(`/api/routes/${id}/waypoints/`, {
     method: "POST",
     body: {
       name: data.name,
@@ -467,6 +493,7 @@ export const createWaypoint = (
     },
     auth: true,
   });
+};
 
 export const getRoutePhotos = (id: number | string) =>
   apiFetch<RoutePhoto[]>(`/api/routes/${id}/photos/`);

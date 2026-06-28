@@ -37,6 +37,8 @@ import { useAuth } from "@/lib/auth";
 import { API_URL, WEB_URL } from "@/lib/config";
 import { notifySuccess, tapLight } from "@/lib/haptics";
 import { formatDistance, formatDuration, formatElevation } from "@/lib/format";
+import { Image } from "expo-image";
+
 import { Button } from "@/components/ui";
 import { AddToListModal } from "@/components/AddToListModal";
 import { ElevationProfile } from "@/components/ElevationProfile";
@@ -293,6 +295,13 @@ export default function RouteDetailScreen() {
         >
           <Text style={styles.author}>by {route.user}</Text>
         </Pressable>
+        {route.completions_count > 0 && (
+          <Text style={styles.socialProof}>
+            <Ionicons name="checkmark-circle" size={13} color="#15803d" />{" "}
+            Completed by {route.completions_count}{" "}
+            {route.completions_count === 1 ? "explorer" : "explorers"}
+          </Text>
+        )}
 
         {coords.length > 1 && (
           <Button
@@ -449,6 +458,13 @@ export default function RouteDetailScreen() {
                     <Text style={styles.waypointDesc}>{w.description}</Text>
                   )}
                 </View>
+                {w.photo && (
+                  <Image
+                    source={{ uri: w.photo }}
+                    style={styles.waypointPhoto}
+                    contentFit="cover"
+                  />
+                )}
               </View>
             ))}
           </>
@@ -611,6 +627,7 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
   },
   exportText: { color: "#15803d", fontWeight: "600" },
+  socialProof: { color: "#15803d", fontWeight: "600", fontSize: 13, marginTop: 4 },
   followCta: { marginTop: 14 },
   actionRow: { flexDirection: "row", gap: 10, marginTop: 8 },
   likeBtn: {
@@ -697,6 +714,7 @@ const styles = StyleSheet.create({
   },
   waypointNumText: { color: "#fff", fontWeight: "800", fontSize: 12 },
   waypointBody: { flex: 1 },
+  waypointPhoto: { width: 56, height: 56, borderRadius: 8, backgroundColor: "#f1f5f0" },
   waypointName: { fontWeight: "700", color: "#111827" },
   waypointDesc: { color: "#4b5563", marginTop: 1, lineHeight: 19 },
 });

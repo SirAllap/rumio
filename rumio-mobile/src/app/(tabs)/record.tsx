@@ -1,5 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { File, Paths } from "expo-file-system";
+import { Image } from "expo-image";
 import * as Location from "expo-location";
 import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
@@ -29,6 +30,12 @@ import {
 import { formatClock, formatDistance, formatPace } from "@/lib/format";
 import { tapMedium } from "@/lib/haptics";
 import { buildGpx, haversine, type TrackPoint } from "@/lib/gpx";
+import {
+  choosePhoto,
+  explainPermission,
+  type PickedPhoto,
+  PhotoPermissionError,
+} from "@/lib/photos";
 import { ACTIVITY_LABELS } from "@/lib/types";
 import { TagPrivacyFields } from "@/components/TagPrivacyFields";
 
@@ -36,7 +43,12 @@ type Coord = { latitude: number; longitude: number };
 
 // A point of interest dropped while recording. `point` is [lng, lat] to match
 // the API's GeoJSON ordering. Posted to the route after it's uploaded.
-type PendingWaypoint = { name: string; point: [number, number] };
+type PendingWaypoint = {
+  name: string;
+  point: [number, number];
+  description?: string;
+  photo?: PickedPhoto;
+};
 
 // GPS fixes with an accuracy radius worse than this (metres) are discarded.
 const GPS_ACCURACY_LIMIT_M = 50;
@@ -64,6 +76,8 @@ export default function RecordScreen() {
   const [waypoints, setWaypoints] = useState<PendingWaypoint[]>([]);
   const [wpModal, setWpModal] = useState(false);
   const [wpName, setWpName] = useState("");
+  const [wpDesc, setWpDesc] = useState("");
+  const [wpPhoto, setWpPhoto] = useState<PickedPhoto | null>(null);
 
   const sub = useRef<Location.LocationSubscription | null>(null);
   const lastCoord = useRef<Coord | null>(null);
@@ -274,7 +288,18 @@ export default function RecordScreen() {
       return;
     }
     setWpName("");
+    setWpDesc("");
+    setWpPhoto(null);
     setWpModal(true);
+  }
+
+  async function pickWaypointPhoto() {
+    try {
+      const picked = await choosePhoto();
+      if (picked) setWpPhoto(picked);
+    } catch (e) {
+      if (e instanceof PhotoPermissionError) explainPermission(e);
+    }
   }
 
   function saveWaypoint() {
@@ -284,7 +309,12 @@ export default function RecordScreen() {
     tapMedium();
     setWaypoints((prev) => [
       ...prev,
-      { name, point: [here.longitude, here.latitude] },
+      {
+        name,
+        point: [here.longitude, here.latitude],
+        description: wpDesc.trim() || undefined,
+        photo: wpPhoto ?? undefined,
+      },
     ]);
     setWpModal(false);
   }
@@ -323,7 +353,12 @@ export default function RecordScreen() {
       // waypoint shouldn't block opening the freshly created route.
       await Promise.allSettled(
         waypoints.map((w) =>
-          createWaypoint(route.id, { name: w.name, point: w.point }),
+          createWaypoint(route.id, {
+            name: w.name,
+            point: w.point,
+            description: w.description,
+            photo: w.photo,
+          }),
         ),
       );
       clearDraft();
@@ -518,6 +553,22 @@ export default function RecordScreen() {
               onSubmitEditing={saveWaypoint}
               returnKeyType="done"
             />
+            <TextInput
+              style={[styles.input, styles.wpDescInput]}
+              placeholder="Description (optional)"
+              value={wpDesc}
+              onChangeText={setWpDesc}
+              multiline
+            />
+            {wpPhoto ? (
+              <Image source={{ uri: wpPhoto.uri }} style={styles.wpPhotoPreview} contentFit="cover" />
+            ) : null}
+            <Pressable style={styles.wpPhotoBtn} onPress={pickWaypointPhoto}>
+              <Ionicons name="camera-outline" size={16} color="#15803d" />
+              <Text style={styles.wpPhotoBtnText}>
+                {wpPhoto ? "Change photo" : "Add photo"}
+              </Text>
+            </Pressable>
             <View style={styles.modalActions}>
               <Pressable onPress={() => setWpModal(false)}>
                 <Text style={styles.modalCancel}>Cancel</Text>
@@ -619,6 +670,20 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   modalTitle: { fontSize: 17, fontWeight: "800", color: "#111827" },
+  wpDescInput: { minHeight: 64, textAlignVertical: "top", paddingTop: 10 },
+  wpPhotoPreview: { width: "100%", height: 140, borderRadius: 10, backgroundColor: "#f1f5f0" },
+  wpPhotoBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    alignSelf: "flex-start",
+    borderWidth: 1,
+    borderColor: "#15803d",
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  wpPhotoBtnText: { color: "#15803d", fontWeight: "600" },
   modalActions: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 18 },
   modalCancel: { color: "#6b7280", fontWeight: "600" },
   modalSave: {

@@ -169,8 +169,12 @@ export function localTimeLabel(iso: string): string {
   return m ? m[1] : iso;
 }
 
-/** Build a forecast request URL covering the planned date (± a day of slack). */
-function forecastUrl(lat: number, lng: number, date: string): string {
+/**
+ * Build the upstream Open-Meteo request URL for the planned date. Called
+ * server-side from the /api/forecast route handler — never directly from the
+ * browser, which the CSP's tight `connect-src` deliberately forbids.
+ */
+export function forecastUrl(lat: number, lng: number, date: string): string {
   const params = new URLSearchParams({
     latitude: String(lat),
     longitude: String(lng),
@@ -240,14 +244,26 @@ function parseForecast(
   };
 }
 
-/** Fetch the hourly forecast for a given date at a location. */
+/**
+ * Fetch the hourly forecast for a given date at a location.
+ *
+ * Runs in the browser, so it goes through our own same-origin `/api/forecast`
+ * proxy rather than calling Open-Meteo directly: the app's CSP restricts
+ * `connect-src` to 'self' (and the Rumio API) to guard against token
+ * exfiltration, which would otherwise block a cross-origin fetch here.
+ */
 export async function getTripForecast(
   lat: number,
   lng: number,
   date: string
 ): Promise<TripForecast | null> {
   try {
-    const res = await fetch(forecastUrl(lat, lng, date));
+    const params = new URLSearchParams({
+      lat: String(lat),
+      lng: String(lng),
+      date,
+    });
+    const res = await fetch(`/api/forecast?${params.toString()}`);
     if (!res.ok) return null;
     return parseForecast(lat, lng, (await res.json()) as OpenMeteoResponse);
   } catch {

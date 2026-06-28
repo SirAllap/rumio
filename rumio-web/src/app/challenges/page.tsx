@@ -36,11 +36,17 @@ export default function ChallengesPage() {
     setError(null);
     setJoining(id);
     try {
-      await joinChallenge(id);
+      const participation = await joinChallenge(id);
       setChallenges((prev) =>
         prev.map((c) =>
           c.id === id
-            ? { ...c, joined: true, participants_count: c.participants_count + 1 }
+            ? {
+                ...c,
+                joined: true,
+                participants_count: c.participants_count + 1,
+                progress: participation.progress,
+                completed: participation.completed_at != null,
+              }
             : c
         )
       );
@@ -104,6 +110,31 @@ export default function ChallengesPage() {
                 <p className="text-xs text-muted-foreground">
                   {c.start_date} → {c.end_date} · {c.participants_count} participants
                 </p>
+                {c.joined && (
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-xs font-medium">
+                      <span className={c.completed ? "text-primary" : "text-muted-foreground"}>
+                        {c.completed ? "Completed 🎉" : "Your progress"}
+                      </span>
+                      <span className="text-muted-foreground">
+                        {Math.min(c.progress, c.target_count)} / {c.target_count}
+                      </span>
+                    </div>
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+                      <div
+                        className="h-full rounded-full bg-primary transition-all"
+                        style={{
+                          width: `${Math.min(
+                            100,
+                            c.target_count > 0
+                              ? (c.progress / c.target_count) * 100
+                              : 0
+                          )}%`,
+                        }}
+                      />
+                    </div>
+                  </div>
+                )}
                 <Button
                   className="w-full"
                   variant={c.joined ? "outline" : "default"}
@@ -111,7 +142,9 @@ export default function ChallengesPage() {
                   onClick={() => join(c.id)}
                 >
                   {c.joined
-                    ? "Joined"
+                    ? c.completed
+                      ? "Completed"
+                      : "Joined"
                     : joining === c.id
                       ? "Joining…"
                       : "Join challenge"}

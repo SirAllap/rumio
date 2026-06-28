@@ -103,8 +103,19 @@ export interface RouteDetail extends RouteListItem {
   rating_avg: number | null;
   my_rating: number | null;
   latest_condition: LatestCondition | null;
+  is_completed: boolean;
+  completions_count: number;
   is_liked: boolean;
   is_saved: boolean;
+}
+
+export interface UserStats {
+  routes_created: number;
+  routes_completed: number;
+  total_activities: number;
+  total_distance_km: number;
+  total_elevation_m: number;
+  by_activity: { activity_type: string; count: number; distance_km: number }[];
 }
 
 export interface Comment {

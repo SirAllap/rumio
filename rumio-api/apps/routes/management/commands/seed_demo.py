@@ -24,6 +24,7 @@ from apps.routes.models import Route
 from apps.routes.serializers import attach_track_thumbnail
 from apps.social.models import (
     Comment,
+    Completion,
     ConditionReport,
     Follow,
     Like,
@@ -244,6 +245,20 @@ class Command(BaseCommand):
                     defaults={"rating": rating, "body": review_texts.get(fan.id, "")},
                 )
 
+        # Completion logbook entries so profiles show personal stats.
+        today = timezone.now().date()
+        for idx, route in enumerate(Route.objects.filter(user=owner).order_by("id")):
+            for offset, fan in enumerate(fans):
+                if (idx + offset) % 2 == 0 and not Completion.objects.filter(
+                    user=fan, route=route
+                ).exists():
+                    Completion.objects.create(
+                        user=fan,
+                        route=route,
+                        completed_on=today - timedelta(days=idx * 3 + offset),
+                        note="" if offset else "Logged after a great outing.",
+                    )
+
         # A couple of trail-condition reports on the first two routes.
         cond_routes = list(Route.objects.filter(user=owner).order_by("id")[:2])
         cond_data = [("muddy", "Boggy in places after the recent rain."),
@@ -255,7 +270,6 @@ class Command(BaseCommand):
                 )
 
         # Challenges.
-        today = timezone.now().date()
         for title, activity, target, desc in [
             ("Summer Peaks", "hiking", 5,
              "Summit five hiking routes before the season ends."),

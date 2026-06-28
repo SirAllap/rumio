@@ -9,6 +9,7 @@ import {
   View,
 } from "react-native";
 
+import { ProfileStats } from "@/components/ProfileStats";
 import { RouteCard } from "@/components/RouteCard";
 import { followUser, getUser, getUserRoutes, unfollowUser } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -130,6 +131,7 @@ export default function UserProfileScreen() {
               </Text>
             </Pressable>
           )}
+          <ProfileStats username={profile.username} />
           <Text style={styles.section}>Routes</Text>
         </View>
       }

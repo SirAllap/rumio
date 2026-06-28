@@ -4,6 +4,7 @@ from django.dispatch import receiver
 
 from .models import (
     Comment,
+    Completion,
     ConditionReport,
     Follow,
     Like,
@@ -43,6 +44,12 @@ def on_review(sender, instance, created, **kwargs):
 def on_condition(sender, instance, created, **kwargs):
     if created:
         _notify(instance.route.user, instance.user, "condition", instance.route)
+
+
+@receiver(post_save, sender=Completion)
+def on_completion(sender, instance, created, **kwargs):
+    if created:
+        _notify(instance.route.user, instance.user, "completed", instance.route)
 
 
 @receiver(post_save, sender=Follow)

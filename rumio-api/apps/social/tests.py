@@ -112,3 +112,79 @@ class NotificationTests(APITestCase):
         self.assertEqual(marked.status_code, 204)
         after = self.client.get("/api/notifications/unread_count/")
         self.assertEqual(after.data["count"], 0)
+
+
+class CompletionTests(APITestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(
+            username="owner", email="o@x.com", password="testpass123"
+        )
+        User.objects.create_user(
+            username="bob", email="b@x.com", password="testpass123"
+        )
+        self._auth("owner")
+        self.route_id = self.client.post(
+            "/api/routes/",
+            {
+                "title": "R",
+                "activity_type": "hiking",
+                "gpx_file": SimpleUploadedFile(
+                    "a.gpx", SAMPLE_GPX.encode(), content_type="application/gpx+xml"
+                ),
+            },
+            format="multipart",
+        ).data["id"]
+
+    def _auth(self, username):
+        login = self.client.post(
+            "/api/auth/login/",
+            {"username": username, "password": "testpass123"},
+            format="json",
+        )
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {login.data['access']}")
+
+    def test_log_completion_and_stats(self):
+        self._auth("bob")
+        resp = self.client.post(
+            f"/api/routes/{self.route_id}/complete/",
+            {"note": "Great day out"},
+            format="json",
+        )
+        self.assertEqual(resp.status_code, 201)
+
+        detail = self.client.get(f"/api/routes/{self.route_id}/")
+        self.assertTrue(detail.data["is_completed"])
+        self.assertEqual(detail.data["completions_count"], 1)
+
+        stats = self.client.get("/api/users/bob/stats/")
+        self.assertEqual(stats.data["routes_completed"], 1)
+        self.assertEqual(stats.data["total_activities"], 1)
+        self.assertGreater(stats.data["total_distance_km"], 0)
+
+    def test_completion_notifies_owner(self):
+        self._auth("bob")
+        self.client.post(f"/api/routes/{self.route_id}/complete/", format="json")
+        self._auth("owner")
+        notifs = self.client.get("/api/notifications/")
+        results = (
+            notifs.data["results"] if "results" in notifs.data else notifs.data
+        )
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]["verb"], "completed")
+
+    def test_uncomplete_clears_logbook(self):
+        self._auth("bob")
+        self.client.post(f"/api/routes/{self.route_id}/complete/", format="json")
+        resp = self.client.delete(f"/api/routes/{self.route_id}/complete/")
+        self.assertEqual(resp.status_code, 204)
+        stats = self.client.get("/api/users/bob/stats/")
+        self.assertEqual(stats.data["total_activities"], 0)
+
+    def test_completed_list_endpoint(self):
+        self._auth("bob")
+        self.client.post(f"/api/routes/{self.route_id}/complete/", format="json")
+        resp = self.client.get("/api/users/bob/completed/")
+        self.assertEqual(resp.status_code, 200)
+        results = resp.data["results"] if "results" in resp.data else resp.data
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]["id"], self.route_id)

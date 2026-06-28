@@ -3,7 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { FollowButton } from "@/components/social/FollowButton";
-import { UserRoutesList } from "@/components/route/UserRoutesList";
+import { ProfileRouteTabs } from "@/components/profile/ProfileRouteTabs";
+import { ProfileStats } from "@/components/profile/ProfileStats";
 import { ApiError, getUser } from "@/lib/api";
 import type { User } from "@/lib/types";
 
@@ -70,8 +71,8 @@ export default async function ProfilePage({
 
       {user.bio && <p className="mb-6 max-w-2xl text-sm">{user.bio}</p>}
 
-      <h2 className="mb-4 text-xl font-semibold">Routes</h2>
-      <UserRoutesList username={user.username} />
+      <ProfileStats username={user.username} />
+      <ProfileRouteTabs username={user.username} />
     </div>
   );
 }

@@ -1,5 +1,5 @@
 from django.contrib.auth import get_user_model
-from django.db.models import Count
+from django.db.models import Count, F, Sum
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
 from rest_framework import generics, status
@@ -11,7 +11,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.routes.models import Route
 from apps.routes.serializers import RouteListSerializer
-from apps.social.models import Follow
+from apps.social.models import Completion, Follow
 
 from .serializers import (
     ChangePasswordSerializer,
@@ -100,6 +100,64 @@ class UserRoutesView(generics.ListAPIView):
         # Only the owner sees their private routes.
         if self.request.user != user:
             qs = qs.filter(is_public=True)
+        return qs
+
+
+class UserStatsView(APIView):
+    """Aggregate personal stats from a user's completion logbook."""
+
+    permission_classes = [AllowAny]
+
+    def get(self, request, username):
+        user = get_object_or_404(User, username=username)
+        completions = Completion.objects.filter(user=user)
+
+        totals = completions.aggregate(
+            total_activities=Count("id"),
+            routes_completed=Count("route", distinct=True),
+            total_distance_km=Sum("route__distance_km"),
+            total_elevation_m=Sum("route__elevation_gain_m"),
+        )
+        by_activity = list(
+            completions.values(activity_type=F("route__activity_type"))
+            .annotate(
+                count=Count("id"),
+                distance_km=Sum("route__distance_km"),
+            )
+            .order_by("-count")
+        )
+        return Response(
+            {
+                "routes_created": Route.objects.filter(user=user).count(),
+                "routes_completed": totals["routes_completed"] or 0,
+                "total_activities": totals["total_activities"] or 0,
+                "total_distance_km": round(totals["total_distance_km"] or 0, 1),
+                "total_elevation_m": int(totals["total_elevation_m"] or 0),
+                "by_activity": by_activity,
+            }
+        )
+
+
+class UserCompletedView(generics.ListAPIView):
+    """Routes the given user has logged as completed (distinct, newest first)."""
+
+    serializer_class = RouteListSerializer
+
+    def get_queryset(self):
+        user = get_object_or_404(User, username=self.kwargs["username"])
+        completed_ids = (
+            Completion.objects.filter(user=user)
+            .order_by("route_id", "-completed_on")
+            .values_list("route_id", flat=True)
+            .distinct()
+        )
+        qs = (
+            Route.objects.filter(id__in=list(completed_ids))
+            .filter(is_public=True)
+            .select_related("user")
+            .annotate(likes_total=Count("likes", distinct=True))
+            .order_by("-id")
+        )
         return qs
 
 

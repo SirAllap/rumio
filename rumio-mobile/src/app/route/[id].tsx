@@ -17,6 +17,7 @@ import {
   deleteComment,
   errorMessage,
   getComments,
+  completeRoute,
   getConditions,
   getReviews,
   getRoute,
@@ -25,6 +26,7 @@ import {
   postCondition,
   postReview,
   saveRoute,
+  uncompleteRoute,
   unlikeRoute,
   unsaveRoute,
 } from "@/lib/api";
@@ -51,6 +53,7 @@ export default function RouteDetailScreen() {
   const [liked, setLiked] = useState(false);
   const [likes, setLikes] = useState(0);
   const [saved, setSaved] = useState(false);
+  const [completed, setCompleted] = useState(false);
   const [comments, setComments] = useState<Comment[]>([]);
   const [body, setBody] = useState("");
   const [reviews, setReviews] = useState<Review[]>([]);
@@ -64,6 +67,7 @@ export default function RouteDetailScreen() {
         setLiked(r.is_liked);
         setLikes(r.likes_count);
         setSaved(r.is_saved);
+        setCompleted(r.is_completed);
         setMyRating(r.my_rating ?? 0);
       })
       .catch(() => setRoute(null))
@@ -131,6 +135,20 @@ export default function RouteDetailScreen() {
       await (next ? saveRoute(Number(id)) : unsaveRoute(Number(id)));
     } catch {
       setSaved(!next);
+    }
+  }
+
+  async function toggleCompleted() {
+    if (!user) {
+      router.push("/login");
+      return;
+    }
+    const next = !completed;
+    setCompleted(next);
+    try {
+      await (next ? completeRoute(Number(id)) : uncompleteRoute(Number(id)));
+    } catch {
+      setCompleted(!next);
     }
   }
 
@@ -242,6 +260,22 @@ export default function RouteDetailScreen() {
               color={liked ? "#dc2626" : "#15803d"}
             />
             <Text style={styles.likeText}>{likes}</Text>
+          </Pressable>
+          <Pressable
+            style={styles.likeBtn}
+            onPress={toggleCompleted}
+            accessibilityRole="button"
+            accessibilityState={{ selected: completed }}
+            accessibilityLabel={
+              completed ? "Remove completion" : "Mark as done"
+            }
+          >
+            <Ionicons
+              name={completed ? "checkmark-circle" : "checkmark-circle-outline"}
+              size={20}
+              color="#15803d"
+            />
+            <Text style={styles.likeText}>{completed ? "Done" : "Mark done"}</Text>
           </Pressable>
           <Pressable
             style={styles.likeBtn}

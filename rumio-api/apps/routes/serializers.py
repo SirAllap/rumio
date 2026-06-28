@@ -121,6 +121,10 @@ class RouteDetailSerializer(serializers.ModelSerializer):
     rating_avg = serializers.SerializerMethodField()
     my_rating = serializers.SerializerMethodField()
     latest_condition = serializers.SerializerMethodField()
+    is_completed = serializers.SerializerMethodField()
+    completions_count = serializers.IntegerField(
+        source="completions.count", read_only=True
+    )
 
     class Meta:
         model = Route
@@ -151,6 +155,8 @@ class RouteDetailSerializer(serializers.ModelSerializer):
             "rating_avg",
             "my_rating",
             "latest_condition",
+            "is_completed",
+            "completions_count",
             "is_liked",
             "is_saved",
             "created_at",
@@ -179,6 +185,12 @@ class RouteDetailSerializer(serializers.ModelSerializer):
         if not request or not request.user.is_authenticated:
             return False
         return obj.saves.filter(user=request.user).exists()
+
+    def get_is_completed(self, obj) -> bool:
+        request = self.context.get("request")
+        if not request or not request.user.is_authenticated:
+            return False
+        return obj.completions.filter(user=request.user).exists()
 
     def get_rating_avg(self, obj) -> float | None:
         avg = getattr(obj, "rating_avg", None)

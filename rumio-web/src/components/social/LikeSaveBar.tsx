@@ -2,13 +2,15 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Bookmark, Heart } from "lucide-react";
+import { Bookmark, CheckCircle2, Heart } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
+  completeRoute,
   getMyRouteState,
   likeRoute,
   saveRoute,
+  uncompleteRoute,
   unlikeRoute,
   unsaveRoute,
 } from "@/lib/api";
@@ -20,21 +22,24 @@ export function LikeSaveBar({
   initialLikes,
   initialLiked,
   initialSaved,
+  initialCompleted = false,
 }: {
   routeId: number;
   initialLikes: number;
   initialLiked: boolean;
   initialSaved: boolean;
+  initialCompleted?: boolean;
 }) {
   const { user } = useAuth();
   const router = useRouter();
   const [likes, setLikes] = useState(initialLikes);
   const [liked, setLiked] = useState(initialLiked);
   const [saved, setSaved] = useState(initialSaved);
+  const [completed, setCompleted] = useState(initialCompleted);
   const [pending, setPending] = useState(false);
 
   // The page is server-rendered anonymously, so reconcile the logged-in user's
-  // like/save state once on mount.
+  // like/save/completed state once on mount.
   useEffect(() => {
     if (!user) return;
     getMyRouteState(routeId)
@@ -42,6 +47,7 @@ export function LikeSaveBar({
         setLiked(r.is_liked);
         setSaved(r.is_saved);
         setLikes(r.likes_count);
+        setCompleted(r.is_completed);
       })
       .catch(() => {});
   }, [user, routeId]);
@@ -76,6 +82,20 @@ export function LikeSaveBar({
     }
   }
 
+  async function toggleCompleted() {
+    if (!user) return router.push("/login");
+    setPending(true);
+    const next = !completed;
+    setCompleted(next);
+    try {
+      await (next ? completeRoute(routeId) : uncompleteRoute(routeId));
+    } catch {
+      setCompleted(!next);
+    } finally {
+      setPending(false);
+    }
+  }
+
   return (
     <>
       <Button
@@ -87,6 +107,19 @@ export function LikeSaveBar({
       >
         <Heart className={cn("h-4 w-4", liked && "fill-current")} aria-hidden="true" />
         {likes}
+      </Button>
+      <Button
+        variant={completed ? "default" : "outline"}
+        onClick={toggleCompleted}
+        disabled={pending}
+        aria-pressed={completed}
+        aria-label={completed ? "Remove completion" : "Mark as done"}
+      >
+        <CheckCircle2
+          className={cn("h-4 w-4", completed && "fill-current")}
+          aria-hidden="true"
+        />
+        {completed ? "Done" : "Mark done"}
       </Button>
       <Button
         variant={saved ? "default" : "outline"}

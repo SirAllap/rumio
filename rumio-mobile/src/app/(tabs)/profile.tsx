@@ -10,6 +10,7 @@ import {
   View,
 } from "react-native";
 
+import { ProfileStats } from "@/components/ProfileStats";
 import { RouteCard } from "@/components/RouteCard";
 import { getUserRoutes } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -104,6 +105,7 @@ export default function ProfileScreen() {
               <Text style={styles.logoutText}>Log out</Text>
             </Pressable>
           </View>
+          <ProfileStats username={user.username} />
           <Text style={styles.sectionTitle}>My routes</Text>
         </View>
       }

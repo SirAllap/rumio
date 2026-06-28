@@ -9,6 +9,7 @@ from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnl
 from rest_framework.response import Response
 
 from apps.social.models import (
+    Completion,
     Download,
     Follow,
     Like,
@@ -17,6 +18,7 @@ from apps.social.models import (
 )
 from apps.social.serializers import (
     CommentSerializer,
+    CompletionSerializer,
     ConditionReportSerializer,
     ReviewSerializer,
 )
@@ -217,6 +219,35 @@ class RouteViewSet(viewsets.ModelViewSet):
             return Response(status=status.HTTP_201_CREATED)
         Saved.objects.filter(user=request.user, route=route).delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(
+        detail=True,
+        methods=["get", "post", "delete"],
+        permission_classes=[IsAuthenticatedOrReadOnly],
+    )
+    def complete(self, request, pk=None):
+        """Log a completion of this route, list them, or clear your own.
+
+        GET: this route's completion log (all users). POST: record that you
+        did the route (optional ``completed_on`` date + ``note``). DELETE:
+        remove all of the caller's completions for this route (un-mark).
+        """
+        route = self.get_object()
+        ctx = self.get_serializer_context()
+
+        if request.method == "POST":
+            serializer = CompletionSerializer(data=request.data, context=ctx)
+            serializer.is_valid(raise_exception=True)
+            serializer.save(user=request.user, route=route)
+            return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+        if request.method == "DELETE":
+            Completion.objects.filter(user=request.user, route=route).delete()
+            return Response(status=status.HTTP_204_NO_CONTENT)
+
+        qs = route.completions.select_related("user")[:50]
+        serializer = CompletionSerializer(qs, many=True, context=ctx)
+        return Response(serializer.data)
 
     @action(detail=False, methods=["get"], permission_classes=[IsAuthenticated])
     def saved(self, request):

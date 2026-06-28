@@ -122,6 +122,7 @@ export default async function RoutePage({
             initialLikes={route.likes_count}
             initialLiked={route.is_liked}
             initialSaved={route.is_saved}
+            initialCompleted={route.is_completed}
           />
           {route.gpx_file && (
             <a href={gpxDownloadUrl(route.id)}>

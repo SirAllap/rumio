@@ -10,6 +10,7 @@ import type {
   RouteFilters,
   RouteListItem,
   User,
+  UserStats,
 } from "./types";
 
 export const API_URL =
@@ -239,6 +240,19 @@ export const postCondition = (id: number, status: string, note?: string) =>
     auth: true,
   });
 
+export const completeRoute = (id: number, note?: string) =>
+  apiFetch<void>(`/api/routes/${id}/complete/`, {
+    method: "POST",
+    body: { note: note ?? "" },
+    auth: true,
+  });
+
+export const uncompleteRoute = (id: number) =>
+  apiFetch<void>(`/api/routes/${id}/complete/`, {
+    method: "DELETE",
+    auth: true,
+  });
+
 export const gpxDownloadUrl = (id: number | string) =>
   `${API_URL}/api/routes/${id}/gpx/`;
 
@@ -252,6 +266,14 @@ export const getUserState = (username: string) =>
 
 export const getUserRoutes = (username: string, page = 1) =>
   apiFetch<Paginated<RouteListItem>>(`/api/users/${username}/routes/?page=${page}`);
+
+export const getUserStats = (username: string) =>
+  apiFetch<UserStats>(`/api/users/${username}/stats/`);
+
+export const getUserCompleted = (username: string, page = 1) =>
+  apiFetch<Paginated<RouteListItem>>(
+    `/api/users/${username}/completed/?page=${page}`,
+  );
 
 export const getFollowers = (username: string, page = 1) =>
   apiFetch<Paginated<User>>(`/api/users/${username}/followers/?page=${page}`);

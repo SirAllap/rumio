@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
+from django.utils import timezone
 
 from apps.routes.models import Route
 
@@ -120,6 +121,7 @@ class Notification(models.Model):
         COMMENTED = "commented", "commented on your route"
         REVIEWED = "reviewed", "reviewed your route"
         CONDITION = "condition", "reported conditions on your route"
+        COMPLETED = "completed", "completed your route"
         FOLLOWED = "followed", "started following you"
 
     recipient = models.ForeignKey(
@@ -142,6 +144,30 @@ class Notification(models.Model):
     class Meta:
         ordering = ["-created_at"]
         indexes = [models.Index(fields=["recipient", "read"])]
+
+
+class Completion(models.Model):
+    """A logbook entry: a user recording that they have done a route.
+
+    Multiple entries per user/route are allowed — you can hike a trail more
+    than once — so each row is one logged activity. Powers personal stats.
+    """
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="completions",
+    )
+    route = models.ForeignKey(
+        Route, on_delete=models.CASCADE, related_name="completions"
+    )
+    completed_on = models.DateField(default=timezone.localdate)
+    note = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-completed_on", "-created_at"]
+        indexes = [models.Index(fields=["user", "route"])]
 
 
 class Download(models.Model):

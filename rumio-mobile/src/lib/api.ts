@@ -13,6 +13,7 @@ import type {
   RouteFilters,
   RouteListItem,
   User,
+  UserStats,
 } from "./types";
 
 const ACCESS_KEY = "rumio_access";
@@ -307,3 +308,24 @@ export const unfollowUser = (username: string) =>
 
 export const getUserRoutes = (username: string, page = 1) =>
   apiFetch<Paginated<RouteListItem>>(`/api/users/${username}/routes/?page=${page}`);
+
+export const getUserStats = (username: string) =>
+  apiFetch<UserStats>(`/api/users/${username}/stats/`);
+
+export const getUserCompleted = (username: string, page = 1) =>
+  apiFetch<Paginated<RouteListItem>>(
+    `/api/users/${username}/completed/?page=${page}`,
+  );
+
+export const completeRoute = (id: number, note = "") =>
+  apiFetch<void>(`/api/routes/${id}/complete/`, {
+    method: "POST",
+    body: { note },
+    auth: true,
+  });
+
+export const uncompleteRoute = (id: number) =>
+  apiFetch<void>(`/api/routes/${id}/complete/`, {
+    method: "DELETE",
+    auth: true,
+  });

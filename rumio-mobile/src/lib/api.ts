@@ -19,6 +19,7 @@ import type {
   RouteFilters,
   RouteListItem,
   RoutePhoto,
+  TrackingSession,
   User,
   UserBadges,
   UserStats,
@@ -439,6 +440,31 @@ export const getUserCollections = (username: string, page = 1) =>
   apiFetch<Paginated<Collection>>(
     `/api/users/${username}/collections/?page=${page}`,
   );
+
+// --- Live tracking (premium) ---
+
+export const startTrackingSession = (title?: string) =>
+  apiFetch<TrackingSession>(`/api/tracking/sessions/`, {
+    method: "POST",
+    body: { title: title ?? "" },
+    auth: true,
+  });
+
+export const postTrackingPings = (
+  token: string,
+  points: { lng: number; lat: number; altitude?: number | null }[],
+) =>
+  apiFetch<{ created: number }>(`/api/tracking/sessions/${token}/pings/`, {
+    method: "POST",
+    body: { points },
+    auth: true,
+  });
+
+export const stopTrackingSession = (token: string) =>
+  apiFetch<TrackingSession>(`/api/tracking/sessions/${token}/stop/`, {
+    method: "POST",
+    auth: true,
+  });
 
 export const listChallenges = () =>
   apiFetch<Paginated<Challenge>>(`/api/challenges/`);

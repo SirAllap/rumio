@@ -21,28 +21,27 @@ import { colors, radius, spacing, typography } from "@/lib/theme";
 const FEATURES: { icon: keyof typeof Ionicons.glyphMap; title: string; subtitle: string }[] = [
   {
     icon: "navigate",
-    title: "Outdoor Navigation",
-    subtitle: "Guide yourself along millions of outdoor trails from your smartphone.",
-  },
-  {
-    icon: "share-social",
-    title: "Live Tracking",
-    subtitle: "Share your location with friends and loved ones during an activity.",
+    title: "Turn-by-turn Navigation",
+    subtitle:
+      "Follow any trail with a live direction arrow, distance remaining, and off-route alerts.",
   },
   {
     icon: "cloud-download",
     title: "Offline Maps",
-    subtitle: "Download maps and routes to keep navigating with no signal.",
+    subtitle:
+      "Download routes before you go and keep navigating with no signal — wherever the trail leads.",
   },
   {
-    icon: "warning",
-    title: "Off-route Alerts",
-    subtitle: "Get notified the moment you stray from your planned route.",
+    icon: "share-social",
+    title: "Live Tracking",
+    subtitle:
+      "Share a live map link so friends and family can follow your activity in real time.",
   },
   {
-    icon: "map",
-    title: "Topographic Maps",
-    subtitle: "Detailed topo and satellite maps for every adventure.",
+    icon: "shield-checkmark",
+    title: "Peace of mind",
+    subtitle:
+      "Stay oriented and keep your people informed on every outing, near or far.",
   },
 ];
 

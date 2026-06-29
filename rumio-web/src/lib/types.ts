@@ -8,6 +8,25 @@ export interface GeoLineString {
   coordinates: [number, number][]; // [[lng, lat], ...]
 }
 
+export interface TrackPing {
+  point: GeoPoint;
+  altitude: number | null;
+  created_at: string;
+}
+
+export interface TrackingSession {
+  token: string;
+  title: string;
+  owner: string;
+  owner_name: string;
+  started_at: string;
+  updated_at: string;
+  ended_at: string | null;
+  is_active: boolean;
+  share_url: string;
+  pings: TrackPing[];
+}
+
 export interface GeoPolygon {
   type: "Polygon";
   coordinates: [number, number][][];

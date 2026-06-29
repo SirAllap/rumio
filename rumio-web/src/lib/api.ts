@@ -12,6 +12,7 @@ import type {
   RouteDetail,
   RouteFilters,
   RouteListItem,
+  TrackingSession,
   User,
   UserBadges,
   UserStats,
@@ -210,6 +211,10 @@ export const listRoutes = (filters?: RouteFilters) =>
 
 export const getRoute = (id: number | string) =>
   apiFetch<RouteDetail>(`/api/routes/${id}/`);
+
+// Public live-tracking session, read by share token (no auth required).
+export const getTrackingSession = (token: string) =>
+  apiFetch<TrackingSession>(`/api/tracking/sessions/${token}/`);
 
 // Authenticated fetch so per-user fields (is_liked/is_saved) are populated.
 export const getMyRouteState = (id: number | string) =>

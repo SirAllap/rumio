@@ -1,0 +1,13 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["APPLE_TEAM_ID.com.rumio.mobile"],
+        "components": [
+          { "/": "/reset-password", "comment": "Password reset opens the Rumio app" },
+          { "/": "/verify-email", "comment": "Email verification opens the Rumio app" }
+        ]
+      }
+    ]
+  }
+}

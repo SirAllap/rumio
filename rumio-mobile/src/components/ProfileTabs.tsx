@@ -12,7 +12,7 @@ export interface ProfileTabItem<K extends string = string> {
 /**
  * Segmented control over an arbitrary set of profile tabs. Each screen supplies
  * its own tab keys (e.g. routes/lists/planned on the self profile,
- * routes/completed on a public one), so the key type is generic.
+ * routes/completed/lists on a public one), so the key type is generic.
  */
 export function ProfileTabs<K extends string>({
   tabs,

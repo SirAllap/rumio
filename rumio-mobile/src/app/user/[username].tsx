@@ -12,8 +12,8 @@ import {
 } from "react-native";
 
 import { BadgeShelf } from "@/components/BadgeShelf";
-import { CollectionsRow } from "@/components/CollectionsRow";
 import { ProfileHeader } from "@/components/ProfileHeader";
+import { ProfileLists } from "@/components/ProfileLists";
 import { ProfileStats } from "@/components/ProfileStats";
 import { ProfileTabs, type ProfileTabItem } from "@/components/ProfileTabs";
 import { RouteCard } from "@/components/RouteCard";
@@ -29,7 +29,7 @@ import { tapLight } from "@/lib/haptics";
 import { colors, radius, spacing } from "@/lib/theme";
 import type { RouteListItem, User } from "@/lib/types";
 
-type Tab = "routes" | "completed";
+type Tab = "routes" | "completed" | "lists";
 
 export default function UserProfileScreen() {
   const { username } = useLocalSearchParams<{ username: string }>();
@@ -46,7 +46,7 @@ export default function UserProfileScreen() {
   const reqId = useRef(0);
 
   const loadList = useCallback(
-    async (nextPage: number, which: Tab) => {
+    async (nextPage: number, which: "routes" | "completed") => {
       const id = ++reqId.current;
       if (nextPage > 1) setLoadingMore(true);
       try {
@@ -76,9 +76,10 @@ export default function UserProfileScreen() {
       .finally(() => setLoading(false));
   }, [username]);
 
-  // Load the active tab's list (also re-runs when the tab changes).
+  // Load the active tab's list (also re-runs when the tab changes). The Lists
+  // tab renders collections (not paginated routes), so skip the fetch.
   useEffect(() => {
-    loadList(1, tab);
+    if (tab !== "lists") loadList(1, tab);
   }, [loadList, tab]);
 
   function changeTab(next: Tab) {
@@ -88,7 +89,7 @@ export default function UserProfileScreen() {
   }
 
   function loadMore() {
-    if (hasNext && !loadingMore) loadList(page + 1, tab);
+    if (tab !== "lists" && hasNext && !loadingMore) loadList(page + 1, tab);
   }
 
   async function toggleFollow() {
@@ -127,12 +128,13 @@ export default function UserProfileScreen() {
   const tabs: ProfileTabItem<Tab>[] = [
     { key: "routes", label: "Routes", count: profile.routes_count },
     { key: "completed", label: "Completed" },
+    { key: "lists", label: "Lists" },
   ];
 
   return (
     <FlatList
       style={styles.container}
-      data={routes}
+      data={tab === "lists" ? [] : routes}
       keyExtractor={(r) => String(r.id)}
       renderItem={({ item }) => (
         <View style={styles.routeItem}>
@@ -192,15 +194,17 @@ export default function UserProfileScreen() {
           <View style={styles.section}>
             <ProfileStats username={profile.username} />
             <BadgeShelf username={profile.username} />
-            <CollectionsRow username={profile.username} />
             <ProfileTabs tabs={tabs} active={tab} onChange={changeTab} />
+            {tab === "lists" && <ProfileLists username={profile.username} />}
           </View>
         </>
       }
       ListEmptyComponent={
-        <Text style={styles.empty}>
-          {tab === "completed" ? "No completed routes yet." : "No public routes yet."}
-        </Text>
+        tab === "lists" ? null : (
+          <Text style={styles.empty}>
+            {tab === "completed" ? "No completed routes yet." : "No public routes yet."}
+          </Text>
+        )
       }
     />
   );

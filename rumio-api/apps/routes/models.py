@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.contrib.gis.db import models as gis_models
 from django.contrib.postgres.fields import ArrayField
+from django.contrib.postgres.indexes import GinIndex
 from django.db import models
 
 from core.difficulty import DIFFICULTY_CHOICES
@@ -87,6 +88,15 @@ class Route(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+        indexes = [
+            # Array containment (tags__contains=[...]) can only use an index
+            # with a GIN index on the column.
+            GinIndex(fields=["tags"], name="route_tags_gin"),
+            # The primary feed/list filters is_public and orders -created_at.
+            models.Index(
+                fields=["is_public", "-created_at"], name="route_pub_created_idx"
+            ),
+        ]
 
     def __str__(self):
         return self.title

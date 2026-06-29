@@ -1,4 +1,6 @@
+import { cache, Suspense } from "react";
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronRight, Download, FileDown } from "lucide-react";
@@ -6,7 +8,7 @@ import { ChevronRight, Download, FileDown } from "lucide-react";
 import RouteMap from "@/components/map/RouteMap";
 import { ActivityIcon } from "@/components/route/ActivityIcon";
 import { AddPhoto } from "@/components/route/AddPhoto";
-import { ElevationChart } from "@/components/route/ElevationChart";
+import { ElevationChart } from "@/components/route/ElevationChartLazy";
 import { RouteOwnerActions } from "@/components/route/RouteOwnerActions";
 import { RouteStats } from "@/components/route/RouteStats";
 import { TripWeatherPlanner } from "@/components/route/TripWeatherPlanner";
@@ -34,14 +36,16 @@ import {
 } from "@/lib/utils";
 import { getWeather } from "@/lib/weather";
 
-async function loadRoute(id: string): Promise<RouteDetail | null> {
+// Memoized per request so generateMetadata and the page body share a single
+// getRoute() call instead of fetching twice (#139).
+const loadRoute = cache(async (id: string): Promise<RouteDetail | null> => {
   try {
     return await getRoute(id);
   } catch (e) {
     if (e instanceof ApiError && e.status === 404) return null;
     throw e;
   }
-}
+});
 
 export async function generateMetadata({
   params,
@@ -59,16 +63,70 @@ export async function generateMetadata({
       ACTIVITY_LABELS[route.activity_type] ?? route.activity_type
     }`;
 
+  const images = route.thumbnail ? [{ url: route.thumbnail }] : undefined;
+
   return {
     title: route.title,
     description,
+    alternates: { canonical: `/routes/${route.id}` },
     openGraph: {
       title: route.title,
       description,
       type: "article",
-      images: route.thumbnail ? [{ url: route.thumbnail }] : undefined,
+      url: `/routes/${route.id}`,
+      images,
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: route.title,
+      description,
+      images: route.thumbnail ? [route.thumbnail] : undefined,
     },
   };
+}
+
+// JSON-LD structured data for the route — eligible for rich results and gives
+// search engines machine-readable distance/elevation/rating/geo (#143).
+function routeJsonLd(route: RouteDetail) {
+  const start = route.start_point?.coordinates;
+  const data: Record<string, unknown> = {
+    "@context": "https://schema.org",
+    "@type": "ExerciseAction",
+    name: route.title,
+    description: route.description || undefined,
+    sportActivityLocation: {
+      "@type": "SportsActivityLocation",
+      name: route.title,
+      ...(start
+        ? {
+            geo: {
+              "@type": "GeoCoordinates",
+              latitude: start[1],
+              longitude: start[0],
+            },
+          }
+        : {}),
+    },
+    distance: `${route.distance_km} km`,
+  };
+  if (route.thumbnail) data.image = route.thumbnail;
+  if (route.rating_avg != null && route.reviews_count > 0) {
+    data.aggregateRating = {
+      "@type": "AggregateRating",
+      ratingValue: route.rating_avg,
+      reviewCount: route.reviews_count,
+      bestRating: 5,
+      worstRating: 1,
+    };
+  }
+  return data;
+}
+
+// Sidebar weather, fetched in its own async component so the third-party
+// Open-Meteo call doesn't block streaming of the primary route content (#154).
+async function WeatherWidgetAsync({ lat, lng }: { lat: number; lng: number }) {
+  const weather = await getWeather(lat, lng);
+  return <WeatherWidget weather={weather} />;
 }
 
 export default async function RoutePage({
@@ -80,11 +138,14 @@ export default async function RoutePage({
   if (!route) notFound();
 
   const start = route.start_point?.coordinates;
-  const weather = start ? await getWeather(start[1], start[0]) : null;
   const activityLabel = ACTIVITY_LABELS[route.activity_type] ?? route.activity_type;
 
   return (
     <article className="container max-w-6xl py-6 sm:py-8">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(routeJsonLd(route)) }}
+      />
       {/* Breadcrumb / context */}
       <nav className="mb-4 flex items-center gap-1.5 text-sm text-muted-foreground">
         <Link href="/explore" className="hover:text-foreground">
@@ -203,14 +264,19 @@ export default async function RoutePage({
             </div>
             {route.photos.length > 0 ? (
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                {route.photos.map((p) => (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
+                {route.photos.map((p, i) => (
+                  <div
                     key={p.id}
-                    src={p.photo}
-                    alt="Route photo"
-                    className="aspect-square w-full rounded-xl object-cover"
-                  />
+                    className="relative aspect-square w-full overflow-hidden rounded-xl"
+                  >
+                    <Image
+                      src={p.photo}
+                      alt={`${route.title} — photo ${i + 1} of ${route.photos.length}`}
+                      fill
+                      sizes="(max-width: 640px) 50vw, 33vw"
+                      className="object-cover"
+                    />
+                  </div>
                 ))}
               </div>
             ) : (
@@ -239,7 +305,13 @@ export default async function RoutePage({
             </div>
           </div>
 
-          <WeatherWidget weather={weather} />
+          {start ? (
+            <Suspense fallback={<WeatherWidget weather={null} />}>
+              <WeatherWidgetAsync lat={start[1]} lng={start[0]} />
+            </Suspense>
+          ) : (
+            <WeatherWidget weather={null} />
+          )}
           {start && (
             <TripWeatherPlanner
               lat={start[1]}

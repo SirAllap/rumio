@@ -1,6 +1,10 @@
 import { Ionicons } from "@expo/vector-icons";
 import { File, Paths } from "expo-file-system";
 import { Image } from "expo-image";
+import {
+  activateKeepAwakeAsync,
+  deactivateKeepAwake,
+} from "expo-keep-awake";
 import * as Location from "expo-location";
 import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
@@ -36,6 +40,12 @@ import {
   type PickedPhoto,
   PhotoPermissionError,
 } from "@/lib/photos";
+import {
+  requestBackgroundPermission,
+  startBackgroundUpdates,
+  stopBackgroundUpdates,
+  subscribeToLocations,
+} from "@/lib/locationTask";
 import { MAPS_ENABLED } from "@/lib/maps";
 import { ACTIVITY_LABELS } from "@/lib/types";
 import { MapUnavailable } from "@/components/MapUnavailable";
@@ -52,9 +62,8 @@ type PendingWaypoint = {
   photo?: PickedPhoto;
 };
 
-// GPS fixes with an accuracy radius worse than this (metres) are discarded.
-const GPS_ACCURACY_LIMIT_M = 50;
-// Ignore tiny altitude jitter when summing elevation gain.
+// Ignore tiny altitude jitter when summing elevation gain. (Accuracy filtering
+// happens in the background location task; see lib/locationTask.ts.)
 const ELEVATION_NOISE_M = 1;
 
 export default function RecordScreen() {
@@ -81,18 +90,83 @@ export default function RecordScreen() {
   const [wpDesc, setWpDesc] = useState("");
   const [wpPhoto, setWpPhoto] = useState<PickedPhoto | null>(null);
 
-  const sub = useRef<Location.LocationSubscription | null>(null);
   const lastCoord = useRef<Coord | null>(null);
   const lastAltitude = useRef<number | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const unsubscribe = useRef<(() => void) | null>(null);
+  // Wall-clock anchor for elapsed time. Driven by Date.now() rather than a
+  // setInterval tick count so it stays correct across OS suspends (background /
+  // locked screen). `baseElapsed` carries forward time from a restored draft.
+  const startedAt = useRef<number | null>(null);
+  const baseElapsed = useRef(0);
 
   useEffect(
     () => () => {
-      sub.current?.remove();
+      // On unmount, detach the listener but leave the background task running
+      // if a recording is in progress (the tab can unmount while tracking).
+      unsubscribe.current?.();
       if (timer.current) clearInterval(timer.current);
     },
     [],
   );
+
+  // Keep the screen awake while recording so the map and foreground updates
+  // aren't suspended by the device idle lock. Background tracking continues
+  // regardless; this just keeps the live UI responsive while in hand.
+  const KEEP_AWAKE_TAG = "rumio-record";
+  useEffect(() => {
+    if (!recording) return;
+    activateKeepAwakeAsync(KEEP_AWAKE_TAG);
+    return () => {
+      deactivateKeepAwake(KEEP_AWAKE_TAG);
+    };
+  }, [recording]);
+
+  // Drive elapsed from wall-clock time so it stays accurate across suspends.
+  useEffect(() => {
+    if (!recording) return;
+    const tick = () => {
+      if (startedAt.current == null) return;
+      setElapsed(
+        baseElapsed.current +
+          Math.floor((Date.now() - startedAt.current) / 1000),
+      );
+    };
+    tick();
+    timer.current = setInterval(tick, 1000);
+    return () => {
+      if (timer.current) {
+        clearInterval(timer.current);
+        timer.current = null;
+      }
+    };
+  }, [recording]);
+
+  // Ingest a batch of fixes (from foreground or background delivery) into the
+  // live distance/elevation/track state.
+  function ingestPoints(batch: TrackPoint[]) {
+    if (batch.length === 0) return;
+    let addedDistance = 0;
+    let addedElevation = 0;
+    const newCoords: Coord[] = [];
+    for (const p of batch) {
+      const c = { latitude: p.latitude, longitude: p.longitude };
+      if (lastCoord.current) addedDistance += haversine(lastCoord.current, c);
+      lastCoord.current = c;
+      if (p.altitude != null) {
+        if (lastAltitude.current != null) {
+          const gain = p.altitude - lastAltitude.current;
+          if (gain > ELEVATION_NOISE_M) addedElevation += gain;
+        }
+        lastAltitude.current = p.altitude;
+      }
+      newCoords.push(c);
+    }
+    if (addedDistance > 0) setDistanceM((d) => d + addedDistance);
+    if (addedElevation > 0) setElevationM((e) => e + addedElevation);
+    setCoords((prev) => [...prev, ...newCoords]);
+    setPoints((prev) => [...prev, ...batch]);
+  }
 
   // Mirror live state into a ref so the mount-time AppState handler can read the
   // latest values without being re-registered on every render.
@@ -149,6 +223,7 @@ export default function RecordScreen() {
       setDistanceM(d.distanceM);
       setElevationM(d.elevationM);
       setElapsed(d.elapsed);
+      baseElapsed.current = d.elapsed;
       setWaypoints(d.waypoints);
       setTitle(d.title);
       setActivity(d.activity);
@@ -211,6 +286,23 @@ export default function RecordScreen() {
       }
       return;
     }
+
+    // Ask for background ("Always") access so tracking continues while the app
+    // is backgrounded or the screen is locked — the normal state during a hike.
+    // If only foreground access is granted we still record (degraded), so this
+    // is best-effort rather than blocking.
+    const background = await requestBackgroundPermission();
+    if (!background) {
+      Alert.alert(
+        "Background location off",
+        "For accurate tracking with your phone locked or in your pocket, allow location access “All the time” in Settings. Recording will continue while the app is open.",
+        [
+          { text: "Continue", style: "cancel" },
+          { text: "Open settings", onPress: () => Linking.openSettings() },
+        ]
+      );
+    }
+
     setPoints([]);
     setCoords([]);
     setDistanceM(0);
@@ -221,45 +313,17 @@ export default function RecordScreen() {
     clearDraft();
     lastCoord.current = null;
     lastAltitude.current = null;
+    startedAt.current = Date.now();
+    baseElapsed.current = 0;
     setRecording(true);
 
-    timer.current = setInterval(() => setElapsed((s) => s + 1), 1000);
+    // Subscribe to fixes (foreground + background delivery) before starting.
+    unsubscribe.current?.();
+    unsubscribe.current = subscribeToLocations(ingestPoints);
 
-    try {
-      sub.current = await Location.watchPositionAsync(
-      { accuracy: Location.Accuracy.BestForNavigation, distanceInterval: 5, timeInterval: 2000 },
-      (loc) => {
-        // Drop noisy fixes: a large accuracy radius means the position is
-        // unreliable and would inflate distance with GPS jitter.
-        if (loc.coords.accuracy != null && loc.coords.accuracy > GPS_ACCURACY_LIMIT_M) {
-          return;
-        }
-        const c = { latitude: loc.coords.latitude, longitude: loc.coords.longitude };
-        if (lastCoord.current) setDistanceM((d) => d + haversine(lastCoord.current!, c));
-        lastCoord.current = c;
-        // Accumulate positive altitude changes as elevation gain.
-        const alt = loc.coords.altitude;
-        if (alt != null) {
-          if (lastAltitude.current != null) {
-            const gain = alt - lastAltitude.current;
-            if (gain > ELEVATION_NOISE_M) setElevationM((e) => e + gain);
-          }
-          lastAltitude.current = alt;
-        }
-        setCoords((prev) => [...prev, c]);
-        setPoints((prev) => [
-          ...prev,
-          {
-            latitude: c.latitude,
-            longitude: c.longitude,
-            altitude: loc.coords.altitude,
-            timestamp: loc.timestamp,
-          },
-        ]);
-      }
-      );
-    } catch {
-      stop();
+    const ok = await startBackgroundUpdates();
+    if (!ok) {
+      await stop();
       Alert.alert(
         "Couldn't start GPS",
         "Location tracking is unavailable right now. Please try again.",
@@ -267,13 +331,15 @@ export default function RecordScreen() {
     }
   }
 
-  function stop() {
-    sub.current?.remove();
-    sub.current = null;
+  async function stop() {
+    unsubscribe.current?.();
+    unsubscribe.current = null;
+    await stopBackgroundUpdates();
     if (timer.current) {
       clearInterval(timer.current);
       timer.current = null;
     }
+    startedAt.current = null;
     setRecording(false);
     // Persist the finished track immediately so it survives until uploaded.
     if (points.length > 0) saveDraft(currentDraft());
@@ -345,20 +411,25 @@ export default function RecordScreen() {
       file.create();
       file.write(gpx);
 
-      const form = new FormData();
-      // React Native's FormData accepts a file descriptor object.
-      form.append("gpx_file", {
-        uri: file.uri,
-        name: "recording.gpx",
-        type: "application/gpx+xml",
-      } as unknown as Blob);
-      form.append("title", title.trim());
-      form.append("activity_type", activity);
-      form.append("is_public", isPublic ? "true" : "false");
-      // DRF reads repeated multipart keys as a list for the tags ArrayField.
-      tags.forEach((t) => form.append("tags", t));
+      // Build a FRESH FormData per attempt so a token-refresh retry re-reads
+      // the GPX file instead of re-sending an already-consumed stream.
+      const makeForm = () => {
+        const form = new FormData();
+        // React Native's FormData accepts a file descriptor object.
+        form.append("gpx_file", {
+          uri: file.uri,
+          name: "recording.gpx",
+          type: "application/gpx+xml",
+        } as unknown as Blob);
+        form.append("title", title.trim());
+        form.append("activity_type", activity);
+        form.append("is_public", isPublic ? "true" : "false");
+        // DRF reads repeated multipart keys as a list for the tags ArrayField.
+        tags.forEach((t) => form.append("tags", t));
+        return form;
+      };
 
-      const route = await createRoute(form);
+      const route = await createRoute(makeForm);
       // Attach any waypoints dropped during the recording. Best-effort: a failed
       // waypoint shouldn't block opening the freshly created route.
       await Promise.allSettled(

@@ -5,6 +5,20 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Offline · Rumio</title>
     <style>
+      :root {
+        --bg: #ffffff;
+        --fg: #111827;
+        --muted: #6b7280;
+        --brand: #15803d;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0a0a0a;
+          --fg: #ededed;
+          --muted: #9ca3af;
+          --brand: #22c55e;
+        }
+      }
       body {
         font-family: system-ui, sans-serif;
         display: flex;
@@ -13,10 +27,20 @@
         align-items: center;
         justify-content: center;
         text-align: center;
-        color: #111827;
+        background: var(--bg);
+        color: var(--fg);
       }
-      .box { padding: 2rem; }
-      h1 { color: #15803d; }
+      .box {
+        padding: 2rem;
+        max-width: 28rem;
+      }
+      h1 {
+        color: var(--brand);
+        margin-bottom: 0.5rem;
+      }
+      p {
+        color: var(--muted);
+      }
     </style>
   </head>
   <body>

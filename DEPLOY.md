@@ -81,9 +81,10 @@ want to keep large media out of the database.)
 ## Optional — tuning memory (gunicorn workers)
 
 The container starts gunicorn with a worker count from `WEB_CONCURRENCY`
-(default `3`) and a `--timeout 60`. On a memory-constrained free tier (e.g.
-Render's 512 MB), GeoDjango + GDAL per worker can OOM — set `WEB_CONCURRENCY=2`
-(or `1`) on the service to stay within the limit.
+(default `2`, matching `render.yaml` and `start.sh`) and a `--timeout 60`. On a
+memory-constrained free tier (e.g. Render's 512 MB), GeoDjango + GDAL per worker
+can OOM — keep `WEB_CONCURRENCY=2` (or drop to `1`) to stay within the limit, or
+raise it on larger instances.
 
 ## Database — use Neon (free & persistent)
 

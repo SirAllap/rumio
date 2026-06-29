@@ -24,7 +24,33 @@ export const API_URL =
 const ACCESS_KEY = "rumio_access";
 const REFRESH_KEY = "rumio_refresh";
 
-export const tokenStore = {
+/**
+ * Transport-agnostic token store contract. The web client backs it with
+ * localStorage (below); the mobile client backs the same shape with
+ * expo-secure-store. Keeping this an explicit interface makes the shared
+ * refresh/retry contract (see #158) easy to factor out into a common package
+ * later — the only thing that differs between platforms is this store.
+ */
+export interface TokenStore {
+  readonly access: string | null;
+  readonly refresh: string | null;
+  set(tokens: AuthTokens): void;
+  setAccess(access: string): void;
+  setRefresh(refresh: string): void;
+  clear(): void;
+}
+
+/**
+ * SECURITY NOTE (#98): tokens currently live in localStorage, which is
+ * readable by any script on the origin — an XSS can exfiltrate the long-lived
+ * refresh token and mint access tokens for its full lifetime. The durable fix
+ * is for the API to issue HttpOnly; Secure; SameSite cookies (server-side work
+ * coordinated with the API team), after which this store can be removed.
+ * Until then we (a) keep all token access funnelled through this single store,
+ * and (b) propagate clears across tabs via a `storage` listener so a logout or
+ * a failed refresh in one tab signs the others out too.
+ */
+export const tokenStore: TokenStore = {
   get access() {
     if (typeof window === "undefined") return null;
     return localStorage.getItem(ACCESS_KEY);
@@ -37,11 +63,38 @@ export const tokenStore = {
     localStorage.setItem(ACCESS_KEY, tokens.access);
     localStorage.setItem(REFRESH_KEY, tokens.refresh);
   },
+  setAccess(access: string) {
+    localStorage.setItem(ACCESS_KEY, access);
+  },
+  setRefresh(refresh: string) {
+    localStorage.setItem(REFRESH_KEY, refresh);
+  },
   clear() {
     localStorage.removeItem(ACCESS_KEY);
     localStorage.removeItem(REFRESH_KEY);
   },
 };
+
+type StorageListener = () => void;
+const storageListeners = new Set<StorageListener>();
+
+/**
+ * Subscribe to cross-tab token changes. Fires when another tab clears or
+ * rotates the access token (logout/rotation propagation, #98). Returns an
+ * unsubscribe function. No-op on the server.
+ */
+export function onTokenChange(listener: StorageListener): () => void {
+  storageListeners.add(listener);
+  return () => storageListeners.delete(listener);
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (e) => {
+    if (e.key === ACCESS_KEY || e.key === REFRESH_KEY || e.key === null) {
+      storageListeners.forEach((l) => l());
+    }
+  });
+}
 
 export class ApiError extends Error {
   status: number;
@@ -79,6 +132,12 @@ async function rawFetch(path: string, options: FetchOptions, token?: string | nu
 // Single in-flight refresh shared by all callers. Without this, concurrent 401s
 // each refresh; with refresh-token rotation the first one invalidates the rest,
 // logging the user out.
+//
+// NOTE (#158): rumio-mobile/src/lib/api.ts carries a near-identical copy of
+// this refresh/retry machinery, differing only in its token store
+// (expo-secure-store vs localStorage). Keep the two in sync; the long-term fix
+// is to extract this transport-agnostic core into a shared package
+// parameterized by the TokenStore interface above.
 let refreshing: Promise<string | null> | null = null;
 
 function tryRefresh(): Promise<string | null> {
@@ -109,9 +168,9 @@ async function doRefresh(): Promise<string | null> {
     return null;
   }
   const data = (await res.json()) as { access: string; refresh?: string };
-  localStorage.setItem(ACCESS_KEY, data.access);
+  tokenStore.setAccess(data.access);
   // Refresh tokens rotate server-side; persist the new one.
-  if (data.refresh) localStorage.setItem(REFRESH_KEY, data.refresh);
+  if (data.refresh) tokenStore.setRefresh(data.refresh);
   return data.access;
 }
 

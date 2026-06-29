@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db.models import Count, F, Sum
 from django.shortcuts import get_object_or_404
@@ -21,6 +22,7 @@ from .serializers import (
     RegisterSerializer,
     UserSerializer,
 )
+from .throttles import RegisterRateThrottle
 
 User = get_user_model()
 
@@ -29,6 +31,7 @@ class RegisterView(generics.CreateAPIView):
     queryset = User.objects.all()
     serializer_class = RegisterSerializer
     permission_classes = [AllowAny]
+    throttle_classes = [] if settings.TESTING else [RegisterRateThrottle]
 
 
 class MeView(generics.RetrieveUpdateAPIView):

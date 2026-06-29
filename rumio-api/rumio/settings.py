@@ -21,16 +21,35 @@ INSECURE_SECRET_KEY = "dev-insecure-secret-key-change-me"
 SECRET_KEY = env("DJANGO_SECRET_KEY", default=INSECURE_SECRET_KEY)
 DEBUG = env("DJANGO_DEBUG")
 ALLOWED_HOSTS = env.list(
-    "DJANGO_ALLOWED_HOSTS", default=["localhost", "127.0.0.1", "0.0.0.0"]
+    "DJANGO_ALLOWED_HOSTS", default=["localhost", "127.0.0.1"]
 )
 
-# Never run production on the development secret key.
-if not DEBUG and SECRET_KEY == INSECURE_SECRET_KEY:
+# Known placeholder / insecure secret keys that must never be used in
+# production. Includes the in-code dev default and the value shipped in
+# .env.example, so copying the example and flipping DEBUG can't run prod on a
+# publicly known key.
+INSECURE_SECRET_KEYS = {
+    INSECURE_SECRET_KEY,
+    "change-me-in-production",
+}
+
+if not DEBUG:
     from django.core.exceptions import ImproperlyConfigured
 
-    raise ImproperlyConfigured(
-        "DJANGO_SECRET_KEY must be set to a unique value when DEBUG is off."
-    )
+    # Never run production on a known/placeholder secret key (or a too-short
+    # one with insufficient entropy).
+    if SECRET_KEY in INSECURE_SECRET_KEYS or len(SECRET_KEY) < 32:
+        raise ImproperlyConfigured(
+            "DJANGO_SECRET_KEY must be set to a unique, high-entropy value "
+            "(at least 32 characters) when DEBUG is off."
+        )
+
+    # Require an explicit, non-empty ALLOWED_HOSTS in production rather than
+    # relying on the permissive development default.
+    if not env.list("DJANGO_ALLOWED_HOSTS", default=[]):
+        raise ImproperlyConfigured(
+            "DJANGO_ALLOWED_HOSTS must be set explicitly when DEBUG is off."
+        )
 
 # --- Applications ---
 DJANGO_APPS = [
@@ -221,7 +240,17 @@ if not TESTING:
         "anon": env("THROTTLE_ANON", default="60/min"),
         "user": env("THROTTLE_USER", default="1000/min"),
         "login": env("THROTTLE_LOGIN", default="10/min"),
+        # Tighter scoped limits on the other unauthenticated auth endpoints to
+        # curb account-creation flooding / enumeration and refresh hammering.
+        "register": env("THROTTLE_REGISTER", default="5/min"),
+        "refresh": env("THROTTLE_REFRESH", default="20/min"),
     }
+
+# Configure DRF's view of the proxy chain so client-IP-based throttles see the
+# real client IP rather than a spoofable X-Forwarded-For. Adjust to the number
+# of trusted proxies in front of the app (Render terminates at one).
+NUM_PROXIES = env.int("NUM_PROXIES", default=1)
+REST_FRAMEWORK["NUM_PROXIES"] = NUM_PROXIES
 
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=60),
@@ -229,6 +258,10 @@ SIMPLE_JWT = {
     # Rotate refresh tokens and blacklist the old one so logout is enforceable.
     "ROTATE_REFRESH_TOKENS": True,
     "BLACKLIST_AFTER_ROTATION": True,
+    # Sign tokens with a dedicated key (falls back to SECRET_KEY) so a leak of
+    # one secret does not automatically compromise the other. Set
+    # DJANGO_JWT_SIGNING_KEY to a distinct high-entropy value in production.
+    "SIGNING_KEY": env("DJANGO_JWT_SIGNING_KEY", default=SECRET_KEY),
 }
 
 SPECTACULAR_SETTINGS = {
@@ -304,3 +337,11 @@ if not DEBUG:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
+    CSRF_COOKIE_HTTPONLY = True
+    # Force HTTPS for the session-based surfaces (admin, Swagger UI).
+    SECURE_SSL_REDIRECT = env.bool("DJANGO_SECURE_SSL_REDIRECT", default=True)
+    # HSTS: tell browsers to only ever talk HTTPS. Default 1 year; include
+    # subdomains and allow preload. Override the duration via env if needed.
+    SECURE_HSTS_SECONDS = env.int("DJANGO_SECURE_HSTS_SECONDS", default=31536000)
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_HSTS_PRELOAD = True

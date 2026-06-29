@@ -63,7 +63,7 @@ export function TripReports({ routeId }: { routeId: number }) {
       setPhotoPending(completionId);
       const created = await uploadCompletionPhoto(
         completionId,
-        photoFormData(picked),
+        () => photoFormData(picked),
       );
       setReports((prev) =>
         prev.map((r) =>

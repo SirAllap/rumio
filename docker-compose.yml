@@ -1,5 +1,8 @@
 services:
   db:
+    # TODO: pin to digest — append @sha256:<digest> for a reproducible,
+    # tamper-proof image (resolve via `docker buildx imagetools inspect
+    # postgis/postgis:16-3.4`); keep it in sync with .github/workflows/ci.yml.
     image: postgis/postgis:16-3.4
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-rumio}

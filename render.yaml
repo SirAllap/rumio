@@ -1,11 +1,8 @@
 # Render Blueprint for the Rumio backend (Django + PostGIS).
 # Render dashboard → New → Blueprint → connect this repo → it reads this file.
-# Deploys a free PostGIS database and a Dockerized Django API.
-databases:
-  - name: rumio-db
-    plan: free
-    postgresMajorVersion: "16"
-
+# Deploys a Dockerized Django API. The database is an EXTERNAL PostGIS host
+# (Neon free tier) rather than Render's own free database, which is deleted
+# after ~30 days. Set DATABASE_URL (below) to your Neon connection string.
 services:
   - type: web
     name: rumio-api
@@ -19,10 +16,15 @@ services:
     dockerCommand: sh start.sh
     healthCheckPath: /api/health/
     envVars:
+      # External PostGIS database. Create a free Neon project (persistent,
+      # unlike Render's free DB), then set this in the Render dashboard to the
+      # Neon connection string. Use the DIRECT (non-pooler) URL and append
+      # ?sslmode=require — e.g.
+      #   postgresql://USER:PASS@ep-xxxx.eu-central-1.aws.neon.tech/neondb?sslmode=require
+      # On first deploy, start.sh runs migrate, which auto-creates the postgis
+      # extension and all tables, then seed_demo populates demo content.
       - key: DATABASE_URL
-        fromDatabase:
-          name: rumio-db
-          property: connectionString
+        sync: false
       - key: DJANGO_SECRET_KEY
         generateValue: true
       - key: DJANGO_DEBUG

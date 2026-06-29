@@ -73,3 +73,20 @@ def update_progress_for_route(route) -> None:
         if challenge.activity_type and challenge.activity_type != route.activity_type:
             continue
         recompute_progress(cu)
+
+
+def recompute_progress_for_user(user_id) -> None:
+    """Recompute progress for *all* of a user's challenge participations.
+
+    Because progress is a pure count of qualifying routes, recomputing every
+    participation on any route change (create, update, or delete) is the
+    simplest way to stay idempotent and correct — a route can move in/out of a
+    challenge window or activity type, and a deletion must lower progress again.
+    """
+    if not user_id:
+        return
+    participations = ChallengeUser.objects.filter(
+        user_id=user_id
+    ).select_related("challenge")
+    for cu in participations:
+        recompute_progress(cu)

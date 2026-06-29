@@ -1,3 +1,4 @@
+import { File } from "expo-file-system";
 import * as SecureStore from "expo-secure-store";
 
 import { API_URL } from "./config";
@@ -621,11 +622,9 @@ export const createWaypoint = (
         "point",
         JSON.stringify({ type: "Point", coordinates: data.point }),
       );
-      form.append("photo", {
-        uri: photo.uri,
-        name: photo.name,
-        type: photo.type,
-      } as unknown as Blob);
+      // A real File (Blob), not a {uri,name,type} descriptor — Expo SDK 56
+      // rejects the latter with "Unsupported FormDataPart implementation".
+      form.append("photo", new File(photo.uri) as unknown as Blob, photo.name);
       return form;
     };
     return apiFetch<Waypoint>(`/api/routes/${id}/waypoints/`, {

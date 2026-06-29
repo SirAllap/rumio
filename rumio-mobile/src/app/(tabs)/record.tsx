@@ -422,12 +422,9 @@ export default function RecordScreen() {
       // the GPX file instead of re-sending an already-consumed stream.
       const makeForm = () => {
         const form = new FormData();
-        // React Native's FormData accepts a file descriptor object.
-        form.append("gpx_file", {
-          uri: file.uri,
-          name: "recording.gpx",
-          type: "application/gpx+xml",
-        } as unknown as Blob);
+        // Append the File itself (it is a Blob) — Expo SDK 56 rejects the legacy
+        // {uri,name,type} descriptor with "Unsupported FormDataPart implementation".
+        form.append("gpx_file", file as unknown as Blob, "recording.gpx");
         form.append("title", title.trim());
         form.append("activity_type", activity);
         form.append("is_public", isPublic ? "true" : "false");

@@ -51,7 +51,9 @@ export default function RootLayout({
     <html lang="en" suppressHydrationWarning>
       <head>
         {/* External (self-hosted) so the CSP can forbid inline scripts.
-            Runs before paint to apply the persisted/system theme. */}
+            Intentionally synchronous: it must run before first paint to apply
+            the persisted/system theme and avoid a flash of the wrong theme. */}
+        {/* eslint-disable-next-line @next/next/no-sync-scripts */}
         <script src="/theme-init.js" nonce={nonce} />
       </head>
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>

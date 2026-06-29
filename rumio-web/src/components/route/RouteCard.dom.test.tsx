@@ -56,8 +56,12 @@ describe("RouteCard", () => {
     expect(cardLink).toBeDefined();
   });
 
-  it("exposes the author as a profile link", () => {
+  it("exposes the author as a real, separate profile link", () => {
     render(<RouteCard route={route} />);
-    expect(screen.getByText("david")).toHaveAttribute("role", "link");
+    const authorLink = screen.getByText("david");
+    // #162: the author must be a genuine anchor (not a role="link" span nested
+    // inside the card anchor), pointing at the profile.
+    expect(authorLink.tagName).toBe("A");
+    expect(authorLink).toHaveAttribute("href", "/profile/david");
   });
 });

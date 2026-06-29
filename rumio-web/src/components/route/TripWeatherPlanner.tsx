@@ -94,20 +94,26 @@ export function TripWeatherPlanner({
   const [showHourly, setShowHourly] = useState(false);
 
   const load = useCallback(
-    async (d: string) => {
+    async (d: string, isStale: () => boolean) => {
       const key = cacheKey(lat, lng, d);
       const cached = readCache(key);
       // Serve a fresh cache instantly without hitting the network (also lets a
       // previously-planned trip work fully offline).
       if (cached && Date.now() - cached.fetchedAt < FRESH_MS) {
+        if (isStale()) return;
         setForecast(cached);
         setOffline(false);
         setError(null);
         return;
       }
+      if (isStale()) return;
       setLoading(true);
       setError(null);
       const fresh = await getTripForecast(lat, lng, d, durationMin);
+      // A newer date selection (or unmount) superseded this request — drop it
+      // so we never display a forecast for the wrong day or set state after
+      // unmount (#138).
+      if (isStale()) return;
       if (fresh) {
         writeCache(key, fresh);
         setForecast(fresh);
@@ -126,7 +132,11 @@ export function TripWeatherPlanner({
   );
 
   useEffect(() => {
-    void load(date);
+    let cancelled = false;
+    void load(date, () => cancelled);
+    return () => {
+      cancelled = true;
+    };
   }, [date, load]);
 
   const startIso = `${date}T${time}`;

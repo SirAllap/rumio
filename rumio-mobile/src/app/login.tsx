@@ -47,6 +47,9 @@ export default function LoginScreen() {
       />
       {error && <Text style={styles.error}>{error}</Text>}
       <Button title="Log in" onPress={submit} loading={pending} size="lg" fullWidth />
+      <Link href="/forgot-password" style={styles.link}>
+        Forgot your password?
+      </Link>
       <Link href="/register" style={styles.link}>
         No account? Sign up
       </Link>

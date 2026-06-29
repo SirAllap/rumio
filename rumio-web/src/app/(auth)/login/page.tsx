@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
+import { GoogleSignInButton } from "@/components/auth/GoogleSignInButton";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -42,32 +43,43 @@ function LoginForm() {
   }
 
   return (
-    <form onSubmit={submit} className="space-y-4">
-      <div>
-        <Label htmlFor="username">Username</Label>
-        <Input id="username" name="username" required autoComplete="username" />
-      </div>
-      <div>
-        <Label htmlFor="password">Password</Label>
-        <Input
-          id="password"
-          name="password"
-          type="password"
-          required
-          autoComplete="current-password"
-        />
-      </div>
-      {error && <p className="text-sm text-destructive">{error}</p>}
-      <Button type="submit" className="w-full" disabled={pending}>
-        {pending ? "Logging in…" : "Log in"}
-      </Button>
+    <div className="space-y-4">
+      <form onSubmit={submit} className="space-y-4">
+        <div>
+          <Label htmlFor="username">Username</Label>
+          <Input id="username" name="username" required autoComplete="username" />
+        </div>
+        <div>
+          <Label htmlFor="password">Password</Label>
+          <Input
+            id="password"
+            name="password"
+            type="password"
+            required
+            autoComplete="current-password"
+          />
+        </div>
+        {error && <p className="text-sm text-destructive">{error}</p>}
+        <Button type="submit" className="w-full" disabled={pending}>
+          {pending ? "Logging in…" : "Log in"}
+        </Button>
+      </form>
+      <GoogleSignInButton
+        onError={setError}
+        onSuccess={() => router.push(params.get("next") || "/")}
+      />
+      <p className="text-center text-sm text-muted-foreground">
+        <Link href="/forgot-password" className="text-primary underline">
+          Forgot your password?
+        </Link>
+      </p>
       <p className="text-center text-sm text-muted-foreground">
         No account?{" "}
         <Link href="/register" className="text-primary underline">
           Sign up
         </Link>
       </p>
-    </form>
+    </div>
   );
 }
 

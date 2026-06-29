@@ -12,7 +12,13 @@ import {
   View,
 } from "react-native";
 
-import { changePassword, errorMessage, updateAvatar, updateMe } from "@/lib/api";
+import {
+  changePassword,
+  errorMessage,
+  resendVerification,
+  updateAvatar,
+  updateMe,
+} from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import {
   choosePhoto,
@@ -30,6 +36,7 @@ export default function SettingsScreen() {
   const [newPw, setNewPw] = useState("");
   const [busy, setBusy] = useState(false);
   const [avatarBusy, setAvatarBusy] = useState(false);
+  const [resending, setResending] = useState(false);
 
   if (!user) {
     return (
@@ -51,6 +58,18 @@ export default function SettingsScreen() {
       else Alert.alert("Error", errorMessage(e, "Could not update your photo."));
     } finally {
       setAvatarBusy(false);
+    }
+  }
+
+  async function resendVerify() {
+    setResending(true);
+    try {
+      await resendVerification();
+      Alert.alert("Sent", "Verification email sent. Check your inbox.");
+    } catch {
+      Alert.alert("Error", "Could not send the email. Please try again later.");
+    } finally {
+      setResending(false);
     }
   }
 
@@ -87,6 +106,23 @@ export default function SettingsScreen() {
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      {user.email_verified === false && (
+        <View style={styles.banner}>
+          <Text style={styles.bannerTitle}>Verify your email</Text>
+          <Text style={styles.bannerBody}>
+            Verifying keeps your account recoverable if you forget your password.
+          </Text>
+          <Pressable
+            style={styles.bannerBtn}
+            onPress={resendVerify}
+            disabled={resending}
+          >
+            <Text style={styles.bannerBtnText}>
+              {resending ? "Sending…" : "Resend verification email"}
+            </Text>
+          </Pressable>
+        </View>
+      )}
       <Text style={styles.section}>Profile</Text>
       <View style={styles.avatarRow}>
         <View style={styles.avatar}>
@@ -187,4 +223,25 @@ const styles = StyleSheet.create({
   btnText: { color: "#fff", fontWeight: "700" },
   back: { marginTop: 24, alignItems: "center" },
   backText: { color: "#15803d", fontWeight: "600" },
+  banner: {
+    backgroundColor: "#fffbeb",
+    borderWidth: 1,
+    borderColor: "#fcd34d",
+    borderRadius: 10,
+    padding: 12,
+    marginBottom: 16,
+    gap: 6,
+  },
+  bannerTitle: { fontSize: 15, fontWeight: "800", color: "#92400e" },
+  bannerBody: { fontSize: 13, color: "#92400e" },
+  bannerBtn: {
+    marginTop: 4,
+    alignSelf: "flex-start",
+    borderWidth: 1,
+    borderColor: "#b45309",
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  bannerBtnText: { color: "#b45309", fontWeight: "700" },
 });

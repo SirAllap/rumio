@@ -22,6 +22,7 @@ interface AuthContextValue {
     password: string;
     name?: string;
   }) => Promise<void>;
+  socialLogin: (provider: "google" | "apple", idToken: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
 }
@@ -33,7 +34,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   const refreshUser = useCallback(async () => {
-    if (!tokenStore.access) {
+    // No in-memory access token and no prior session → definitely logged out.
+    // When a session cookie likely exists (hasSession) but the access token was
+    // lost on reload, getMe's 401 triggers a silent cookie-backed refresh.
+    if (!tokenStore.access && !tokenStore.hasSession()) {
       setUser(null);
       return;
     }
@@ -55,8 +59,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const login = useCallback(
     async (username: string, password: string) => {
-      const tokens = await api.login({ username, password });
-      tokenStore.set(tokens);
+      // api.login sets the in-memory access token and the session flag; the
+      // refresh token is in an httpOnly cookie set by the BFF.
+      await api.login({ username, password });
       await refreshUser();
     },
     [refreshUser]
@@ -75,6 +80,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [login]
   );
 
+  const socialLogin = useCallback(
+    async (provider: "google" | "apple", idToken: string) => {
+      await api.socialLogin(provider, idToken);
+      await refreshUser();
+    },
+    [refreshUser]
+  );
+
   const logout = useCallback(async () => {
     await api.logout();
     setUser(null);
@@ -82,7 +95,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, loading, login, register, logout, refreshUser }}
+      value={{ user, loading, login, register, socialLogin, logout, refreshUser }}
     >
       {children}
     </AuthContext.Provider>

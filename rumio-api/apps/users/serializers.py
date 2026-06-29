@@ -88,6 +88,7 @@ class UserSerializer(serializers.ModelSerializer):
             "username",
             "name",
             "email",
+            "email_verified",
             "avatar",
             "bio",
             "created_at",
@@ -96,7 +97,7 @@ class UserSerializer(serializers.ModelSerializer):
             "following_count",
             "is_following",
         )
-        read_only_fields = ("id", "created_at")
+        read_only_fields = ("id", "created_at", "email_verified")
 
     def get_email(self, obj) -> str | None:
         request = self.context.get("request")
@@ -160,3 +161,38 @@ class ChangePasswordSerializer(serializers.Serializer):
 
         for token in OutstandingToken.objects.filter(user=user):
             BlacklistedToken.objects.get_or_create(token=token)
+
+
+class PasswordResetRequestSerializer(serializers.Serializer):
+    """Request a reset link by email. Always succeeds (no account enumeration)."""
+
+    email = serializers.EmailField()
+
+
+class PasswordResetConfirmSerializer(serializers.Serializer):
+    """Set a new password given a valid uid + reset token."""
+
+    uid = serializers.CharField()
+    token = serializers.CharField()
+    new_password = serializers.CharField(write_only=True, min_length=8)
+
+    def validate_new_password(self, value):
+        try:
+            validate_password(value)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(list(exc.messages)) from exc
+        return value
+
+
+class EmailVerifyConfirmSerializer(serializers.Serializer):
+    """Confirm an email address given a valid uid + verification token."""
+
+    uid = serializers.CharField()
+    token = serializers.CharField()
+
+
+class SocialLoginSerializer(serializers.Serializer):
+    """Exchange a provider ID token for Rumio JWTs."""
+
+    provider = serializers.ChoiceField(choices=["google", "apple"])
+    id_token = serializers.CharField()

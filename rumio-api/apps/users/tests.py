@@ -184,3 +184,264 @@ class ProfileTests(APITestCase):
             )
         self.assertEqual(resp.status_code, 400)
         self.assertIn("avatar", resp.data)
+
+
+class EmailVerificationTests(APITestCase):
+    def test_registration_sends_verification_email(self):
+        from django.core import mail
+
+        resp = self.client.post(
+            "/api/auth/register/",
+            {
+                "username": "alice",
+                "email": "alice@x.com",
+                "password": "testpass123",
+                "name": "Alice",
+            },
+            format="json",
+        )
+        self.assertEqual(resp.status_code, 201)
+        user = User.objects.get(username="alice")
+        self.assertFalse(user.email_verified)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("alice@x.com", mail.outbox[0].to)
+
+    def test_verify_email_with_valid_token(self):
+        from django.utils.encoding import force_bytes
+        from django.utils.http import urlsafe_base64_encode
+
+        from apps.users.tokens import email_verification_token
+
+        user = User.objects.create_user(
+            username="alice", email="a@x.com", password="testpass123"
+        )
+        uid = urlsafe_base64_encode(force_bytes(user.pk))
+        token = email_verification_token.make_token(user)
+        resp = self.client.post(
+            "/api/auth/verify-email/", {"uid": uid, "token": token}, format="json"
+        )
+        self.assertEqual(resp.status_code, 200)
+        user.refresh_from_db()
+        self.assertTrue(user.email_verified)
+
+    def test_verify_email_rejects_bad_token(self):
+        from django.utils.encoding import force_bytes
+        from django.utils.http import urlsafe_base64_encode
+
+        user = User.objects.create_user(
+            username="alice", email="a@x.com", password="testpass123"
+        )
+        uid = urlsafe_base64_encode(force_bytes(user.pk))
+        resp = self.client.post(
+            "/api/auth/verify-email/", {"uid": uid, "token": "not-a-token"}, format="json"
+        )
+        self.assertEqual(resp.status_code, 400)
+        user.refresh_from_db()
+        self.assertFalse(user.email_verified)
+
+    def test_verify_token_invalid_once_verified(self):
+        from django.utils.encoding import force_bytes
+        from django.utils.http import urlsafe_base64_encode
+
+        from apps.users.tokens import email_verification_token
+
+        user = User.objects.create_user(
+            username="alice", email="a@x.com", password="testpass123"
+        )
+        uid = urlsafe_base64_encode(force_bytes(user.pk))
+        token = email_verification_token.make_token(user)
+        self.client.post(
+            "/api/auth/verify-email/", {"uid": uid, "token": token}, format="json"
+        )
+        # The same link should no longer work after the address is verified.
+        again = self.client.post(
+            "/api/auth/verify-email/", {"uid": uid, "token": token}, format="json"
+        )
+        self.assertEqual(again.status_code, 400)
+
+
+class PasswordResetTests(APITestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="alice", email="alice@x.com", password="testpass123"
+        )
+
+    def test_reset_request_sends_email_for_known_address(self):
+        from django.core import mail
+
+        resp = self.client.post(
+            "/api/auth/password/reset/", {"email": "alice@x.com"}, format="json"
+        )
+        self.assertEqual(resp.status_code, 204)
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_reset_request_unknown_address_does_not_enumerate(self):
+        from django.core import mail
+
+        resp = self.client.post(
+            "/api/auth/password/reset/", {"email": "nobody@x.com"}, format="json"
+        )
+        # Same 204, but no email sent.
+        self.assertEqual(resp.status_code, 204)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_reset_confirm_sets_new_password(self):
+        from django.contrib.auth.tokens import default_token_generator
+        from django.utils.encoding import force_bytes
+        from django.utils.http import urlsafe_base64_encode
+
+        uid = urlsafe_base64_encode(force_bytes(self.user.pk))
+        token = default_token_generator.make_token(self.user)
+        resp = self.client.post(
+            "/api/auth/password/reset/confirm/",
+            {"uid": uid, "token": token, "new_password": "freshpass456"},
+            format="json",
+        )
+        self.assertEqual(resp.status_code, 204)
+        # Old password no longer works; new one does.
+        self.assertFalse(
+            self.client.post(
+                "/api/auth/login/",
+                {"username": "alice", "password": "testpass123"},
+                format="json",
+            ).status_code
+            == 200
+        )
+        ok = self.client.post(
+            "/api/auth/login/",
+            {"username": "alice", "password": "freshpass456"},
+            format="json",
+        )
+        self.assertEqual(ok.status_code, 200)
+
+    def test_reset_confirm_rejects_bad_token(self):
+        from django.utils.encoding import force_bytes
+        from django.utils.http import urlsafe_base64_encode
+
+        uid = urlsafe_base64_encode(force_bytes(self.user.pk))
+        resp = self.client.post(
+            "/api/auth/password/reset/confirm/",
+            {"uid": uid, "token": "bad-token", "new_password": "freshpass456"},
+            format="json",
+        )
+        self.assertEqual(resp.status_code, 400)
+
+    def test_reset_confirm_enforces_password_validators(self):
+        from django.contrib.auth.tokens import default_token_generator
+        from django.utils.encoding import force_bytes
+        from django.utils.http import urlsafe_base64_encode
+
+        uid = urlsafe_base64_encode(force_bytes(self.user.pk))
+        token = default_token_generator.make_token(self.user)
+        resp = self.client.post(
+            "/api/auth/password/reset/confirm/",
+            {"uid": uid, "token": token, "new_password": "123"},
+            format="json",
+        )
+        self.assertEqual(resp.status_code, 400)
+
+    def test_resend_verification_requires_auth(self):
+        resp = self.client.post("/api/auth/verify-email/resend/")
+        self.assertEqual(resp.status_code, 401)
+
+
+class SocialLoginTests(APITestCase):
+    """The view is tested with verification mocked; the JWKS/crypto path is
+    PyJWT's. These cover account resolution and the token response."""
+
+    INFO = {"sub": "google-123", "email": "newbie@x.com", "name": "New Bie"}
+
+    def _post(self, provider="google"):
+        return self.client.post(
+            "/api/auth/social/",
+            {"provider": provider, "id_token": "fake-token"},
+            format="json",
+        )
+
+    def test_creates_user_and_returns_tokens(self):
+        from unittest.mock import patch
+
+        with patch("apps.users.views.verify_id_token", return_value=self.INFO):
+            resp = self._post()
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("access", resp.data)
+        self.assertIn("refresh", resp.data)
+        user = User.objects.get(email="newbie@x.com")
+        self.assertTrue(user.email_verified)
+        self.assertFalse(user.has_usable_password())
+        self.assertEqual(user.social_accounts.count(), 1)
+
+    def test_same_identity_reuses_account(self):
+        from unittest.mock import patch
+
+        with patch("apps.users.views.verify_id_token", return_value=self.INFO):
+            self._post()
+            self._post()
+        self.assertEqual(User.objects.filter(email="newbie@x.com").count(), 1)
+        self.assertEqual(User.objects.get(email="newbie@x.com").social_accounts.count(), 1)
+
+    def test_links_to_existing_email_account(self):
+        from unittest.mock import patch
+
+        existing = User.objects.create_user(
+            username="bob", email="newbie@x.com", password="testpass123"
+        )
+        self.assertFalse(existing.email_verified)
+        with patch("apps.users.views.verify_id_token", return_value=self.INFO):
+            resp = self._post()
+        self.assertEqual(resp.status_code, 200)
+        existing.refresh_from_db()
+        self.assertTrue(existing.email_verified)  # provider-verified email
+        self.assertEqual(existing.social_accounts.count(), 1)
+        # No duplicate account was created.
+        self.assertEqual(User.objects.filter(email="newbie@x.com").count(), 1)
+
+    def test_invalid_token_returns_400(self):
+        from unittest.mock import patch
+
+        from core.social import SocialAuthError
+
+        with patch(
+            "apps.users.views.verify_id_token",
+            side_effect=SocialAuthError("Could not verify the sign-in token."),
+        ):
+            resp = self._post()
+        self.assertEqual(resp.status_code, 400)
+        self.assertEqual(User.objects.count(), 0)
+
+    def test_unconfigured_provider_is_disabled(self):
+        # No GOOGLE_CLIENT_IDS set in tests → verification short-circuits before
+        # any network call and the provider reports as not configured.
+        resp = self._post()
+        self.assertEqual(resp.status_code, 400)
+
+    def test_bad_provider_rejected(self):
+        resp = self._post(provider="facebook")
+        self.assertEqual(resp.status_code, 400)
+
+
+class AuthLoggingTests(APITestCase):
+    def setUp(self):
+        User.objects.create_user(
+            username="alice", email="a@x.com", password="testpass123"
+        )
+
+    def test_failed_login_logs_warning(self):
+        with self.assertLogs("rumio.auth", level="WARNING") as cm:
+            resp = self.client.post(
+                "/api/auth/login/",
+                {"username": "alice", "password": "wrong"},
+                format="json",
+            )
+        self.assertEqual(resp.status_code, 401)
+        self.assertTrue(any("login failed" in line for line in cm.output))
+
+    def test_successful_login_logs_info(self):
+        with self.assertLogs("rumio.auth", level="INFO") as cm:
+            resp = self.client.post(
+                "/api/auth/login/",
+                {"username": "alice", "password": "testpass123"},
+                format="json",
+            )
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(any("login ok" in line for line in cm.output))

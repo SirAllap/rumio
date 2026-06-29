@@ -1,5 +1,4 @@
 import type {
-  AuthTokens,
   Challenge,
   Collection,
   CollectionDetail,
@@ -21,57 +20,47 @@ import type {
 export const API_URL =
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
-const ACCESS_KEY = "rumio_access";
-const REFRESH_KEY = "rumio_refresh";
+// The refresh token lives in a first-party, httpOnly cookie managed by the BFF
+// route handlers under /api/auth/session/* — it is never readable by JS, so an
+// XSS can't exfiltrate a long-lived credential. The access token is held in
+// memory only (lost on reload, then re-minted via a silent refresh). A
+// non-sensitive flag in localStorage records that a session cookie likely
+// exists, so we only attempt a silent refresh for users who have logged in —
+// and so a login/logout in one tab propagates to the others (#98).
+const SESSION_FLAG = "rumio_session";
 
-/**
- * Transport-agnostic token store contract. The web client backs it with
- * localStorage (below); the mobile client backs the same shape with
- * expo-secure-store. Keeping this an explicit interface makes the shared
- * refresh/retry contract (see #158) easy to factor out into a common package
- * later — the only thing that differs between platforms is this store.
- */
+let accessToken: string | null = null;
+
 export interface TokenStore {
-  readonly access: string | null;
-  readonly refresh: string | null;
-  set(tokens: AuthTokens): void;
-  setAccess(access: string): void;
-  setRefresh(refresh: string): void;
+  access: string | null;
+  /** Has the user logged in on this device (a refresh cookie probably exists)? */
+  hasSession(): boolean;
+  markSession(): void;
   clear(): void;
 }
 
-/**
- * SECURITY NOTE (#98): tokens currently live in localStorage, which is
- * readable by any script on the origin — an XSS can exfiltrate the long-lived
- * refresh token and mint access tokens for its full lifetime. The durable fix
- * is for the API to issue HttpOnly; Secure; SameSite cookies (server-side work
- * coordinated with the API team), after which this store can be removed.
- * Until then we (a) keep all token access funnelled through this single store,
- * and (b) propagate clears across tabs via a `storage` listener so a logout or
- * a failed refresh in one tab signs the others out too.
- */
 export const tokenStore: TokenStore = {
   get access() {
-    if (typeof window === "undefined") return null;
-    return localStorage.getItem(ACCESS_KEY);
+    return accessToken;
   },
-  get refresh() {
-    if (typeof window === "undefined") return null;
-    return localStorage.getItem(REFRESH_KEY);
+  set access(value: string | null) {
+    accessToken = value;
   },
-  set(tokens: AuthTokens) {
-    localStorage.setItem(ACCESS_KEY, tokens.access);
-    localStorage.setItem(REFRESH_KEY, tokens.refresh);
+  hasSession() {
+    if (typeof window === "undefined") return false;
+    return localStorage.getItem(SESSION_FLAG) === "1";
   },
-  setAccess(access: string) {
-    localStorage.setItem(ACCESS_KEY, access);
-  },
-  setRefresh(refresh: string) {
-    localStorage.setItem(REFRESH_KEY, refresh);
+  markSession() {
+    if (typeof window !== "undefined") localStorage.setItem(SESSION_FLAG, "1");
   },
   clear() {
-    localStorage.removeItem(ACCESS_KEY);
-    localStorage.removeItem(REFRESH_KEY);
+    accessToken = null;
+    if (typeof window !== "undefined") {
+      localStorage.removeItem(SESSION_FLAG);
+      // Clean up tokens left by the pre-cookie (localStorage) auth scheme.
+      localStorage.removeItem("rumio_access");
+      localStorage.removeItem("rumio_refresh");
+    }
   },
 };
 
@@ -79,9 +68,9 @@ type StorageListener = () => void;
 const storageListeners = new Set<StorageListener>();
 
 /**
- * Subscribe to cross-tab token changes. Fires when another tab clears or
- * rotates the access token (logout/rotation propagation, #98). Returns an
- * unsubscribe function. No-op on the server.
+ * Subscribe to cross-tab session changes. Fires when another tab logs in or out
+ * (the session flag changes), so all tabs re-sync their auth state (#98).
+ * Returns an unsubscribe function. No-op on the server.
  */
 export function onTokenChange(listener: StorageListener): () => void {
   storageListeners.add(listener);
@@ -90,7 +79,10 @@ export function onTokenChange(listener: StorageListener): () => void {
 
 if (typeof window !== "undefined") {
   window.addEventListener("storage", (e) => {
-    if (e.key === ACCESS_KEY || e.key === REFRESH_KEY || e.key === null) {
+    if (e.key === SESSION_FLAG || e.key === null) {
+      // Another tab logged out (flag removed) → drop our in-memory access so we
+      // re-sync as logged out; the shared refresh cookie is gone too.
+      if (e.newValue === null) accessToken = null;
       storageListeners.forEach((l) => l());
     }
   });
@@ -150,27 +142,26 @@ function tryRefresh(): Promise<string | null> {
 }
 
 async function doRefresh(): Promise<string | null> {
-  const refresh = tokenStore.refresh;
-  if (!refresh) return null;
+  if (typeof window === "undefined") return null;
   let res: Response;
   try {
-    res = await fetch(`${API_URL}/api/auth/refresh/`, {
+    // Same-origin BFF call; the httpOnly refresh cookie rides along.
+    res = await fetch(`/api/auth/session/refresh`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ refresh }),
+      credentials: "include",
     });
   } catch {
-    // Network error — don't clear tokens; let the caller fail and retry later.
+    // Network error — don't clear state; let the caller fail and retry later.
     return null;
   }
+  if (res.status === 502) return null; // upstream blip, keep the session
   if (!res.ok) {
     tokenStore.clear();
     return null;
   }
-  const data = (await res.json()) as { access: string; refresh?: string };
-  tokenStore.setAccess(data.access);
-  // Refresh tokens rotate server-side; persist the new one.
-  if (data.refresh) tokenStore.setRefresh(data.refresh);
+  const data = (await res.json()) as { access: string };
+  tokenStore.access = data.access;
+  tokenStore.markSession();
   return data.access;
 }
 
@@ -457,24 +448,70 @@ export const register = (data: {
   name?: string;
 }) => apiFetch<User>(`/api/auth/register/`, { method: "POST", body: data });
 
-export const login = (data: { username: string; password: string }) =>
-  apiFetch<AuthTokens>(`/api/auth/login/`, { method: "POST", body: data });
+// Log in through the BFF: it sets the httpOnly refresh cookie and returns only
+// the access token, which we keep in memory.
+export async function login(data: {
+  username: string;
+  password: string;
+}): Promise<void> {
+  const res = await fetch(`/api/auth/session/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+    credentials: "include",
+  });
+  if (!res.ok) {
+    let body: unknown = null;
+    try {
+      body = await res.json();
+    } catch {
+      /* no body */
+    }
+    throw new ApiError(res.status, body);
+  }
+  const { access } = (await res.json()) as { access: string };
+  tokenStore.access = access;
+  tokenStore.markSession();
+}
+
+// Sign in with a provider ID token (e.g. from Google Identity Services). Goes
+// through the BFF so the refresh token lands in the httpOnly cookie, exactly
+// like password login.
+export async function socialLogin(
+  provider: "google" | "apple",
+  idToken: string,
+): Promise<void> {
+  const res = await fetch(`/api/auth/session/social`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ provider, id_token: idToken }),
+    credentials: "include",
+  });
+  if (!res.ok) {
+    let body: unknown = null;
+    try {
+      body = await res.json();
+    } catch {
+      /* no body */
+    }
+    throw new ApiError(res.status, body);
+  }
+  const { access } = (await res.json()) as { access: string };
+  tokenStore.access = access;
+  tokenStore.markSession();
+}
 
 export const getMe = () => apiFetch<User>(`/api/auth/me/`, { auth: true });
 
-// Blacklist the refresh token server-side, then clear local tokens.
+// Blacklist the session server-side (via the BFF), then clear local state.
 export async function logout(): Promise<void> {
-  const refresh = tokenStore.refresh;
-  if (refresh) {
-    try {
-      await apiFetch<void>(`/api/auth/logout/`, {
-        method: "POST",
-        body: { refresh },
-        auth: true,
-      });
-    } catch {
-      /* best effort */
-    }
+  try {
+    await fetch(`/api/auth/session/logout`, {
+      method: "POST",
+      credentials: "include",
+    });
+  } catch {
+    /* best effort */
   }
   tokenStore.clear();
 }
@@ -486,5 +523,35 @@ export const changePassword = (old_password: string, new_password: string) =>
   apiFetch<void>(`/api/auth/password/`, {
     method: "POST",
     body: { old_password, new_password },
+    auth: true,
+  });
+
+// Request a password-reset email. Always resolves (the API never reveals
+// whether the address exists).
+export const requestPasswordReset = (email: string) =>
+  apiFetch<void>(`/api/auth/password/reset/`, {
+    method: "POST",
+    body: { email },
+  });
+
+export const confirmPasswordReset = (
+  uid: string,
+  token: string,
+  new_password: string,
+) =>
+  apiFetch<void>(`/api/auth/password/reset/confirm/`, {
+    method: "POST",
+    body: { uid, token, new_password },
+  });
+
+export const verifyEmail = (uid: string, token: string) =>
+  apiFetch<{ email_verified: boolean }>(`/api/auth/verify-email/`, {
+    method: "POST",
+    body: { uid, token },
+  });
+
+export const resendVerification = () =>
+  apiFetch<void>(`/api/auth/verify-email/resend/`, {
+    method: "POST",
     auth: true,
   });

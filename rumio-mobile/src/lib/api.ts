@@ -435,6 +435,14 @@ export const register = (data: {
 export const login = (data: { username: string; password: string }) =>
   apiFetch<AuthTokens>(`/api/auth/login/`, { method: "POST", body: data });
 
+// Exchange a provider ID token (from a native Google/Apple sign-in flow) for
+// Rumio tokens. Pair with setTokens(), like login.
+export const socialLogin = (provider: "google" | "apple", idToken: string) =>
+  apiFetch<AuthTokens>(`/api/auth/social/`, {
+    method: "POST",
+    body: { provider, id_token: idToken },
+  });
+
 export const getMe = () => apiFetch<User>(`/api/auth/me/`, { auth: true });
 
 // Blacklist the refresh token server-side, then clear local tokens.
@@ -469,6 +477,21 @@ export const changePassword = (old_password: string, new_password: string) =>
   apiFetch<void>(`/api/auth/password/`, {
     method: "POST",
     body: { old_password, new_password },
+    auth: true,
+  });
+
+// Request a password-reset email. The link in the email opens the web app to
+// finish the reset. Always resolves (the API never reveals if the address
+// exists).
+export const requestPasswordReset = (email: string) =>
+  apiFetch<void>(`/api/auth/password/reset/`, {
+    method: "POST",
+    body: { email },
+  });
+
+export const resendVerification = () =>
+  apiFetch<void>(`/api/auth/verify-email/resend/`, {
+    method: "POST",
     auth: true,
   });
 

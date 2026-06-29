@@ -31,7 +31,8 @@ rumio/
   saved routes (bookmarks), photos and waypoints, community challenges with
   progress tracking.
 - **Accounts**: registration/login (JWT with refresh-token rotation and
-  blacklist-on-logout), profile editing, password change.
+  blacklist-on-logout), email verification, password reset by email, profile
+  editing, password change.
 - **Mobile**: record a GPS track and upload it, plus explore, view, like,
   comment, save, and challenges.
 

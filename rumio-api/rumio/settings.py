@@ -170,6 +170,34 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
 
+# --- Email (transactional: verification + password reset) ---
+# Console backend by default so development/sandbox runs print emails to stdout
+# instead of needing an SMTP server. Set EMAIL_HOST (or override EMAIL_BACKEND)
+# in production to deliver for real. The test runner forces the locmem backend.
+EMAIL_BACKEND = env(
+    "EMAIL_BACKEND",
+    default="django.core.mail.backends.console.EmailBackend",
+)
+EMAIL_HOST = env("EMAIL_HOST", default="")
+if EMAIL_HOST:
+    # Real SMTP provider configured — switch off the console backend.
+    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+    EMAIL_PORT = env.int("EMAIL_PORT", default=587)
+    EMAIL_HOST_USER = env("EMAIL_HOST_USER", default="")
+    EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", default="")
+    EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=True)
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="Rumio <no-reply@rumio.app>")
+
+# Base URL of the web frontend, used to build the links inside verification and
+# password-reset emails (e.g. {FRONTEND_URL}/reset-password?uid=..&token=..).
+FRONTEND_URL = env("FRONTEND_URL", default="http://localhost:3000").rstrip("/")
+
+# --- Social login (OIDC ID-token verification) ---
+# Allowed audiences (OAuth client IDs) for each provider. A provider is disabled
+# until at least one client ID is set, so social login is opt-in per environment.
+GOOGLE_CLIENT_IDS = env.list("GOOGLE_CLIENT_IDS", default=[])
+APPLE_CLIENT_IDS = env.list("APPLE_CLIENT_IDS", default=[])
+
 LANGUAGE_CODE = "en-us"
 TIME_ZONE = "UTC"
 USE_I18N = True
@@ -240,6 +268,8 @@ if not TESTING:
         "anon": env("THROTTLE_ANON", default="60/min"),
         "user": env("THROTTLE_USER", default="1000/min"),
         "login": env("THROTTLE_LOGIN", default="10/min"),
+        "login_user": env("THROTTLE_LOGIN_USER", default="20/min"),
+        "password_reset": env("THROTTLE_PASSWORD_RESET", default="5/min"),
         # Tighter scoped limits on the other unauthenticated auth endpoints to
         # curb account-creation flooding / enumeration and refresh hammering.
         "register": env("THROTTLE_REGISTER", default="5/min"),
@@ -253,7 +283,13 @@ NUM_PROXIES = env.int("NUM_PROXIES", default=1)
 REST_FRAMEWORK["NUM_PROXIES"] = NUM_PROXIES
 
 SIMPLE_JWT = {
-    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=60),
+    # Short-lived access tokens: they're bearer tokens that can't be revoked
+    # before expiry (only refresh tokens are blacklistable), so a small window
+    # limits the damage of a leaked access token. Clients refresh silently on a
+    # 401, so the short lifetime is invisible in normal use.
+    "ACCESS_TOKEN_LIFETIME": timedelta(
+        minutes=env.int("ACCESS_TOKEN_LIFETIME_MINUTES", default=15)
+    ),
     "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
     # Rotate refresh tokens and blacklist the old one so logout is enforceable.
     "ROTATE_REFRESH_TOKENS": True,

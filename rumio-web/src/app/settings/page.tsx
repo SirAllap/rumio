@@ -8,7 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { changePassword, updateMe } from "@/lib/api";
+import { changePassword, resendVerification, updateMe } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { cn, formatApiError } from "@/lib/utils";
 
@@ -27,6 +27,8 @@ export default function SettingsPage() {
   const [pwMsg, setPwMsg] = useState<Msg | null>(null);
   const [savingProfile, setSavingProfile] = useState(false);
   const [savingPw, setSavingPw] = useState(false);
+  const [verifyMsg, setVerifyMsg] = useState<string | null>(null);
+  const [resending, setResending] = useState(false);
   // Seed the form from `user` exactly once (per user id) so a later auth
   // refresh that produces a new `user` reference doesn't clobber in-progress
   // edits (#142).
@@ -88,8 +90,39 @@ export default function SettingsPage() {
     }
   }
 
+  async function resend() {
+    setResending(true);
+    setVerifyMsg(null);
+    try {
+      await resendVerification();
+      setVerifyMsg("Verification email sent. Check your inbox.");
+    } catch {
+      setVerifyMsg("Could not send the email. Please try again later.");
+    } finally {
+      setResending(false);
+    }
+  }
+
   return (
     <div className="container max-w-2xl space-y-6 py-8">
+      {user.email_verified === false && (
+        <Card className="border-amber-500/50">
+          <CardHeader>
+            <CardTitle>Verify your email</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <p className="text-sm text-muted-foreground">
+              Your email address isn&apos;t verified yet. Verifying keeps your
+              account recoverable if you ever forget your password.
+            </p>
+            {verifyMsg && <p className="text-sm text-muted-foreground">{verifyMsg}</p>}
+            <Button variant="outline" onClick={resend} disabled={resending}>
+              {resending ? "Sending…" : "Resend verification email"}
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
       <Card>
         <CardHeader>
           <CardTitle>Edit profile</CardTitle>

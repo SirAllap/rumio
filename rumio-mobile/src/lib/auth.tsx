@@ -14,6 +14,7 @@ interface AuthContextValue {
   user: User | null;
   loading: boolean;
   login: (username: string, password: string) => Promise<void>;
+  socialLogin: (provider: "google" | "apple", idToken: string) => Promise<void>;
   register: (data: {
     username: string;
     email: string;
@@ -63,6 +64,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [hydrate]
   );
 
+  const socialLogin = useCallback(
+    async (provider: "google" | "apple", idToken: string) => {
+      const tokens = await api.socialLogin(provider, idToken);
+      await api.setTokens(tokens);
+      await hydrate();
+    },
+    [hydrate]
+  );
+
   const register = useCallback(
     async (data: {
       username: string;
@@ -86,7 +96,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, loading, login, register, logout, refreshUser: hydrate }}
+      value={{
+        user,
+        loading,
+        login,
+        socialLogin,
+        register,
+        logout,
+        refreshUser: hydrate,
+      }}
     >
       {children}
     </AuthContext.Provider>

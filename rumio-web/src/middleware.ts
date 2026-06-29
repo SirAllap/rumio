@@ -13,15 +13,24 @@ try {
   /* keep fallback */
 }
 
+// "Sign in with Google" (Google Identity Services) is only wired up when a
+// client id is configured; open the CSP to Google just in that case so the
+// default policy stays tight. Under prod's strict-dynamic, the host in
+// script-src is ignored (the nonce'd <Script> loads GIS), but it's needed in
+// dev; connect-src/frame-src are needed for GIS's fetches and button iframe.
+const googleEnabled = Boolean(process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID);
+const GSI = "https://accounts.google.com";
+
 export function middleware(request: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
 
   // In dev, Next injects eval-based HMR/runtime helpers, so 'unsafe-eval' is
   // required locally; production stays strict.
+  const gsiScript = googleEnabled ? ` ${GSI}/gsi/client` : "";
   const scriptSrc =
     process.env.NODE_ENV === "development"
-      ? `script-src 'self' 'nonce-${nonce}' 'unsafe-eval'`
-      : `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'`;
+      ? `script-src 'self' 'nonce-${nonce}' 'unsafe-eval'${gsiScript}`
+      : `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${gsiScript}`;
 
   const csp = [
     "default-src 'self'",
@@ -30,10 +39,11 @@ export function middleware(request: NextRequest) {
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https:",
     "font-src 'self' data:",
-    `connect-src 'self' ${apiOrigin}`,
+    `connect-src 'self' ${apiOrigin}${googleEnabled ? ` ${GSI}` : ""}`,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
+    `frame-src 'self'${googleEnabled ? ` ${GSI}` : ""}`,
     "frame-ancestors 'self'",
   ].join("; ");
 

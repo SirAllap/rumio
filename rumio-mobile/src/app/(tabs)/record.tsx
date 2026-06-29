@@ -83,6 +83,9 @@ export default function RecordScreen() {
   const [elevationM, setElevationM] = useState(0);
   const [elapsed, setElapsed] = useState(0); // seconds
   const [coords, setCoords] = useState<Coord[]>([]);
+  // When true, the map camera tracks the latest fix live. Turned off when the
+  // user pans the map away, and back on via the follow toggle.
+  const [follow, setFollow] = useState(true);
   const [title, setTitle] = useState("");
   const [activity, setActivity] = useState("hiking");
   const [tags, setTags] = useState<string[]>([]);
@@ -97,6 +100,7 @@ export default function RecordScreen() {
   const [wpDesc, setWpDesc] = useState("");
   const [wpPhoto, setWpPhoto] = useState<PickedPhoto | null>(null);
 
+  const mapRef = useRef<MapView>(null);
   const lastCoord = useRef<Coord | null>(null);
   const lastAltitude = useRef<number | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -148,6 +152,19 @@ export default function RecordScreen() {
       }
     };
   }, [recording]);
+
+  // Keep the map camera on the user as new fixes arrive. `followsUserLocation`
+  // is iOS-only, so Android needs this manual camera drive. Re-centres only the
+  // centre (keeps the user's current zoom) and only while `follow` is on.
+  const lastLat = coords[coords.length - 1]?.latitude;
+  const lastLng = coords[coords.length - 1]?.longitude;
+  useEffect(() => {
+    if (!follow || lastLat == null || lastLng == null) return;
+    mapRef.current?.animateCamera(
+      { center: { latitude: lastLat, longitude: lastLng } },
+      { duration: 500 },
+    );
+  }, [follow, lastLat, lastLng]);
 
   // Ingest a batch of fixes (from foreground or background delivery) into the
   // live distance/elevation/track state.
@@ -322,6 +339,7 @@ export default function RecordScreen() {
     lastAltitude.current = null;
     startedAt.current = Date.now();
     baseElapsed.current = 0;
+    setFollow(true); // a fresh recording should track the user from the start
     setRecording(true);
 
     // Subscribe to fixes (foreground + background delivery) before starting.
@@ -522,28 +540,54 @@ export default function RecordScreen() {
   return (
     <View style={styles.container}>
       {MAPS_ENABLED ? (
-        <MapView
-          style={styles.map}
-          showsUserLocation
-          followsUserLocation={recording}
-          initialRegion={{
-            latitude: coords[0]?.latitude ?? 40.4168,
-            longitude: coords[0]?.longitude ?? -3.7038,
-            latitudeDelta: 0.02,
-            longitudeDelta: 0.02,
-          }}
-        >
-          <Polyline coordinates={coords} strokeColor="#15803d" strokeWidth={4} />
-          {coords.length > 0 && <Marker coordinate={coords[coords.length - 1]} />}
-          {waypointCoords.map((w, i) => (
-            <Marker
-              key={`${w.latitude},${w.longitude},${i}`}
-              coordinate={{ latitude: w.latitude, longitude: w.longitude }}
-              title={w.name}
-              pinColor="#f59e0b"
-            />
-          ))}
-        </MapView>
+        <>
+          <MapView
+            ref={mapRef}
+            style={styles.map}
+            showsUserLocation
+            // Camera-follow is driven manually by the effect above (works on
+            // both platforms); the iOS-only `followsUserLocation` is omitted so
+            // the two don't fight over the camera.
+            // Hide the native re-centre button while recording — the follow
+            // toggle below replaces it.
+            showsMyLocationButton={!recording}
+            // Any manual pan means the user wants to look around: stop following.
+            onPanDrag={() => setFollow(false)}
+            initialRegion={{
+              latitude: coords[0]?.latitude ?? 40.4168,
+              longitude: coords[0]?.longitude ?? -3.7038,
+              latitudeDelta: 0.02,
+              longitudeDelta: 0.02,
+            }}
+          >
+            <Polyline coordinates={coords} strokeColor="#15803d" strokeWidth={4} />
+            {coords.length > 0 && <Marker coordinate={coords[coords.length - 1]} />}
+            {waypointCoords.map((w, i) => (
+              <Marker
+                key={`${w.latitude},${w.longitude},${i}`}
+                coordinate={{ latitude: w.latitude, longitude: w.longitude }}
+                title={w.name}
+                pinColor="#f59e0b"
+              />
+            ))}
+          </MapView>
+          {recording && (
+            <Pressable
+              style={styles.followBtn}
+              onPress={() => setFollow((f) => !f)}
+              accessibilityRole="button"
+              accessibilityLabel={
+                follow ? "Stop following my location" : "Follow my location"
+              }
+            >
+              <Ionicons
+                name={follow ? "navigate" : "navigate-outline"}
+                size={22}
+                color={follow ? "#15803d" : "#6b7280"}
+              />
+            </Pressable>
+          )}
+        </>
       ) : (
         <MapUnavailable
           style={styles.map}
@@ -718,6 +762,22 @@ const styles = StyleSheet.create({
   center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12, padding: 24 },
   gateText: { color: "#4b5563", fontSize: 16, textAlign: "center" },
   map: { flex: 1 },
+  followBtn: {
+    position: "absolute",
+    top: 12,
+    right: 12,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "#fff",
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#000",
+    shadowOpacity: 0.2,
+    shadowRadius: 3,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 3,
+  },
   panel: { maxHeight: "60%", borderTopWidth: 1, borderTopColor: "#e5e7eb" },
   panelContent: { padding: 16, gap: 12 },
   restoredBanner: {

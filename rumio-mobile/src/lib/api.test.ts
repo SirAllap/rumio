@@ -175,6 +175,31 @@ describe("apiFetch token refresh / retry-on-401", () => {
     expect(created[0]).not.toBe(created[1]);
   });
 
+  it("does NOT attach an abort signal to multipart uploads", async () => {
+    // RN's Android networking fails a file upload outright when a signal is
+    // attached, so uploads must be sent without one. Regression guard for the
+    // bug where every file upload failed with "Couldn't reach the server".
+    fetchMock.mockResolvedValueOnce(makeResponse({ status: 201, body: { id: 1 } }));
+
+    await apiFetch("/api/upload/", {
+      method: "POST",
+      bodyFactory: () => new FormData(),
+      auth: true,
+    });
+
+    const init = fetchMock.mock.calls[0][1] as RequestInit;
+    expect(init.signal).toBeUndefined();
+  });
+
+  it("attaches an abort signal to non-upload requests (for timeout)", async () => {
+    fetchMock.mockResolvedValueOnce(makeResponse({ status: 200, body: {} }));
+
+    await apiFetch("/api/thing/", { auth: true });
+
+    const init = fetchMock.mock.calls[0][1] as RequestInit;
+    expect(init.signal).toBeDefined();
+  });
+
   it("loadTokens reads persisted tokens from SecureStore", async () => {
     store.set(ACCESS_KEY, "persisted-access");
     store.set(REFRESH_KEY, "persisted-refresh");

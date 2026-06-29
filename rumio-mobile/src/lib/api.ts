@@ -113,7 +113,10 @@ interface FetchOptions {
   timeoutMs?: number;
 }
 
-function buildRequest(options: FetchOptions, signal: AbortSignal): RequestInit {
+function buildRequest(
+  options: FetchOptions,
+  signal?: AbortSignal,
+): RequestInit {
   const headers: Record<string, string> = {};
   let body: BodyInit | undefined;
 
@@ -129,6 +132,8 @@ function buildRequest(options: FetchOptions, signal: AbortSignal): RequestInit {
   if (options.auth && accessToken) {
     headers["Authorization"] = `Bearer ${accessToken}`;
   }
+  // `signal` is left undefined for multipart uploads — attaching one makes RN's
+  // Android networking fail the upload outright (see fetchWithTimeout).
   return { method: options.method ?? "GET", headers, body, signal };
 }
 
@@ -143,6 +148,33 @@ async function fetchWithTimeout(
     options.body instanceof FormData || options.bodyFactory != null;
   const timeoutMs =
     options.timeoutMs ?? (isUpload ? UPLOAD_TIMEOUT_MS : DEFAULT_TIMEOUT_MS);
+
+  // React Native's Android networking fails a multipart file upload outright
+  // ("Network request failed") the moment an AbortSignal is attached to the
+  // request. So uploads send NO signal and enforce the timeout with a
+  // non-aborting race: the promise rejects on timeout, but we never abort the
+  // underlying request, keeping the native file-upload path intact. (Plain
+  // JSON requests are unaffected, which is why only uploads were breaking.)
+  if (isUpload) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () =>
+          reject(new NetworkError(`Request timed out after ${timeoutMs}ms`, true)),
+        timeoutMs,
+      );
+    });
+    try {
+      return await Promise.race([fetch(url, buildRequest(options)), timeout]);
+    } catch (err) {
+      if (err instanceof NetworkError) throw err;
+      throw new NetworkError(
+        err instanceof Error ? err.message : "Network request failed",
+      );
+    } finally {
+      clearTimeout(timer);
+    }
+  }
 
   const controller = new AbortController();
   const onAbort = () => controller.abort();

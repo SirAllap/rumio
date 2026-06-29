@@ -34,6 +34,11 @@ services:
       # Gunicorn worker count. Keep at 2 on the free tier to stay under 512 MB.
       - key: WEB_CONCURRENCY
         value: "2"
+      # This blueprint is the public demo instance, so seed demo content on
+      # boot (idempotent). start.sh defaults SEED_DEMO=false, so non-demo
+      # deploys don't seed; flip this to "false" for a real-user deployment.
+      - key: SEED_DEMO
+        value: "true"
       # Render route thumbnails over real OpenStreetMap tiles (geographic
       # context on cards). Falls back to a plain track image if tiles fail.
       - key: THUMBNAIL_TILES

@@ -1,6 +1,10 @@
+from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.contrib.auth.tokens import default_token_generator
 from django.db.models import Count, F, Sum
 from django.shortcuts import get_object_or_404
+from django.utils.encoding import force_str
+from django.utils.http import urlsafe_base64_decode
 from drf_spectacular.utils import extend_schema
 from rest_framework import generics, status
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -15,20 +19,41 @@ from apps.social.models import Collection, Completion, Follow
 from apps.social.serializers import CollectionSerializer
 from core.badges import compute_badges
 
+from .emails import send_password_reset_email, send_verification_email
 from .serializers import (
     ChangePasswordSerializer,
+    EmailVerifyConfirmSerializer,
+    PasswordResetConfirmSerializer,
+    PasswordResetRequestSerializer,
     ProfileUpdateSerializer,
     RegisterSerializer,
     UserSerializer,
 )
+from .throttles import PasswordResetRateThrottle
+from .tokens import email_verification_token
 
 User = get_user_model()
+
+
+def _user_from_uid(uid):
+    """Resolve a base64-encoded user pk to a User, or None if it doesn't exist."""
+    try:
+        pk = force_str(urlsafe_base64_decode(uid))
+        return User.objects.get(pk=pk)
+    except (TypeError, ValueError, OverflowError, User.DoesNotExist):
+        return None
 
 
 class RegisterView(generics.CreateAPIView):
     queryset = User.objects.all()
     serializer_class = RegisterSerializer
     permission_classes = [AllowAny]
+
+    def perform_create(self, serializer):
+        user = serializer.save()
+        # Kick off email verification. Best-effort: a mail failure must not
+        # break signup (the user can request a resend).
+        send_verification_email(user)
 
 
 class MeView(generics.RetrieveUpdateAPIView):
@@ -80,6 +105,85 @@ class ChangePasswordView(generics.GenericAPIView):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         serializer.save()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class PasswordResetRequestView(generics.GenericAPIView):
+    """Email a password-reset link. Returns 204 regardless of whether the
+    address exists, so the endpoint can't be used to enumerate accounts."""
+
+    serializer_class = PasswordResetRequestSerializer
+    permission_classes = [AllowAny]
+    throttle_classes = [] if settings.TESTING else [PasswordResetRateThrottle]
+
+    def post(self, request):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = User.objects.filter(
+            email__iexact=serializer.validated_data["email"]
+        ).first()
+        if user:
+            send_password_reset_email(user)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class PasswordResetConfirmView(generics.GenericAPIView):
+    """Set a new password given a valid uid + reset token from the email link."""
+
+    serializer_class = PasswordResetConfirmSerializer
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        user = _user_from_uid(data["uid"])
+        if user is None or not default_token_generator.check_token(
+            user, data["token"]
+        ):
+            return Response(
+                {"detail": "Invalid or expired reset link."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        user.set_password(data["new_password"])
+        user.save(update_fields=["password"])
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class EmailVerifyConfirmView(generics.GenericAPIView):
+    """Confirm an email address given a valid uid + verification token."""
+
+    serializer_class = EmailVerifyConfirmSerializer
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        user = _user_from_uid(data["uid"])
+        if user is None or not email_verification_token.check_token(
+            user, data["token"]
+        ):
+            return Response(
+                {"detail": "Invalid or expired verification link."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if not user.email_verified:
+            user.email_verified = True
+            user.save(update_fields=["email_verified"])
+        return Response({"email_verified": True})
+
+
+@extend_schema(request=None, responses={204: None})
+class ResendVerificationView(APIView):
+    """Re-send the verification email to the authenticated user."""
+
+    permission_classes = [IsAuthenticated]
+    serializer_class = None
+
+    def post(self, request):
+        if not request.user.email_verified:
+            send_verification_email(request.user)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

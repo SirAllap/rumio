@@ -151,6 +151,28 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
 
+# --- Email (transactional: verification + password reset) ---
+# Console backend by default so development/sandbox runs print emails to stdout
+# instead of needing an SMTP server. Set EMAIL_HOST (or override EMAIL_BACKEND)
+# in production to deliver for real. The test runner forces the locmem backend.
+EMAIL_BACKEND = env(
+    "EMAIL_BACKEND",
+    default="django.core.mail.backends.console.EmailBackend",
+)
+EMAIL_HOST = env("EMAIL_HOST", default="")
+if EMAIL_HOST:
+    # Real SMTP provider configured — switch off the console backend.
+    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+    EMAIL_PORT = env.int("EMAIL_PORT", default=587)
+    EMAIL_HOST_USER = env("EMAIL_HOST_USER", default="")
+    EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", default="")
+    EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=True)
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="Rumio <no-reply@rumio.app>")
+
+# Base URL of the web frontend, used to build the links inside verification and
+# password-reset emails (e.g. {FRONTEND_URL}/reset-password?uid=..&token=..).
+FRONTEND_URL = env("FRONTEND_URL", default="http://localhost:3000").rstrip("/")
+
 LANGUAGE_CODE = "en-us"
 TIME_ZONE = "UTC"
 USE_I18N = True
@@ -221,6 +243,7 @@ if not TESTING:
         "anon": env("THROTTLE_ANON", default="60/min"),
         "user": env("THROTTLE_USER", default="1000/min"),
         "login": env("THROTTLE_LOGIN", default="10/min"),
+        "password_reset": env("THROTTLE_PASSWORD_RESET", default="5/min"),
     }
 
 SIMPLE_JWT = {

@@ -6,7 +6,16 @@ from rest_framework_simplejwt.views import (
 )
 
 from .throttles import LoginRateThrottle
-from .views import ChangePasswordView, LogoutView, MeView, RegisterView
+from .views import (
+    ChangePasswordView,
+    EmailVerifyConfirmView,
+    LogoutView,
+    MeView,
+    PasswordResetConfirmView,
+    PasswordResetRequestView,
+    RegisterView,
+    ResendVerificationView,
+)
 
 
 class LoginView(TokenObtainPairView):
@@ -22,4 +31,24 @@ urlpatterns = [
     path("logout/", LogoutView.as_view(), name="auth-logout"),
     path("me/", MeView.as_view(), name="auth-me"),
     path("password/", ChangePasswordView.as_view(), name="auth-password"),
+    path(
+        "password/reset/",
+        PasswordResetRequestView.as_view(),
+        name="auth-password-reset",
+    ),
+    path(
+        "password/reset/confirm/",
+        PasswordResetConfirmView.as_view(),
+        name="auth-password-reset-confirm",
+    ),
+    path(
+        "verify-email/",
+        EmailVerifyConfirmView.as_view(),
+        name="auth-verify-email",
+    ),
+    path(
+        "verify-email/resend/",
+        ResendVerificationView.as_view(),
+        name="auth-verify-email-resend",
+    ),
 ]

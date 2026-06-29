@@ -190,12 +190,33 @@ Tokenized, single-use, time-limited links; deliver only to verified addresses.
 
 Ordered by value-to-effort. Each phase is independently shippable.
 
-### Phase 1 — Launch-blocking account recovery _(highest priority)_
-- Configure an email backend (env-driven, console in dev).
-- **Password reset** (request + confirm endpoints, tokenized email).
-- **Email verification** on registration.
+### Phase 1 — Launch-blocking account recovery _(highest priority)_ — ✅ backend implemented
+- Configure an email backend (env-driven, console in dev). ✅
+- **Password reset** (request + confirm endpoints, tokenized email). ✅
+- **Email verification** on registration. ✅
 - _Why first:_ without reset, every forgotten password is a lost user; both need
   the same email channel, so build them together.
+
+> **Status:** the backend for this phase is built (see "Phase 1 — implemented"
+> below). The remaining work is the web/mobile UI (forgot-password form,
+> reset-password page, verify-email page, and a "verify your email" banner).
+
+#### Phase 1 — implemented (backend)
+New `/api/auth/` endpoints:
+
+| Endpoint | Method | Auth | Purpose |
+|---|---|---|---|
+| `password/reset/` | POST | none | Email a reset link. Always 204 (no account enumeration); throttled per-IP. |
+| `password/reset/confirm/` | POST | none | Set a new password from `uid` + `token` (+ runs Django password validators). |
+| `verify-email/` | POST | none | Confirm an address from `uid` + `token`. |
+| `verify-email/resend/` | POST | required | Re-send the verification email to the logged-in user. |
+
+Other changes: `User.email_verified` field (migration `users.0002`), a
+verification email sent on registration, `email_verified` exposed (read-only) on
+the user serializer, and email/`FRONTEND_URL` settings driven by env (console
+backend in dev, SMTP when `EMAIL_HOST` is set). Reset tokens use Django's
+`default_token_generator`; verification uses a dedicated generator that folds in
+`email`/`email_verified` so a link dies once the address is confirmed.
 
 ### Phase 2 — Web token-storage hardening
 - Move the **refresh token to an `httpOnly` `Secure` `SameSite=Lax` cookie**;

@@ -10,6 +10,7 @@ class User(AbstractUser):
     """
 
     email = models.EmailField(unique=True)
+    email_verified = models.BooleanField(default=False)
     name = models.CharField(max_length=150, blank=True)
     avatar = models.ImageField(upload_to="avatars/", blank=True, null=True)
     bio = models.TextField(blank=True)

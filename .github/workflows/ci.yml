@@ -29,8 +29,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      # Ruff is a static analyzer — no project deps or GDAL needed.
-      - run: pipx install ruff
+      # Ruff is a static analyzer — no project deps or GDAL needed. Pin the
+      # version so a new ruff release can't fail a previously-green build with
+      # no source change. Bump deliberately (Dependabot/Renovate can track it).
+      - run: pipx install ruff==0.9.6
       - run: ruff check .
 
   backend:

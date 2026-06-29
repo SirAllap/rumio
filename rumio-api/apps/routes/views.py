@@ -1,10 +1,12 @@
 from datetime import timedelta
 
-from django.contrib.gis.db.models.functions import Distance
+from django.contrib.gis.db.models.functions import Distance, X, Y
+from django.contrib.gis.db.models import GeometryField
 from django.contrib.gis.geos import Point, Polygon
 from django.contrib.gis.measure import D
 from django.core.cache import cache
 from django.db.models import Avg, Count, F, Q
+from django.db.models.functions import Cast, Round
 from django.http import FileResponse, Http404, HttpResponse
 from django.utils import timezone
 from rest_framework import status, viewsets
@@ -55,6 +57,14 @@ class RouteViewSet(viewsets.ModelViewSet):
             rating_avg=Avg("reviews__rating"),
             rating_count=Count("reviews", distinct=True),
         )
+        # Detail view also surfaces comment/completion counts — annotate them
+        # here (instead of per-field COUNT() queries in the serializer) only
+        # for retrieve so list endpoints don't pay for the extra joins.
+        if self.action == "retrieve":
+            base = base.annotate(
+                comments_total=Count("comments", distinct=True),
+                completions_total=Count("completions", distinct=True),
+            )
         if user.is_authenticated:
             qs = base.filter(Q(is_public=True) | Q(user=user))
         else:
@@ -128,7 +138,13 @@ class RouteViewSet(viewsets.ModelViewSet):
             else:
                 point = Point(lng, lat, srid=4326)
                 # Routes whose track comes within the radius of the point.
-                qs = qs.filter(path__distance_lte=(point, D(km=radius_km)))
+                # `path` is a plain geometry(4326) column, so a distance lookup
+                # with D(km=...) would be measured in degrees, not metres. Cast
+                # to geography so PostGIS measures true ground distance and the
+                # radius is interpreted in kilometres as intended.
+                qs = qs.annotate(
+                    path_geog=Cast("path", output_field=GeometryField(geography=True))
+                ).filter(path_geog__dwithin=(point, D(km=radius_km)))
 
         # Minimum average rating (e.g. 4+ stars).
         min_rating = params.get("min_rating")
@@ -311,7 +327,11 @@ class RouteViewSet(viewsets.ModelViewSet):
             serializer.is_valid(raise_exception=True)
             serializer.save(user=request.user, route=route)
             return Response(serializer.data, status=status.HTTP_201_CREATED)
-        qs = route.comments.all()
+        qs = route.comments.select_related("user")
+        page = self.paginate_queryset(qs)
+        if page is not None:
+            serializer = CommentSerializer(page, many=True, context=ctx)
+            return self.get_paginated_response(serializer.data)
         serializer = CommentSerializer(qs, many=True, context=ctx)
         return Response(serializer.data)
 
@@ -379,7 +399,12 @@ class RouteViewSet(viewsets.ModelViewSet):
             serializer.is_valid(raise_exception=True)
             serializer.save(user=request.user, route=route)
             return Response(serializer.data, status=status.HTTP_201_CREATED)
-        serializer = RoutePhotoSerializer(route.photos.all(), many=True, context=ctx)
+        qs = route.photos.select_related("user")
+        page = self.paginate_queryset(qs)
+        if page is not None:
+            serializer = RoutePhotoSerializer(page, many=True, context=ctx)
+            return self.get_paginated_response(serializer.data)
+        serializer = RoutePhotoSerializer(qs, many=True, context=ctx)
         return Response(serializer.data)
 
     @action(
@@ -401,7 +426,12 @@ class RouteViewSet(viewsets.ModelViewSet):
             serializer.is_valid(raise_exception=True)
             serializer.save(route=route)
             return Response(serializer.data, status=status.HTTP_201_CREATED)
-        serializer = WaypointSerializer(route.waypoints.all(), many=True, context=ctx)
+        qs = route.waypoints.all()
+        page = self.paginate_queryset(qs)
+        if page is not None:
+            serializer = WaypointSerializer(page, many=True, context=ctx)
+            return self.get_paginated_response(serializer.data)
+        serializer = WaypointSerializer(qs, many=True, context=ctx)
         return Response(serializer.data)
 
     @action(detail=False, methods=["get"], permission_classes=[])
@@ -416,19 +446,27 @@ class RouteViewSet(viewsets.ModelViewSet):
         if cached is not None:
             return Response(cached)
 
-        qs = (
-            Route.objects.filter(is_public=True)
-            .annotate(n_likes=Count("likes"))
-            .only("start_point")[:5000]
+        # Snap each start point to a ~110 m grid (3 decimal degrees) and
+        # aggregate per cell entirely in the database (GROUP BY), so we don't
+        # materialise every route + its like join in Python and there is no
+        # arbitrary row cap. Weight = sum over the cell of (1 + like count) =
+        # route count + total likes.
+        rows = (
+            Route.objects.filter(is_public=True, start_point__isnull=False)
+            .annotate(
+                cell_lat=Round(Y("start_point"), 3),
+                cell_lng=Round(X("start_point"), 3),
+            )
+            .values("cell_lat", "cell_lng")
+            .annotate(
+                route_count=Count("id", distinct=True),
+                like_count=Count("likes"),
+            )
         )
-        cells: dict[tuple[float, float], int] = {}
-        for r in qs:
-            if not r.start_point:
-                continue
-            key = (round(r.start_point.y, 3), round(r.start_point.x, 3))
-            cells[key] = cells.get(key, 0) + 1 + r.n_likes
-
-        points = [[lat, lng, weight] for (lat, lng), weight in cells.items()]
+        points = [
+            [r["cell_lat"], r["cell_lng"], r["route_count"] + r["like_count"]]
+            for r in rows
+        ]
         cache.set(_HEATMAP_CACHE_KEY, points, 300)  # 5 minutes
         return Response(points)
 
@@ -438,11 +476,18 @@ class RouteViewSet(viewsets.ModelViewSet):
         route = self.get_object()
         if not route.start_point:
             return Response([])
+        # Cast start_point to geography so distance and the radius are measured
+        # in metres, not the geometry column's native degrees (SRID 4326).
         qs = (
             Route.objects.filter(is_public=True)
             .exclude(pk=route.pk)
-            .filter(start_point__distance_lte=(route.start_point, D(km=30)))
-            .annotate(dist=Distance("start_point", route.start_point))
+            .annotate(
+                start_geog=Cast(
+                    "start_point", output_field=GeometryField(geography=True)
+                )
+            )
+            .filter(start_geog__dwithin=(route.start_point, D(km=30)))
+            .annotate(dist=Distance("start_geog", route.start_point))
             .annotate(likes_total=Count("likes", distinct=True))
             .select_related("user")
             .order_by("dist")[:6]

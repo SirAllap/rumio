@@ -1,3 +1,5 @@
+import logging
+
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.tokens import default_token_generator
@@ -20,6 +22,7 @@ from apps.social.serializers import CollectionSerializer
 from core.badges import compute_badges
 from core.social import SocialAuthError, verify_id_token
 
+from .auth_log import client_ip
 from .emails import send_password_reset_email, send_verification_email
 from .models import SocialAccount
 from .serializers import (
@@ -36,6 +39,7 @@ from .throttles import PasswordResetRateThrottle
 from .tokens import email_verification_token
 
 User = get_user_model()
+auth_log = logging.getLogger("rumio.auth")
 
 
 def _unique_username(email: str) -> str:
@@ -249,16 +253,23 @@ class SocialLoginView(generics.GenericAPIView):
     def post(self, request):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        provider = serializer.validated_data["provider"]
         try:
-            info = verify_id_token(
-                serializer.validated_data["provider"],
-                serializer.validated_data["id_token"],
-            )
+            info = verify_id_token(provider, serializer.validated_data["id_token"])
         except SocialAuthError as exc:
+            auth_log.warning(
+                "social login failed provider=%s ip=%s reason=%s",
+                provider,
+                client_ip(request),
+                exc,
+            )
             return Response(
                 {"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST
             )
-        user = _social_user(serializer.validated_data["provider"], info)
+        user = _social_user(provider, info)
+        auth_log.info(
+            "social login ok provider=%s username=%r", provider, user.username
+        )
         refresh = RefreshToken.for_user(user)
         return Response(
             {"access": str(refresh.access_token), "refresh": str(refresh)}

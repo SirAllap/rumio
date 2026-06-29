@@ -249,6 +249,7 @@ if not TESTING:
         "anon": env("THROTTLE_ANON", default="60/min"),
         "user": env("THROTTLE_USER", default="1000/min"),
         "login": env("THROTTLE_LOGIN", default="10/min"),
+        "login_user": env("THROTTLE_LOGIN_USER", default="20/min"),
         "password_reset": env("THROTTLE_PASSWORD_RESET", default="5/min"),
     }
 

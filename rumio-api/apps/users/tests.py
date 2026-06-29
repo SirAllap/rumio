@@ -418,3 +418,30 @@ class SocialLoginTests(APITestCase):
     def test_bad_provider_rejected(self):
         resp = self._post(provider="facebook")
         self.assertEqual(resp.status_code, 400)
+
+
+class AuthLoggingTests(APITestCase):
+    def setUp(self):
+        User.objects.create_user(
+            username="alice", email="a@x.com", password="testpass123"
+        )
+
+    def test_failed_login_logs_warning(self):
+        with self.assertLogs("rumio.auth", level="WARNING") as cm:
+            resp = self.client.post(
+                "/api/auth/login/",
+                {"username": "alice", "password": "wrong"},
+                format="json",
+            )
+        self.assertEqual(resp.status_code, 401)
+        self.assertTrue(any("login failed" in line for line in cm.output))
+
+    def test_successful_login_logs_info(self):
+        with self.assertLogs("rumio.auth", level="INFO") as cm:
+            resp = self.client.post(
+                "/api/auth/login/",
+                {"username": "alice", "password": "testpass123"},
+                format="json",
+            )
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(any("login ok" in line for line in cm.output))

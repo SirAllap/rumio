@@ -298,8 +298,17 @@ backend in dev, SMTP when `EMAIL_HOST` is set). Reset tokens use Django's
    token, and call `socialLogin`. Verify each flow end-to-end (can't be tested
    without real credentials).
 
-### Phase 4 — Lockout & monitoring
-- Per-account login throttle / `django-axes`; auth event logging.
+### Phase 4 — Lockout & monitoring — ✅ implemented
+- **Per-account login throttle** (`UsernameRateThrottle`, scope `login_user`,
+  default `20/min`) keyed on the submitted username, alongside the existing
+  per-IP throttle — caps how fast one account can be attacked from many IPs,
+  while staying generous enough not to be a lock-out-the-victim DoS. ✅
+- **Auth-event logging** to the `rumio.auth` logger: a warning on each failed
+  login (username + client IP + reason) and on failed social logins, an info
+  line on success — the signal a monitor/alert would key on. ✅
+- _Chose a throttle + logging over `django-axes`_ to match the codebase's
+  hand-rolled style and avoid a new dependency + auth-backend wiring; `axes` is
+  a sensible upgrade later if hard lockout (vs. rate-limit) is wanted.
 
 ### Phase 5 — Optional: 2FA
 - TOTP-based MFA for users who opt in.
@@ -308,18 +317,18 @@ backend in dev, SMTP when `EMAIL_HOST` is set). Reset tokens use Django's
 
 ## 5. Status & next step
 
-Phases 1–2 are fully implemented; Phase 3's backend + web wiring are in (see the
-per-phase notes). What remains:
+Phases 1, 2 and 4 are fully implemented; Phase 3's backend + web wiring are in
+(see the per-phase notes). What remains:
 
 - **Phase 3 finish** — provider credentials + native mobile buttons. The backend
   and web are ready; turning it on is mostly configuration (see "To turn it on").
-- **Phase 4 — lockout & monitoring.** Fully buildable now without external
-  credentials: a per-account login throttle / `django-axes` + auth-event logging.
-- **Phase 5 — optional 2FA.**
+- **Phase 5 — optional 2FA** (TOTP). Deferred by design for a v1 consumer app.
 
 The shipped work covers launch-blocking account recovery, the most material
-token-storage risk, and a credential-agnostic social-login core — so the auth
-foundation is now production-sane and growth-ready.
+token-storage risk, a credential-agnostic social-login core, and brute-force
+lockout + monitoring — so the auth foundation is now production-sane and
+growth-ready. The only non-optional remaining item (Phase 3 finish) is gated on
+provider credentials, not code.
 
 > This document is research/decision input only — it makes **no code changes**.
 > Each phase above should be its own implementation PR.

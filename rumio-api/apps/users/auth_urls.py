@@ -1,3 +1,5 @@
+import logging
+
 from django.conf import settings
 from django.urls import path
 from rest_framework_simplejwt.views import (
@@ -5,7 +7,8 @@ from rest_framework_simplejwt.views import (
     TokenRefreshView,
 )
 
-from .throttles import LoginRateThrottle
+from .auth_log import client_ip
+from .throttles import LoginRateThrottle, UsernameRateThrottle
 from .views import (
     ChangePasswordView,
     EmailVerifyConfirmView,
@@ -18,11 +21,34 @@ from .views import (
     SocialLoginView,
 )
 
+auth_log = logging.getLogger("rumio.auth")
+
 
 class LoginView(TokenObtainPairView):
-    """Login with a per-IP brute-force throttle (disabled while testing)."""
+    """Login with per-IP and per-account brute-force throttles (off in tests).
 
-    throttle_classes = [] if settings.TESTING else [LoginRateThrottle]
+    Also emits structured auth events for monitoring: a warning on each failed
+    attempt (with username + client IP) and an info line on success.
+    """
+
+    throttle_classes = (
+        [] if settings.TESTING else [LoginRateThrottle, UsernameRateThrottle]
+    )
+
+    def post(self, request, *args, **kwargs):
+        username = request.data.get("username", "")
+        try:
+            response = super().post(request, *args, **kwargs)
+        except Exception as exc:
+            auth_log.warning(
+                "login failed username=%r ip=%s reason=%s",
+                username,
+                client_ip(request),
+                exc.__class__.__name__,
+            )
+            raise
+        auth_log.info("login ok username=%r ip=%s", username, client_ip(request))
+        return response
 
 
 urlpatterns = [

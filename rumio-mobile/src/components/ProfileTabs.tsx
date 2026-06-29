@@ -1,33 +1,47 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
-export type ProfileTab = "routes" | "completed";
+import { colors, radius, spacing } from "@/lib/theme";
 
-const TABS: { key: ProfileTab; label: string }[] = [
-  { key: "routes", label: "Routes" },
-  { key: "completed", label: "Completed" },
-];
+export interface ProfileTabItem<K extends string = string> {
+  key: K;
+  label: string;
+  /** Optional count rendered in parentheses, e.g. "Lists (3)". */
+  count?: number;
+}
 
-/** Segmented control switching a profile between its Routes and Completed lists. */
-export function ProfileTabs({
-  tab,
+/**
+ * Segmented control over an arbitrary set of profile tabs. Each screen supplies
+ * its own tab keys (e.g. routes/lists/planned on the self profile,
+ * routes/completed on a public one), so the key type is generic.
+ */
+export function ProfileTabs<K extends string>({
+  tabs,
+  active,
   onChange,
 }: {
-  tab: ProfileTab;
-  onChange: (next: ProfileTab) => void;
+  tabs: ProfileTabItem<K>[];
+  active: K;
+  onChange: (next: K) => void;
 }) {
   return (
     <View style={styles.row}>
-      {TABS.map((t) => {
-        const active = tab === t.key;
+      {tabs.map((t) => {
+        const selected = active === t.key;
+        const label = t.count != null ? `${t.label} (${t.count})` : t.label;
         return (
           <Pressable
             key={t.key}
-            style={[styles.tab, active && styles.tabActive]}
+            style={[styles.tab, selected && styles.tabActive]}
             onPress={() => onChange(t.key)}
             accessibilityRole="tab"
-            accessibilityState={{ selected: active }}
+            accessibilityState={{ selected }}
           >
-            <Text style={[styles.label, active && styles.labelActive]}>{t.label}</Text>
+            <Text
+              style={[styles.label, selected && styles.labelActive]}
+              numberOfLines={1}
+            >
+              {label}
+            </Text>
           </Pressable>
         );
       })}
@@ -39,18 +53,19 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: "row",
     alignSelf: "stretch",
-    backgroundColor: "#f3f4f6",
-    borderRadius: 10,
-    padding: 4,
-    marginTop: 16,
+    backgroundColor: colors.chipBg,
+    borderRadius: radius.md,
+    padding: spacing.xs,
+    marginTop: spacing.xl,
   },
   tab: {
     flex: 1,
-    paddingVertical: 8,
-    borderRadius: 8,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.xs,
+    borderRadius: radius.sm,
     alignItems: "center",
   },
-  tabActive: { backgroundColor: "#fff" },
-  label: { color: "#6b7280", fontWeight: "600" },
-  labelActive: { color: "#15803d" },
+  tabActive: { backgroundColor: colors.surface },
+  label: { color: colors.textFaint, fontWeight: "600", fontSize: 13 },
+  labelActive: { color: colors.primary },
 });

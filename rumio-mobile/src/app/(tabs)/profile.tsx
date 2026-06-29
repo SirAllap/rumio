@@ -1,60 +1,83 @@
 import { useRouter, useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { FlatList, Pressable, Share, StyleSheet, Text, View } from "react-native";
 
 import { BadgeShelf } from "@/components/BadgeShelf";
-import { CollectionsRow } from "@/components/CollectionsRow";
+import { CollectionRowList } from "@/components/CollectionRowList";
+import { PremiumBanner } from "@/components/PremiumBanner";
+import { ProfileHeader } from "@/components/ProfileHeader";
 import { ProfileStats } from "@/components/ProfileStats";
-import { ProfileTabs, type ProfileTab } from "@/components/ProfileTabs";
+import { ProfileTabs, type ProfileTabItem } from "@/components/ProfileTabs";
 import { RouteCard } from "@/components/RouteCard";
-import { Avatar, Button, LoadingState } from "@/components/ui";
-import { getUserCompleted, getUserRoutes } from "@/lib/api";
+import { Button, EmptyState, LoadingState } from "@/components/ui";
+import { createCollection, getUserRoutes, listMyCollections } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { colors, spacing } from "@/lib/theme";
-import type { RouteListItem } from "@/lib/types";
-import { FlatList } from "react-native";
+import { colors, radius, spacing } from "@/lib/theme";
+import type { Collection, RouteListItem } from "@/lib/types";
+
+type Tab = "routes" | "lists" | "planned";
 
 export default function ProfileScreen() {
   const { user, loading, logout } = useAuth();
   const router = useRouter();
-  const [tab, setTab] = useState<ProfileTab>("routes");
+  const [tab, setTab] = useState<Tab>("routes");
   const [routes, setRoutes] = useState<RouteListItem[]>([]);
+  const [collections, setCollections] = useState<Collection[]>([]);
   const [page, setPage] = useState(1);
   const [hasNext, setHasNext] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const reqId = useRef(0);
 
-  const load = useCallback(
-    async (nextPage: number, username: string, which: ProfileTab) => {
-      const id = ++reqId.current;
-      if (nextPage > 1) setLoadingMore(true);
-      try {
-        const fetcher = which === "completed" ? getUserCompleted : getUserRoutes;
-        const d = await fetcher(username, nextPage);
-        if (id !== reqId.current) return;
-        setRoutes((prev) => (nextPage === 1 ? d.results : [...prev, ...d.results]));
-        setHasNext(Boolean(d.next));
-        setPage(nextPage);
-      } catch {
-        if (id === reqId.current && nextPage === 1) setRoutes([]);
-      } finally {
-        if (id === reqId.current) setLoadingMore(false);
-      }
-    },
-    []
-  );
+  const loadRoutes = useCallback(async (nextPage: number, username: string) => {
+    const id = ++reqId.current;
+    if (nextPage > 1) setLoadingMore(true);
+    try {
+      const d = await getUserRoutes(username, nextPage);
+      if (id !== reqId.current) return;
+      setRoutes((prev) => (nextPage === 1 ? d.results : [...prev, ...d.results]));
+      setHasNext(Boolean(d.next));
+      setPage(nextPage);
+    } catch {
+      if (id === reqId.current && nextPage === 1) setRoutes([]);
+    } finally {
+      if (id === reqId.current) setLoadingMore(false);
+    }
+  }, []);
 
-  // Re-runs on focus and whenever the active tab changes while focused.
+  const loadCollections = useCallback(async () => {
+    try {
+      const d = await listMyCollections();
+      setCollections(d.results);
+    } catch {
+      setCollections([]);
+    }
+  }, []);
+
+  // Refresh both lists on focus so newly created routes/collections show up.
   useFocusEffect(
     useCallback(() => {
-      if (user) load(1, user.username, tab);
-    }, [user, load, tab])
+      if (!user) return;
+      loadRoutes(1, user.username);
+      loadCollections();
+    }, [user, loadRoutes, loadCollections]),
   );
 
-  function changeTab(next: ProfileTab) {
-    if (next === tab) return;
-    setRoutes([]);
-    setTab(next);
+  async function createList(name: string) {
+    try {
+      const created = await createCollection({ name });
+      setCollections((c) => [created, ...c]);
+    } catch {
+      /* ignore — a failed create just leaves the list unchanged */
+    }
+  }
+
+  async function shareProfile() {
+    if (!user) return;
+    try {
+      await Share.share({ message: `Check out @${user.username} on Rumio` });
+    } catch {
+      /* user dismissed the share sheet */
+    }
   }
 
   if (loading) return null;
@@ -71,69 +94,80 @@ export default function ProfileScreen() {
     );
   }
 
+  const tabs: ProfileTabItem<Tab>[] = [
+    { key: "routes", label: "Your Routes", count: user.routes_count },
+    { key: "lists", label: "Lists", count: collections.length },
+    { key: "planned", label: "Planned", count: 0 },
+  ];
+
   return (
     <FlatList
       style={styles.container}
-      data={routes}
+      data={tab === "routes" ? routes : []}
       keyExtractor={(r) => String(r.id)}
-      renderItem={({ item }) => <RouteCard route={item} />}
-      contentContainerStyle={{ padding: spacing.lg }}
+      renderItem={({ item }) => (
+        <View style={styles.routeItem}>
+          <RouteCard route={item} />
+        </View>
+      )}
+      contentContainerStyle={{ paddingBottom: spacing.xxl }}
       onEndReachedThreshold={0.5}
       onEndReached={() => {
-        if (user && hasNext && !loadingMore) load(page + 1, user.username, tab);
+        if (tab === "routes" && hasNext && !loadingMore) {
+          loadRoutes(page + 1, user.username);
+        }
       }}
       ListFooterComponent={loadingMore ? <LoadingState fill={false} /> : null}
       ListHeaderComponent={
-        <View style={styles.header}>
-          <Avatar uri={user.avatar} name={user.username} size={72} />
-          <Text style={styles.name}>{user.name || user.username}</Text>
-          <Text style={styles.handle}>@{user.username}</Text>
-          <View style={styles.counts}>
-            <Text style={styles.count}>{user.routes_count} routes</Text>
-            <Pressable
-              onPress={() =>
-                router.push(`/connections?username=${user.username}&mode=followers`)
-              }
-              accessibilityRole="link"
-              accessibilityLabel="View followers"
-            >
-              <Text style={[styles.count, styles.countLink]}>
-                {user.followers_count} followers
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={() =>
-                router.push(`/connections?username=${user.username}&mode=following`)
-              }
-              accessibilityRole="link"
-              accessibilityLabel="View following"
-            >
-              <Text style={[styles.count, styles.countLink]}>
-                {user.following_count} following
-              </Text>
-            </Pressable>
+        <>
+          <ProfileHeader
+            user={user}
+            onSearch={() => router.push("/")}
+            onSettings={() => router.push("/settings")}
+            onShare={shareProfile}
+            onPressFollowers={() =>
+              router.push(`/connections?username=${user.username}&mode=followers`)
+            }
+            onPressFollowing={() =>
+              router.push(`/connections?username=${user.username}&mode=following`)
+            }
+            rightSlot={
+              <Pressable style={styles.editBtn} onPress={() => router.push("/settings")}>
+                <Text style={styles.editText}>Edit</Text>
+              </Pressable>
+            }
+          />
+          <View style={styles.section}>
+            <View style={styles.quickActions}>
+              <Pressable style={styles.quickBtn} onPress={() => router.push("/saved")}>
+                <Text style={styles.quickText}>Saved routes</Text>
+              </Pressable>
+              <Pressable onPress={logout} accessibilityRole="button">
+                <Text style={styles.logoutText}>Log out</Text>
+              </Pressable>
+            </View>
+            <ProfileStats username={user.username} />
+            <BadgeShelf username={user.username} />
+            <View style={styles.bannerWrap}>
+              <PremiumBanner />
+            </View>
+            <ProfileTabs tabs={tabs} active={tab} onChange={setTab} />
+            {tab === "lists" && (
+              <CollectionRowList collections={collections} onCreate={createList} />
+            )}
+            {tab === "planned" && (
+              <EmptyState
+                icon="map-outline"
+                title="Plan your first route"
+                subtitle="Create your personalized route safely"
+                action={{ label: "Plan Route", onPress: () => router.push("/planner") }}
+              />
+            )}
           </View>
-          <View style={styles.headerActions}>
-            <Pressable style={styles.editBtn} onPress={() => router.push("/settings")}>
-              <Text style={styles.editText}>Edit profile</Text>
-            </Pressable>
-            <Pressable style={styles.editBtn} onPress={() => router.push("/saved")}>
-              <Text style={styles.editText}>Saved</Text>
-            </Pressable>
-            <Pressable style={styles.logout} onPress={logout}>
-              <Text style={styles.logoutText}>Log out</Text>
-            </Pressable>
-          </View>
-          <ProfileStats username={user.username} />
-          <BadgeShelf username={user.username} />
-          <CollectionsRow username={user.username} />
-          <ProfileTabs tab={tab} onChange={changeTab} />
-        </View>
+        </>
       }
       ListEmptyComponent={
-        <Text style={styles.empty}>
-          {tab === "completed" ? "No completed routes yet." : "No routes yet."}
-        </Text>
+        tab === "routes" ? <Text style={styles.empty}>No routes yet.</Text> : null
       }
     />
   );
@@ -141,25 +175,45 @@ export default function ProfileScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: spacing.lg, padding: spacing.xxl },
+  center: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.lg,
+    padding: spacing.xxl,
+  },
   gateText: { color: colors.textMuted, fontSize: 16, textAlign: "center" },
-  header: { alignItems: "center", gap: spacing.xs, paddingVertical: spacing.xl },
-  name: { fontSize: 20, fontWeight: "800", color: colors.text, marginTop: spacing.sm },
-  handle: { color: colors.textFaint },
-  counts: { flexDirection: "row", gap: spacing.xl, marginTop: spacing.sm },
-  count: { color: colors.textMuted, fontSize: 13 },
-  countLink: { color: colors.primary, fontWeight: "600" },
-  headerActions: { flexDirection: "row", gap: spacing.xl, marginTop: spacing.lg, alignItems: "center" },
-  editBtn: {
+  link: { color: colors.primary, fontWeight: "600" },
+  section: { paddingHorizontal: spacing.xl },
+  routeItem: { paddingHorizontal: spacing.xl },
+  quickActions: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginTop: spacing.lg,
+  },
+  quickBtn: {
     borderWidth: 1,
     borderColor: colors.primary,
-    borderRadius: 8,
+    borderRadius: radius.sm,
     paddingHorizontal: 14,
     paddingVertical: 6,
   },
-  editText: { color: colors.primary, fontWeight: "600" },
-  logout: {},
+  quickText: { color: colors.primary, fontWeight: "600" },
   logoutText: { color: colors.danger, fontWeight: "600" },
-  link: { color: colors.primary, fontWeight: "600" },
-  empty: { textAlign: "center", color: colors.textFaint, marginTop: spacing.xl },
+  editBtn: {
+    borderWidth: 1,
+    borderColor: colors.primary,
+    borderRadius: radius.sm,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+  },
+  editText: { color: colors.primary, fontWeight: "700" },
+  bannerWrap: { marginTop: spacing.xl },
+  empty: {
+    textAlign: "center",
+    color: colors.textFaint,
+    marginTop: spacing.xl,
+    paddingHorizontal: spacing.xl,
+  },
 });

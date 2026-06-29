@@ -54,7 +54,8 @@ import {
   subscribeToLocations,
 } from "@/lib/locationTask";
 import { MAPS_ENABLED } from "@/lib/maps";
-import { ACTIVITY_LABELS } from "@/lib/types";
+import { ACTIVITY_ICONS, ACTIVITY_LABELS } from "@/lib/types";
+import { ActivityPicker } from "@/components/ActivityPicker";
 import { MapUnavailable } from "@/components/MapUnavailable";
 import { TagPrivacyFields } from "@/components/TagPrivacyFields";
 
@@ -94,6 +95,7 @@ export default function RecordScreen() {
   // True after we rehydrate a recording that was saved on a previous run.
   const [restored, setRestored] = useState(false);
 
+  const [actPicker, setActPicker] = useState(false);
   const [waypoints, setWaypoints] = useState<PendingWaypoint[]>([]);
   const [wpModal, setWpModal] = useState(false);
   const [wpName, setWpName] = useState("");
@@ -659,22 +661,18 @@ export default function RecordScreen() {
               value={title}
               onChangeText={setTitle}
             />
-            <View style={styles.activityRow}>
-              {Object.entries(ACTIVITY_LABELS).map(([key, label]) => (
-                <Pressable
-                  key={key}
-                  onPress={() => setActivity(key)}
-                  style={[styles.chip, activity === key && styles.chipActive]}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: activity === key }}
-                  accessibilityLabel={`Activity: ${label}`}
-                >
-                  <Text style={[styles.chipText, activity === key && styles.chipTextActive]}>
-                    {label}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
+            <Pressable
+              style={styles.activitySelect}
+              onPress={() => setActPicker(true)}
+              accessibilityRole="button"
+              accessibilityLabel={`Activity: ${ACTIVITY_LABELS[activity]}. Tap to change.`}
+            >
+              <View style={styles.activitySelectLeft}>
+                <Ionicons name={ACTIVITY_ICONS[activity]} size={20} color="#15803d" />
+                <Text style={styles.activitySelectText}>{ACTIVITY_LABELS[activity]}</Text>
+              </View>
+              <Ionicons name="chevron-down" size={18} color="#6b7280" />
+            </Pressable>
             <TagPrivacyFields
               tags={tags}
               onToggleTag={(slug) =>
@@ -743,6 +741,31 @@ export default function RecordScreen() {
             </View>
           </View>
         </View>
+      </Modal>
+
+      <Modal
+        visible={actPicker}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setActPicker(false)}
+      >
+        <Pressable style={styles.actBackdrop} onPress={() => setActPicker(false)}>
+          <Pressable style={styles.actSheet} onPress={(e) => e.stopPropagation()}>
+            <View style={styles.actHeader}>
+              <Text style={styles.modalTitle}>Select an activity</Text>
+              <Pressable onPress={() => setActPicker(false)} accessibilityLabel="Close">
+                <Ionicons name="close" size={22} color="#6b7280" />
+              </Pressable>
+            </View>
+            <ActivityPicker
+              value={activity}
+              onSelect={(key) => {
+                setActivity(key);
+                setActPicker(false);
+              }}
+            />
+          </Pressable>
+        </Pressable>
       </Modal>
     </View>
   );
@@ -825,17 +848,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     fontSize: 15,
   },
-  activityRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 999,
+  activitySelect: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    height: 44,
     borderWidth: 1,
-    borderColor: "#d1d5db",
+    borderColor: "#e5e7eb",
+    borderRadius: 10,
+    paddingHorizontal: 14,
   },
-  chipActive: { backgroundColor: "#dcfce7", borderColor: "#15803d" },
-  chipText: { color: "#4b5563", fontSize: 13 },
-  chipTextActive: { color: "#15803d", fontWeight: "700" },
+  activitySelectLeft: { flexDirection: "row", alignItems: "center", gap: 8 },
+  activitySelectText: { fontSize: 15, color: "#111827", fontWeight: "600" },
   discard: { textAlign: "center", color: "#dc2626", paddingVertical: 6 },
   modalBackdrop: {
     flex: 1,
@@ -871,5 +895,23 @@ const styles = StyleSheet.create({
     paddingHorizontal: 22,
     paddingVertical: 10,
     borderRadius: 10,
+  },
+  actBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.4)",
+    justifyContent: "flex-end",
+  },
+  actSheet: {
+    backgroundColor: "#fff",
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
+    padding: 16,
+    paddingBottom: 32,
+  },
+  actHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 16,
   },
 });

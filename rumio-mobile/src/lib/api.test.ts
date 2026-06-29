@@ -3,6 +3,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // `__DEV__` is provided to modules under test via vitest.config.ts `define`, so
 // config.ts takes its dev path (no https/url requirement) at import time.
 
+// expo-file-system is a native module vitest can't load; stub File (used for
+// multipart photo uploads) so importing ./api works under test.
+vi.mock("expo-file-system", () => ({
+  File: class {
+    constructor(..._uris: unknown[]) {}
+  },
+}));
+
 // In-memory SecureStore so we can assert on what gets persisted/cleared.
 const store = new Map<string, string>();
 vi.mock("expo-secure-store", () => ({

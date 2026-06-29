@@ -1,3 +1,4 @@
+import { File } from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";
 import { ActionSheetIOS, Alert, Linking, Platform } from "react-native";
 
@@ -80,11 +81,10 @@ export function choosePhoto(): Promise<PickedPhoto | null> {
 /** Turn a picked photo into a multipart FormData payload for upload. */
 export function photoFormData(photo: PickedPhoto, field = "photo"): FormData {
   const form = new FormData();
-  form.append(field, {
-    uri: photo.uri,
-    name: photo.name,
-    type: photo.type,
-  } as unknown as Blob);
+  // Append a real File (which is a Blob) rather than a legacy {uri,name,type}
+  // descriptor — Expo SDK 56's networking rejects the latter with
+  // "Unsupported FormDataPart implementation", failing every photo upload.
+  form.append(field, new File(photo.uri) as unknown as Blob, photo.name);
   return form;
 }
 

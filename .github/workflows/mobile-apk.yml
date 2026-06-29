@@ -45,6 +45,10 @@ jobs:
       # EXPO_PUBLIC_API_URL repository variable; otherwise default to the
       # Render API named in render.yaml.
       EXPO_PUBLIC_API_URL: ${{ github.event.inputs.api_url || vars.EXPO_PUBLIC_API_URL || 'https://rumio-api.onrender.com' }}
+      # Required for react-native-maps on Android in a standalone APK. Set a
+      # GOOGLE_MAPS_API_KEY repo secret (or variable) to enable maps; without it
+      # the app still runs and map screens show a graceful placeholder.
+      EXPO_PUBLIC_GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY || vars.GOOGLE_MAPS_API_KEY || '' }}
     steps:
       - uses: actions/checkout@v4
 

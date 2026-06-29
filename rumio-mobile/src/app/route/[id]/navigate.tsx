@@ -17,7 +17,9 @@ import {
   nextAhead,
 } from "@/lib/gpx";
 import { notifySuccess, warn } from "@/lib/haptics";
+import { MAPS_ENABLED } from "@/lib/maps";
 import { colors, radius, shadows, spacing } from "@/lib/theme";
+import { MapUnavailable } from "@/components/MapUnavailable";
 
 // GPS fixes worse than this accuracy (m) are ignored, as in the recorder.
 const GPS_ACCURACY_LIMIT_M = 50;
@@ -71,11 +73,13 @@ export default function NavigateScreen() {
 
         const wps = await getWaypoints(id).catch(() => []);
         if (!active) return;
-        const pins = wps.map((w) => ({
-          name: w.name,
-          latitude: w.point.coordinates[1],
-          longitude: w.point.coordinates[0],
-        }));
+        const pins = wps
+          .filter((w) => w.point?.coordinates?.length === 2)
+          .map((w) => ({
+            name: w.name,
+            latitude: w.point.coordinates[1],
+            longitude: w.point.coordinates[0],
+          }));
         const along: WaypointAlong[] = pins
           .map((p) => ({
             name: p.name,
@@ -121,7 +125,9 @@ export default function NavigateScreen() {
         if (!cancelled) setDenied(true);
         return;
       }
-      const s = await Location.watchPositionAsync(
+      let s: Location.LocationSubscription;
+      try {
+        s = await Location.watchPositionAsync(
         {
           accuracy: Location.Accuracy.BestForNavigation,
           distanceInterval: 5,
@@ -160,7 +166,11 @@ export default function NavigateScreen() {
             notifySuccess();
           }
         },
-      );
+        );
+      } catch {
+        if (!cancelled) setDenied(true);
+        return;
+      }
       if (cancelled) s.remove();
       else sub.current = s;
     })();
@@ -192,6 +202,15 @@ export default function NavigateScreen() {
     return (
       <View style={styles.center}>
         <Text style={styles.muted}>This route has no track to follow.</Text>
+        <Button title="Go back" variant="secondary" onPress={() => router.back()} />
+      </View>
+    );
+  }
+  if (!MAPS_ENABLED) {
+    return (
+      <View style={styles.center}>
+        <Stack.Screen options={{ title: "Navigate" }} />
+        <MapUnavailable message="Live trail navigation needs maps, which aren't available in this build." />
         <Button title="Go back" variant="secondary" onPress={() => router.back()} />
       </View>
     );

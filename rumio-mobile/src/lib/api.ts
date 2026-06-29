@@ -33,8 +33,14 @@ let accessToken: string | null = null;
 let refreshToken: string | null = null;
 
 export async function loadTokens(): Promise<void> {
-  accessToken = await SecureStore.getItemAsync(ACCESS_KEY);
-  refreshToken = await SecureStore.getItemAsync(REFRESH_KEY);
+  // Best-effort: a SecureStore read failure must not reject and hang app startup.
+  try {
+    accessToken = await SecureStore.getItemAsync(ACCESS_KEY);
+    refreshToken = await SecureStore.getItemAsync(REFRESH_KEY);
+  } catch {
+    accessToken = null;
+    refreshToken = null;
+  }
 }
 
 export async function setTokens(tokens: AuthTokens): Promise<void> {

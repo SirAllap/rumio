@@ -5,6 +5,8 @@ import { StyleSheet, Text, View } from "react-native";
 import MapView, { Marker, type Region } from "react-native-maps";
 
 import { formatDistance } from "@/lib/format";
+import { MAPS_ENABLED } from "@/lib/maps";
+import { MapUnavailable } from "@/components/MapUnavailable";
 import { DIFFICULTY_LABELS, type RouteListItem } from "@/lib/types";
 
 // Central Spain — matches the recording screen's fallback.
@@ -58,25 +60,33 @@ export function RoutesMap({ routes }: { routes: RouteListItem[] }) {
   useEffect(() => {
     let active = true;
     (async () => {
-      const { status } = await Location.getForegroundPermissionsAsync();
-      if (status !== "granted") return;
-      const loc = await Location.getLastKnownPositionAsync();
-      if (!active || !loc) return;
-      setLocated(true);
-      mapRef.current?.animateToRegion(
-        {
-          latitude: loc.coords.latitude,
-          longitude: loc.coords.longitude,
-          latitudeDelta: 0.2,
-          longitudeDelta: 0.2,
-        },
-        600,
-      );
+      try {
+        const { status } = await Location.getForegroundPermissionsAsync();
+        if (status !== "granted") return;
+        const loc = await Location.getLastKnownPositionAsync();
+        if (!active || !loc) return;
+        setLocated(true);
+        mapRef.current?.animateToRegion(
+          {
+            latitude: loc.coords.latitude,
+            longitude: loc.coords.longitude,
+            latitudeDelta: 0.2,
+            longitudeDelta: 0.2,
+          },
+          600,
+        );
+      } catch {
+        /* location unavailable — leave the map at its default region */
+      }
     })();
     return () => {
       active = false;
     };
   }, []);
+
+  if (!MAPS_ENABLED) {
+    return <MapUnavailable style={{ flex: 1 }} />;
+  }
 
   return (
     <View style={styles.container}>

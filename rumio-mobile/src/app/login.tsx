@@ -3,6 +3,7 @@ import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
 import { Button, Input } from "@/components/ui";
+import { GoogleSignInButton } from "@/components/GoogleSignInButton";
 import { useAuth } from "@/lib/auth";
 import { colors, spacing } from "@/lib/theme";
 
@@ -14,16 +15,20 @@ export default function LoginScreen() {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
+  // Login can be reached with no back target (deep link, or a
+  // router.replace("/login") from a gated screen). Fall back to a safe route so
+  // a successful sign-in always lands the user in the app.
+  function afterLogin() {
+    if (router.canGoBack()) router.back();
+    else router.replace("/(tabs)");
+  }
+
   async function submit() {
     setError(null);
     setPending(true);
     try {
       await login(username.trim(), password);
-      // Login can be reached with no back target (deep link, or a
-      // router.replace("/login") from a gated screen). Fall back to a safe
-      // route so a successful login always lands the user in the app.
-      if (router.canGoBack()) router.back();
-      else router.replace("/(tabs)");
+      afterLogin();
     } catch {
       setError("Invalid username or password.");
     } finally {
@@ -47,6 +52,7 @@ export default function LoginScreen() {
       />
       {error && <Text style={styles.error}>{error}</Text>}
       <Button title="Log in" onPress={submit} loading={pending} size="lg" fullWidth />
+      <GoogleSignInButton onError={setError} onSuccess={afterLogin} />
       <Link href="/forgot-password" style={styles.link}>
         Forgot your password?
       </Link>

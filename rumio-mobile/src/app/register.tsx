@@ -3,6 +3,7 @@ import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
 import { Button, Input } from "@/components/ui";
+import { GoogleSignInButton } from "@/components/GoogleSignInButton";
 import { errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { colors, spacing } from "@/lib/theme";
@@ -42,6 +43,10 @@ export default function RegisterScreen() {
       <Input placeholder="Password (min 8 chars)" secureTextEntry value={form.password} onChangeText={set("password")} />
       {error && <Text style={styles.error}>{error}</Text>}
       <Button title="Sign up" onPress={submit} loading={pending} size="lg" fullWidth />
+      <GoogleSignInButton
+        onError={setError}
+        onSuccess={() => router.replace("/(tabs)/profile")}
+      />
     </View>
   );
 }

@@ -41,7 +41,17 @@ const nextConfig = {
     ],
   },
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      // Apple fetches the App Site Association file (used for iOS Universal
+      // Links into the mobile app) over https and expects JSON. The file has no
+      // extension, so pin the content type explicitly — Next would otherwise
+      // serve it as application/octet-stream.
+      {
+        source: "/.well-known/apple-app-site-association",
+        headers: [{ key: "Content-Type", value: "application/json" }],
+      },
+    ];
   },
 };
 

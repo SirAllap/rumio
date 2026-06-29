@@ -12,7 +12,8 @@
       "bundleIdentifier": "com.rumio.mobile",
       "infoPlist": {
         "UIBackgroundModes": ["location"]
-      }
+      },
+      "associatedDomains": ["applinks:rumio-blush.vercel.app"]
     },
     "android": {
       "package": "com.rumio.mobile",
@@ -22,7 +23,26 @@
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "rumio-blush.vercel.app",
+              "pathPrefix": "/reset-password"
+            },
+            {
+              "scheme": "https",
+              "host": "rumio-blush.vercel.app",
+              "pathPrefix": "/verify-email"
+            }
+          ],
+          "category": ["BROWSABLE", "DEFAULT"]
+        }
+      ]
     },
     "web": {
       "output": "static",

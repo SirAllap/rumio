@@ -48,6 +48,7 @@ import { NearbyRoutes } from "@/components/NearbyRoutes";
 import { RoutePhotos } from "@/components/RoutePhotos";
 import { StarsDisplay, StarsInput } from "@/components/Stars";
 import { TripReports } from "@/components/TripReports";
+import { TripWeatherPlanner } from "@/components/TripWeatherPlanner";
 import { WeatherWidget } from "@/components/WeatherWidget";
 import {
   CONDITION_LABELS,
@@ -397,6 +398,12 @@ export default function RouteDetailScreen() {
         <WeatherWidget
           lat={route.start_point?.coordinates[1] ?? null}
           lng={route.start_point?.coordinates[0] ?? null}
+        />
+
+        <TripWeatherPlanner
+          lat={route.start_point?.coordinates[1] ?? null}
+          lng={route.start_point?.coordinates[0] ?? null}
+          durationMin={route.duration_min}
         />
 
         <View style={styles.exportRow}>

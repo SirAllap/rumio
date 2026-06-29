@@ -11,7 +11,7 @@ import {
 } from "react-native";
 
 import { BadgeShelf } from "@/components/BadgeShelf";
-import { CollectionsRow } from "@/components/CollectionsRow";
+import { ProfileLists } from "@/components/ProfileLists";
 import { ProfileStats } from "@/components/ProfileStats";
 import { ProfileTabs, type ProfileTab } from "@/components/ProfileTabs";
 import { RouteCard } from "@/components/RouteCard";
@@ -71,9 +71,10 @@ export default function UserProfileScreen() {
       .finally(() => setLoading(false));
   }, [username]);
 
-  // Load the active tab's list (also re-runs when the tab changes).
+  // Load the active tab's list (also re-runs when the tab changes). The Lists
+  // tab renders collections (not paginated routes), so skip the fetch.
   useEffect(() => {
-    loadList(1, tab);
+    if (tab !== "lists") loadList(1, tab);
   }, [loadList, tab]);
 
   function changeTab(next: ProfileTab) {
@@ -83,7 +84,7 @@ export default function UserProfileScreen() {
   }
 
   function loadMore() {
-    if (hasNext && !loadingMore) loadList(page + 1, tab);
+    if (tab !== "lists" && hasNext && !loadingMore) loadList(page + 1, tab);
   }
 
   async function toggleFollow() {
@@ -185,16 +186,19 @@ export default function UserProfileScreen() {
           )}
           <ProfileStats username={profile.username} />
           <BadgeShelf username={profile.username} />
-          <CollectionsRow username={profile.username} />
           <ProfileTabs tab={tab} onChange={changeTab} />
         </View>
       }
       ListEmptyComponent={
-        <Text style={styles.empty}>
-          {tab === "completed"
-            ? "No completed routes yet."
-            : "No public routes yet."}
-        </Text>
+        tab === "lists" ? (
+          <ProfileLists username={profile.username} />
+        ) : (
+          <Text style={styles.empty}>
+            {tab === "completed"
+              ? "No completed routes yet."
+              : "No public routes yet."}
+          </Text>
+        )
       }
     />
   );

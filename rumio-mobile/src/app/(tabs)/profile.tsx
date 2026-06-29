@@ -3,7 +3,7 @@ import { useCallback, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { BadgeShelf } from "@/components/BadgeShelf";
-import { CollectionsRow } from "@/components/CollectionsRow";
+import { ProfileLists } from "@/components/ProfileLists";
 import { ProfileStats } from "@/components/ProfileStats";
 import { ProfileTabs, type ProfileTab } from "@/components/ProfileTabs";
 import { RouteCard } from "@/components/RouteCard";
@@ -44,10 +44,11 @@ export default function ProfileScreen() {
     []
   );
 
-  // Re-runs on focus and whenever the active tab changes while focused.
+  // Re-runs on focus and whenever the active tab changes while focused. The
+  // Lists tab renders collections (not paginated routes), so skip the fetch.
   useFocusEffect(
     useCallback(() => {
-      if (user) load(1, user.username, tab);
+      if (user && tab !== "lists") load(1, user.username, tab);
     }, [user, load, tab])
   );
 
@@ -80,7 +81,8 @@ export default function ProfileScreen() {
       contentContainerStyle={{ padding: spacing.lg }}
       onEndReachedThreshold={0.5}
       onEndReached={() => {
-        if (user && hasNext && !loadingMore) load(page + 1, user.username, tab);
+        if (user && tab !== "lists" && hasNext && !loadingMore)
+          load(page + 1, user.username, tab);
       }}
       ListFooterComponent={loadingMore ? <LoadingState fill={false} /> : null}
       ListHeaderComponent={
@@ -126,14 +128,17 @@ export default function ProfileScreen() {
           </View>
           <ProfileStats username={user.username} />
           <BadgeShelf username={user.username} />
-          <CollectionsRow username={user.username} />
           <ProfileTabs tab={tab} onChange={changeTab} />
         </View>
       }
       ListEmptyComponent={
-        <Text style={styles.empty}>
-          {tab === "completed" ? "No completed routes yet." : "No routes yet."}
-        </Text>
+        tab === "lists" ? (
+          <ProfileLists username={user.username} />
+        ) : (
+          <Text style={styles.empty}>
+            {tab === "completed" ? "No completed routes yet." : "No routes yet."}
+          </Text>
+        )
       }
     />
   );

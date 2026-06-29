@@ -1,13 +1,14 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
-export type ProfileTab = "routes" | "completed";
+export type ProfileTab = "routes" | "completed" | "lists";
 
 const TABS: { key: ProfileTab; label: string }[] = [
   { key: "routes", label: "Routes" },
   { key: "completed", label: "Completed" },
+  { key: "lists", label: "Lists" },
 ];
 
-/** Segmented control switching a profile between its Routes and Completed lists. */
+/** Segmented control switching a profile between its Routes, Completed and Lists. */
 export function ProfileTabs({
   tab,
   onChange,

@@ -35,6 +35,14 @@ export default function RootLayout() {
             name="forgot-password"
             options={{ title: "Reset password" }}
           />
+          <Stack.Screen
+            name="reset-password"
+            options={{ title: "New password" }}
+          />
+          <Stack.Screen
+            name="verify-email"
+            options={{ title: "Verify email" }}
+          />
         </Stack>
       </AuthProvider>
       </ErrorBoundary>

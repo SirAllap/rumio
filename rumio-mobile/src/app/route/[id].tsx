@@ -34,6 +34,13 @@ import {
   unsaveRoute,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { usePremium } from "@/lib/premium";
+import {
+  getOfflineRoute,
+  isRouteOffline,
+  removeRouteOffline,
+  saveRouteOffline,
+} from "@/lib/offline";
 import { API_URL, WEB_URL } from "@/lib/config";
 import { notifySuccess, tapLight } from "@/lib/haptics";
 import { formatDistance, formatDuration, formatElevation } from "@/lib/format";
@@ -65,6 +72,7 @@ import {
 export default function RouteDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { user } = useAuth();
+  const premium = usePremium();
   const router = useRouter();
   const [route, setRoute] = useState<RouteDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -79,8 +87,10 @@ export default function RouteDetailScreen() {
   const [myRating, setMyRating] = useState(0);
   const [conditions, setConditions] = useState<ConditionReport[]>([]);
   const [waypoints, setWaypoints] = useState<Waypoint[]>([]);
+  const [offlineSaved, setOfflineSaved] = useState(false);
 
   useEffect(() => {
+    setOfflineSaved(isRouteOffline(id));
     getRoute(id)
       .then((r) => {
         setRoute(r);
@@ -90,13 +100,43 @@ export default function RouteDetailScreen() {
         setCompleted(r.is_completed);
         setMyRating(r.my_rating ?? 0);
       })
-      .catch(() => setRoute(null))
+      .catch(async () => {
+        // Offline fallback: render a downloaded copy if the network is down.
+        const cached = await getOfflineRoute(id);
+        if (cached) {
+          setRoute(cached.route);
+          setWaypoints(cached.waypoints);
+          setLiked(cached.route.is_liked);
+          setLikes(cached.route.likes_count);
+          setSaved(cached.route.is_saved);
+          setCompleted(cached.route.is_completed);
+          setMyRating(cached.route.my_rating ?? 0);
+        } else {
+          setRoute(null);
+        }
+      })
       .finally(() => setLoading(false));
     getComments(id).then(setComments).catch(() => setComments([]));
     getReviews(id).then(setReviews).catch(() => setReviews([]));
     getConditions(id).then(setConditions).catch(() => setConditions([]));
-    getWaypoints(id).then(setWaypoints).catch(() => setWaypoints([]));
+    // Don't clobber an offline-restored waypoint list if this request fails.
+    getWaypoints(id).then(setWaypoints).catch(() => {});
   }, [id]);
+
+  async function toggleOffline() {
+    if (!premium) {
+      router.push("/premium");
+      return;
+    }
+    if (!route) return;
+    if (offlineSaved) {
+      await removeRouteOffline(id);
+      setOfflineSaved(false);
+    } else {
+      await saveRouteOffline(route, waypoints);
+      setOfflineSaved(true);
+    }
+  }
 
   async function reportCondition(statusKey: string) {
     if (!user) {
@@ -317,12 +357,36 @@ export default function RouteDetailScreen() {
 
         {coords.length > 1 && (
           <Button
-            title="Follow this trail"
-            icon="navigate"
+            title={premium ? "Follow this trail" : "Follow this trail (Premium)"}
+            icon={premium ? "navigate" : "lock-closed"}
             size="lg"
             fullWidth
-            onPress={() => router.push(`/route/${id}/navigate`)}
+            onPress={() =>
+              router.push(premium ? `/route/${id}/navigate` : "/premium")
+            }
             style={styles.followCta}
+          />
+        )}
+
+        {coords.length > 1 && (
+          <Button
+            title={
+              offlineSaved
+                ? "Downloaded for offline"
+                : premium
+                  ? "Download for offline"
+                  : "Download for offline (Premium)"
+            }
+            icon={
+              offlineSaved
+                ? "checkmark-circle"
+                : premium
+                  ? "cloud-download-outline"
+                  : "lock-closed"
+            }
+            variant="secondary"
+            fullWidth
+            onPress={toggleOffline}
           />
         )}
 

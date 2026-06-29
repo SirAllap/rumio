@@ -21,6 +21,7 @@ export default function RootLayout() {
           <Stack.Screen name="collection/[id]" options={{ title: "List" }} />
           <Stack.Screen name="settings" options={{ title: "Settings" }} />
           <Stack.Screen name="saved" options={{ title: "Saved routes" }} />
+          <Stack.Screen name="offline" options={{ title: "Downloaded" }} />
           <Stack.Screen name="heatmap" options={{ title: "Heatmap" }} />
           <Stack.Screen
             name="notifications"

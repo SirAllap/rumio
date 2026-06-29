@@ -76,6 +76,7 @@ LOCAL_APPS = [
     "apps.routes",
     "apps.social",
     "apps.challenges",
+    "apps.tracking",
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
@@ -167,6 +168,11 @@ MAX_PHOTO_UPLOAD_BYTES = env.int("MAX_PHOTO_UPLOAD_BYTES", default=8 * 1024 * 10
 # search, stats, and challenge progress. Distance-based, like Wikiloc's
 # "trail too short" guard.
 MIN_ROUTE_DISTANCE_M = env.int("MIN_ROUTE_DISTANCE_M", default=100)
+
+# Public web base used to build live-tracking share links (Profile → web app).
+TRACKING_SHARE_BASE_URL = env(
+    "TRACKING_SHARE_BASE_URL", default="https://rumio-blush.vercel.app"
+)
 
 # Route thumbnails: render real map tiles behind the track for geographic
 # context. Disabled by default (no network in tests/sandbox → deterministic

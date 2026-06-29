@@ -16,7 +16,9 @@ import {
   Modal,
   Pressable,
   ScrollView,
+  Share,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
@@ -54,6 +56,8 @@ import {
   subscribeToLocations,
 } from "@/lib/locationTask";
 import { MAPS_ENABLED } from "@/lib/maps";
+import { LiveTracker } from "@/lib/liveTracking";
+import { usePremium } from "@/lib/premium";
 import { ACTIVITY_ICONS, ACTIVITY_LABELS } from "@/lib/types";
 import { ActivityPicker } from "@/components/ActivityPicker";
 import { MapUnavailable } from "@/components/MapUnavailable";
@@ -81,7 +85,13 @@ const MIN_ROUTE_DISTANCE_M = 100;
 
 export default function RecordScreen() {
   const { user } = useAuth();
+  const premium = usePremium();
   const router = useRouter();
+
+  // Live tracking (premium): share a live map link while recording.
+  const [shareLive, setShareLive] = useState(false);
+  const [liveUrl, setLiveUrl] = useState<string | null>(null);
+  const liveTracker = useRef<LiveTracker | null>(null);
 
   const [recording, setRecording] = useState(false);
   const [points, setPoints] = useState<TrackPoint[]>([]);
@@ -197,6 +207,8 @@ export default function RecordScreen() {
     if (addedElevation > 0) setElevationM((e) => e + addedElevation);
     setCoords((prev) => [...prev, ...newCoords]);
     setPoints((prev) => [...prev, ...batch]);
+    // Forward fixes to the live-share session (no-op when not sharing).
+    liveTracker.current?.push(batch);
   }
 
   // Mirror live state into a ref so the mount-time AppState handler can read the
@@ -360,6 +372,22 @@ export default function RecordScreen() {
         "Couldn't start GPS",
         "Location tracking is unavailable right now. Please try again.",
       );
+      return;
+    }
+
+    // Premium "share live location": open a tracking session others can watch.
+    if (shareLive && premium) {
+      try {
+        const tracker = new LiveTracker();
+        const session = await tracker.start(title.trim() || "Live activity");
+        liveTracker.current = tracker;
+        setLiveUrl(session.share_url);
+      } catch {
+        Alert.alert(
+          "Live sharing unavailable",
+          "Couldn't start live sharing, but your recording is running normally.",
+        );
+      }
     }
   }
 
@@ -373,6 +401,12 @@ export default function RecordScreen() {
     }
     startedAt.current = null;
     setRecording(false);
+    // End the live-share session (flushes any buffered fixes).
+    if (liveTracker.current) {
+      void liveTracker.current.stop();
+      liveTracker.current = null;
+    }
+    setLiveUrl(null);
     // Persist the finished track immediately so it survives until uploaded.
     if (points.length > 0) saveDraft(currentDraft());
   }
@@ -388,6 +422,10 @@ export default function RecordScreen() {
     setIsPublic(true);
     setRestored(false);
     clearDraft();
+  }
+
+  function shareLiveLink() {
+    if (liveUrl) void Share.share({ message: `Follow me live on Rumio: ${liveUrl}` });
   }
 
   function openWaypoint() {
@@ -632,6 +670,30 @@ export default function RecordScreen() {
 
         {!recording && points.length === 0 && (
           <>
+            <Pressable
+              style={styles.liveRow}
+              onPress={premium ? undefined : () => router.push("/premium")}
+              disabled={premium}
+              accessibilityRole="button"
+            >
+              <View style={styles.liveRowText}>
+                <Text style={styles.liveLabel}>
+                  Share live location{premium ? "" : " (Premium)"}
+                </Text>
+                <Text style={styles.liveHint}>
+                  Friends can follow your activity on a live map.
+                </Text>
+              </View>
+              {premium ? (
+                <Switch
+                  value={shareLive}
+                  onValueChange={setShareLive}
+                  trackColor={{ true: "#15803d" }}
+                />
+              ) : (
+                <Ionicons name="lock-closed" size={18} color="#6b7280" />
+              )}
+            </Pressable>
             <Pressable style={styles.primaryBtn} onPress={start}>
               <Ionicons name="play" size={18} color="#fff" />
               <Text style={styles.primaryBtnText}>Start recording</Text>
@@ -640,6 +702,16 @@ export default function RecordScreen() {
               <Text style={styles.planLink}>Or plan a route on the map</Text>
             </Pressable>
           </>
+        )}
+
+        {recording && liveUrl && (
+          <Pressable
+            style={[styles.primaryBtn, styles.waypointBtn]}
+            onPress={shareLiveLink}
+          >
+            <Ionicons name="share-social-outline" size={18} color="#15803d" />
+            <Text style={styles.waypointBtnText}>Share live link</Text>
+          </Pressable>
         )}
 
         {recording && (
@@ -851,6 +923,18 @@ const styles = StyleSheet.create({
   stopBtn: { flex: 1, backgroundColor: "#dc2626" },
   primaryBtnText: { color: "#fff", fontWeight: "700", fontSize: 16 },
   planLink: { color: "#15803d", fontWeight: "600", textAlign: "center", paddingVertical: 8 },
+  liveRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    borderWidth: 1,
+    borderColor: "#e5e7eb",
+    borderRadius: 10,
+    padding: 12,
+  },
+  liveRowText: { flex: 1 },
+  liveLabel: { fontSize: 15, fontWeight: "700", color: "#111827" },
+  liveHint: { fontSize: 12, color: "#6b7280", marginTop: 2 },
   form: { gap: 10 },
   waypointNote: { color: "#15803d", fontSize: 13, fontWeight: "600" },
   input: {

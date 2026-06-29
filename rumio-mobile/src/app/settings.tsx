@@ -1,3 +1,4 @@
+import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import { useState } from "react";
@@ -7,6 +8,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
@@ -26,10 +28,12 @@ import {
   photoFormData,
   PhotoPermissionError,
 } from "@/lib/photos";
+import { getDevPremium, setDevPremium } from "@/lib/premium";
 
 export default function SettingsScreen() {
   const { user, refreshUser } = useAuth();
   const router = useRouter();
+  const [devPremium, setDevPremiumState] = useState(getDevPremium());
   const [name, setName] = useState(user?.name ?? "");
   const [bio, setBio] = useState(user?.bio ?? "");
   const [oldPw, setOldPw] = useState("");
@@ -170,6 +174,38 @@ export default function SettingsScreen() {
         <Text style={styles.btnText}>Change password</Text>
       </Pressable>
 
+      <Text style={[styles.section, { marginTop: 28 }]}>Offline</Text>
+      <Pressable style={styles.linkRow} onPress={() => router.push("/offline")}>
+        <Text style={styles.linkRowText}>Downloaded routes</Text>
+        <Ionicons name="chevron-forward" size={18} color="#9ca3af" />
+      </Pressable>
+
+      {__DEV__ && (
+        <>
+          <Text style={[styles.section, { marginTop: 28 }]}>Developer</Text>
+          <View style={styles.toggleRow}>
+            <View style={styles.toggleText}>
+              <Text style={styles.toggleLabel}>Premium preview</Text>
+              <Text style={styles.toggleHint}>
+                Unlock premium features locally (dev builds only — the server
+                still enforces premium).
+              </Text>
+            </View>
+            <Switch
+              value={devPremium}
+              onValueChange={(v) => {
+                setDevPremium(v);
+                setDevPremiumState(v);
+              }}
+              trackColor={{ true: "#15803d" }}
+            />
+          </View>
+          <Text style={styles.toggleHint}>
+            Account premium: {user.is_premium ? "yes" : "no"}
+          </Text>
+        </>
+      )}
+
       <Pressable onPress={() => router.back()} style={styles.back}>
         <Text style={styles.backText}>Done</Text>
       </Pressable>
@@ -244,4 +280,22 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   bannerBtnText: { color: "#b45309", fontWeight: "700" },
+  toggleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingVertical: 4,
+  },
+  toggleText: { flex: 1 },
+  toggleLabel: { fontSize: 15, fontWeight: "700", color: "#111827" },
+  toggleHint: { fontSize: 12, color: "#6b7280", marginTop: 2 },
+  linkRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: "#e5e7eb",
+  },
+  linkRowText: { fontSize: 15, color: "#111827" },
 });

@@ -7,9 +7,20 @@ from .models import SocialAccount, User
 @admin.register(User)
 class RumioUserAdmin(UserAdmin):
     fieldsets = UserAdmin.fieldsets + (
-        ("Rumio profile", {"fields": ("name", "avatar", "bio", "email_verified")}),
+        (
+            "Rumio profile",
+            {"fields": ("name", "avatar", "bio", "email_verified", "is_premium")},
+        ),
     )
-    list_display = ("username", "email", "name", "is_staff", "created_at")
+    list_display = (
+        "username",
+        "email",
+        "name",
+        "is_premium",
+        "is_staff",
+        "created_at",
+    )
+    list_filter = UserAdmin.list_filter + ("is_premium",)
 
 
 @admin.register(SocialAccount)

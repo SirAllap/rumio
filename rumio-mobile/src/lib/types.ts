@@ -19,6 +19,7 @@ export interface User {
   avatar: string | null;
   bio: string;
   created_at: string;
+  is_premium?: boolean;
   routes_count: number;
   followers_count: number;
   following_count: number;
@@ -191,6 +192,25 @@ export interface Challenge {
   joined: boolean;
   progress: number;
   completed: boolean;
+}
+
+export interface TrackPing {
+  point: GeoPoint;
+  altitude: number | null;
+  created_at: string;
+}
+
+export interface TrackingSession {
+  token: string;
+  title: string;
+  owner: string;
+  owner_name: string;
+  started_at: string;
+  updated_at: string;
+  ended_at: string | null;
+  is_active: boolean;
+  share_url: string;
+  pings: TrackPing[];
 }
 
 // Heatmap cell: [latitude, longitude, weight].

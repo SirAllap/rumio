@@ -1,0 +1,49 @@
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useState } from "react";
+import { FlatList, StyleSheet, View } from "react-native";
+
+import { RouteCard } from "@/components/RouteCard";
+import { EmptyState } from "@/components/ui";
+import { listOfflineRoutes } from "@/lib/offline";
+import { colors, spacing } from "@/lib/theme";
+import type { RouteListItem } from "@/lib/types";
+
+export default function OfflineScreen() {
+  const router = useRouter();
+  const [routes, setRoutes] = useState<RouteListItem[]>([]);
+
+  useFocusEffect(
+    useCallback(() => {
+      listOfflineRoutes()
+        .then(setRoutes)
+        .catch(() => setRoutes([]));
+    }, []),
+  );
+
+  return (
+    <FlatList
+      style={styles.container}
+      data={routes}
+      keyExtractor={(r) => String(r.id)}
+      renderItem={({ item }) => (
+        <View style={styles.item}>
+          <RouteCard route={item} />
+        </View>
+      )}
+      contentContainerStyle={{ paddingVertical: spacing.lg }}
+      ListEmptyComponent={
+        <EmptyState
+          icon="cloud-download-outline"
+          title="No downloads yet"
+          subtitle="Open a route and tap “Download for offline” to keep it here for no-signal trips."
+          action={{ label: "Explore routes", onPress: () => router.push("/") }}
+        />
+      }
+    />
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.bg },
+  item: { paddingHorizontal: spacing.xl },
+});

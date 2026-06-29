@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useKeepAwake } from "expo-keep-awake";
 import * as Location from "expo-location";
-import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import { Redirect, Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Linking, StyleSheet, Text, View } from "react-native";
 import MapView, { Marker, Polyline, type Region } from "react-native-maps";
@@ -20,6 +20,7 @@ import {
 } from "@/lib/gpx";
 import { notifySuccess, warn } from "@/lib/haptics";
 import { MAPS_ENABLED } from "@/lib/maps";
+import { usePremium } from "@/lib/premium";
 import { colors, radius, shadows, spacing } from "@/lib/theme";
 import { MapUnavailable } from "@/components/MapUnavailable";
 
@@ -39,6 +40,7 @@ export default function NavigateScreen() {
   // (and HUD) stop updating once the device locks. Auto-deactivates on unmount.
   useKeepAwake();
   const insets = useSafeAreaInsets();
+  const premium = usePremium();
 
   const [coords, setCoords] = useState<LatLng[]>([]);
   const [waypointPins, setWaypointPins] = useState<
@@ -209,6 +211,9 @@ export default function NavigateScreen() {
     };
   }, [coords]);
 
+  // Turn-by-turn navigation is a premium feature. Guard the screen itself so a
+  // deep link can't bypass the gated entry button (server stays the backstop).
+  if (!premium) return <Redirect href="/premium" />;
   if (loading) return <LoadingState />;
   if (coords.length === 0) {
     return (

@@ -70,6 +70,12 @@ export function ProfileHeader({
             {!!memberSince && (
               <Text style={styles.since}>Member since {memberSince}</Text>
             )}
+            {user.is_premium && (
+              <View style={styles.premiumBadge}>
+                <Ionicons name="sparkles" size={11} color={colors.primary} />
+                <Text style={styles.premiumBadgeText}>PREMIUM</Text>
+              </View>
+            )}
           </View>
           {rightSlot ? <View style={styles.rightSlot}>{rightSlot}</View> : null}
         </View>
@@ -171,6 +177,23 @@ const styles = StyleSheet.create({
   name: { ...typography.h2 },
   handle: { ...typography.caption, color: colors.textFaint },
   since: { ...typography.caption, marginTop: spacing.xs },
+  premiumBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.xs,
+    alignSelf: "flex-start",
+    marginTop: spacing.sm,
+    backgroundColor: colors.primarySurface,
+    borderRadius: radius.pill,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 2,
+  },
+  premiumBadgeText: {
+    color: colors.primary,
+    fontWeight: "800",
+    fontSize: 10,
+    letterSpacing: 0.5,
+  },
   rightSlot: { marginLeft: spacing.sm },
   stats: { flexDirection: "row", gap: spacing.xxl },
   stat: { alignItems: "center" },

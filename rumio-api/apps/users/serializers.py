@@ -92,12 +92,13 @@ class UserSerializer(serializers.ModelSerializer):
             "avatar",
             "bio",
             "created_at",
+            "is_premium",
             "routes_count",
             "followers_count",
             "following_count",
             "is_following",
         )
-        read_only_fields = ("id", "created_at", "email_verified")
+        read_only_fields = ("id", "created_at", "email_verified", "is_premium")
 
     def get_email(self, obj) -> str | None:
         request = self.context.get("request")

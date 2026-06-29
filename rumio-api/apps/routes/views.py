@@ -1,12 +1,12 @@
 from datetime import timedelta
 
 from django.contrib.gis.db.models import GeometryField
-from django.contrib.gis.db.models.functions import Distance, X, Y
+from django.contrib.gis.db.models.functions import Distance
 from django.contrib.gis.geos import Point, Polygon
 from django.contrib.gis.measure import D
 from django.core.cache import cache
-from django.db.models import Avg, Count, F, Q
-from django.db.models.functions import Cast, Round
+from django.db.models import Avg, Count, F, FloatField, Func, Q
+from django.db.models.functions import Cast
 from django.http import FileResponse, Http404, HttpResponse
 from django.utils import timezone
 from rest_framework import status, viewsets
@@ -40,6 +40,23 @@ from .serializers import (
     RoutePhotoSerializer,
     WaypointSerializer,
 )
+
+
+class _SnappedCoord(Func):
+    """Grid-snap a point coordinate in SQL: ROUND(ST_X|ST_Y(point)::numeric, n).
+
+    GeoDjango ships no X/Y query functions, so wrap the PostGIS ``ST_X``/``ST_Y``
+    accessors directly. The coordinate is double precision, so cast through
+    ``numeric`` for ``ROUND`` (Postgres has no ``round(double precision, int)``)
+    and back to ``float8`` so the ORM reads it as a float.
+    """
+
+    template = "ROUND(%(function)s(%(expressions)s)::numeric, %(precision)s)::float8"
+    output_field = FloatField()
+
+    def __init__(self, expression, function, precision=3, **extra):
+        super().__init__(expression, function=function, precision=precision, **extra)
+
 
 _HEATMAP_CACHE_KEY = "route_heatmap_v1"
 
@@ -454,8 +471,8 @@ class RouteViewSet(viewsets.ModelViewSet):
         rows = (
             Route.objects.filter(is_public=True, start_point__isnull=False)
             .annotate(
-                cell_lat=Round(Y("start_point"), 3),
-                cell_lng=Round(X("start_point"), 3),
+                cell_lat=_SnappedCoord(F("start_point"), "ST_Y", 3),
+                cell_lng=_SnappedCoord(F("start_point"), "ST_X", 3),
             )
             .values("cell_lat", "cell_lng")
             .annotate(

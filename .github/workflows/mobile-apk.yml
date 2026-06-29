@@ -50,6 +50,13 @@ jobs:
       # the app still runs and map screens show a graceful placeholder.
       EXPO_PUBLIC_GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY || vars.GOOGLE_MAPS_API_KEY || '' }}
     steps:
+      # TODO: pin to commit SHA — replace each `@vN` below with the action's
+      # full 40-char commit SHA (e.g. actions/checkout@<sha> # v4) for
+      # supply-chain safety; tags are mutable. This workflow has contents:write
+      # and reads secrets.GOOGLE_MAPS_API_KEY, so pinning here is high priority.
+      # SHAs can't be resolved offline; prioritize the third-party actions
+      # (android-actions/setup-android, softprops/action-gh-release) and enable
+      # Dependabot's github-actions ecosystem to keep the pins current.
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
@@ -66,6 +73,7 @@ jobs:
 
       # Ensures the Android SDK + cmdline-tools are present and licenses are
       # accepted; Gradle/Expo auto-provision the pinned NDK from here.
+      # TODO: pin to commit SHA (third-party action, high priority).
       - uses: android-actions/setup-android@v3
 
       - run: npm ci
@@ -83,6 +91,7 @@ jobs:
              "$GITHUB_WORKSPACE/rumio-preview.apk"
 
       - name: Upload APK artifact
+        # TODO: pin to commit SHA.
         uses: actions/upload-artifact@v4
         with:
           name: rumio-apk
@@ -90,6 +99,9 @@ jobs:
           if-no-files-found: error
 
       - name: Publish APK as a pre-release asset
+        # TODO: pin to commit SHA (third-party action + contents:write, highest
+        # priority — a hijacked tag here could exfiltrate secrets / publish a
+        # tampered APK).
         uses: softprops/action-gh-release@v2
         with:
           tag_name: preview-apk

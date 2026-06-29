@@ -27,7 +27,14 @@ function LoginForm() {
         form.get("username") as string,
         form.get("password") as string
       );
-      router.push(params.get("next") || "/");
+      // Only honor same-origin, path-relative redirect targets to avoid an
+      // open-redirect (e.g. ?next=https://evil.com or ?next=//evil.com).
+      const next = params.get("next") || "/";
+      const safe =
+        next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\")
+          ? next
+          : "/";
+      router.push(safe);
     } catch {
       setError("Invalid username or password.");
       setPending(false);

@@ -26,8 +26,10 @@ USER appuser
 
 EXPOSE 8000
 
-# Worker count is env-driven (gunicorn reads WEB_CONCURRENCY) so constrained
-# hosts can dial it down to avoid OOM; --timeout guards against stuck workers.
-ENV WEB_CONCURRENCY=3
+# Worker count is env-driven so constrained hosts can dial it down to avoid OOM
+# (GeoDjango + GDAL is memory-hungry per worker); --timeout guards against stuck
+# workers. Run via a shell so ${WEB_CONCURRENCY} expands and --workers is honored
+# (a bare `gunicorn` CMD with no --workers would silently default to 1 worker).
+# Default 2 matches start.sh and render.yaml (the production/Render path).
 # Production default. docker-compose overrides this with runserver for dev.
-CMD ["gunicorn", "rumio.wsgi:application", "--bind", "0.0.0.0:8000", "--timeout", "60"]
+CMD ["sh", "-c", "gunicorn rumio.wsgi:application --bind 0.0.0.0:8000 --workers ${WEB_CONCURRENCY:-2} --timeout 60"]

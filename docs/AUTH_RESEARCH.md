@@ -197,9 +197,12 @@ Ordered by value-to-effort. Each phase is independently shippable.
 - _Why first:_ without reset, every forgotten password is a lost user; both need
   the same email channel, so build them together.
 
-> **Status:** the backend for this phase is built (see "Phase 1 — implemented"
-> below). The remaining work is the web/mobile UI (forgot-password form,
-> reset-password page, verify-email page, and a "verify your email" banner).
+> **Status:** Phase 1 is fully implemented end-to-end. Backend endpoints are
+> listed under "Phase 1 — implemented" below. Web UI: forgot-password,
+> reset-password, and verify-email pages, plus a "verify your email" banner on
+> Settings. Mobile UI: a forgot-password screen, a "Forgot your password?" link
+> on login, and a verify-email resend banner on Settings (the emailed
+> reset/verify links open in the web app via `FRONTEND_URL`).
 
 #### Phase 1 — implemented (backend)
 New `/api/auth/` endpoints:

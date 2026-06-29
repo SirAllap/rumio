@@ -388,6 +388,21 @@ export const changePassword = (old_password: string, new_password: string) =>
     auth: true,
   });
 
+// Request a password-reset email. The link in the email opens the web app to
+// finish the reset. Always resolves (the API never reveals if the address
+// exists).
+export const requestPasswordReset = (email: string) =>
+  apiFetch<void>(`/api/auth/password/reset/`, {
+    method: "POST",
+    body: { email },
+  });
+
+export const resendVerification = () =>
+  apiFetch<void>(`/api/auth/verify-email/resend/`, {
+    method: "POST",
+    auth: true,
+  });
+
 // Authenticated so is_following reflects the current viewer (token attached
 // when present; works anonymously too).
 export const getUser = (username: string) =>

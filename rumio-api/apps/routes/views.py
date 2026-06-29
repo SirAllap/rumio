@@ -344,11 +344,10 @@ class RouteViewSet(viewsets.ModelViewSet):
             serializer.is_valid(raise_exception=True)
             serializer.save(user=request.user, route=route)
             return Response(serializer.data, status=status.HTTP_201_CREATED)
-        qs = route.comments.select_related("user")
-        page = self.paginate_queryset(qs)
-        if page is not None:
-            serializer = CommentSerializer(page, many=True, context=ctx)
-            return self.get_paginated_response(serializer.data)
+        # select_related avoids the N+1 on comment authors; cap the result so a
+        # very busy route can't return an unbounded list. Kept as a bare array
+        # (not paginated) to preserve the response shape web/mobile clients rely on.
+        qs = route.comments.select_related("user")[:500]
         serializer = CommentSerializer(qs, many=True, context=ctx)
         return Response(serializer.data)
 
@@ -416,11 +415,9 @@ class RouteViewSet(viewsets.ModelViewSet):
             serializer.is_valid(raise_exception=True)
             serializer.save(user=request.user, route=route)
             return Response(serializer.data, status=status.HTTP_201_CREATED)
-        qs = route.photos.select_related("user")
-        page = self.paginate_queryset(qs)
-        if page is not None:
-            serializer = RoutePhotoSerializer(page, many=True, context=ctx)
-            return self.get_paginated_response(serializer.data)
+        # select_related fixes the N+1 on photo uploaders; cap to bound the
+        # response. Bare array (not paginated) to keep the client contract.
+        qs = route.photos.select_related("user")[:200]
         serializer = RoutePhotoSerializer(qs, many=True, context=ctx)
         return Response(serializer.data)
 
@@ -443,11 +440,9 @@ class RouteViewSet(viewsets.ModelViewSet):
             serializer.is_valid(raise_exception=True)
             serializer.save(route=route)
             return Response(serializer.data, status=status.HTTP_201_CREATED)
-        qs = route.waypoints.all()
-        page = self.paginate_queryset(qs)
-        if page is not None:
-            serializer = WaypointSerializer(page, many=True, context=ctx)
-            return self.get_paginated_response(serializer.data)
+        # Waypoints belong to a single route (naturally bounded); cap as a
+        # safety net and return a bare array to preserve the client contract.
+        qs = route.waypoints.all()[:500]
         serializer = WaypointSerializer(qs, many=True, context=ctx)
         return Response(serializer.data)
 

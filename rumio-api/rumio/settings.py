@@ -162,6 +162,12 @@ else:
 MAX_GPX_UPLOAD_BYTES = env.int("MAX_GPX_UPLOAD_BYTES", default=10 * 1024 * 1024)
 MAX_PHOTO_UPLOAD_BYTES = env.int("MAX_PHOTO_UPLOAD_BYTES", default=8 * 1024 * 1024)
 
+# Minimum length (metres) a recorded/drawn route must cover to be saved. Keeps
+# accidental near-zero "blips" (a few seconds standing still) out of the feed,
+# search, stats, and challenge progress. Distance-based, like Wikiloc's
+# "trail too short" guard.
+MIN_ROUTE_DISTANCE_M = env.int("MIN_ROUTE_DISTANCE_M", default=100)
+
 # Route thumbnails: render real map tiles behind the track for geographic
 # context. Disabled by default (no network in tests/sandbox → deterministic
 # plain rendering); enabled in production via env. Any tile-fetch failure

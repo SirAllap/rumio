@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { Camera, Footprints } from "lucide-react";
 
@@ -98,10 +99,15 @@ export function TripReportSection({ routeId }: { routeId: number }) {
         {reports.map((r) => (
           <li key={r.id} className="rounded-lg border p-3">
             <div className="flex items-center gap-2">
-              <div className="flex h-7 w-7 items-center justify-center overflow-hidden rounded-full bg-primary/10 text-xs font-bold text-primary">
+              <div className="relative flex h-7 w-7 items-center justify-center overflow-hidden rounded-full bg-primary/10 text-xs font-bold text-primary">
                 {r.user_avatar ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={r.user_avatar} alt={r.user} className="h-full w-full object-cover" />
+                  <Image
+                    src={r.user_avatar}
+                    alt={r.user}
+                    fill
+                    sizes="28px"
+                    className="object-cover"
+                  />
                 ) : (
                   r.user.charAt(0).toUpperCase()
                 )}
@@ -114,14 +120,19 @@ export function TripReportSection({ routeId }: { routeId: number }) {
             {r.note && <p className="mt-2 break-words text-sm">{r.note}</p>}
             {r.photos.length > 0 && (
               <div className="mt-2 flex gap-2 overflow-x-auto">
-                {r.photos.map((p) => (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
+                {r.photos.map((p, i) => (
+                  <div
                     key={p.id}
-                    src={p.photo}
-                    alt="Trip photo"
-                    className="h-24 w-24 flex-none rounded-md object-cover"
-                  />
+                    className="relative h-24 w-24 flex-none overflow-hidden rounded-md"
+                  >
+                    <Image
+                      src={p.photo}
+                      alt={`${r.user}'s trip report — photo ${i + 1} of ${r.photos.length}`}
+                      fill
+                      sizes="96px"
+                      className="object-cover"
+                    />
+                  </div>
                 ))}
               </div>
             )}

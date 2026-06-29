@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Heart, Mountain, Route as RouteIcon } from "lucide-react";
@@ -26,13 +27,14 @@ export function RouteCard({ route }: { route: RouteListItem }) {
   return (
     <Link href={`/routes/${route.id}`} className="block h-full">
       <Card className="h-full cursor-pointer overflow-hidden transition-shadow hover:shadow-md">
-      <div className="aspect-[16/9] w-full bg-muted">
+      <div className="relative aspect-[16/9] w-full bg-muted">
         {route.thumbnail ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
+          <Image
             src={route.thumbnail}
             alt={route.title}
-            className="h-full w-full object-cover"
+            fill
+            sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+            className="object-cover"
           />
         ) : (
           <div className="flex h-full w-full items-center justify-center text-muted-foreground">

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronRight, Download, FileDown } from "lucide-react";
@@ -203,14 +204,19 @@ export default async function RoutePage({
             </div>
             {route.photos.length > 0 ? (
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                {route.photos.map((p) => (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
+                {route.photos.map((p, i) => (
+                  <div
                     key={p.id}
-                    src={p.photo}
-                    alt="Route photo"
-                    className="aspect-square w-full rounded-xl object-cover"
-                  />
+                    className="relative aspect-square w-full overflow-hidden rounded-xl"
+                  >
+                    <Image
+                      src={p.photo}
+                      alt={`${route.title} — photo ${i + 1} of ${route.photos.length}`}
+                      fill
+                      sizes="(max-width: 640px) 50vw, 33vw"
+                      className="object-cover"
+                    />
+                  </div>
                 ))}
               </div>
             ) : (

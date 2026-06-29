@@ -11,12 +11,20 @@ services:
     volumes:
       - rumio_db_data:/var/lib/postgresql/data
     ports:
-      - "5432:5432"
+      # Bind to loopback only so the DB is not reachable from other hosts on a
+      # shared/exposed machine. The api service still reaches it over the
+      # Compose network regardless. Override POSTGRES_PASSWORD in .env with a
+      # non-trivial value if this host is not a private dev laptop.
+      - "127.0.0.1:5432:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-rumio} -d ${POSTGRES_DB:-rumio}"]
       interval: 5s
       timeout: 5s
       retries: 10
+    # GeoDjango/GDAL and large uploads are memory-hungry; bound the container so
+    # a runaway query/worker can't OOM the whole host (Compose v2 short syntax).
+    mem_limit: 256m
+    cpus: 1.0
 
   api:
     build: ./rumio-api
@@ -35,6 +43,10 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    # Match the production free tier (512 MB) so OOM surfaces in dev rather than
+    # only in prod; bound CPU too. GeoDjango + GDAL per worker is memory-hungry.
+    mem_limit: 512m
+    cpus: 2.0
 
 volumes:
   rumio_db_data:

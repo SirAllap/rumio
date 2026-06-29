@@ -34,6 +34,9 @@ export const metadata: Metadata = {
   },
   description:
     "Rumio is a free platform to discover, plan and share hiking, cycling and trail running routes.",
+  // Default canonical to the site root; per-page generateMetadata overrides
+  // this with the specific canonical path (#143).
+  alternates: { canonical: "/" },
 };
 
 export default function RootLayout({

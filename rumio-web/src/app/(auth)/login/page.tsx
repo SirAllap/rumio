@@ -46,7 +46,7 @@ function LoginForm() {
     <div className="space-y-4">
       <form onSubmit={submit} className="space-y-4">
         <div>
-          <Label htmlFor="username">Username</Label>
+          <Label htmlFor="username">Username or email</Label>
           <Input id="username" name="username" required autoComplete="username" />
         </div>
         <div>

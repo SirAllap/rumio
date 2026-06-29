@@ -445,3 +445,44 @@ class AuthLoggingTests(APITestCase):
             )
         self.assertEqual(resp.status_code, 200)
         self.assertTrue(any("login ok" in line for line in cm.output))
+
+
+class EmailOrUsernameLoginTests(APITestCase):
+    def setUp(self):
+        User.objects.create_user(
+            username="alice", email="alice@x.com", password="testpass123"
+        )
+
+    def _login(self, identifier):
+        return self.client.post(
+            "/api/auth/login/",
+            {"username": identifier, "password": "testpass123"},
+            format="json",
+        )
+
+    def test_login_with_username(self):
+        self.assertEqual(self._login("alice").status_code, 200)
+
+    def test_login_with_email(self):
+        resp = self._login("alice@x.com")
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("access", resp.data)
+
+    def test_login_with_email_case_insensitive(self):
+        self.assertEqual(self._login("ALICE@X.COM").status_code, 200)
+
+    def test_login_wrong_password_fails(self):
+        resp = self.client.post(
+            "/api/auth/login/",
+            {"username": "alice@x.com", "password": "nope"},
+            format="json",
+        )
+        self.assertEqual(resp.status_code, 401)
+
+    def test_login_unknown_identifier_fails(self):
+        resp = self.client.post(
+            "/api/auth/login/",
+            {"username": "ghost@x.com", "password": "testpass123"},
+            format="json",
+        )
+        self.assertEqual(resp.status_code, 401)

@@ -21,6 +21,7 @@ on:
         default: "https://rumio-api.onrender.com"
   push:
     branches:
+      - main
       - claude/mobile-app-apk-testing-pcl7vs
     paths:
       - "rumio-mobile/**"

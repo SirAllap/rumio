@@ -1,3 +1,5 @@
+import { Ionicons } from "@expo/vector-icons";
+
 export interface GeoPoint {
   type: "Point";
   coordinates: [number, number]; // [lng, lat]
@@ -230,6 +232,23 @@ export const ACTIVITY_LABELS: Record<string, string> = {
   mountain_biking: "Mountain biking",
   walking: "Walking",
 };
+
+// Ionicons glyph for each activity, shared by the activity picker, record form,
+// and route cards so an activity always reads the same across the app.
+export const ACTIVITY_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
+  hiking: "walk-outline",
+  cycling: "bicycle-outline",
+  trail_running: "fitness-outline",
+  mountain_biking: "bicycle",
+  walking: "footsteps-outline",
+};
+
+// Grouping used by the full-screen activity picker, mirroring how Wikiloc bins
+// activities ("On foot" vs "Bicycle"). Keys reference ACTIVITY_LABELS above.
+export const ACTIVITY_GROUPS: { title: string; keys: string[] }[] = [
+  { title: "On foot", keys: ["hiking", "walking", "trail_running"] },
+  { title: "Bicycle", keys: ["cycling", "mountain_biking"] },
+];
 
 export const CONDITION_LABELS: Record<string, string> = {
   good: "Good / clear",

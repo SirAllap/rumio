@@ -54,8 +54,21 @@ export default function TabsLayout() {
         name="profile"
         options={{
           title: "Profile",
+          // The profile renders its own green header band, so hide the native one.
+          headerShown: false,
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="person-outline" color={color} size={size} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="premium"
+        options={{
+          title: "Premium",
+          // The screen renders its own "Get Rumio Premium" hero.
+          headerShown: false,
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons name="sparkles-outline" color={color} size={size} />
           ),
         }}
       />

@@ -1,19 +1,21 @@
-import { Image } from "expo-image";
+import { Ionicons } from "@expo/vector-icons";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
   Pressable,
+  Share,
   StyleSheet,
   Text,
   View,
 } from "react-native";
 
 import { BadgeShelf } from "@/components/BadgeShelf";
+import { ProfileHeader } from "@/components/ProfileHeader";
 import { ProfileLists } from "@/components/ProfileLists";
 import { ProfileStats } from "@/components/ProfileStats";
-import { ProfileTabs, type ProfileTab } from "@/components/ProfileTabs";
+import { ProfileTabs, type ProfileTabItem } from "@/components/ProfileTabs";
 import { RouteCard } from "@/components/RouteCard";
 import {
   followUser,
@@ -24,14 +26,17 @@ import {
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { tapLight } from "@/lib/haptics";
+import { colors, radius, spacing } from "@/lib/theme";
 import type { RouteListItem, User } from "@/lib/types";
+
+type Tab = "routes" | "completed" | "lists";
 
 export default function UserProfileScreen() {
   const { username } = useLocalSearchParams<{ username: string }>();
   const { user: me } = useAuth();
   const router = useRouter();
   const [profile, setProfile] = useState<User | null>(null);
-  const [tab, setTab] = useState<ProfileTab>("routes");
+  const [tab, setTab] = useState<Tab>("routes");
   const [routes, setRoutes] = useState<RouteListItem[]>([]);
   const [following, setFollowing] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -41,7 +46,7 @@ export default function UserProfileScreen() {
   const reqId = useRef(0);
 
   const loadList = useCallback(
-    async (nextPage: number, which: ProfileTab) => {
+    async (nextPage: number, which: "routes" | "completed") => {
       const id = ++reqId.current;
       if (nextPage > 1) setLoadingMore(true);
       try {
@@ -57,7 +62,7 @@ export default function UserProfileScreen() {
         if (id === reqId.current) setLoadingMore(false);
       }
     },
-    [username]
+    [username],
   );
 
   useEffect(() => {
@@ -77,7 +82,7 @@ export default function UserProfileScreen() {
     if (tab !== "lists") loadList(1, tab);
   }, [loadList, tab]);
 
-  function changeTab(next: ProfileTab) {
+  function changeTab(next: Tab) {
     if (next === tab) return;
     setRoutes([]);
     setTab(next);
@@ -102,7 +107,15 @@ export default function UserProfileScreen() {
     }
   }
 
-  if (loading) return <ActivityIndicator style={{ flex: 1 }} color="#15803d" />;
+  async function shareProfile() {
+    try {
+      await Share.share({ message: `Check out @${username} on Rumio` });
+    } catch {
+      /* user dismissed the share sheet */
+    }
+  }
+
+  if (loading) return <ActivityIndicator style={{ flex: 1 }} color={colors.primary} />;
   if (!profile) {
     return (
       <View style={styles.center}>
@@ -112,91 +125,84 @@ export default function UserProfileScreen() {
   }
 
   const isSelf = me?.username === profile.username;
+  const tabs: ProfileTabItem<Tab>[] = [
+    { key: "routes", label: "Routes", count: profile.routes_count },
+    { key: "completed", label: "Completed" },
+    { key: "lists", label: "Lists" },
+  ];
 
   return (
     <FlatList
       style={styles.container}
-      data={routes}
+      data={tab === "lists" ? [] : routes}
       keyExtractor={(r) => String(r.id)}
-      renderItem={({ item }) => <RouteCard route={item} />}
-      contentContainerStyle={{ padding: 12 }}
+      renderItem={({ item }) => (
+        <View style={styles.routeItem}>
+          <RouteCard route={item} />
+        </View>
+      )}
+      contentContainerStyle={{ paddingBottom: spacing.xxl }}
       onEndReachedThreshold={0.5}
       onEndReached={loadMore}
       ListFooterComponent={
         loadingMore ? (
-          <ActivityIndicator style={{ marginVertical: 16 }} color="#15803d" />
+          <ActivityIndicator style={{ marginVertical: 16 }} color={colors.primary} />
         ) : null
       }
       ListHeaderComponent={
-        <View style={styles.header}>
-          <Stack.Screen options={{ title: profile.username }} />
-          <View style={styles.avatar}>
-            {profile.avatar ? (
-              <Image source={{ uri: profile.avatar }} style={styles.avatarImg} contentFit="cover" />
-            ) : (
-              <Text style={styles.avatarText}>
-                {profile.username.charAt(0).toUpperCase()}
-              </Text>
-            )}
+        <>
+          <Stack.Screen
+            options={{
+              title: profile.username,
+              headerRight: () => (
+                <Pressable
+                  onPress={shareProfile}
+                  hitSlop={8}
+                  accessibilityLabel="Share profile"
+                >
+                  <Ionicons name="share-social-outline" size={22} color={colors.primary} />
+                </Pressable>
+              ),
+            }}
+          />
+          <ProfileHeader
+            user={profile}
+            onPressFollowers={() =>
+              router.push(`/connections?username=${profile.username}&mode=followers`)
+            }
+            onPressFollowing={() =>
+              router.push(`/connections?username=${profile.username}&mode=following`)
+            }
+            rightSlot={
+              !isSelf ? (
+                <Pressable
+                  style={[styles.followBtn, following && styles.followingBtn]}
+                  onPress={toggleFollow}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: following }}
+                  accessibilityLabel={
+                    following ? `Unfollow ${profile.username}` : `Follow ${profile.username}`
+                  }
+                >
+                  <Text style={[styles.followText, following && styles.followingText]}>
+                    {following ? "Following" : "Follow"}
+                  </Text>
+                </Pressable>
+              ) : undefined
+            }
+          />
+          <View style={styles.section}>
+            <ProfileStats username={profile.username} />
+            <BadgeShelf username={profile.username} />
+            <ProfileTabs tabs={tabs} active={tab} onChange={changeTab} />
+            {tab === "lists" && <ProfileLists username={profile.username} />}
           </View>
-          <Text style={styles.name}>{profile.name || profile.username}</Text>
-          <Text style={styles.handle}>@{profile.username}</Text>
-          <View style={styles.counts}>
-            <Text style={styles.count}>{profile.routes_count} routes</Text>
-            <Pressable
-              onPress={() =>
-                router.push(`/connections?username=${profile.username}&mode=followers`)
-              }
-              accessibilityRole="link"
-              accessibilityLabel="View followers"
-            >
-              <Text style={[styles.count, styles.countLink]}>
-                {profile.followers_count} followers
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={() =>
-                router.push(`/connections?username=${profile.username}&mode=following`)
-              }
-              accessibilityRole="link"
-              accessibilityLabel="View following"
-            >
-              <Text style={[styles.count, styles.countLink]}>
-                {profile.following_count} following
-              </Text>
-            </Pressable>
-          </View>
-          {!!profile.bio && <Text style={styles.bio}>{profile.bio}</Text>}
-          {!isSelf && (
-            <Pressable
-              style={[styles.followBtn, following && styles.followingBtn]}
-              onPress={toggleFollow}
-              accessibilityRole="button"
-              accessibilityState={{ selected: following }}
-              accessibilityLabel={
-                following
-                  ? `Unfollow ${profile.username}`
-                  : `Follow ${profile.username}`
-              }
-            >
-              <Text style={[styles.followText, following && styles.followingText]}>
-                {following ? "Following" : "Follow"}
-              </Text>
-            </Pressable>
-          )}
-          <ProfileStats username={profile.username} />
-          <BadgeShelf username={profile.username} />
-          <ProfileTabs tab={tab} onChange={changeTab} />
-        </View>
+        </>
       }
       ListEmptyComponent={
-        tab === "lists" ? (
-          <ProfileLists username={profile.username} />
-        ) : (
+        tab === "lists" ? null : (
           <Text style={styles.empty}>
-            {tab === "completed"
-              ? "No completed routes yet."
-              : "No public routes yet."}
+            {tab === "completed" ? "No completed routes yet." : "No public routes yet."}
           </Text>
         )
       }
@@ -205,35 +211,18 @@ export default function UserProfileScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#f9fafb" },
+  container: { flex: 1, backgroundColor: colors.bg },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
-  header: { alignItems: "center", gap: 4, paddingVertical: 12 },
-  avatar: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: "#dcfce7",
-    alignItems: "center",
-    justifyContent: "center",
-    overflow: "hidden",
-  },
-  avatarImg: { width: "100%", height: "100%" },
-  avatarText: { fontSize: 28, fontWeight: "800", color: "#15803d" },
-  name: { fontSize: 20, fontWeight: "800", color: "#111827", marginTop: 6 },
-  handle: { color: "#6b7280" },
-  counts: { flexDirection: "row", gap: 16, marginTop: 6 },
-  count: { color: "#4b5563", fontSize: 13 },
-  countLink: { color: "#15803d", fontWeight: "600" },
-  bio: { color: "#374151", textAlign: "center", marginTop: 6, paddingHorizontal: 16 },
+  section: { paddingHorizontal: spacing.xl },
+  routeItem: { paddingHorizontal: spacing.xl },
   followBtn: {
-    marginTop: 12,
-    backgroundColor: "#15803d",
-    paddingHorizontal: 24,
+    backgroundColor: colors.primary,
+    paddingHorizontal: 20,
     paddingVertical: 8,
-    borderRadius: 8,
+    borderRadius: radius.sm,
   },
-  followingBtn: { backgroundColor: "#dcfce7" },
-  followText: { color: "#fff", fontWeight: "700" },
-  followingText: { color: "#15803d" },
-  empty: { textAlign: "center", color: "#6b7280", marginTop: 20 },
+  followingBtn: { backgroundColor: colors.primarySurface },
+  followText: { color: colors.white, fontWeight: "700" },
+  followingText: { color: colors.primary },
+  empty: { textAlign: "center", color: colors.textFaint, marginTop: 20 },
 });

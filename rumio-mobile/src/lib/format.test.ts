@@ -5,6 +5,7 @@ import {
   formatDistance,
   formatDuration,
   formatElevation,
+  formatMonthYear,
   formatPace,
 } from "./format";
 
@@ -47,6 +48,18 @@ describe("formatClock", () => {
   });
   it("clamps negatives to zero", () => {
     expect(formatClock(-5)).toBe("0:00");
+  });
+});
+
+describe("formatMonthYear", () => {
+  it("formats an ISO date as 'Month YYYY'", () => {
+    expect(formatMonthYear("2024-08-15T10:00:00Z")).toBe("August 2024");
+  });
+  it("accepts a midday timestamp", () => {
+    expect(formatMonthYear("2024-01-15T12:00:00Z")).toBe("January 2024");
+  });
+  it("returns an empty string on an unparseable date", () => {
+    expect(formatMonthYear("not-a-date")).toBe("");
   });
 });
 

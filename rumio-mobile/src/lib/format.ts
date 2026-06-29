@@ -25,6 +25,22 @@ export function formatClock(seconds: number): string {
   return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
 }
 
+const MONTHS = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+];
+
+/**
+ * Month and year for "Member since June 2024". Built from a date array rather
+ * than Intl so it's deterministic regardless of the device's ICU build. Returns
+ * "" on an unparseable date so callers can simply skip rendering.
+ */
+export function formatMonthYear(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return `${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+}
+
 /** Pace as M:SS per km from distance (m) and elapsed time (s). */
 export function formatPace(distanceM: number, elapsedSec: number): string {
   if (distanceM < 20 || elapsedSec < 1) return "—";

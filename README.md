@@ -55,8 +55,8 @@ and mobile on every PR. Free deployment is documented in
 - **drf-spectacular** for the OpenAPI schema / Swagger UI
 - **gpxpy** for parsing GPX files, **Pillow** for thumbnails
 - **Redis** for caching when `REDIS_URL` is set (in-memory cache otherwise)
-- **django-storages + boto3** (Cloudflare R2-ready; local storage by default in
-  development)
+- **django-storages + boto3** (Cloudflare R2-ready; without R2, uploads are
+  stored in the PostgreSQL database via `DatabaseStorage` by default)
 
 ## Getting started (Docker)
 
@@ -94,7 +94,7 @@ POST   /api/auth/login/            → JWT (access + refresh)
 POST   /api/auth/refresh/
 POST   /api/auth/logout/           → blacklist the refresh token
 GET    /api/auth/me/               → current user
-PUT    /api/auth/password/         → change password
+POST   /api/auth/password/         → change password
 
 GET    /api/routes/                → list + filters + spatial search
 POST   /api/routes/                → create a route (GPX upload or drawn path)
@@ -169,8 +169,11 @@ copy-paste checklist use [`docs/RUNBOOK.md`](./docs/RUNBOOK.md).
 
 ## Storage (Cloudflare R2)
 
-Local storage (`media/`) is used in development. To use R2 in production, set the
-following in `.env` (no code changes needed — it's configuration only):
+Without R2 (`USE_R2=False`, the default), uploads are persisted in the
+PostgreSQL database via `DatabaseStorage` — not on the local filesystem — so
+they survive redeploys on ephemeral free-tier disks (see
+[`DEPLOY.md`](./DEPLOY.md)). To use R2 in production, set the following in `.env`
+(no code changes needed — it's configuration only):
 
 ```
 USE_R2=True

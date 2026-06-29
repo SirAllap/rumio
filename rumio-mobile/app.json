@@ -9,7 +9,10 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "icon": "./assets/images/icon.png",
-      "bundleIdentifier": "com.rumio.mobile"
+      "bundleIdentifier": "com.rumio.mobile",
+      "infoPlist": {
+        "UIBackgroundModes": ["location"]
+      }
     },
     "android": {
       "package": "com.rumio.mobile",
@@ -40,7 +43,10 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Rumio uses your location to record outdoor routes."
+          "locationWhenInUsePermission": "Rumio uses your location to record outdoor routes.",
+          "locationAlwaysAndWhenInUsePermission": "Rumio records your route in the background so tracking continues while your phone is locked or in your pocket.",
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true
         }
       ],
       [

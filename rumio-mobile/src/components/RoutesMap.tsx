@@ -41,12 +41,17 @@ export function RoutesMap({ routes }: { routes: RouteListItem[] }) {
 
   const region = useMemo<Region>(() => {
     if (pins.length === 0) return DEFAULT_REGION;
-    const lats = pins.map((p) => p.latitude);
-    const lngs = pins.map((p) => p.longitude);
-    const minLat = Math.min(...lats);
-    const maxLat = Math.max(...lats);
-    const minLng = Math.min(...lngs);
-    const maxLng = Math.max(...lngs);
+    // Single-pass min/max — avoids spreading the pin array into Math.min/max.
+    let minLat = Infinity;
+    let maxLat = -Infinity;
+    let minLng = Infinity;
+    let maxLng = -Infinity;
+    for (const p of pins) {
+      if (p.latitude < minLat) minLat = p.latitude;
+      if (p.latitude > maxLat) maxLat = p.latitude;
+      if (p.longitude < minLng) minLng = p.longitude;
+      if (p.longitude > maxLng) maxLng = p.longitude;
+    }
     return {
       latitude: (minLat + maxLat) / 2,
       longitude: (minLng + maxLng) / 2,

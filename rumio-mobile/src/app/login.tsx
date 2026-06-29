@@ -19,7 +19,11 @@ export default function LoginScreen() {
     setPending(true);
     try {
       await login(username.trim(), password);
-      router.back();
+      // Login can be reached with no back target (deep link, or a
+      // router.replace("/login") from a gated screen). Fall back to a safe
+      // route so a successful login always lands the user in the app.
+      if (router.canGoBack()) router.back();
+      else router.replace("/(tabs)");
     } catch {
       setError("Invalid username or password.");
     } finally {

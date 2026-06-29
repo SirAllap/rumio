@@ -44,7 +44,7 @@ export default function SettingsScreen() {
       const picked = await choosePhoto();
       if (!picked) return;
       setAvatarBusy(true);
-      await updateAvatar(photoFormData(picked, "avatar"));
+      await updateAvatar(() => photoFormData(picked, "avatar"));
       await refreshUser();
     } catch (e) {
       if (e instanceof PhotoPermissionError) explainPermission(e);

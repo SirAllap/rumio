@@ -345,20 +345,25 @@ export default function RecordScreen() {
       file.create();
       file.write(gpx);
 
-      const form = new FormData();
-      // React Native's FormData accepts a file descriptor object.
-      form.append("gpx_file", {
-        uri: file.uri,
-        name: "recording.gpx",
-        type: "application/gpx+xml",
-      } as unknown as Blob);
-      form.append("title", title.trim());
-      form.append("activity_type", activity);
-      form.append("is_public", isPublic ? "true" : "false");
-      // DRF reads repeated multipart keys as a list for the tags ArrayField.
-      tags.forEach((t) => form.append("tags", t));
+      // Build a FRESH FormData per attempt so a token-refresh retry re-reads
+      // the GPX file instead of re-sending an already-consumed stream.
+      const makeForm = () => {
+        const form = new FormData();
+        // React Native's FormData accepts a file descriptor object.
+        form.append("gpx_file", {
+          uri: file.uri,
+          name: "recording.gpx",
+          type: "application/gpx+xml",
+        } as unknown as Blob);
+        form.append("title", title.trim());
+        form.append("activity_type", activity);
+        form.append("is_public", isPublic ? "true" : "false");
+        // DRF reads repeated multipart keys as a list for the tags ArrayField.
+        tags.forEach((t) => form.append("tags", t));
+        return form;
+      };
 
-      const route = await createRoute(form);
+      const route = await createRoute(makeForm);
       // Attach any waypoints dropped during the recording. Best-effort: a failed
       // waypoint shouldn't block opening the freshly created route.
       await Promise.allSettled(

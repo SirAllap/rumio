@@ -2,7 +2,6 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Heart, Mountain, Route as RouteIcon } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
@@ -20,13 +19,19 @@ import {
 } from "@/lib/utils";
 
 export function RouteCard({ route }: { route: RouteListItem }) {
-  const router = useRouter();
   const visibleTags = route.tags.slice(0, 3);
   const remaining = route.tags.length - visibleTags.length;
 
   return (
-    <Link href={`/routes/${route.id}`} className="block h-full">
-      <Card className="h-full cursor-pointer overflow-hidden transition-shadow hover:shadow-md">
+    // The card is a positioned container. The route link is a "stretched link"
+    // overlay covering the whole card, while the author link sits above it as a
+    // real, separate anchor — no interactive element is nested inside another.
+    <Card className="relative h-full overflow-hidden transition-shadow hover:shadow-md">
+      <Link
+        href={`/routes/${route.id}`}
+        aria-label={route.title}
+        className="absolute inset-0 z-10 rounded-[inherit] focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+      />
       <div className="relative aspect-[16/9] w-full bg-muted">
         {route.thumbnail ? (
           <Image
@@ -55,25 +60,12 @@ export function RouteCard({ route }: { route: RouteListItem }) {
         <div className="flex items-center justify-between">
           <p className="text-xs text-muted-foreground">
             by{" "}
-            <span
-              role="link"
-              tabIndex={0}
-              className="cursor-pointer hover:underline"
-              onClick={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                router.push(`/profile/${route.user}`);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  router.push(`/profile/${route.user}`);
-                }
-              }}
+            <Link
+              href={`/profile/${route.user}`}
+              className="relative z-20 cursor-pointer hover:underline"
             >
               {route.user}
-            </span>
+            </Link>
             <span className="ml-2 text-muted-foreground/60">· {formatRelativeTime(route.created_at)}</span>
           </p>
           {route.rating_avg != null && (
@@ -114,7 +106,6 @@ export function RouteCard({ route }: { route: RouteListItem }) {
           </div>
         )}
       </CardContent>
-      </Card>
-    </Link>
+    </Card>
   );
 }

@@ -18,3 +18,26 @@ class User(AbstractUser):
 
     def __str__(self):
         return self.username
+
+
+class SocialAccount(models.Model):
+    """Links a Rumio user to a verified third-party identity (Google/Apple).
+
+    ``uid`` is the provider's stable subject id (``sub``). The unique constraint
+    on (provider, uid) means one external identity maps to exactly one account.
+    """
+
+    PROVIDERS = [("google", "Google"), ("apple", "Apple")]
+
+    user = models.ForeignKey(
+        "users.User", related_name="social_accounts", on_delete=models.CASCADE
+    )
+    provider = models.CharField(max_length=20, choices=PROVIDERS)
+    uid = models.CharField(max_length=255)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ("provider", "uid")
+
+    def __str__(self):
+        return f"{self.provider}:{self.uid} → {self.user.username}"

@@ -132,3 +132,10 @@ class EmailVerifyConfirmSerializer(serializers.Serializer):
 
     uid = serializers.CharField()
     token = serializers.CharField()
+
+
+class SocialLoginSerializer(serializers.Serializer):
+    """Exchange a provider ID token for Rumio JWTs."""
+
+    provider = serializers.ChoiceField(choices=["google", "apple"])
+    id_token = serializers.CharField()

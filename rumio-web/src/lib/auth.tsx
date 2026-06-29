@@ -22,6 +22,7 @@ interface AuthContextValue {
     password: string;
     name?: string;
   }) => Promise<void>;
+  socialLogin: (provider: "google" | "apple", idToken: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
 }
@@ -75,6 +76,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [login]
   );
 
+  const socialLogin = useCallback(
+    async (provider: "google" | "apple", idToken: string) => {
+      await api.socialLogin(provider, idToken);
+      await refreshUser();
+    },
+    [refreshUser]
+  );
+
   const logout = useCallback(async () => {
     await api.logout();
     setUser(null);
@@ -82,7 +91,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, loading, login, register, logout, refreshUser }}
+      value={{ user, loading, login, register, socialLogin, logout, refreshUser }}
     >
       {children}
     </AuthContext.Provider>

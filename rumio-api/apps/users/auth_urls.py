@@ -15,6 +15,7 @@ from .views import (
     PasswordResetRequestView,
     RegisterView,
     ResendVerificationView,
+    SocialLoginView,
 )
 
 
@@ -27,6 +28,7 @@ class LoginView(TokenObtainPairView):
 urlpatterns = [
     path("register/", RegisterView.as_view(), name="auth-register"),
     path("login/", LoginView.as_view(), name="auth-login"),
+    path("social/", SocialLoginView.as_view(), name="auth-social"),
     path("refresh/", TokenRefreshView.as_view(), name="auth-refresh"),
     path("logout/", LogoutView.as_view(), name="auth-logout"),
     path("me/", MeView.as_view(), name="auth-me"),

@@ -436,6 +436,33 @@ export async function login(data: {
   tokenStore.markSession();
 }
 
+// Sign in with a provider ID token (e.g. from Google Identity Services). Goes
+// through the BFF so the refresh token lands in the httpOnly cookie, exactly
+// like password login.
+export async function socialLogin(
+  provider: "google" | "apple",
+  idToken: string,
+): Promise<void> {
+  const res = await fetch(`/api/auth/session/social`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ provider, id_token: idToken }),
+    credentials: "include",
+  });
+  if (!res.ok) {
+    let body: unknown = null;
+    try {
+      body = await res.json();
+    } catch {
+      /* no body */
+    }
+    throw new ApiError(res.status, body);
+  }
+  const { access } = (await res.json()) as { access: string };
+  tokenStore.access = access;
+  tokenStore.markSession();
+}
+
 export const getMe = () => apiFetch<User>(`/api/auth/me/`, { auth: true });
 
 // Blacklist the session server-side (via the BFF), then clear local state.

@@ -343,3 +343,78 @@ class PasswordResetTests(APITestCase):
     def test_resend_verification_requires_auth(self):
         resp = self.client.post("/api/auth/verify-email/resend/")
         self.assertEqual(resp.status_code, 401)
+
+
+class SocialLoginTests(APITestCase):
+    """The view is tested with verification mocked; the JWKS/crypto path is
+    PyJWT's. These cover account resolution and the token response."""
+
+    INFO = {"sub": "google-123", "email": "newbie@x.com", "name": "New Bie"}
+
+    def _post(self, provider="google"):
+        return self.client.post(
+            "/api/auth/social/",
+            {"provider": provider, "id_token": "fake-token"},
+            format="json",
+        )
+
+    def test_creates_user_and_returns_tokens(self):
+        from unittest.mock import patch
+
+        with patch("apps.users.views.verify_id_token", return_value=self.INFO):
+            resp = self._post()
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("access", resp.data)
+        self.assertIn("refresh", resp.data)
+        user = User.objects.get(email="newbie@x.com")
+        self.assertTrue(user.email_verified)
+        self.assertFalse(user.has_usable_password())
+        self.assertEqual(user.social_accounts.count(), 1)
+
+    def test_same_identity_reuses_account(self):
+        from unittest.mock import patch
+
+        with patch("apps.users.views.verify_id_token", return_value=self.INFO):
+            self._post()
+            self._post()
+        self.assertEqual(User.objects.filter(email="newbie@x.com").count(), 1)
+        self.assertEqual(User.objects.get(email="newbie@x.com").social_accounts.count(), 1)
+
+    def test_links_to_existing_email_account(self):
+        from unittest.mock import patch
+
+        existing = User.objects.create_user(
+            username="bob", email="newbie@x.com", password="testpass123"
+        )
+        self.assertFalse(existing.email_verified)
+        with patch("apps.users.views.verify_id_token", return_value=self.INFO):
+            resp = self._post()
+        self.assertEqual(resp.status_code, 200)
+        existing.refresh_from_db()
+        self.assertTrue(existing.email_verified)  # provider-verified email
+        self.assertEqual(existing.social_accounts.count(), 1)
+        # No duplicate account was created.
+        self.assertEqual(User.objects.filter(email="newbie@x.com").count(), 1)
+
+    def test_invalid_token_returns_400(self):
+        from unittest.mock import patch
+
+        from core.social import SocialAuthError
+
+        with patch(
+            "apps.users.views.verify_id_token",
+            side_effect=SocialAuthError("Could not verify the sign-in token."),
+        ):
+            resp = self._post()
+        self.assertEqual(resp.status_code, 400)
+        self.assertEqual(User.objects.count(), 0)
+
+    def test_unconfigured_provider_is_disabled(self):
+        # No GOOGLE_CLIENT_IDS set in tests → verification short-circuits before
+        # any network call and the provider reports as not configured.
+        resp = self._post()
+        self.assertEqual(resp.status_code, 400)
+
+    def test_bad_provider_rejected(self):
+        resp = self._post(provider="facebook")
+        self.assertEqual(resp.status_code, 400)

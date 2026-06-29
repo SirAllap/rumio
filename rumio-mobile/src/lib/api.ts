@@ -356,6 +356,14 @@ export const register = (data: {
 export const login = (data: { username: string; password: string }) =>
   apiFetch<AuthTokens>(`/api/auth/login/`, { method: "POST", body: data });
 
+// Exchange a provider ID token (from a native Google/Apple sign-in flow) for
+// Rumio tokens. Pair with setTokens(), like login.
+export const socialLogin = (provider: "google" | "apple", idToken: string) =>
+  apiFetch<AuthTokens>(`/api/auth/social/`, {
+    method: "POST",
+    body: { provider, id_token: idToken },
+  });
+
 export const getMe = () => apiFetch<User>(`/api/auth/me/`, { auth: true });
 
 // Blacklist the refresh token server-side, then clear local tokens.

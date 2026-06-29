@@ -173,6 +173,12 @@ DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="Rumio <no-reply@rumio.ap
 # password-reset emails (e.g. {FRONTEND_URL}/reset-password?uid=..&token=..).
 FRONTEND_URL = env("FRONTEND_URL", default="http://localhost:3000").rstrip("/")
 
+# --- Social login (OIDC ID-token verification) ---
+# Allowed audiences (OAuth client IDs) for each provider. A provider is disabled
+# until at least one client ID is set, so social login is opt-in per environment.
+GOOGLE_CLIENT_IDS = env.list("GOOGLE_CLIENT_IDS", default=[])
+APPLE_CLIENT_IDS = env.list("APPLE_CLIENT_IDS", default=[])
+
 LANGUAGE_CODE = "en-us"
 TIME_ZONE = "UTC"
 USE_I18N = True

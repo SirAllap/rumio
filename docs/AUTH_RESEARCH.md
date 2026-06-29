@@ -256,11 +256,47 @@ backend in dev, SMTP when `EMAIL_HOST` is set). Reset tokens use Django's
 - _One-time effect:_ on deploy, existing web sessions (tokens in `localStorage`)
   are logged out and must log in once; mobile sessions are unaffected.
 
-### Phase 3 — Social login
-- `django-allauth` (+ headless/`dj-rest-auth`) with **Google then Apple**.
-- Native SDKs on mobile; verify provider token server-side → issue Rumio JWTs.
-- Ship Google + Apple **together** on iOS to satisfy Guideline 4.8.
+### Phase 3 — Social login — ◐ backend + web wiring implemented
+- Verify provider ID token server-side → issue Rumio JWTs. ✅
+- Web "Continue with Google" button (feature-flagged). ✅
+- Native SDKs on mobile; client `socialLogin` helper in place, native buttons
+  pending. ◐
+- Ship Google + Apple **together** on iOS to satisfy Guideline 4.8. ⏳
 - _Why:_ conversion lift; unlocks frictionless mobile onboarding.
+
+> **Implementation note.** Rather than pulling in `django-allauth`, this follows
+> the codebase's hand-rolled-JWT style: a single endpoint verifies the token and
+> issues Rumio JWTs. ID tokens are verified against each provider's JWKS with
+> PyJWT (signature + issuer + audience + expiry + `email_verified`), so there's
+> no `client_secret` to hold and the same endpoint serves web and mobile.
+
+#### Phase 3 — implemented
+- **Backend** `POST /api/auth/social/` (`{provider, id_token}` →
+  `{access, refresh}`): `core/social.py` verifies the token; a `SocialAccount`
+  model links a provider `sub` to a user. Resolution order: existing link →
+  existing account with the same provider-verified email (which also marks it
+  verified) → new account (unusable password, `email_verified=True`). Disabled
+  per-provider until `GOOGLE_CLIENT_IDS` / `APPLE_CLIENT_IDS` is set. Tested
+  with verification mocked.
+- **Web**: a `GoogleSignInButton` (Google Identity Services) on the login page,
+  rendered only when `NEXT_PUBLIC_GOOGLE_CLIENT_ID` is set; the CSP opens to
+  Google only in that case. Sign-in goes through a BFF route
+  (`/api/auth/session/social`) so the refresh token lands in the httpOnly cookie
+  like password login.
+- **Mobile**: `api.socialLogin(provider, idToken)` + an `AuthProvider`
+  `socialLogin` method are in place; the **native** Google/Apple buttons are the
+  remaining work (they need a dev build + native SDK config, not Expo Go).
+
+#### To turn it on
+1. Create OAuth credentials: a **Google** web client ID (+ iOS/Android client IDs
+   for mobile) and an **Apple** Service ID. On iOS, ship Apple alongside Google
+   (App Store Guideline 4.8).
+2. Backend: set `GOOGLE_CLIENT_IDS` (and `APPLE_CLIENT_IDS`) to those client IDs
+   (comma-separated; they're the token audiences).
+3. Web: set `NEXT_PUBLIC_GOOGLE_CLIENT_ID` to the web client ID and redeploy.
+4. Mobile: add `expo-apple-authentication` / a Google sign-in SDK, obtain the ID
+   token, and call `socialLogin`. Verify each flow end-to-end (can't be tested
+   without real credentials).
 
 ### Phase 4 — Lockout & monitoring
 - Per-account login throttle / `django-axes`; auth event logging.
@@ -272,15 +308,18 @@ backend in dev, SMTP when `EMAIL_HOST` is set). Reset tokens use Django's
 
 ## 5. Status & next step
 
-Phases 1 and 2 are implemented (see the per-phase notes above). What remains:
+Phases 1–2 are fully implemented; Phase 3's backend + web wiring are in (see the
+per-phase notes). What remains:
 
-- **Phase 3 — social login.** Largest remaining item and the next priority for
-  growth. Needs `django-allauth`, Google/Apple provider credentials, and native
-  SDK wiring on mobile; ship Google + Apple together on iOS (Guideline 4.8).
-- **Phase 4 — lockout & monitoring**, **Phase 5 — optional 2FA.**
+- **Phase 3 finish** — provider credentials + native mobile buttons. The backend
+  and web are ready; turning it on is mostly configuration (see "To turn it on").
+- **Phase 4 — lockout & monitoring.** Fully buildable now without external
+  credentials: a per-account login throttle / `django-axes` + auth-event logging.
+- **Phase 5 — optional 2FA.**
 
-The two shipped phases cover the launch-blocking account-recovery work and the
-most material token-storage risk, so the auth foundation is now production-sane.
+The shipped work covers launch-blocking account recovery, the most material
+token-storage risk, and a credential-agnostic social-login core — so the auth
+foundation is now production-sane and growth-ready.
 
 > This document is research/decision input only — it makes **no code changes**.
 > Each phase above should be its own implementation PR.

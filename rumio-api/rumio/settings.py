@@ -247,7 +247,13 @@ if not TESTING:
     }
 
 SIMPLE_JWT = {
-    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=60),
+    # Short-lived access tokens: they're bearer tokens that can't be revoked
+    # before expiry (only refresh tokens are blacklistable), so a small window
+    # limits the damage of a leaked access token. Clients refresh silently on a
+    # 401, so the short lifetime is invisible in normal use.
+    "ACCESS_TOKEN_LIFETIME": timedelta(
+        minutes=env.int("ACCESS_TOKEN_LIFETIME_MINUTES", default=15)
+    ),
     "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
     # Rotate refresh tokens and blacklist the old one so logout is enforceable.
     "ROTATE_REFRESH_TOKENS": True,

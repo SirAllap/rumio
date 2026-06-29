@@ -221,12 +221,40 @@ backend in dev, SMTP when `EMAIL_HOST` is set). Reset tokens use Django's
 `default_token_generator`; verification uses a dedicated generator that folds in
 `email`/`email_verified` so a link dies once the address is confirmed.
 
-### Phase 2 — Web token-storage hardening
-- Move the **refresh token to an `httpOnly` `Secure` `SameSite=Lax` cookie**;
-  keep the access token in memory only (Option B). Add CSRF defense on the
-  cookie-based refresh endpoint. Mobile unchanged.
-- Drop **access-token lifetime to 15 min**.
+### Phase 2 — Web token-storage hardening — ✅ implemented
+- Move the **refresh token to an `httpOnly` cookie**; keep the access token in
+  memory only. ✅
+- Drop **access-token lifetime to 15 min** (env-driven). ✅
 - _Why:_ closes the most material XSS → account-takeover vector.
+
+> **Design note — why a BFF, not a cookie set by the API.** Production is
+> *cross-site*: the web app is on `*.vercel.app` and the API on
+> `*.onrender.com` (different registrable domains). A `SameSite=Lax` cookie set
+> by the API would never be sent from the web origin, and `SameSite=None` would
+> require full CSRF-token machinery. So instead of Option B-as-written, Phase 2
+> uses a **BFF-lite**: Next.js route handlers under `/api/auth/session/*`,
+> served from the web app's *own* origin, hold the refresh token in a
+> first-party `httpOnly` cookie and proxy `login`/`refresh`/`logout` to the API
+> server-side. This sidesteps `SameSite` entirely (the cookie is first-party),
+> needs **zero backend changes**, and leaves the mobile app (bearer tokens in
+> SecureStore) completely untouched.
+
+#### Phase 2 — implemented
+- **Web BFF** (`rumio-web/src/app/api/auth/session/`): `login` exchanges
+  credentials and sets the `httpOnly`, `Secure` (prod), `SameSite=Lax`,
+  path-scoped (`/api/auth/session`) refresh cookie, returning only the access
+  token; `refresh` mints a new access token from the cookie (rotating the
+  cookie); `logout` blacklists the chain server-side and clears the cookie.
+  CSRF defense: `SameSite=Lax` + an explicit same-origin check in each handler.
+- **Web client** (`lib/api.ts`): the access token is held in memory only; the
+  refresh token is no longer in `localStorage`. A non-sensitive `rumio_session`
+  flag records that a session cookie likely exists so a silent refresh is only
+  attempted for logged-in users; legacy `localStorage` tokens are cleared on
+  logout. The single-in-flight-refresh guard is preserved.
+- **Backend**: `ACCESS_TOKEN_LIFETIME` is now env-driven
+  (`ACCESS_TOKEN_LIFETIME_MINUTES`, default **15**).
+- _One-time effect:_ on deploy, existing web sessions (tokens in `localStorage`)
+  are logged out and must log in once; mobile sessions are unaffected.
 
 ### Phase 3 — Social login
 - `django-allauth` (+ headless/`dj-rest-auth`) with **Google then Apple**.
@@ -242,12 +270,17 @@ backend in dev, SMTP when `EMAIL_HOST` is set). Reset tokens use Django's
 
 ---
 
-## 5. Suggested next step
+## 5. Status & next step
 
-Phase 1 is the clear first move: it's launch-blocking, self-contained, and a
-prerequisite for trustworthy social-account linking later. The natural starting
-PR is **email backend + password reset + email verification**, gated behind
-env config exactly like the existing R2/Redis optional integrations.
+Phases 1 and 2 are implemented (see the per-phase notes above). What remains:
+
+- **Phase 3 — social login.** Largest remaining item and the next priority for
+  growth. Needs `django-allauth`, Google/Apple provider credentials, and native
+  SDK wiring on mobile; ship Google + Apple together on iOS (Guideline 4.8).
+- **Phase 4 — lockout & monitoring**, **Phase 5 — optional 2FA.**
+
+The two shipped phases cover the launch-blocking account-recovery work and the
+most material token-storage risk, so the auth foundation is now production-sane.
 
 > This document is research/decision input only — it makes **no code changes**.
 > Each phase above should be its own implementation PR.

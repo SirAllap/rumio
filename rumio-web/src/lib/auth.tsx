@@ -33,7 +33,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   const refreshUser = useCallback(async () => {
-    if (!tokenStore.access) {
+    // No in-memory access token and no prior session → definitely logged out.
+    // When a session cookie likely exists (hasSession) but the access token was
+    // lost on reload, getMe's 401 triggers a silent cookie-backed refresh.
+    if (!tokenStore.access && !tokenStore.hasSession()) {
       setUser(null);
       return;
     }
@@ -51,8 +54,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const login = useCallback(
     async (username: string, password: string) => {
-      const tokens = await api.login({ username, password });
-      tokenStore.set(tokens);
+      // api.login sets the in-memory access token and the session flag; the
+      // refresh token is in an httpOnly cookie set by the BFF.
+      await api.login({ username, password });
       await refreshUser();
     },
     [refreshUser]

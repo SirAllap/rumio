@@ -23,7 +23,7 @@ export function HomeAuthGate({ routes, totalRoutes }: Props) {
   // network call resolves. The route data is already on hand from the server.
   const [hasToken, setHasToken] = useState(false);
   useEffect(() => {
-    setHasToken(Boolean(tokenStore.access));
+    setHasToken(tokenStore.hasSession());
   }, []);
 
   if (loading) {

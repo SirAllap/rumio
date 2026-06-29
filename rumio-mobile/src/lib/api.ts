@@ -522,10 +522,28 @@ export const requestPasswordReset = (email: string) =>
     body: { email },
   });
 
+// Finish a password reset with the uid+token from the email link (deep link).
+export const confirmPasswordReset = (
+  uid: string,
+  token: string,
+  new_password: string,
+) =>
+  apiFetch<void>(`/api/auth/password/reset/confirm/`, {
+    method: "POST",
+    body: { uid, token, new_password },
+  });
+
 export const resendVerification = () =>
   apiFetch<void>(`/api/auth/verify-email/resend/`, {
     method: "POST",
     auth: true,
+  });
+
+// Confirm an email address with the uid+token from the verification email.
+export const verifyEmail = (uid: string, token: string) =>
+  apiFetch<{ email_verified: boolean }>(`/api/auth/verify-email/`, {
+    method: "POST",
+    body: { uid, token },
   });
 
 // Authenticated so is_following reflects the current viewer (token attached

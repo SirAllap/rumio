@@ -1,4 +1,6 @@
 from django.contrib.auth import get_user_model
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
 from core.thumbnail import validate_image_size
@@ -8,10 +10,43 @@ User = get_user_model()
 
 class RegisterSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, min_length=8)
+    # Override the auto-generated uniqueness validators so a taken
+    # username/email does not return a distinct "already exists" error that
+    # leaks account existence (enumeration). Conflicts are surfaced generically
+    # in validate().
+    username = serializers.CharField()
+    email = serializers.EmailField()
 
     class Meta:
         model = User
         fields = ("id", "username", "email", "password", "name")
+
+    def validate_password(self, value):
+        # Run the configured AUTH_PASSWORD_VALIDATORS (common-password,
+        # numeric-only, user-attribute similarity); DRF does not do this on its
+        # own. A tentative user gives the similarity validator something to
+        # compare against.
+        user = User(
+            username=self.initial_data.get("username", ""),
+            email=self.initial_data.get("email", ""),
+        )
+        try:
+            validate_password(value, user)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(list(exc.messages)) from exc
+        return value
+
+    def validate(self, attrs):
+        # Generic, non-confirming conflict handling to avoid user/email
+        # enumeration: do not reveal which field already exists.
+        if (
+            User.objects.filter(username=attrs.get("username")).exists()
+            or User.objects.filter(email__iexact=attrs.get("email")).exists()
+        ):
+            raise serializers.ValidationError(
+                "Unable to register with the provided details."
+            )
+        return attrs
 
     def create(self, validated_data):
         password = validated_data.pop("password")
@@ -96,8 +131,32 @@ class ChangePasswordSerializer(serializers.Serializer):
             raise serializers.ValidationError("Current password is incorrect.")
         return value
 
+    def validate_new_password(self, value):
+        # Enforce the configured AUTH_PASSWORD_VALIDATORS on password change.
+        user = self.context["request"].user
+        try:
+            validate_password(value, user)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(list(exc.messages)) from exc
+        return value
+
     def save(self, **kwargs):
         user = self.context["request"].user
         user.set_password(self.validated_data["new_password"])
         user.save(update_fields=["password"])
+        # Revoke all outstanding refresh tokens so a changed password cuts off
+        # any session minted before the change (e.g. a suspected compromise).
+        # Access tokens are stateless and live up to their lifetime, but no new
+        # access can be minted once refresh tokens are blacklisted.
+        self._revoke_outstanding_tokens(user)
         return user
+
+    @staticmethod
+    def _revoke_outstanding_tokens(user):
+        from rest_framework_simplejwt.token_blacklist.models import (
+            BlacklistedToken,
+            OutstandingToken,
+        )
+
+        for token in OutstandingToken.objects.filter(user=user):
+            BlacklistedToken.objects.get_or_create(token=token)

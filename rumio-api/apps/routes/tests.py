@@ -246,6 +246,21 @@ class RouteAPITests(APITestCase):
         self.assertEqual(resp.status_code, 400)
         self.assertIn("path", resp.data)
 
+    def test_too_short_drawn_route_rejected(self):
+        # Two points ~12 m apart fall under the 100 m minimum.
+        self.authenticate()
+        resp = self.client.post(
+            "/api/routes/",
+            {
+                "title": "Blip",
+                "activity_type": "hiking",
+                "path": [[-5.8900, 37.3100], [-5.8901, 37.3101]],
+            },
+            format="json",
+        )
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn("path", resp.data)
+
     def test_create_requires_gpx_or_path(self):
         self.authenticate()
         resp = self.client.post(

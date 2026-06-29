@@ -74,6 +74,11 @@ type PendingWaypoint = {
 // happens in the background location task; see lib/locationTask.ts.)
 const ELEVATION_NOISE_M = 1;
 
+// Minimum length (metres) before a recording can be uploaded — keeps accidental
+// near-zero "blips" out of the feed. Mirrors the backend's MIN_ROUTE_DISTANCE_M
+// (the server is the source of truth; this is just a friendlier pre-check).
+const MIN_ROUTE_DISTANCE_M = 100;
+
 export default function RecordScreen() {
   const { user } = useAuth();
   const router = useRouter();
@@ -425,6 +430,14 @@ export default function RecordScreen() {
   async function upload() {
     if (points.length < 2) {
       Alert.alert("Not enough data", "Record at least a few seconds of movement.");
+      return;
+    }
+    if (distanceM < MIN_ROUTE_DISTANCE_M) {
+      // Keep the draft — the user can resume and keep recording.
+      Alert.alert(
+        "Route too short",
+        `Keep recording — a route needs at least ${MIN_ROUTE_DISTANCE_M} m before you can save it.`,
+      );
       return;
     }
     if (!title.trim()) {

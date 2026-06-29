@@ -296,12 +296,26 @@ class RouteCreateSerializer(serializers.ModelSerializer):
             return self._create_from_path(drawn, validated_data)
         return self._create_from_gpx(validated_data)
 
+    @staticmethod
+    def _check_min_distance(distance_km, field):
+        """Reject near-zero recordings/drawings below the minimum length.
+
+        ``field`` keys the error to the offending input (``gpx_file`` / ``path``)
+        so clients surface it cleanly, mirroring the GPXParseError handling.
+        """
+        min_m = settings.MIN_ROUTE_DISTANCE_M
+        if distance_km * 1000 < min_m:
+            raise serializers.ValidationError(
+                {field: f"Route is too short — it must cover at least {min_m} m."}
+            )
+
     def _create_from_gpx(self, validated_data):
         gpx_file = validated_data["gpx_file"]
         try:
             parsed = parse_gpx(gpx_file)
         except GPXParseError as exc:
             raise serializers.ValidationError({"gpx_file": str(exc)}) from exc
+        self._check_min_distance(parsed.distance_km, "gpx_file")
         # Reset the file pointer so Django can persist the original upload.
         gpx_file.seek(0)
 
@@ -329,6 +343,8 @@ class RouteCreateSerializer(serializers.ModelSerializer):
             m = metrics_from_coords(coords)
         except ValueError as exc:
             raise serializers.ValidationError({"path": str(exc)}) from exc
+
+        self._check_min_distance(m["distance_km"], "path")
 
         # Drawn routes have no elevation data, so elevation_gain_m is always 0.
         # Asserting "easy" from absent elevation would mislabel even long/steep

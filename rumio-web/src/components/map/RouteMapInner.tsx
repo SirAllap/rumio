@@ -1,17 +1,28 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import {
   CircleMarker,
   MapContainer,
   Polyline,
   Popup,
   TileLayer,
+  useMap,
 } from "react-leaflet";
 import type { LatLngBoundsExpression, LatLngExpression } from "leaflet";
 
 import type { RouteDetail } from "@/lib/types";
 import "leaflet/dist/leaflet.css";
+
+// MapContainer applies `bounds` only on mount; re-fit imperatively when the
+// bounds change so the view tracks a changed track (#156).
+function FitBounds({ bounds }: { bounds: LatLngBoundsExpression }) {
+  const map = useMap();
+  useEffect(() => {
+    map.fitBounds(bounds);
+  }, [map, bounds]);
+  return null;
+}
 
 export default function RouteMapInner({ route }: { route: RouteDetail }) {
   // GeoJSON is [lng, lat]; Leaflet wants [lat, lng].
@@ -46,6 +57,7 @@ export default function RouteMapInner({ route }: { route: RouteDetail }) {
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
       />
+      <FitBounds bounds={bounds} />
       <Polyline positions={positions} pathOptions={{ color: "#15803d", weight: 4 }} />
       {positions.length > 0 && (
         <CircleMarker

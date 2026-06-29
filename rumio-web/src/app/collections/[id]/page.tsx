@@ -15,6 +15,7 @@ import {
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type { CollectionDetail } from "@/lib/types";
+import { formatApiError } from "@/lib/utils";
 
 export default function CollectionPage({
   params,
@@ -25,6 +26,9 @@ export default function CollectionPage({
   const { user } = useAuth();
   const [collection, setCollection] = useState<CollectionDetail | null>(null);
   const [notFound, setNotFound] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [removingId, setRemovingId] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     getCollection(params.id)
@@ -52,20 +56,38 @@ export default function CollectionPage({
   const isOwner = user?.username === collection.owner;
 
   async function handleDelete() {
-    if (!collection) return;
+    if (!collection || deleting) return;
     if (!confirm(`Delete the list "${collection.name}"?`)) return;
-    await deleteCollection(collection.id);
-    router.push(`/profile/${collection.owner}`);
+    setError(null);
+    setDeleting(true);
+    try {
+      await deleteCollection(collection.id);
+      router.push(`/profile/${collection.owner}`);
+    } catch (err) {
+      setError(formatApiError(err, "Could not delete this list."));
+      setDeleting(false);
+    }
   }
 
   async function handleRemove(routeId: number) {
-    if (!collection) return;
-    await removeRouteFromCollection(collection.id, routeId);
+    if (!collection || removingId !== null) return;
+    setError(null);
+    setRemovingId(routeId);
+    const prev = collection;
+    // Optimistic update, reverted on failure.
     setCollection({
       ...collection,
       routes: collection.routes.filter((r) => r.id !== routeId),
       route_count: collection.route_count - 1,
     });
+    try {
+      await removeRouteFromCollection(collection.id, routeId);
+    } catch (err) {
+      setCollection(prev);
+      setError(formatApiError(err, "Could not remove that route."));
+    } finally {
+      setRemovingId(null);
+    }
   }
 
   return (
@@ -90,11 +112,17 @@ export default function CollectionPage({
           )}
         </div>
         {isOwner && (
-          <Button variant="outline" onClick={handleDelete}>
-            <Trash2 className="h-4 w-4" /> Delete list
+          <Button variant="outline" onClick={handleDelete} disabled={deleting}>
+            <Trash2 className="h-4 w-4" /> {deleting ? "Deleting…" : "Delete list"}
           </Button>
         )}
       </div>
+
+      {error && (
+        <p className="mb-4 text-sm text-destructive" role="alert">
+          {error}
+        </p>
+      )}
 
       {collection.routes.length === 0 ? (
         <p className="text-muted-foreground">No routes in this list yet.</p>
@@ -107,8 +135,9 @@ export default function CollectionPage({
                 <button
                   type="button"
                   onClick={() => handleRemove(r.id)}
+                  disabled={removingId !== null}
                   aria-label="Remove from list"
-                  className="absolute right-2 top-2 rounded-full bg-background/90 p-1.5 shadow hover:bg-background"
+                  className="absolute right-2 top-2 z-30 rounded-full bg-background/90 p-1.5 shadow hover:bg-background disabled:opacity-50"
                 >
                   <Trash2 className="h-4 w-4 text-destructive" />
                 </button>

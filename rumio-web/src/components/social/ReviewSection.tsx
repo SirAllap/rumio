@@ -29,6 +29,10 @@ export function ReviewSection({
   const [body, setBody] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Track the aggregate count/average locally, seeded from props, so the
+  // header and stars stay in sync after a post/update/delete (#129).
+  const [count, setCount] = useState(ratingCount);
+  const [avg, setAvg] = useState<number | null>(ratingAvg);
 
   useEffect(() => {
     getReviews(routeId).then(setReviews).catch(() => setReviews([]));
@@ -54,7 +58,16 @@ export function ReviewSection({
       const saved = await postReview(routeId, rating, body.trim());
       setReviews((prev) => {
         const without = prev.filter((r) => r.user !== saved.user);
-        return [saved, ...without];
+        const next = [saved, ...without];
+        // Recompute aggregates from the resulting list so the header/stars
+        // reflect the change immediately (#129).
+        setCount(next.length);
+        setAvg(
+          next.length
+            ? next.reduce((s, r) => s + r.rating, 0) / next.length
+            : null
+        );
+        return next;
       });
     } catch (err) {
       setError(formatApiError(err, "Could not save your review."));
@@ -65,14 +78,39 @@ export function ReviewSection({
 
   async function removeMine() {
     if (!user) return;
-    const prev = reviews;
-    setReviews((rs) => rs.filter((r) => r.user !== user.username));
+    // Optimistically drop only my review and recompute aggregates. On failure
+    // re-insert that single review with a functional updater rather than
+    // restoring a whole-array snapshot, so a concurrent mutation isn't undone
+    // (#134).
+    const mineReview = reviews.find((r) => r.user === user.username);
+    setReviews((rs) => {
+      const next = rs.filter((r) => r.user !== user.username);
+      setCount(next.length);
+      setAvg(
+        next.length ? next.reduce((s, r) => s + r.rating, 0) / next.length : null
+      );
+      return next;
+    });
     setRating(0);
     setBody("");
     try {
       await deleteReview(routeId);
     } catch {
-      setReviews(prev);
+      if (mineReview) {
+        setReviews((rs) => {
+          if (rs.some((r) => r.id === mineReview.id)) return rs;
+          const next = [mineReview, ...rs];
+          setCount(next.length);
+          setAvg(
+            next.length
+              ? next.reduce((s, r) => s + r.rating, 0) / next.length
+              : null
+          );
+          return next;
+        });
+        setRating(mineReview.rating);
+        setBody(mineReview.body);
+      }
     }
   }
 
@@ -81,8 +119,8 @@ export function ReviewSection({
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold">Reviews ({ratingCount})</h2>
-        <StarRatingDisplay value={ratingAvg} />
+        <h2 className="text-lg font-semibold">Reviews ({count})</h2>
+        <StarRatingDisplay value={avg} />
       </div>
 
       {user ? (

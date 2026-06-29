@@ -19,7 +19,7 @@ import {
 } from "react-native";
 import MapView, { Marker, Polyline } from "react-native-maps";
 
-import { createRoute, createWaypoint, errorMessage } from "@/lib/api";
+import { ApiError, createRoute, createWaypoint, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import {
   clearDraft,
@@ -376,16 +376,33 @@ export default function RecordScreen() {
       setTitle("");
       router.push(`/route/${route.id}`);
     } catch (err) {
-      // Keep the recording safe on disk so the user can retry later (e.g. once
-      // they're back in signal) instead of losing the whole hike.
+      // Keep the recording safe on disk so it's never lost, whatever went wrong.
       saveDraft(currentDraft());
-      Alert.alert(
-        "Saved on your device",
-        errorMessage(
-          err,
-          "We couldn't upload right now. Your recording is saved — tap Upload again when you're back online.",
-        ),
-      );
+      if (err instanceof ApiError) {
+        // The server responded — surface the real reason instead of "offline".
+        if (err.status === 401) {
+          Alert.alert(
+            "Session expired",
+            "Please log out and back in (Profile → Log out), then tap Upload again — your recording is saved.",
+          );
+        } else if (err.status >= 500 || err.status === 502 || err.status === 503) {
+          Alert.alert(
+            "Server is waking up",
+            "The Rumio server didn't respond (it may be starting up). Your recording is saved — tap Upload again in a moment.",
+          );
+        } else {
+          Alert.alert(
+            "Upload failed",
+            errorMessage(err, "The server rejected the upload."),
+          );
+        }
+      } else {
+        // No response at all — genuine connectivity issue or the API is asleep.
+        Alert.alert(
+          "Couldn't reach the server",
+          "Your recording is saved on this device. Check your connection and tap Upload again — it will retry.",
+        );
+      }
     } finally {
       // Always remove the temporary GPX from the cache, success or not.
       try {

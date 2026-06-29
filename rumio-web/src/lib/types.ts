@@ -18,6 +18,7 @@ export interface User {
   username: string;
   name: string;
   email?: string;
+  email_verified?: boolean;
   avatar: string | null;
   bio: string;
   created_at: string;

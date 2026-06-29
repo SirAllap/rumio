@@ -55,6 +55,11 @@ function LoginForm() {
         {pending ? "Logging in…" : "Log in"}
       </Button>
       <p className="text-center text-sm text-muted-foreground">
+        <Link href="/forgot-password" className="text-primary underline">
+          Forgot your password?
+        </Link>
+      </p>
+      <p className="text-center text-sm text-muted-foreground">
         No account?{" "}
         <Link href="/register" className="text-primary underline">
           Sign up

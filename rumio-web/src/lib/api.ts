@@ -429,3 +429,33 @@ export const changePassword = (old_password: string, new_password: string) =>
     body: { old_password, new_password },
     auth: true,
   });
+
+// Request a password-reset email. Always resolves (the API never reveals
+// whether the address exists).
+export const requestPasswordReset = (email: string) =>
+  apiFetch<void>(`/api/auth/password/reset/`, {
+    method: "POST",
+    body: { email },
+  });
+
+export const confirmPasswordReset = (
+  uid: string,
+  token: string,
+  new_password: string,
+) =>
+  apiFetch<void>(`/api/auth/password/reset/confirm/`, {
+    method: "POST",
+    body: { uid, token, new_password },
+  });
+
+export const verifyEmail = (uid: string, token: string) =>
+  apiFetch<{ email_verified: boolean }>(`/api/auth/verify-email/`, {
+    method: "POST",
+    body: { uid, token },
+  });
+
+export const resendVerification = () =>
+  apiFetch<void>(`/api/auth/verify-email/resend/`, {
+    method: "POST",
+    auth: true,
+  });

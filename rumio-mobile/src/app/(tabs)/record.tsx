@@ -23,7 +23,14 @@ import {
 } from "react-native";
 import MapView, { Marker, Polyline } from "react-native-maps";
 
-import { ApiError, createRoute, createWaypoint, errorMessage } from "@/lib/api";
+import {
+  ApiError,
+  createRoute,
+  createWaypoint,
+  errorMessage,
+  NetworkError,
+} from "@/lib/api";
+import { API_URL } from "@/lib/config";
 import { useAuth } from "@/lib/auth";
 import {
   clearDraft,
@@ -468,10 +475,21 @@ export default function RecordScreen() {
           );
         }
       } else {
-        // No response at all — genuine connectivity issue or the API is asleep.
+        // No HTTP response at all (network/DNS/TLS, our timeout, or a local
+        // failure before the request). Surface the *real* underlying reason and
+        // the API being hit so a failing build is actually diagnosable instead
+        // of always reading "offline".
+        const detail =
+          err instanceof NetworkError
+            ? err.timeout
+              ? "request timed out"
+              : err.message
+            : err instanceof Error
+              ? `${err.name}: ${err.message}`
+              : String(err);
         Alert.alert(
           "Couldn't reach the server",
-          "Your recording is saved on this device. Check your connection and tap Upload again — it will retry.",
+          `Your recording is saved — tap Upload again to retry.\n\nReason: ${detail}\nAPI: ${API_URL}`,
         );
       }
     } finally {

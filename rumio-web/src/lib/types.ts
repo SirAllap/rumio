@@ -219,6 +219,7 @@ export interface RouteFilters {
   difficulty?: string;
   route_type?: string;
   search?: string;
+  tags?: string;
   min_distance?: number;
   max_distance?: number;
   min_elevation?: number;

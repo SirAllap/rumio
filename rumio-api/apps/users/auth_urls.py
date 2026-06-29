@@ -8,7 +8,11 @@ from rest_framework_simplejwt.views import (
 )
 
 from .auth_log import client_ip
-from .throttles import LoginRateThrottle, UsernameRateThrottle
+from .throttles import (
+    LoginRateThrottle,
+    RefreshRateThrottle,
+    UsernameRateThrottle,
+)
 from .views import (
     ChangePasswordView,
     EmailVerifyConfirmView,
@@ -51,11 +55,17 @@ class LoginView(TokenObtainPairView):
         return response
 
 
+class ThrottledTokenRefreshView(TokenRefreshView):
+    """Token refresh with a dedicated, tighter throttle scope."""
+
+    throttle_classes = [] if settings.TESTING else [RefreshRateThrottle]
+
+
 urlpatterns = [
     path("register/", RegisterView.as_view(), name="auth-register"),
     path("login/", LoginView.as_view(), name="auth-login"),
     path("social/", SocialLoginView.as_view(), name="auth-social"),
-    path("refresh/", TokenRefreshView.as_view(), name="auth-refresh"),
+    path("refresh/", ThrottledTokenRefreshView.as_view(), name="auth-refresh"),
     path("logout/", LogoutView.as_view(), name="auth-logout"),
     path("me/", MeView.as_view(), name="auth-me"),
     path("password/", ChangePasswordView.as_view(), name="auth-password"),

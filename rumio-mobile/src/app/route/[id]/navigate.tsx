@@ -1,9 +1,11 @@
 import { Ionicons } from "@expo/vector-icons";
+import { useKeepAwake } from "expo-keep-awake";
 import * as Location from "expo-location";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Linking, StyleSheet, Text, View } from "react-native";
 import MapView, { Marker, Polyline, type Region } from "react-native-maps";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Button, LoadingState } from "@/components/ui";
 import { getRoute, getWaypoints } from "@/lib/api";
@@ -33,6 +35,10 @@ type WaypointAlong = { name: string; alongM: number };
 export default function NavigateScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  // Keep the screen on while following a trail; the foreground location watcher
+  // (and HUD) stop updating once the device locks. Auto-deactivates on unmount.
+  useKeepAwake();
+  const insets = useSafeAreaInsets();
 
   const [coords, setCoords] = useState<LatLng[]>([]);
   const [waypointPins, setWaypointPins] = useState<
@@ -183,12 +189,18 @@ export default function NavigateScreen() {
 
   const region = useMemo<Region | undefined>(() => {
     if (coords.length === 0) return undefined;
-    const lats = coords.map((c) => c.latitude);
-    const lngs = coords.map((c) => c.longitude);
-    const minLat = Math.min(...lats);
-    const maxLat = Math.max(...lats);
-    const minLng = Math.min(...lngs);
-    const maxLng = Math.max(...lngs);
+    // Single-pass min/max — spreading a long track into Math.min/max(...arr)
+    // overflows the JS argument/stack limit on long routes.
+    let minLat = Infinity;
+    let maxLat = -Infinity;
+    let minLng = Infinity;
+    let maxLng = -Infinity;
+    for (const c of coords) {
+      if (c.latitude < minLat) minLat = c.latitude;
+      if (c.latitude > maxLat) maxLat = c.latitude;
+      if (c.longitude < minLng) minLng = c.longitude;
+      if (c.longitude > maxLng) maxLng = c.longitude;
+    }
     return {
       latitude: (minLat + maxLat) / 2,
       longitude: (minLng + maxLng) / 2,
@@ -245,7 +257,13 @@ export default function NavigateScreen() {
       </MapView>
 
       {(isOff || denied) && (
-        <View style={[styles.banner, denied && styles.bannerNeutral]}>
+        <View
+          style={[
+            styles.banner,
+            { top: insets.top + 8 },
+            denied && styles.bannerNeutral,
+          ]}
+        >
           <Ionicons
             name={denied ? "location-outline" : "warning"}
             size={16}
@@ -259,7 +277,7 @@ export default function NavigateScreen() {
         </View>
       )}
 
-      <View style={styles.hud}>
+      <View style={[styles.hud, { bottom: insets.bottom + 8 }]}>
         {arrived ? (
           <Text style={styles.arrived}>You&apos;ve reached the end 🎉</Text>
         ) : (
@@ -307,7 +325,7 @@ const styles = StyleSheet.create({
   muted: { color: colors.textMuted },
   banner: {
     position: "absolute",
-    top: 52,
+    // `top` is applied at runtime from safe-area insets.
     left: spacing.lg,
     right: spacing.lg,
     flexDirection: "row",
@@ -323,7 +341,7 @@ const styles = StyleSheet.create({
   bannerText: { color: colors.white, fontWeight: "700", flex: 1 },
   hud: {
     position: "absolute",
-    bottom: 24,
+    // `bottom` is applied at runtime from safe-area insets.
     left: spacing.lg,
     right: spacing.lg,
     backgroundColor: colors.surface,

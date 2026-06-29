@@ -1,3 +1,6 @@
+from datetime import date
+
+from django.utils import timezone
 from rest_framework import serializers
 
 from core.thumbnail import validate_image_size
@@ -91,6 +94,17 @@ class CompletionSerializer(serializers.ModelSerializer):
             return None
         request = self.context.get("request")
         return request.build_absolute_uri(avatar.url) if request else avatar.url
+
+    def validate_completed_on(self, value):
+        # Reject future dates (can't have completed a route in the future) and
+        # implausibly old ones, since completions feed stats and badges.
+        if value > timezone.localdate():
+            raise serializers.ValidationError(
+                "Completion date cannot be in the future."
+            )
+        if value < date(1970, 1, 1):
+            raise serializers.ValidationError("Completion date is implausibly old.")
+        return value
 
 
 class CollectionSerializer(serializers.ModelSerializer):

@@ -6,10 +6,12 @@ set -e
 python manage.py migrate --noinput
 python manage.py collectstatic --noinput
 
-# Seed demo content on boot so a fresh (Shell-less, free-tier) deploy isn't
-# empty. seed_demo is idempotent, so this is a cheap no-op once seeded. Set
-# SEED_DEMO=false to disable; never let it block startup.
-if [ "${SEED_DEMO:-true}" = "true" ]; then
+# Optionally seed demo content on boot so a fresh (Shell-less, free-tier) demo
+# deploy isn't empty. Off by default so real deployments never couple their
+# startup path to demo seeding (a future non-idempotent seed_demo could
+# otherwise mutate production data on every cold start). Opt in with
+# SEED_DEMO=true (set in render.yaml for the demo instance); never blocks boot.
+if [ "${SEED_DEMO:-false}" = "true" ]; then
   python manage.py seed_demo || echo "seed_demo skipped"
 fi
 

@@ -25,19 +25,27 @@ export const API_URL =
 // XSS can't exfiltrate a long-lived credential. The access token is held in
 // memory only (lost on reload, then re-minted via a silent refresh). A
 // non-sensitive flag in localStorage records that a session cookie likely
-// exists, so we only attempt a silent refresh for users who have logged in.
+// exists, so we only attempt a silent refresh for users who have logged in —
+// and so a login/logout in one tab propagates to the others (#98).
 const SESSION_FLAG = "rumio_session";
 
 let accessToken: string | null = null;
 
-export const tokenStore = {
+export interface TokenStore {
+  access: string | null;
+  /** Has the user logged in on this device (a refresh cookie probably exists)? */
+  hasSession(): boolean;
+  markSession(): void;
+  clear(): void;
+}
+
+export const tokenStore: TokenStore = {
   get access() {
     return accessToken;
   },
   set access(value: string | null) {
     accessToken = value;
   },
-  /** Has the user logged in this device (a refresh cookie probably exists)? */
   hasSession() {
     if (typeof window === "undefined") return false;
     return localStorage.getItem(SESSION_FLAG) === "1";
@@ -55,6 +63,30 @@ export const tokenStore = {
     }
   },
 };
+
+type StorageListener = () => void;
+const storageListeners = new Set<StorageListener>();
+
+/**
+ * Subscribe to cross-tab session changes. Fires when another tab logs in or out
+ * (the session flag changes), so all tabs re-sync their auth state (#98).
+ * Returns an unsubscribe function. No-op on the server.
+ */
+export function onTokenChange(listener: StorageListener): () => void {
+  storageListeners.add(listener);
+  return () => storageListeners.delete(listener);
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (e) => {
+    if (e.key === SESSION_FLAG || e.key === null) {
+      // Another tab logged out (flag removed) → drop our in-memory access so we
+      // re-sync as logged out; the shared refresh cookie is gone too.
+      if (e.newValue === null) accessToken = null;
+      storageListeners.forEach((l) => l());
+    }
+  });
+}
 
 export class ApiError extends Error {
   status: number;
@@ -92,6 +124,12 @@ async function rawFetch(path: string, options: FetchOptions, token?: string | nu
 // Single in-flight refresh shared by all callers. Without this, concurrent 401s
 // each refresh; with refresh-token rotation the first one invalidates the rest,
 // logging the user out.
+//
+// NOTE (#158): rumio-mobile/src/lib/api.ts carries a near-identical copy of
+// this refresh/retry machinery, differing only in its token store
+// (expo-secure-store vs localStorage). Keep the two in sync; the long-term fix
+// is to extract this transport-agnostic core into a shared package
+// parameterized by the TokenStore interface above.
 let refreshing: Promise<string | null> | null = null;
 
 function tryRefresh(): Promise<string | null> {

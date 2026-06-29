@@ -21,6 +21,7 @@ export function PaginatedRouteList({
   const [hasNext, setHasNext] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [loadMoreError, setLoadMoreError] = useState(false);
 
   // Keep the latest fetcher without retriggering the initial load.
   const fetchRef = useRef(fetchPage);
@@ -30,6 +31,7 @@ export function PaginatedRouteList({
     const reset = next === 1;
     if (reset) setLoading(true);
     else setLoadingMore(true);
+    setLoadMoreError(false);
     try {
       const data = await fetchRef.current(next);
       setRoutes((prev) => (reset ? data.results : [...prev, ...data.results]));
@@ -37,6 +39,9 @@ export function PaginatedRouteList({
       setPage(next);
     } catch {
       if (reset) setRoutes([]);
+      // Surface a "Load more" failure so the user knows the page didn't arrive
+      // and can retry (#159).
+      else setLoadMoreError(true);
     } finally {
       setLoading(false);
       setLoadingMore(false);
@@ -62,13 +67,18 @@ export function PaginatedRouteList({
         ))}
       </div>
       {hasNext && (
-        <div className="mt-4 flex justify-center">
+        <div className="mt-4 flex flex-col items-center gap-2">
+          {loadMoreError && (
+            <p className="text-sm text-destructive" role="alert">
+              Couldn&apos;t load more routes. Please try again.
+            </p>
+          )}
           <Button
             variant="outline"
             onClick={() => load(page + 1)}
             disabled={loadingMore}
           >
-            {loadingMore ? "Loading…" : "Load more"}
+            {loadingMore ? "Loading…" : loadMoreError ? "Retry" : "Load more"}
           </Button>
         </div>
       )}

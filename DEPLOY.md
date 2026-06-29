@@ -81,12 +81,38 @@ want to keep large media out of the database.)
 ## Optional — tuning memory (gunicorn workers)
 
 The container starts gunicorn with a worker count from `WEB_CONCURRENCY`
-(default `3`) and a `--timeout 60`. On a memory-constrained free tier (e.g.
-Render's 512 MB), GeoDjango + GDAL per worker can OOM — set `WEB_CONCURRENCY=2`
-(or `1`) on the service to stay within the limit.
+(default `2`, matching `render.yaml` and `start.sh`) and a `--timeout 60`. On a
+memory-constrained free tier (e.g. Render's 512 MB), GeoDjango + GDAL per worker
+can OOM — keep `WEB_CONCURRENCY=2` (or drop to `1`) to stay within the limit, or
+raise it on larger instances.
+
+## Database — use Neon (free & persistent)
+
+Render's free PostgreSQL is **deleted after ~30 days**. Use [Neon](https://neon.tech)'s
+free tier instead — it's persistent and PostGIS-ready. The blueprint no longer
+provisions a Render database; it expects an external `DATABASE_URL`.
+
+1. Create a free Neon project. In the SQL editor (or it happens automatically on
+   first `migrate`) PostGIS is available — the initial migration runs
+   `CreateExtension("postgis")`, so no manual SQL is needed.
+2. Copy Neon's **direct** connection string (the one *without* `-pooler` in the
+   host) and append `?sslmode=require`:
+   `postgresql://USER:PASS@ep-xxxx.<region>.aws.neon.tech/neondb?sslmode=require`
+3. In the Render dashboard → `rumio-api` → **Environment**, set `DATABASE_URL`
+   to that string, then **Manual Deploy**. `start.sh` runs `migrate`
+   (creates the postgis extension + all tables) and `seed_demo` automatically.
+4. Verify `GET /api/health/` returns OK and the app loads routes.
+
+**Carrying over existing data (optional).** Fresh deploys start empty (then
+seed demo content). To keep current data, dump from the old DB and restore into
+Neon before switching:
+
+```sh
+pg_dump "$OLD_DATABASE_URL" -Fc -f rumio.dump
+pg_restore --no-owner --no-privileges -d "$NEON_DATABASE_URL" rumio.dump
+```
 
 ## Alternatives
 
-- **Database:** Neon or Supabase (PostGIS-ready). Set their `DATABASE_URL` on the
-  Render service instead of using the bundled database.
+- **Database:** Supabase is another PostGIS-ready option (same `DATABASE_URL` swap).
 - **All-in-one:** Railway or Fly.io can run both the DB and the Django container.

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect } from "react";
 import {
   CircleMarker,
   MapContainer,
@@ -56,6 +57,25 @@ interface Props {
   className?: string;
 }
 
+// MapContainer applies center/zoom only on mount; re-apply them imperatively
+// when the props change so the view re-centers on later updates (#156).
+function ViewUpdater({
+  center,
+  zoom,
+}: {
+  center: [number, number];
+  zoom: number;
+}) {
+  const map = useMap();
+  const [lat, lng] = center;
+  // Depend on primitive values so a fresh array literal with identical
+  // coordinates doesn't re-fire setView on every render.
+  useEffect(() => {
+    map.setView([lat, lng], zoom);
+  }, [map, lat, lng, zoom]);
+  return null;
+}
+
 function BoundsWatcher({ onChange }: { onChange: (bbox: string) => void }) {
   const map = useMapEvents({
     moveend() {
@@ -82,6 +102,7 @@ export default function RoutesMapInner({
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
       />
+      <ViewUpdater center={center} zoom={zoom} />
       <LocateControl />
       {onBoundsChange && <BoundsWatcher onChange={onBoundsChange} />}
       {routes.map((route) => {

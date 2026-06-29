@@ -14,6 +14,10 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# TODO: pin every `uses: <action>@vN` below to the action's full 40-char commit
+# SHA (e.g. actions/checkout@<sha> # v4) — tags are mutable and a repointed tag
+# would execute arbitrary code in CI. SHAs can't be resolved offline here;
+# enable Dependabot's github-actions ecosystem to add and maintain the pins.
 jobs:
   lint-backend:
     runs-on: ubuntu-latest
@@ -25,15 +29,19 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      # Ruff is a static analyzer — no project deps or GDAL needed.
-      - run: pipx install ruff
+      # Ruff is a static analyzer — no project deps or GDAL needed. Pin the
+      # version so a new ruff release can't fail a previously-green build with
+      # no source change. Bump deliberately (Dependabot/Renovate can track it).
+      - run: pipx install ruff==0.9.6
       - run: ruff check .
 
   backend:
     runs-on: ubuntu-latest
     services:
       db:
-        image: postgis/postgis:15-3.4
+        # TODO: pin to digest — append @sha256:<digest> for a reproducible,
+        # tamper-proof image; keep in sync with docker-compose.yml.
+        image: postgis/postgis:16-3.4
         env:
           POSTGRES_DB: rumio
           POSTGRES_USER: rumio

@@ -35,7 +35,7 @@ from .serializers import (
     SocialLoginSerializer,
     UserSerializer,
 )
-from .throttles import PasswordResetRateThrottle
+from .throttles import PasswordResetRateThrottle, RegisterRateThrottle
 from .tokens import email_verification_token
 
 User = get_user_model()
@@ -101,6 +101,7 @@ class RegisterView(generics.CreateAPIView):
     queryset = User.objects.all()
     serializer_class = RegisterSerializer
     permission_classes = [AllowAny]
+    throttle_classes = [] if settings.TESTING else [RegisterRateThrottle]
 
     def perform_create(self, serializer):
         user = serializer.save()

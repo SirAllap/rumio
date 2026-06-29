@@ -34,9 +34,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const hydrate = useCallback(async () => {
     try {
       setUser(await api.getMe());
-    } catch {
-      await api.clearTokens();
-      setUser(null);
+    } catch (err) {
+      // Only treat a genuine auth failure (401/403) as an invalid session and
+      // wipe tokens. A transient network/timeout error at launch (common for
+      // an offline-first outdoor app) must NOT log the user out — keep the
+      // stored tokens so hydration can succeed once connectivity returns.
+      if (err instanceof api.ApiError && (err.status === 401 || err.status === 403)) {
+        await api.clearTokens();
+        setUser(null);
+      }
+      // Otherwise leave tokens and user state untouched.
     }
   }, []);
 
@@ -80,8 +87,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const logout = useCallback(async () => {
-    await api.logout();
+    // Clear local session state immediately (optimistically) so the UI never
+    // depends on a possibly-hanging network call. api.logout best-effort
+    // blacklists the refresh token server-side and clears stored tokens.
     setUser(null);
+    void api.logout();
   }, []);
 
   return (

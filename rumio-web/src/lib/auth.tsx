@@ -9,7 +9,7 @@ import {
 } from "react";
 
 import * as api from "./api";
-import { tokenStore } from "./api";
+import { onTokenChange, tokenStore } from "./api";
 import type { User } from "./types";
 
 interface AuthContextValue {
@@ -52,6 +52,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     refreshUser().finally(() => setLoading(false));
   }, [refreshUser]);
+
+  // Propagate logout / token rotation across tabs: when another tab clears or
+  // rotates the tokens, re-resolve our auth state here too (#98).
+  useEffect(() => onTokenChange(() => void refreshUser()), [refreshUser]);
 
   const login = useCallback(
     async (username: string, password: string) => {

@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Layers } from "lucide-react";
@@ -44,11 +45,12 @@ export function CollectionList({ username }: { username: string }) {
         >
           <div className="relative h-32 bg-muted">
             {c.cover ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
+              <Image
                 src={c.cover}
                 alt={c.name}
-                className="h-full w-full object-cover"
+                fill
+                sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                className="object-cover"
               />
             ) : (
               <div className="flex h-full items-center justify-center text-muted-foreground">

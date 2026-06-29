@@ -29,9 +29,16 @@ export function RoutePhotos({ routeId }: { routeId: number }) {
   const [uploading, setUploading] = useState(false);
 
   useEffect(() => {
-    getRoutePhotos(routeId)
-      .then(setPhotos)
-      .catch(() => setPhotos([]));
+    const controller = new AbortController();
+    getRoutePhotos(routeId, controller.signal)
+      .then((p) => {
+        if (!controller.signal.aborted) setPhotos(p);
+      })
+      .catch(() => {
+        // Ignore aborts from fast navigation; only reset on a real failure.
+        if (!controller.signal.aborted) setPhotos([]);
+      });
+    return () => controller.abort();
   }, [routeId]);
 
   async function addPhoto() {
@@ -43,7 +50,9 @@ export function RoutePhotos({ routeId }: { routeId: number }) {
       const picked = await choosePhoto();
       if (!picked) return;
       setUploading(true);
-      const created = await uploadRoutePhoto(routeId, photoFormData(picked));
+      const created = await uploadRoutePhoto(routeId, () =>
+        photoFormData(picked),
+      );
       setPhotos((prev) => [created, ...prev]);
     } catch (e) {
       if (e instanceof PhotoPermissionError) explainPermission(e);

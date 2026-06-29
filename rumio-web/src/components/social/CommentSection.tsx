@@ -40,12 +40,25 @@ export function CommentSection({ routeId }: { routeId: number }) {
   }
 
   async function removeComment(id: number) {
-    const prev = comments;
+    // Capture only the item being deleted. On failure re-insert just that
+    // comment with a functional updater, rather than restoring a whole-array
+    // snapshot, so an overlapping concurrent delete isn't resurrected (#134).
+    const removed = comments.find((c) => c.id === id);
     setComments((cs) => cs.filter((c) => c.id !== id));
     try {
       await deleteComment(id);
     } catch {
-      setComments(prev); // restore on failure
+      if (removed) {
+        setComments((cs) =>
+          cs.some((c) => c.id === removed.id)
+            ? cs
+            : [...cs, removed].sort(
+                (a, b) =>
+                  new Date(a.created_at).getTime() -
+                  new Date(b.created_at).getTime()
+              )
+        );
+      }
     }
   }
 

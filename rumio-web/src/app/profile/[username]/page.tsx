@@ -1,4 +1,6 @@
+import { cache } from "react";
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
@@ -11,14 +13,16 @@ import type { User } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
-async function loadProfile(username: string): Promise<User | null> {
+// Memoized per request so generateMetadata and the page body share one
+// getUser() call instead of fetching twice (#139).
+const loadProfile = cache(async (username: string): Promise<User | null> => {
   try {
     return await getUser(username);
   } catch (e) {
     if (e instanceof ApiError && e.status === 404) return null;
     throw e;
   }
-}
+});
 
 export async function generateMetadata({
   params,
@@ -30,6 +34,7 @@ export async function generateMetadata({
   return {
     title: `${user.name || user.username}`,
     description: user.bio || `Routes shared by ${user.username} on Rumio.`,
+    alternates: { canonical: `/profile/${user.username}` },
   };
 }
 
@@ -45,10 +50,15 @@ export default async function ProfilePage({
     <div className="container py-8">
       <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-4">
-          <div className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-full bg-primary/10 text-2xl font-bold text-primary">
+          <div className="relative flex h-16 w-16 items-center justify-center overflow-hidden rounded-full bg-primary/10 text-2xl font-bold text-primary">
             {user.avatar ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={user.avatar} alt={user.username} className="h-full w-full object-cover" />
+              <Image
+                src={user.avatar}
+                alt={user.username}
+                fill
+                sizes="64px"
+                className="object-cover"
+              />
             ) : (
               user.username.charAt(0).toUpperCase()
             )}

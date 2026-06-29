@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import {
   addRouteToCollection,
   createCollection,
+  getCollection,
   listMyCollections,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -42,6 +43,27 @@ export function AddToListButton({ routeId }: { routeId: number }) {
       try {
         const data = await listMyCollections();
         setCollections(data.results);
+        // Seed `added` from existing membership so lists already containing
+        // this route render as checked/disabled (#152). We look up each
+        // list's detail (no membership flag is exposed on the list payload).
+        const memberships = await Promise.all(
+          data.results.map(async (c) => {
+            try {
+              const detail = await getCollection(c.id);
+              return detail.routes.some((r) => r.id === routeId) ? c.id : null;
+            } catch {
+              return null;
+            }
+          })
+        );
+        const present = memberships.filter((id): id is number => id !== null);
+        if (present.length) {
+          setAdded((s) => {
+            const nextSet = new Set(s);
+            present.forEach((id) => nextSet.add(id));
+            return nextSet;
+          });
+        }
       } catch {
         /* ignore */
       }

@@ -67,6 +67,24 @@ export class ApiError extends Error {
   }
 }
 
+// Raised when a request never reaches the server (offline, DNS, TLS) or is
+// aborted by our own timeout. Distinct from ApiError so callers can keep a
+// session alive on transient connectivity issues instead of logging out.
+export class NetworkError extends Error {
+  /** True when the failure was our timeout rather than a hard network error. */
+  timeout: boolean;
+  constructor(message: string, timeout = false) {
+    super(message);
+    this.name = "NetworkError";
+    this.timeout = timeout;
+  }
+}
+
+// Default per-request timeouts (ms). Uploads stream large files over flaky
+// trailhead connections, so they get a much longer bound than plain requests.
+const DEFAULT_TIMEOUT_MS = 20_000;
+const UPLOAD_TIMEOUT_MS = 120_000;
+
 /** Flatten a DRF error response into a readable sentence for the user. */
 export function errorMessage(
   err: unknown,
@@ -83,23 +101,77 @@ export function errorMessage(
 interface FetchOptions {
   method?: string;
   body?: Record<string, unknown> | FormData;
+  // For multipart uploads: a factory that produces a FRESH FormData per attempt.
+  // A FormData instance's underlying file stream can be consumed by the first
+  // fetch, so the 401-retry path must rebuild it rather than reuse it.
+  bodyFactory?: () => FormData;
   auth?: boolean;
+  // Optional caller-provided signal for cancellation (e.g. effect cleanup).
+  signal?: AbortSignal;
+  // Override the per-request timeout (ms). Defaults to a longer bound for
+  // multipart uploads.
+  timeoutMs?: number;
 }
 
-function buildRequest(options: FetchOptions): RequestInit {
+function buildRequest(options: FetchOptions, signal: AbortSignal): RequestInit {
   const headers: Record<string, string> = {};
   let body: BodyInit | undefined;
 
-  if (options.body instanceof FormData) {
-    body = options.body;
-  } else if (options.body) {
+  // Rebuild a FormData body per attempt when a factory is supplied.
+  const formBody = options.bodyFactory ? options.bodyFactory() : options.body;
+
+  if (formBody instanceof FormData) {
+    body = formBody;
+  } else if (formBody) {
     headers["Content-Type"] = "application/json";
-    body = JSON.stringify(options.body);
+    body = JSON.stringify(formBody);
   }
   if (options.auth && accessToken) {
     headers["Authorization"] = `Bearer ${accessToken}`;
   }
-  return { method: options.method ?? "GET", headers, body };
+  return { method: options.method ?? "GET", headers, body, signal };
+}
+
+// Run a fetch with a timeout, honouring an optional external abort signal.
+// Translates aborts/network failures into NetworkError so callers can tell
+// transient connectivity problems apart from real HTTP errors.
+async function fetchWithTimeout(
+  url: string,
+  options: FetchOptions,
+): Promise<Response> {
+  const isUpload =
+    options.body instanceof FormData || options.bodyFactory != null;
+  const timeoutMs =
+    options.timeoutMs ?? (isUpload ? UPLOAD_TIMEOUT_MS : DEFAULT_TIMEOUT_MS);
+
+  const controller = new AbortController();
+  const onAbort = () => controller.abort();
+  if (options.signal) {
+    if (options.signal.aborted) controller.abort();
+    else options.signal.addEventListener("abort", onAbort);
+  }
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+
+  try {
+    return await fetch(url, buildRequest(options, controller.signal));
+  } catch (err) {
+    if (timedOut) {
+      throw new NetworkError(`Request timed out after ${timeoutMs}ms`, true);
+    }
+    // A caller-initiated abort should propagate as-is so effect cleanups can
+    // ignore it; everything else is a network failure.
+    if (options.signal?.aborted) throw err;
+    throw new NetworkError(
+      err instanceof Error ? err.message : "Network request failed",
+    );
+  } finally {
+    clearTimeout(timer);
+    if (options.signal) options.signal.removeEventListener("abort", onAbort);
+  }
 }
 
 // Single in-flight refresh shared by all callers. Without this, concurrent 401s
@@ -120,10 +192,9 @@ async function doRefresh(): Promise<boolean> {
   if (!refreshToken) return false;
   let res: Response;
   try {
-    res = await fetch(`${API_URL}/api/auth/refresh/`, {
+    res = await fetchWithTimeout(`${API_URL}/api/auth/refresh/`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ refresh: refreshToken }),
+      body: { refresh: refreshToken },
     });
   } catch {
     // Network error — keep tokens; let the caller fail and retry later.
@@ -148,11 +219,13 @@ export async function apiFetch<T>(
   path: string,
   options: FetchOptions = {}
 ): Promise<T> {
-  let res = await fetch(`${API_URL}${path}`, buildRequest(options));
+  let res = await fetchWithTimeout(`${API_URL}${path}`, options);
 
   if (res.status === 401 && options.auth) {
     if (await tryRefresh()) {
-      res = await fetch(`${API_URL}${path}`, buildRequest(options));
+      // Rebuild the request (and, for uploads, the FormData via bodyFactory)
+      // so the retry sends a fresh body rather than an already-consumed stream.
+      res = await fetchWithTimeout(`${API_URL}${path}`, options);
     }
   }
 
@@ -187,8 +260,14 @@ export const listRoutes = (filters?: RouteFilters) =>
 export const getRoute = (id: number | string) =>
   apiFetch<RouteDetail>(`/api/routes/${id}/`);
 
-export const createRoute = (data: FormData) =>
-  apiFetch<RouteDetail>(`/api/routes/`, { method: "POST", body: data, auth: true });
+// Accepts a factory so the body is rebuilt per attempt (a FormData file stream
+// can be consumed by the first request; the 401-retry must send a fresh one).
+export const createRoute = (data: () => FormData) =>
+  apiFetch<RouteDetail>(`/api/routes/`, {
+    method: "POST",
+    bodyFactory: data,
+    auth: true,
+  });
 
 // Owner-only metadata edit. Geometry/metrics stay server-computed.
 export const updateRoute = (
@@ -386,8 +465,13 @@ export const updateMe = (data: { name?: string; bio?: string }) =>
   apiFetch<User>(`/api/auth/me/`, { method: "PATCH", body: data, auth: true });
 
 // Upload a new profile photo (multipart). Returns the refreshed profile.
-export const updateAvatar = (avatar: FormData) =>
-  apiFetch<User>(`/api/auth/me/`, { method: "PATCH", body: avatar, auth: true });
+// Takes a factory so the body is rebuilt for the 401-retry path.
+export const updateAvatar = (avatar: () => FormData) =>
+  apiFetch<User>(`/api/auth/me/`, {
+    method: "PATCH",
+    bodyFactory: avatar,
+    auth: true,
+  });
 
 export const changePassword = (old_password: string, new_password: string) =>
   apiFetch<void>(`/api/auth/password/`, {
@@ -495,21 +579,26 @@ export const createWaypoint = (
   // With a photo we must send multipart; the geometry field then arrives as a
   // stringified GeoJSON value, which DRF's GeometryField parses.
   if (data.photo) {
-    const form = new FormData();
-    form.append("name", data.name);
-    form.append("description", data.description ?? "");
-    form.append(
-      "point",
-      JSON.stringify({ type: "Point", coordinates: data.point }),
-    );
-    form.append("photo", {
-      uri: data.photo.uri,
-      name: data.photo.name,
-      type: data.photo.type,
-    } as unknown as Blob);
+    const photo = data.photo;
+    // Rebuild the multipart body per attempt so a 401-retry re-reads the file.
+    const makeForm = () => {
+      const form = new FormData();
+      form.append("name", data.name);
+      form.append("description", data.description ?? "");
+      form.append(
+        "point",
+        JSON.stringify({ type: "Point", coordinates: data.point }),
+      );
+      form.append("photo", {
+        uri: photo.uri,
+        name: photo.name,
+        type: photo.type,
+      } as unknown as Blob);
+      return form;
+    };
     return apiFetch<Waypoint>(`/api/routes/${id}/waypoints/`, {
       method: "POST",
-      body: form,
+      bodyFactory: makeForm,
       auth: true,
     });
   }
@@ -524,20 +613,23 @@ export const createWaypoint = (
   });
 };
 
-export const getRoutePhotos = (id: number | string) =>
-  apiFetch<RoutePhoto[]>(`/api/routes/${id}/photos/`);
+export const getRoutePhotos = (id: number | string, signal?: AbortSignal) =>
+  apiFetch<RoutePhoto[]>(`/api/routes/${id}/photos/`, { signal });
 
-export const uploadRoutePhoto = (id: number, photo: FormData) =>
+export const uploadRoutePhoto = (id: number, photo: () => FormData) =>
   apiFetch<RoutePhoto>(`/api/routes/${id}/photos/`, {
     method: "POST",
-    body: photo,
+    bodyFactory: photo,
     auth: true,
   });
 
 // Attach a photo to one of the caller's own completions (trip report).
-export const uploadCompletionPhoto = (completionId: number, photo: FormData) =>
+export const uploadCompletionPhoto = (
+  completionId: number,
+  photo: () => FormData,
+) =>
   apiFetch<CompletionPhoto>(`/api/completions/${completionId}/photos/`, {
     method: "POST",
-    body: photo,
+    bodyFactory: photo,
     auth: true,
   });

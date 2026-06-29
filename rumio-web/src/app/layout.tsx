@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
+import { headers } from "next/headers";
 import "./globals.css";
 
 import { BottomNav } from "@/components/layout/BottomNav";
@@ -11,11 +12,16 @@ const geistSans = localFont({
   src: "./fonts/GeistVF.woff",
   variable: "--font-geist-sans",
   weight: "100 900",
+  display: "swap",
+  adjustFontFallback: "Arial",
+  fallback: ["system-ui", "arial", "sans-serif"],
 });
 const geistMono = localFont({
   src: "./fonts/GeistMonoVF.woff",
   variable: "--font-geist-mono",
   weight: "100 900",
+  display: "swap",
+  fallback: ["ui-monospace", "monospace"],
 });
 
 export const metadata: Metadata = {
@@ -28,6 +34,9 @@ export const metadata: Metadata = {
   },
   description:
     "Rumio is a free platform to discover, plan and share hiking, cycling and trail running routes.",
+  // Default canonical to the site root; per-page generateMetadata overrides
+  // this with the specific canonical path (#143).
+  alternates: { canonical: "/" },
 };
 
 export default function RootLayout({
@@ -35,14 +44,17 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  // Forward the per-request nonce (set by middleware) so the theme script
+  // passes the nonce-based CSP without needing 'unsafe-inline'.
+  const nonce = headers().get("x-nonce") ?? undefined;
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `(function(){try{var t=localStorage.getItem('rumio-theme');if(t==='dark'||(!t&&window.matchMedia('(prefers-color-scheme:dark)').matches)){document.documentElement.classList.add('dark');}}catch(e){}})();`,
-          }}
-        />
+        {/* External (self-hosted) so the CSP can forbid inline scripts.
+            Intentionally synchronous: it must run before first paint to apply
+            the persisted/system theme and avoid a flash of the wrong theme. */}
+        {/* eslint-disable-next-line @next/next/no-sync-scripts */}
+        <script src="/theme-init.js" nonce={nonce} />
       </head>
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
         <AuthProvider>

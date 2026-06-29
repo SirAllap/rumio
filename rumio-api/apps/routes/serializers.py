@@ -111,20 +111,33 @@ class RouteDetailSerializer(serializers.ModelSerializer):
     bbox = GeometryField(read_only=True)
     waypoints = WaypointSerializer(many=True, read_only=True)
     photos = RoutePhotoSerializer(many=True, read_only=True)
-    likes_count = serializers.IntegerField(source="likes.count", read_only=True)
-    comments_count = serializers.IntegerField(
-        source="comments.count", read_only=True
-    )
+    likes_count = serializers.SerializerMethodField()
+    comments_count = serializers.SerializerMethodField()
     is_liked = serializers.SerializerMethodField()
     is_saved = serializers.SerializerMethodField()
-    reviews_count = serializers.IntegerField(source="reviews.count", read_only=True)
+    reviews_count = serializers.SerializerMethodField()
     rating_avg = serializers.SerializerMethodField()
     my_rating = serializers.SerializerMethodField()
     latest_condition = serializers.SerializerMethodField()
     is_completed = serializers.SerializerMethodField()
-    completions_count = serializers.IntegerField(
-        source="completions.count", read_only=True
-    )
+    completions_count = serializers.SerializerMethodField()
+
+    def get_likes_count(self, obj) -> int:
+        # Reuse the viewset's annotate(likes_total=...) to avoid a COUNT query.
+        annotated = getattr(obj, "likes_total", None)
+        return annotated if annotated is not None else obj.likes.count()
+
+    def get_reviews_count(self, obj) -> int:
+        annotated = getattr(obj, "rating_count", None)
+        return annotated if annotated is not None else obj.reviews.count()
+
+    def get_comments_count(self, obj) -> int:
+        annotated = getattr(obj, "comments_total", None)
+        return annotated if annotated is not None else obj.comments.count()
+
+    def get_completions_count(self, obj) -> int:
+        annotated = getattr(obj, "completions_total", None)
+        return annotated if annotated is not None else obj.completions.count()
 
     class Meta:
         model = Route
@@ -317,9 +330,16 @@ class RouteCreateSerializer(serializers.ModelSerializer):
         except ValueError as exc:
             raise serializers.ValidationError({"path": str(exc)}) from exc
 
+        # Drawn routes have no elevation data, so elevation_gain_m is always 0.
+        # Asserting "easy" from absent elevation would mislabel even long/steep
+        # routes — leave difficulty blank ("unknown") instead of false-easy.
+        difficulty = ""
+        if m.get("elevation_profile"):
+            difficulty = calculate_difficulty(m["elevation_gain_m"], m["distance_km"])
+
         route = Route.objects.create(
             user=self.context["request"].user,
-            difficulty=calculate_difficulty(m["elevation_gain_m"], m["distance_km"]),
+            difficulty=difficulty,
             route_type=classify_route_type(coords),
             distance_km=m["distance_km"],
             elevation_gain_m=m["elevation_gain_m"],

@@ -17,6 +17,7 @@ import {
   listNotifications,
   markNotificationsRead,
 } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import type { Notification } from "@/lib/types";
 
 const POLL_MS = 60_000;
@@ -44,6 +45,7 @@ function VerbIcon({ verb }: { verb: string }) {
 }
 
 export function NotificationBell() {
+  const { user } = useAuth();
   const [count, setCount] = useState(0);
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<Notification[]>([]);
@@ -55,15 +57,21 @@ export function NotificationBell() {
       const data = await getUnreadCount();
       setCount(data.count);
     } catch {
-      /* not logged in or transient — ignore */
+      /* transient — ignore */
     }
   }, []);
 
+  // Only poll while authenticated; reset the badge when logged out.
   useEffect(() => {
+    if (!user) {
+      setCount(0);
+      setItems([]);
+      return;
+    }
     refreshCount();
     const id = setInterval(refreshCount, POLL_MS);
     return () => clearInterval(id);
-  }, [refreshCount]);
+  }, [user, refreshCount]);
 
   useEffect(() => {
     if (!open) return;
@@ -84,10 +92,14 @@ export function NotificationBell() {
     try {
       const data = await listNotifications();
       setItems(data.results);
-      if (count > 0) {
+      // Decide from the freshly fetched items (not the cached badge count,
+      // which a 60s poll can change between renders) whether anything is
+      // unread, then reconcile the badge with reality (#149).
+      const hasUnread = data.results.some((n) => !n.read);
+      if (hasUnread) {
         await markNotificationsRead();
-        setCount(0);
       }
+      setCount(0);
     } catch {
       /* ignore */
     } finally {

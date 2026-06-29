@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -67,11 +68,16 @@ export function AccountMenu() {
         aria-label="Account menu"
         aria-haspopup="menu"
         aria-expanded={open}
-        className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full border bg-primary/10 text-sm font-bold text-primary hover:bg-primary/20"
+        className="relative flex h-9 w-9 items-center justify-center overflow-hidden rounded-full border bg-primary/10 text-sm font-bold text-primary hover:bg-primary/20"
       >
         {user.avatar ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={user.avatar} alt={user.username} className="h-full w-full object-cover" />
+          <Image
+            src={user.avatar}
+            alt={user.username}
+            fill
+            sizes="36px"
+            className="object-cover"
+          />
         ) : (
           user.username.charAt(0).toUpperCase()
         )}

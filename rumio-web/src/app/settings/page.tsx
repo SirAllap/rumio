@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -29,10 +29,15 @@ export default function SettingsPage() {
   const [savingPw, setSavingPw] = useState(false);
   const [verifyMsg, setVerifyMsg] = useState<string | null>(null);
   const [resending, setResending] = useState(false);
+  // Seed the form from `user` exactly once (per user id) so a later auth
+  // refresh that produces a new `user` reference doesn't clobber in-progress
+  // edits (#142).
+  const seededFor = useRef<number | null>(null);
 
   useEffect(() => {
     if (!loading && !user) router.replace("/login?next=/settings");
-    if (user) {
+    if (user && seededFor.current !== user.id) {
+      seededFor.current = user.id;
       setName(user.name ?? "");
       setBio(user.bio ?? "");
     }

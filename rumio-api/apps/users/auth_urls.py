@@ -8,7 +8,6 @@ from rest_framework_simplejwt.views import (
 from .throttles import (
     LoginRateThrottle,
     RefreshRateThrottle,
-    RegisterRateThrottle,
 )
 from .views import ChangePasswordView, LogoutView, MeView, RegisterView
 

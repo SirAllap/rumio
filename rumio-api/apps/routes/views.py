@@ -1,7 +1,7 @@
 from datetime import timedelta
 
-from django.contrib.gis.db.models.functions import Distance, X, Y
 from django.contrib.gis.db.models import GeometryField
+from django.contrib.gis.db.models.functions import Distance, X, Y
 from django.contrib.gis.geos import Point, Polygon
 from django.contrib.gis.measure import D
 from django.core.cache import cache

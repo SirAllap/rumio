@@ -34,7 +34,7 @@ export default function LoginScreen() {
   return (
     <View style={styles.container}>
       <Input
-        placeholder="Username"
+        placeholder="Username or email"
         autoCapitalize="none"
         value={username}
         onChangeText={setUsername}

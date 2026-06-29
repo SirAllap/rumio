@@ -133,6 +133,14 @@ else:
 
 AUTH_USER_MODEL = "users.User"
 
+# Let users sign in with either their username or their email. The custom
+# backend handles both; the default ModelBackend stays as a fallback (e.g. for
+# the Django admin, which authenticates by username).
+AUTHENTICATION_BACKENDS = [
+    "apps.users.backends.EmailOrUsernameModelBackend",
+    "django.contrib.auth.backends.ModelBackend",
+]
+
 # --- Cache ---
 # Throttling stores counters in the cache. In production set REDIS_URL so limits
 # are shared and accurate across gunicorn workers; otherwise fall back to

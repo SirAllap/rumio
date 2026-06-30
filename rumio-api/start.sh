@@ -15,6 +15,20 @@ if [ "${SEED_DEMO:-false}" = "true" ]; then
   python manage.py seed_demo || echo "seed_demo skipped"
 fi
 
+# Optionally import real public routes from OpenStreetMap (ODbL) so the app
+# launches with genuine content — not just synthetic demo data. Runs in the
+# BACKGROUND so a slow Overpass/elevation fetch never delays gunicorn or the
+# health check, and best-effort so it can't fail the deploy. --skip-if-populated
+# makes it a cheap no-op (no network) on later cold starts once seeded. Opt in
+# with IMPORT_OSM=true (see render.yaml); tune region/limit via env vars.
+if [ "${IMPORT_OSM:-false}" = "true" ]; then
+  ( python manage.py import_osm_routes \
+      --region "${IMPORT_OSM_REGION:-andalucia}" \
+      --limit "${IMPORT_OSM_LIMIT:-60}" \
+      --skip-if-populated "${IMPORT_OSM_LIMIT:-60}" \
+      || echo "import_osm_routes skipped" ) &
+fi
+
 exec gunicorn rumio.wsgi:application \
   --bind "0.0.0.0:${PORT:-8000}" \
   --workers "${WEB_CONCURRENCY:-2}" \

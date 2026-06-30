@@ -87,6 +87,42 @@ challenges) so the app isn't empty:
 docker compose exec api python manage.py seed_demo
 ```
 
+### Real routes from OpenStreetMap (for launch)
+
+`seed_demo` is synthetic. To launch with **real** routes, import them from
+OpenStreetMap, whose route relations are free to reuse under the ODbL (with
+attribution) — unlike AllTrails/Wikiloc/Komoot/Strava, whose terms forbid
+scraping. The importer fetches relations for a region, stitches their geometry,
+enriches elevation from Open-Meteo, and runs each track through the same
+metrics/difficulty/thumbnail pipeline as a user upload. Imported routes are
+owned by a dedicated **OpenStreetMap** account so the required credit shows on
+every route card.
+
+```bash
+# By a named region preset (andalucia, catalonia, madrid, spain)
+docker compose exec api python manage.py import_osm_routes --region andalucia --limit 40
+
+# By an explicit bounding box (west,south,east,north)
+docker compose exec api python manage.py import_osm_routes --bbox -5.9,37.3,-5.8,37.4
+
+# Preview without writing
+docker compose exec api python manage.py import_osm_routes --region madrid --dry-run
+```
+
+Routes come with real OSM descriptions where available, enriched tags
+(paved/mountain/wheelchair/dog-friendly), computed difficulty and elevation
+profile, and a balanced spread across activity types so every discovery filter
+has content. Idempotent (re-running tops up new routes without duplicating).
+Attribution note: keep the "© OpenStreetMap contributors (ODbL)" credit that
+each imported route carries — it satisfies the licence.
+
+**On Render (no shell needed):** `render.yaml` sets `IMPORT_OSM=true`, so
+`start.sh` runs the import automatically on deploy — in the background (it never
+blocks the health check) and only until `IMPORT_OSM_LIMIT` routes exist, after
+which cold starts skip it without any network call. Tune it from the Render
+dashboard env vars: `IMPORT_OSM_REGION` (`andalucia`, `catalonia`, `madrid`,
+`spain`) and `IMPORT_OSM_LIMIT`.
+
 ## Main endpoints
 
 ```

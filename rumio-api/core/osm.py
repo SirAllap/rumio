@@ -1,0 +1,291 @@
+"""Import real outdoor routes from OpenStreetMap.
+
+OSM publishes hiking/cycling/MTB routes as *relations* (``route=hiking``,
+``route=bicycle``, ``route=mtb``, ``route=foot``…) whose member ways carry the
+actual geometry. That data is free to reuse under the Open Database License
+(ODbL) — unlike AllTrails/Wikiloc/Komoot/Strava, whose terms forbid scraping —
+provided we attribute "© OpenStreetMap contributors". Seeding Rumio from it
+means a fresh deploy isn't an empty shell when the first real users arrive.
+
+This module is split into pure (testable, no network) helpers and two thin
+network functions (:func:`fetch_overpass`, :func:`fetch_elevations`) so the
+import command and its tests can swap the I/O out.
+
+Pipeline: Overpass relations → stitch member ways into a continuous track →
+optional elevation enrichment (Open-Meteo, the same provider Rumio already uses
+for weather) → hand the coordinates to the existing GPX/metrics pipeline.
+"""
+from __future__ import annotations
+
+import json
+import urllib.parse
+import urllib.request
+from dataclasses import dataclass, field
+
+# Public Overpass mirror. Overrideable so deployers can point at a self-hosted
+# instance or a different mirror if this one is rate-limiting.
+OVERPASS_DEFAULT_ENDPOINT = "https://overpass-api.de/api/interpreter"
+
+# Open-Meteo's elevation API (Copernicus DEM, CC-BY 4.0). No key required; up
+# to 100 coordinates per request.
+ELEVATION_DEFAULT_ENDPOINT = "https://api.open-meteo.com/v1/elevation"
+ELEVATION_BATCH = 100
+
+# Overpass and Open-Meteo both ask for a descriptive User-Agent.
+USER_AGENT = "Rumio/1.0 (+https://rumio.app; route import)"
+
+# OSM ``route=<value>`` → Rumio activity_type. Values not listed are skipped.
+ACTIVITY_BY_OSM_ROUTE = {
+    "hiking": "hiking",
+    "foot": "walking",
+    "walking": "walking",
+    "running": "trail_running",
+    "bicycle": "cycling",
+    "mtb": "mountain_biking",
+}
+
+# Attribution appended to every imported route's description (ODbL requirement).
+ATTRIBUTION = "Imported from OpenStreetMap — © OpenStreetMap contributors (ODbL)."
+
+# A few ready-made bounding boxes (west, south, east, north) so deployers can
+# seed by name. Matches Rumio's own bbox ordering (lng,lat / lng,lat).
+REGION_BBOXES = {
+    "andalucia": (-7.55, 36.00, -1.62, 38.73),
+    "catalonia": (0.15, 40.52, 3.33, 42.86),
+    "madrid": (-4.58, 40.06, -3.05, 41.17),
+    "spain": (-9.30, 35.95, 3.32, 43.79),
+}
+
+# Two coordinates are "the same endpoint" when within ~1.1 m. Used to chain
+# member ways and to drop duplicate consecutive points.
+_COORD_EPS = 1e-5
+
+
+class OSMError(RuntimeError):
+    """Raised when OpenStreetMap data can't be fetched or parsed."""
+
+
+@dataclass
+class OSMRoute:
+    """A route relation reduced to what Rumio needs to build a ``Route``."""
+
+    osm_id: int
+    name: str
+    activity_type: str
+    coords: list[tuple[float, float]] = field(default_factory=list)  # (lng, lat)
+    tags: list[str] = field(default_factory=list)  # Rumio ROUTE_TAGS slugs
+    description: str = ""  # the OSM `description` tag, when present
+
+
+def build_overpass_query(
+    bbox: tuple[float, float, float, float],
+    route_values=None,
+    timeout: int = 180,
+) -> str:
+    """Build an Overpass QL query for route relations inside ``bbox``.
+
+    ``bbox`` is (west, south, east, north) — Rumio's ordering. Overpass expects
+    (south, west, north, east), which we convert here. ``out geom`` makes each
+    member way's geometry available inline, so a single request is enough.
+    """
+    west, south, east, north = bbox
+    bbox_clause = f"({south},{west},{north},{east})"
+    values = route_values or list(ACTIVITY_BY_OSM_ROUTE)
+    regex = "|".join(values)
+    return (
+        f"[out:json][timeout:{timeout}];\n"
+        f'relation["type"="route"]["route"~"^({regex})$"]{bbox_clause};\n'
+        "out geom;"
+    )
+
+
+def fetch_overpass(
+    query: str, endpoint: str = OVERPASS_DEFAULT_ENDPOINT, timeout: int = 240
+) -> dict:
+    """POST an Overpass query and return the decoded JSON (network call)."""
+    body = urllib.parse.urlencode({"data": query}).encode()
+    request = urllib.request.Request(
+        endpoint,
+        data=body,
+        headers={"User-Agent": USER_AGENT, "Accept": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return json.loads(response.read().decode("utf-8"))
+    except (OSError, ValueError) as exc:
+        raise OSMError(f"Overpass request failed: {exc}") from exc
+
+
+def fetch_elevations(
+    coords: list[tuple[float, float]],
+    endpoint: str = ELEVATION_DEFAULT_ENDPOINT,
+    timeout: int = 60,
+) -> list[float | None]:
+    """Look up elevation (m) for each (lng, lat), batched (network call).
+
+    Returns a list aligned to ``coords``; entries are ``None`` when the API
+    omits a value. Raises :class:`OSMError` on a transport/decode failure so the
+    caller can decide whether to proceed without elevation.
+    """
+    out: list[float | None] = []
+    for start in range(0, len(coords), ELEVATION_BATCH):
+        chunk = coords[start : start + ELEVATION_BATCH]
+        params = urllib.parse.urlencode(
+            {
+                "latitude": ",".join(f"{lat:.6f}" for _, lat in chunk),
+                "longitude": ",".join(f"{lng:.6f}" for lng, _ in chunk),
+            }
+        )
+        request = urllib.request.Request(
+            f"{endpoint}?{params}", headers={"User-Agent": USER_AGENT}
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                data = json.loads(response.read().decode("utf-8"))
+        except (OSError, ValueError) as exc:
+            raise OSMError(f"Elevation request failed: {exc}") from exc
+        elevations = data.get("elevation") or []
+        # Defend against a short/over-long array by aligning to the chunk.
+        for i in range(len(chunk)):
+            value = elevations[i] if i < len(elevations) else None
+            out.append(float(value) if isinstance(value, (int, float)) else None)
+    return out
+
+
+def _close(a: tuple[float, float], b: tuple[float, float]) -> bool:
+    return abs(a[0] - b[0]) <= _COORD_EPS and abs(a[1] - b[1]) <= _COORD_EPS
+
+
+def _stitch_ways(ways: list[list[tuple[float, float]]]) -> list[tuple[float, float]]:
+    """Chain member ways into one continuous (lng, lat) track.
+
+    Relation members come in arbitrary order and direction. Starting from the
+    first way, we greedily attach any way that touches either end of the growing
+    chain (reversing it when needed). Ways that don't connect — a relation can
+    contain detached alternatives or access links — are left out, so we return
+    the single longest contiguous line rather than teleporting across gaps.
+    """
+    segments = [list(w) for w in ways if len(w) >= 2]
+    if not segments:
+        return []
+    chain = segments.pop(0)
+    progressed = True
+    while progressed and segments:
+        progressed = False
+        for i, seg in enumerate(segments):
+            if _close(seg[0], chain[-1]):
+                chain.extend(seg[1:])
+            elif _close(seg[-1], chain[-1]):
+                chain.extend(reversed(seg[:-1]))
+            elif _close(seg[-1], chain[0]):
+                chain[:0] = seg[:-1]
+            elif _close(seg[0], chain[0]):
+                chain[:0] = list(reversed(seg[1:]))
+            else:
+                continue
+            segments.pop(i)
+            progressed = True
+            break
+    return _dedupe(chain)
+
+
+def _dedupe(coords: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    """Drop consecutive (near-)duplicate points."""
+    cleaned: list[tuple[float, float]] = []
+    for point in coords:
+        if not cleaned or not _close(cleaned[-1], point):
+            cleaned.append(point)
+    return cleaned
+
+
+def _tags_from_osm(osm_tags: dict) -> list[str]:
+    """Map OSM relation tags onto Rumio's curated tag slugs (best-effort).
+
+    Only mappings that are reliable on a *route relation* are used — adding a
+    tag we can't actually confirm (e.g. "waterfall") would be noise. Returns
+    de-duplicated slugs in a stable order.
+    """
+    tags: list[str] = []
+    route = osm_tags.get("route", "")
+    surface = osm_tags.get("surface", "")
+    sac = osm_tags.get("sac_scale", "")
+
+    if surface in {"paved", "asphalt", "concrete", "paving_stones"}:
+        tags.append("paved")
+    # Alpine hiking grades and MTB routes are mountainous by definition.
+    if route == "mtb" or sac in {
+        "mountain_hiking",
+        "demanding_mountain_hiking",
+        "alpine_hiking",
+        "demanding_alpine_hiking",
+        "difficult_alpine_hiking",
+    }:
+        tags.append("mountain")
+    if osm_tags.get("wheelchair") == "yes":
+        tags.append("wheelchair")
+    if osm_tags.get("dog") in {"yes", "leashed"}:
+        tags.append("dog_friendly")
+    return list(dict.fromkeys(tags))
+
+
+def relations_from_overpass(data: dict) -> list[OSMRoute]:
+    """Turn an Overpass ``out geom`` response into :class:`OSMRoute` objects.
+
+    Pure function (no network). Relations without a name or without at least two
+    stitched points are skipped — an unnamed fragment isn't a usable route.
+    """
+    routes: list[OSMRoute] = []
+    for element in data.get("elements", []):
+        if element.get("type") != "relation":
+            continue
+        osm_tags = element.get("tags", {})
+        name = (osm_tags.get("name") or "").strip()
+        activity = ACTIVITY_BY_OSM_ROUTE.get(osm_tags.get("route", ""))
+        if not name or not activity:
+            continue
+        ways = [
+            [(pt["lon"], pt["lat"]) for pt in member.get("geometry", [])]
+            for member in element.get("members", [])
+            if member.get("type") == "way" and member.get("geometry")
+        ]
+        coords = _stitch_ways(ways)
+        if len(coords) < 2:
+            continue
+        routes.append(
+            OSMRoute(
+                osm_id=element.get("id", 0),
+                name=name,
+                activity_type=activity,
+                coords=coords,
+                tags=_tags_from_osm(osm_tags),
+                description=(osm_tags.get("description") or "").strip(),
+            )
+        )
+    return routes
+
+
+def interleave_by_activity(routes: list[OSMRoute], limit: int) -> list[OSMRoute]:
+    """Pick up to ``limit`` routes with a balanced spread across activities.
+
+    Taking the first N relations Overpass returns tends to be all one activity,
+    which leaves Rumio's discovery filters (cycling, MTB, trail running…) empty.
+    Round-robin across activity buckets so a fresh deploy has content under
+    every filter. Order within a bucket is preserved.
+    """
+    buckets: dict[str, list[OSMRoute]] = {}
+    for route in routes:
+        buckets.setdefault(route.activity_type, []).append(route)
+
+    selected: list[OSMRoute] = []
+    queues = list(buckets.values())
+    cursor = 0
+    while len(selected) < limit and any(queues):
+        queue = queues[cursor % len(queues)]
+        if queue:
+            selected.append(queue.pop(0))
+        cursor += 1
+        # Drop emptied buckets so the round-robin stays tight.
+        if cursor % len(queues) == 0:
+            queues = [q for q in queues if q]
+            cursor = 0
+    return selected

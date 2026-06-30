@@ -762,3 +762,169 @@ class SeedDemoCommandTests(TestCase):
         # Re-running does not duplicate.
         call_command("seed_demo")
         self.assertEqual(Route.objects.filter(user=demo).count(), first_count)
+
+
+def _relation(name="Test Trail", route="hiking", osm_id=42, extra_tags=None):
+    """A two-way Overpass ``out geom`` relation whose ways connect end-to-end."""
+    tags = {"type": "route", "route": route, "name": name}
+    if extra_tags:
+        tags.update(extra_tags)
+    return {
+        "type": "relation",
+        "id": osm_id,
+        "tags": tags,
+        "members": [
+            {
+                "type": "way",
+                "geometry": [
+                    {"lat": 37.000, "lon": -3.000},
+                    {"lat": 37.010, "lon": -3.000},
+                ],
+            },
+            # Out of order and reversed — exercises the stitcher.
+            {
+                "type": "way",
+                "geometry": [
+                    {"lat": 37.020, "lon": -3.000},
+                    {"lat": 37.010, "lon": -3.000},
+                ],
+            },
+        ],
+    }
+
+
+def _overpass_relation(name="Test Trail", route="hiking", extra_tags=None):
+    return {"elements": [_relation(name=name, route=route, extra_tags=extra_tags)]}
+
+
+class OSMParsingTests(SimpleTestCase):
+    def test_build_overpass_query_converts_bbox_order(self):
+        from core import osm
+
+        # Rumio bbox is (west, south, east, north); Overpass wants (s, w, n, e).
+        query = osm.build_overpass_query((-3.0, 37.0, -2.0, 38.0))
+        self.assertIn("(37.0,-3.0,38.0,-2.0)", query)
+        self.assertIn('"route"~"^(', query)
+
+    def test_relations_stitches_ways_in_order(self):
+        from core import osm
+
+        routes = osm.relations_from_overpass(_overpass_relation())
+        self.assertEqual(len(routes), 1)
+        route = routes[0]
+        self.assertEqual(route.activity_type, "hiking")
+        # Three unique points after stitching the reversed second way.
+        self.assertEqual(
+            route.coords,
+            [(-3.0, 37.0), (-3.0, 37.01), (-3.0, 37.02)],
+        )
+
+    def test_unnamed_or_unknown_routes_are_skipped(self):
+        from core import osm
+
+        self.assertEqual(osm.relations_from_overpass(_overpass_relation(name="")), [])
+        self.assertEqual(
+            osm.relations_from_overpass(_overpass_relation(route="ferry")), []
+        )
+
+    def test_mtb_route_gets_mountain_tag(self):
+        from core import osm
+
+        routes = osm.relations_from_overpass(_overpass_relation(route="mtb"))
+        self.assertEqual(routes[0].activity_type, "mountain_biking")
+        self.assertIn("mountain", routes[0].tags)
+
+    def test_rich_tags_and_description_extracted(self):
+        from core import osm
+
+        routes = osm.relations_from_overpass(
+            _overpass_relation(
+                extra_tags={
+                    "surface": "asphalt",
+                    "wheelchair": "yes",
+                    "dog": "leashed",
+                    "description": "A lovely riverside loop.",
+                }
+            )
+        )
+        route = routes[0]
+        self.assertEqual(route.description, "A lovely riverside loop.")
+        self.assertIn("paved", route.tags)
+        self.assertIn("wheelchair", route.tags)
+        self.assertIn("dog_friendly", route.tags)
+
+    def test_interleave_balances_activities(self):
+        from core import osm
+
+        routes = [
+            osm.OSMRoute(osm_id=i, name=f"H{i}", activity_type="hiking")
+            for i in range(5)
+        ] + [
+            osm.OSMRoute(osm_id=i, name=f"C{i}", activity_type="cycling")
+            for i in range(5)
+        ]
+        picked = osm.interleave_by_activity(routes, limit=4)
+        kinds = [r.activity_type for r in picked]
+        # A 4-route launch set should not be all one activity.
+        self.assertEqual(kinds.count("hiking"), 2)
+        self.assertEqual(kinds.count("cycling"), 2)
+
+
+class ImportOSMCommandTests(TestCase):
+    def _run(self, **kwargs):
+        from core import osm
+
+        elevations = [820.0, 1010.0, 1180.0]  # a real climb → non-zero D+
+        with mock.patch.object(
+            osm, "fetch_overpass", return_value=_overpass_relation()
+        ), mock.patch.object(osm, "fetch_elevations", return_value=elevations):
+            call_command("import_osm_routes", region="andalucia", **kwargs)
+
+    def test_imports_real_route_with_computed_metrics(self):
+        self._run()
+        owner = get_user_model().objects.get(username="openstreetmap")
+        routes = Route.objects.filter(user=owner)
+        self.assertEqual(routes.count(), 1)
+        route = routes.first()
+        self.assertEqual(route.title, "Test Trail")
+        self.assertEqual(route.activity_type, "hiking")
+        self.assertGreater(route.distance_km, 0)
+        self.assertGreater(route.elevation_gain_m, 0)  # elevation enrichment ran
+        self.assertTrue(route.is_public)
+        self.assertTrue(route.thumbnail)
+        self.assertIn("OpenStreetMap", route.description)  # ODbL attribution
+
+    def test_import_is_idempotent(self):
+        self._run()
+        self._run()
+        owner = get_user_model().objects.get(username="openstreetmap")
+        self.assertEqual(Route.objects.filter(user=owner).count(), 1)
+
+    def test_dry_run_writes_nothing(self):
+        self._run(dry_run=True)
+        self.assertFalse(
+            get_user_model().objects.filter(username="openstreetmap").exists()
+        )
+        self.assertEqual(Route.objects.count(), 0)
+
+    def test_no_elevation_flag_skips_lookup(self):
+        from core import osm
+
+        with mock.patch.object(
+            osm, "fetch_overpass", return_value=_overpass_relation()
+        ), mock.patch.object(osm, "fetch_elevations") as elev:
+            call_command("import_osm_routes", region="andalucia", no_elevation=True)
+        elev.assert_not_called()
+        route = Route.objects.get(title="Test Trail")
+        self.assertEqual(route.elevation_gain_m, 0)
+
+    def test_skip_if_populated_avoids_network(self):
+        from core import osm
+
+        self._run()  # first import creates one route
+        with mock.patch.object(osm, "fetch_overpass") as overpass:
+            call_command(
+                "import_osm_routes", region="andalucia", skip_if_populated=1
+            )
+        # Already populated → never touches the network on a cold start.
+        overpass.assert_not_called()

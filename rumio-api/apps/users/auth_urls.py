@@ -21,6 +21,7 @@ from .views import (
     MeView,
     PasswordResetConfirmView,
     PasswordResetRequestView,
+    PushTokenView,
     RegisterView,
     ResendVerificationView,
     SocialLoginView,
@@ -70,6 +71,7 @@ urlpatterns = [
     path("logout/", LogoutView.as_view(), name="auth-logout"),
     path("me/", MeView.as_view(), name="auth-me"),
     path("me/export/", AccountExportView.as_view(), name="auth-me-export"),
+    path("me/push-token/", PushTokenView.as_view(), name="auth-push-token"),
     path("password/", ChangePasswordView.as_view(), name="auth-password"),
     path(
         "password/reset/",

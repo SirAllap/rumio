@@ -14,6 +14,7 @@ const NAV_LINKS = [
   { href: "/explore", label: "Explore" },
   { href: "/heatmap", label: "Heatmap" },
   { href: "/challenges", label: "Challenges" },
+  { href: "/pricing", label: "Premium" },
 ];
 
 export function Navbar() {

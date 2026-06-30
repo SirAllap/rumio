@@ -266,6 +266,13 @@ export const unsaveRoute = (id: number) =>
 export const getSaved = (page = 1) =>
   apiFetch<Paginated<RouteListItem>>(`/api/routes/saved/?page=${page}`, { auth: true });
 
+/** Push this route to the signed-in user's phone(s) to open in the Rumio app. */
+export const sendRouteToPhone = (id: number | string) =>
+  apiFetch<{ sent: number }>(`/api/routes/${id}/send_to_phone/`, {
+    method: "POST",
+    auth: true,
+  });
+
 export const getComments = (id: number | string) =>
   apiFetch<Comment[]>(`/api/routes/${id}/comments/`);
 

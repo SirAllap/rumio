@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 
-from .models import SocialAccount, User
+from .models import DeviceToken, SocialAccount, User
 
 
 @admin.register(User)
@@ -37,3 +37,10 @@ class SocialAccountAdmin(admin.ModelAdmin):
     list_display = ("provider", "uid", "user", "created_at")
     search_fields = ("uid", "user__username", "user__email")
     list_filter = ("provider",)
+
+
+@admin.register(DeviceToken)
+class DeviceTokenAdmin(admin.ModelAdmin):
+    list_display = ("user", "platform", "updated_at")
+    search_fields = ("token", "user__username", "user__email")
+    list_filter = ("platform",)

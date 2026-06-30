@@ -8,6 +8,7 @@ import {
 } from "react";
 
 import * as api from "./api";
+import { registerDeviceForPush, unregisterDeviceForPush } from "./push";
 import type { User } from "./types";
 
 interface AuthContextValue {
@@ -34,6 +35,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const hydrate = useCallback(async () => {
     try {
       setUser(await api.getMe());
+      // Register this device for push so the web's "send to phone" can reach
+      // it. Best-effort and idempotent — never blocks or fails hydration.
+      void registerDeviceForPush();
     } catch (err) {
       // Only treat a genuine auth failure (401/403) as an invalid session and
       // wipe tokens. A transient network/timeout error at launch (common for
@@ -91,7 +95,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // depends on a possibly-hanging network call. api.logout best-effort
     // blacklists the refresh token server-side and clears stored tokens.
     setUser(null);
-    void api.logout();
+    // Drop this device's push token first (needs the still-valid access token),
+    // then blacklist the refresh token and clear local storage.
+    void (async () => {
+      await unregisterDeviceForPush();
+      await api.logout();
+    })();
   }, []);
 
   return (

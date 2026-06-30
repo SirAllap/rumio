@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -206,15 +207,15 @@ export default function SettingsPage() {
           <form onSubmit={savePassword} className="space-y-4">
             <div>
               <Label htmlFor="old">Current password</Label>
-              <Input id="old" name="old" type="password" required autoComplete="current-password" />
+              <PasswordInput id="old" name="old" required autoComplete="current-password" />
             </div>
             <div>
               <Label htmlFor="new">New password</Label>
-              <Input id="new" name="new" type="password" required minLength={8} autoComplete="new-password" />
+              <PasswordInput id="new" name="new" required minLength={8} autoComplete="new-password" />
             </div>
             <div>
               <Label htmlFor="confirm">Confirm new password</Label>
-              <Input id="confirm" name="confirm" type="password" required minLength={8} autoComplete="new-password" />
+              <PasswordInput id="confirm" name="confirm" required minLength={8} autoComplete="new-password" />
             </div>
             {pwMsg && (
               <p className={cn("text-sm", pwMsg.ok ? "text-green-600 dark:text-green-400" : "text-destructive")}>

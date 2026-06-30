@@ -186,6 +186,11 @@ MIN_ROUTE_DISTANCE_M = env.int("MIN_ROUTE_DISTANCE_M", default=100)
 PREMIUM_PROMO_ENABLED = env.bool("PREMIUM_PROMO_ENABLED", default=True)
 PREMIUM_PROMO_MONTHS = env.int("PREMIUM_PROMO_MONTHS", default=6)
 
+# Expo push notifications ("send this route to my phone"). The access token is
+# optional — only needed if the Expo project enforces push security. Leave blank
+# in dev; set EXPO_ACCESS_TOKEN in production if enhanced security is enabled.
+EXPO_ACCESS_TOKEN = env("EXPO_ACCESS_TOKEN", default="")
+
 # Public web base used to build live-tracking share links (Profile → web app).
 TRACKING_SHARE_BASE_URL = env(
     "TRACKING_SHARE_BASE_URL", default="https://rumio-blush.vercel.app"

@@ -24,7 +24,7 @@ from core.social import SocialAuthError, verify_id_token
 
 from .auth_log import client_ip
 from .emails import send_password_reset_email, send_verification_email
-from .models import SocialAccount, grant_signup_promo
+from .models import DeviceToken, SocialAccount, grant_signup_promo
 from .serializers import (
     ChangePasswordSerializer,
     EmailVerifyConfirmSerializer,
@@ -134,6 +134,36 @@ class MeView(generics.RetrieveUpdateDestroyAPIView):
         # Anonymize instead of deleting the row, so the user's routes/comments
         # survive but are de-authored. This also blacklists their tokens.
         anonymize_user(request.user)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class PushTokenView(APIView):
+    """Register / unregister the caller's Expo push token for this device.
+
+    The mobile app POSTs its token after login so the backend can deliver
+    "send to phone" pushes; it DELETEs on logout. POSTing a token already owned
+    by another account reassigns it (the device changed hands).
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        token = (request.data.get("token") or "").strip()
+        if not token:
+            return Response(
+                {"detail": "token is required."}, status=status.HTTP_400_BAD_REQUEST
+            )
+        platform = (request.data.get("platform") or "").strip()[:10]
+        DeviceToken.objects.update_or_create(
+            token=token,
+            defaults={"user": request.user, "platform": platform},
+        )
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    def delete(self, request):
+        token = (request.data.get("token") or "").strip()
+        if token:
+            DeviceToken.objects.filter(user=request.user, token=token).delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

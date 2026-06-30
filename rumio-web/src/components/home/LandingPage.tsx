@@ -3,11 +3,15 @@
 import Link from "next/link";
 import {
   Bike,
+  CloudDownload,
   Footprints,
   Map,
   MountainSnow,
+  Navigation,
   PersonStanding,
+  Radio,
   Share2,
+  Smartphone,
   Timer,
   TrendingUp,
   Trophy,
@@ -16,6 +20,13 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  APP_STORE_URL,
+  PLAY_STORE_URL,
+  PREMIUM_FEATURES,
+  TRIAL_LABEL,
+  TRIAL_MONTHS,
+} from "@/lib/premium";
 
 interface Props {
   totalRoutes: number;
@@ -29,6 +40,7 @@ export function LandingPage({ totalRoutes }: Props) {
       <FeaturesGrid />
       <HowItWorks />
       <ActivityShowcase />
+      <PremiumSection />
       <FinalCTA />
     </div>
   );
@@ -70,8 +82,9 @@ function HeroSection() {
           <span className="opacity-90">mapped and free.</span>
         </h1>
         <p className="mx-auto mt-6 max-w-xl text-balance text-lg text-primary-foreground/80 sm:text-xl">
-          Discover, plan and share hiking, cycling and trail running routes.
-          Auto-computed metrics, live weather, community reviews — no paywalls, ever.
+          Discover, plan and share hiking, cycling and trail running routes —
+          free in your browser. Then take navigation, offline maps and live
+          tracking with you on the Rumio mobile app.
         </p>
         <div className="mt-8 flex flex-wrap justify-center gap-4">
           <Link href="/register">
@@ -86,7 +99,7 @@ function HeroSection() {
             <Button
               size="lg"
               variant="outline"
-              className="border-white/60 px-8 text-white hover:bg-white/10"
+              className="border-white/60 bg-transparent px-8 text-white hover:bg-white/10 hover:text-white"
             >
               Explore routes
             </Button>
@@ -107,7 +120,7 @@ function StatsBar({ totalRoutes }: { totalRoutes: number }) {
       label: "Routes shared",
     },
     { value: "5", label: "Activity types" },
-    { value: "100%", label: "Free — always" },
+    { value: `${TRIAL_MONTHS} mo`, label: "Premium free to try" },
   ];
 
   return (
@@ -208,7 +221,7 @@ function HowItWorks() {
           Get out there in three steps
         </h2>
         <p className="mx-auto mb-12 max-w-xl text-center text-muted-foreground">
-          Rumio is built to get you moving, not to lock you into a subscription.
+          Plan it free on the web, then take it with you on the Rumio mobile app.
         </p>
         <ol className="grid gap-10 sm:grid-cols-3">
           {STEPS.map(({ number, icon: Icon, title, body }) => (
@@ -262,6 +275,70 @@ function ActivityShowcase() {
   );
 }
 
+const PREMIUM_ICONS = [Navigation, CloudDownload, Radio];
+
+function PremiumSection() {
+  return (
+    <section className="border-y bg-muted/30 py-16">
+      <div className="container">
+        <div className="mx-auto max-w-2xl text-center">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-sm font-semibold text-primary">
+            <Smartphone className="h-4 w-4" /> Rumio Premium
+          </span>
+          <h2 className="mt-4 text-3xl font-bold tracking-tight sm:text-4xl">
+            Plan on the web, go further on mobile
+          </h2>
+          <p className="mx-auto mt-3 max-w-xl text-muted-foreground">
+            The web is your free planner and searcher. When you hit the trail,
+            the Rumio mobile app unlocks Premium — and it&apos;s {TRIAL_LABEL} to
+            try.
+          </p>
+        </div>
+
+        <div className="mx-auto mt-10 grid max-w-4xl gap-6 sm:grid-cols-3">
+          {PREMIUM_FEATURES.map((feature, i) => {
+            const Icon = PREMIUM_ICONS[i] ?? Smartphone;
+            return (
+              <Card key={feature.title} className="flex flex-col">
+                <CardHeader>
+                  <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-lg bg-primary/10">
+                    <Icon className="h-6 w-6 text-primary" />
+                  </div>
+                  <CardTitle className="text-base">{feature.title}</CardTitle>
+                </CardHeader>
+                <CardContent className="flex-1">
+                  <p className="text-sm text-muted-foreground">{feature.body}</p>
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+
+        <div className="mt-10 flex flex-col items-center gap-4">
+          <div className="flex flex-wrap justify-center gap-3">
+            <a href={APP_STORE_URL} target="_blank" rel="noopener noreferrer">
+              <Button size="lg" className="px-6">
+                <Smartphone className="h-4 w-4" /> Download for iOS
+              </Button>
+            </a>
+            <a href={PLAY_STORE_URL} target="_blank" rel="noopener noreferrer">
+              <Button size="lg" variant="outline" className="px-6">
+                <Smartphone className="h-4 w-4" /> Download for Android
+              </Button>
+            </a>
+          </div>
+          <Link
+            href="/pricing"
+            className="text-sm font-medium text-primary hover:underline"
+          >
+            See everything in Premium — {TRIAL_MONTHS} months free →
+          </Link>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function FinalCTA() {
   return (
     <section className="bg-primary text-primary-foreground">
@@ -270,8 +347,8 @@ function FinalCTA() {
           Ready to explore?
         </h2>
         <p className="mx-auto mb-8 max-w-md text-primary-foreground/80">
-          Join thousands of outdoor enthusiasts already on Rumio. Discover routes,
-          share adventures and track your progress — completely free, no card required.
+          Join thousands of outdoor enthusiasts already on Rumio. Plan and
+          explore free in your browser, then go further with Premium on mobile.
         </p>
         <div className="flex flex-wrap justify-center gap-4">
           <Link href="/register">
@@ -286,7 +363,7 @@ function FinalCTA() {
             <Button
               size="lg"
               variant="outline"
-              className="border-white/60 px-10 text-white hover:bg-white/10"
+              className="border-white/60 bg-transparent px-10 text-white hover:bg-white/10 hover:text-white"
             >
               Browse routes
             </Button>

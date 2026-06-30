@@ -52,6 +52,30 @@ def grant_signup_promo(user: "User") -> None:
     user.save(update_fields=["premium_until"])
 
 
+class DeviceToken(models.Model):
+    """An Expo push token for one of a user's devices.
+
+    Powers "send this route to my phone" from the web: the mobile app registers
+    its push token here on login, and the backend pushes to it via Expo. A user
+    may have several (phone + tablet). ``token`` is unique, so re-registering an
+    existing token just reassigns it to the current user (e.g. after a device is
+    handed to someone else) instead of duplicating.
+    """
+
+    PLATFORMS = [("ios", "iOS"), ("android", "Android"), ("web", "Web")]
+
+    user = models.ForeignKey(
+        "users.User", related_name="device_tokens", on_delete=models.CASCADE
+    )
+    token = models.CharField(max_length=255, unique=True)
+    platform = models.CharField(max_length=10, choices=PLATFORMS, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"{self.user.username}:{self.platform or 'device'}"
+
+
 class SocialAccount(models.Model):
     """Links a Rumio user to a verified third-party identity (Google/Apple).
 

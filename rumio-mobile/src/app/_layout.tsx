@@ -5,8 +5,12 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { AuthProvider } from "@/lib/auth";
+import { usePushNavigation } from "@/lib/push";
 
 export default function RootLayout() {
+  // Open the route carried by a tapped push (both warm and cold start).
+  usePushNavigation();
+
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>

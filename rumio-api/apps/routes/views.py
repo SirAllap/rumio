@@ -31,6 +31,7 @@ from apps.social.serializers import (
 )
 from core.gpx import build_gpx_track
 from core.kml import build_kml
+from core.push import send_push
 
 from .models import Route
 from .permissions import IsOwnerOrReadOnly
@@ -272,6 +273,42 @@ class RouteViewSet(viewsets.ModelViewSet):
             return Response(status=status.HTTP_201_CREATED)
         Like.objects.filter(user=request.user, route=route).delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(detail=True, methods=["post"], permission_classes=[IsAuthenticated])
+    def send_to_phone(self, request, pk=None):
+        """Push this route to the caller's phone(s) so they can open it in the app.
+
+        Free convenience feature (not premium-gated). Returns 409 when no device
+        is linked yet, 502 if the push service couldn't deliver to any device.
+        """
+        route = self.get_object()
+        tokens = list(request.user.device_tokens.values_list("token", flat=True))
+        if not tokens:
+            return Response(
+                {
+                    "detail": "No phone linked yet. Open the Rumio app on your "
+                    "phone (signed in to this account) to link it."
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+        result = send_push(
+            tokens,
+            title=route.title,
+            body="Open in Rumio to view and navigate this route.",
+            data={"type": "route", "route_id": route.id},
+        )
+        # Drop tokens the push service reports as dead so they don't pile up.
+        if result["invalid"]:
+            request.user.device_tokens.filter(token__in=result["invalid"]).delete()
+        if result["accepted"] == 0:
+            return Response(
+                {
+                    "detail": "Couldn't reach your phone. Make sure the Rumio "
+                    "app is installed and notifications are enabled."
+                },
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+        return Response({"sent": result["accepted"]}, status=status.HTTP_200_OK)
 
     @action(detail=True, methods=["post", "delete"], permission_classes=[IsAuthenticated])
     def save(self, request, pk=None):

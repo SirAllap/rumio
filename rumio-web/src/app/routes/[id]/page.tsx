@@ -1,6 +1,5 @@
 import { cache, Suspense } from "react";
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronRight, Download, FileDown } from "lucide-react";
@@ -10,6 +9,7 @@ import { ActivityIcon } from "@/components/route/ActivityIcon";
 import { AddPhoto } from "@/components/route/AddPhoto";
 import { ElevationChart } from "@/components/route/ElevationChartLazy";
 import { RouteOwnerActions } from "@/components/route/RouteOwnerActions";
+import { RoutePhotoGrid } from "@/components/route/RoutePhotoGrid";
 import { RouteStats } from "@/components/route/RouteStats";
 import { TripWeatherPlanner } from "@/components/route/TripWeatherPlanner";
 import { WeatherWidget } from "@/components/route/WeatherWidget";
@@ -269,22 +269,7 @@ export default async function RoutePage(
               <AddPhoto routeId={route.id} />
             </div>
             {route.photos.length > 0 ? (
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                {route.photos.map((p, i) => (
-                  <div
-                    key={p.id}
-                    className="relative aspect-square w-full overflow-hidden rounded-xl"
-                  >
-                    <Image
-                      src={p.photo}
-                      alt={`${route.title} — photo ${i + 1} of ${route.photos.length}`}
-                      fill
-                      sizes="(max-width: 640px) 50vw, 33vw"
-                      className="object-cover"
-                    />
-                  </div>
-                ))}
-              </div>
+              <RoutePhotoGrid photos={route.photos} routeTitle={route.title} />
             ) : (
               <p className="text-sm text-muted-foreground">No photos yet.</p>
             )}

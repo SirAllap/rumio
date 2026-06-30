@@ -1,9 +1,10 @@
 name: CI
 
+# Temporarily manual-only: GitHub Actions minutes are exhausted, so auto-runs
+# on push/PR just fail. Re-enable by restoring the push/pull_request triggers
+# below once minutes are available.
 on:
-  push:
-    branches: [main, master]
-  pull_request:
+  workflow_dispatch:
 
 # Least-privilege token: CI only needs to read the repo.
 permissions:

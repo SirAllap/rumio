@@ -15,13 +15,14 @@ if [ "${SEED_DEMO:-false}" = "true" ]; then
   python manage.py seed_demo || echo "seed_demo skipped"
 fi
 
-# Optionally import real public routes from OpenStreetMap (ODbL) so the app
-# launches with genuine content — not just synthetic demo data. Runs in the
-# BACKGROUND so a slow Overpass/elevation fetch never delays gunicorn or the
-# health check, and best-effort so it can't fail the deploy. --skip-if-populated
-# makes it a cheap no-op (no network) on later cold starts once seeded. Opt in
-# with IMPORT_OSM=true (see render.yaml); tune region/limit via env vars.
-if [ "${IMPORT_OSM:-false}" = "true" ]; then
+# Import real public routes from OpenStreetMap (ODbL) so the app launches with
+# genuine content — not just synthetic demo data. Runs in the BACKGROUND so a
+# slow Overpass/elevation fetch never delays gunicorn or the health check, and
+# best-effort so it can't fail the deploy. --skip-if-populated makes it a cheap
+# no-op (no network) on later cold starts once seeded. ON BY DEFAULT so it
+# doesn't depend on a Render Blueprint env-var sync to take effect; set
+# IMPORT_OSM=false to disable. Tune region/limit via env vars.
+if [ "${IMPORT_OSM:-true}" = "true" ]; then
   ( python manage.py import_osm_routes \
       --region "${IMPORT_OSM_REGION:-andalucia}" \
       --limit "${IMPORT_OSM_LIMIT:-60}" \

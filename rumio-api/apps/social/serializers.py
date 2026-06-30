@@ -158,7 +158,12 @@ class CollectionDetailSerializer(CollectionSerializer):
         # Imported here to avoid a circular import with apps.routes.
         from apps.routes.serializers import RouteListSerializer
 
-        routes = [item.route for item in obj.items.select_related("route__user")]
+        # Exclude moderator-hidden routes from the collection view.
+        routes = [
+            item.route
+            for item in obj.items.select_related("route__user")
+            if not item.route.is_hidden
+        ]
         return RouteListSerializer(routes, many=True, context=self.context).data
 
 

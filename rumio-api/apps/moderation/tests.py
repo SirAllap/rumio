@@ -230,3 +230,57 @@ class MeFlagsTests(APITestCase):
         # Another user's public profile must NOT leak moderator status.
         prof = self.client.get(f"/api/users/{other.username}/")
         self.assertFalse(prof.data.get("can_moderate", False))
+
+
+class HiddenContentExclusionTests(APITestCase):
+    """A hidden route must not leak through profile, completed, or collection views."""
+
+    def setUp(self):
+        self.owner = User.objects.create_user(username="walt", email="w@x.com", password="x")
+        self.mod = User.objects.create_user(
+            username="mod3", email="m3@x.com", password="x", is_moderator=True
+        )
+        self.route = _make_route(self.owner, "Hidden Trail")
+        self.route.hide(by=self.mod, reason="bad")
+
+    def test_absent_from_profile_routes(self):
+        resp = self.client.get(f"/api/users/{self.owner.username}/routes/")
+        self.assertEqual(resp.status_code, 200)
+        titles = [r["title"] for r in resp.data["results"]]
+        self.assertNotIn("Hidden Trail", titles)
+
+    def test_absent_from_completed(self):
+        from apps.social.models import Completion
+
+        Completion.objects.create(user=self.owner, route=self.route)
+        resp = self.client.get(f"/api/users/{self.owner.username}/completed/")
+        self.assertEqual(resp.status_code, 200)
+        titles = [r["title"] for r in resp.data["results"]]
+        self.assertNotIn("Hidden Trail", titles)
+
+    def test_absent_from_collection(self):
+        from apps.social.models import Collection, CollectionItem
+
+        col = Collection.objects.create(owner=self.owner, name="Faves", is_public=True)
+        CollectionItem.objects.create(collection=col, route=self.route)
+        resp = self.client.get(f"/api/collections/{col.id}/")
+        self.assertEqual(resp.status_code, 200)
+        titles = [r["title"] for r in resp.data["routes"]]
+        self.assertNotIn("Hidden Trail", titles)
+
+    def test_does_not_count_toward_challenge(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from apps.challenges.models import Challenge
+        from apps.challenges.services import qualifying_routes_count
+
+        ch = Challenge.objects.create(
+            title="C",
+            activity_type="",
+            target_count=1,
+            start_date=timezone.localdate() - timedelta(days=1),
+            end_date=timezone.localdate() + timedelta(days=1),
+        )
+        self.assertEqual(qualifying_routes_count(ch, self.owner), 0)

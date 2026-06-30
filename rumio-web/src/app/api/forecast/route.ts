@@ -47,7 +47,16 @@ export async function GET(request: Request): Promise<NextResponse> {
       return NextResponse.json({ error: "Upstream error" }, { status: 502 });
     }
     const data = await upstream.json();
-    return NextResponse.json(data);
+    // Let the CDN/browser cache the response (public weather data, no PII), so
+    // repeated planner tweaks for the same trip don't even re-invoke this
+    // function. Mirrors the 30-min upstream revalidate; serve-stale while it
+    // refreshes in the background.
+    return NextResponse.json(data, {
+      headers: {
+        "Cache-Control":
+          "public, max-age=900, s-maxage=1800, stale-while-revalidate=600",
+      },
+    });
   } catch {
     return NextResponse.json({ error: "Fetch failed" }, { status: 502 });
   }

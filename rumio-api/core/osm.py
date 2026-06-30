@@ -77,6 +77,19 @@ class OSMRoute:
     description: str = ""  # the OSM `description` tag, when present
 
 
+@dataclass
+class OSMRouteMeta:
+    """A route relation's id + activity, from the cheap metadata query.
+
+    No geometry — just enough to balance and select which relations to then
+    fetch geometry for.
+    """
+
+    osm_id: int
+    name: str
+    activity_type: str
+
+
 def build_overpass_query(
     bbox: tuple[float, float, float, float],
     route_values=None,
@@ -85,8 +98,13 @@ def build_overpass_query(
     """Build an Overpass QL query for route relations inside ``bbox``.
 
     ``bbox`` is (west, south, east, north) — Rumio's ordering. Overpass expects
-    (south, west, north, east), which we convert here. ``out geom`` makes each
-    member way's geometry available inline, so a single request is enough.
+    (south, west, north, east), which we convert here.
+
+    This is the *metadata* query: ``out tags`` returns each relation's id and
+    tags but NOT its geometry. Pulling full geometry for every relation in a
+    whole region at once can be hundreds of MB and OOMs a small instance —
+    instead we select a balanced subset from this cheap response and fetch
+    geometry only for those (see :func:`build_overpass_geom_query`).
     """
     west, south, east, north = bbox
     bbox_clause = f"({south},{west},{north},{east})"
@@ -95,6 +113,20 @@ def build_overpass_query(
     return (
         f"[out:json][timeout:{timeout}];\n"
         f'relation["type"="route"]["route"~"^({regex})$"]{bbox_clause};\n'
+        "out tags;"
+    )
+
+
+def build_overpass_geom_query(relation_ids, timeout: int = 180) -> str:
+    """Query full geometry for specific relation ids (the second phase).
+
+    ``out geom`` inlines each member way's geometry. Only the selected handful
+    of relations are fetched, so the response stays small.
+    """
+    ids = ",".join(str(i) for i in relation_ids)
+    return (
+        f"[out:json][timeout:{timeout}];\n"
+        f"relation(id:{ids});\n"
         "out geom;"
     )
 
@@ -264,7 +296,30 @@ def relations_from_overpass(data: dict) -> list[OSMRoute]:
     return routes
 
 
-def interleave_by_activity(routes: list[OSMRoute], limit: int) -> list[OSMRoute]:
+def relations_meta_from_overpass(data: dict) -> list[OSMRouteMeta]:
+    """Parse the cheap ``out tags`` response into :class:`OSMRouteMeta`.
+
+    Pure function (no network). Relations without a name or a recognised
+    ``route`` value are skipped.
+    """
+    metas: list[OSMRouteMeta] = []
+    for element in data.get("elements", []):
+        if element.get("type") != "relation":
+            continue
+        osm_tags = element.get("tags", {})
+        name = (osm_tags.get("name") or "").strip()
+        activity = ACTIVITY_BY_OSM_ROUTE.get(osm_tags.get("route", ""))
+        if not name or not activity:
+            continue
+        metas.append(
+            OSMRouteMeta(
+                osm_id=element.get("id", 0), name=name, activity_type=activity
+            )
+        )
+    return metas
+
+
+def interleave_by_activity(routes, limit: int):
     """Pick up to ``limit`` routes with a balanced spread across activities.
 
     Taking the first N relations Overpass returns tends to be all one activity,

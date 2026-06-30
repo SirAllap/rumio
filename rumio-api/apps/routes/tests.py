@@ -805,6 +805,39 @@ class OSMParsingTests(SimpleTestCase):
         query = osm.build_overpass_query((-3.0, 37.0, -2.0, 38.0))
         self.assertIn("(37.0,-3.0,38.0,-2.0)", query)
         self.assertIn('"route"~"^(', query)
+        # Phase 1 must be metadata-only (no geometry) to stay memory-cheap.
+        self.assertIn("out tags;", query)
+        self.assertNotIn("out geom;", query)
+
+    def test_geom_query_targets_selected_ids(self):
+        from core import osm
+
+        query = osm.build_overpass_geom_query([42, 7])
+        self.assertIn("relation(id:42,7);", query)
+        self.assertIn("out geom;", query)
+
+    def test_relations_meta_parses_without_geometry(self):
+        from core import osm
+
+        # An `out tags` response carries tags but no members/geometry.
+        data = {
+            "elements": [
+                {  # OSM route=bicycle maps to Rumio activity "cycling"
+                    "type": "relation",
+                    "id": 99,
+                    "tags": {"type": "route", "route": "bicycle", "name": "Ride"},
+                },
+                {  # skipped: unknown route value
+                    "type": "relation",
+                    "id": 100,
+                    "tags": {"type": "route", "route": "ferry", "name": "Boat"},
+                },
+            ]
+        }
+        metas = osm.relations_meta_from_overpass(data)
+        self.assertEqual(len(metas), 1)
+        self.assertEqual(metas[0].osm_id, 99)
+        self.assertEqual(metas[0].activity_type, "cycling")
 
     def test_relations_stitches_ways_in_order(self):
         from core import osm

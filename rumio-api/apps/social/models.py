@@ -5,6 +5,7 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils import timezone
 
+from apps.moderation.mixins import Moderatable
 from apps.routes.models import Route
 
 
@@ -21,7 +22,7 @@ class Like(models.Model):
         unique_together = ("user", "route")
 
 
-class Comment(models.Model):
+class Comment(Moderatable):
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="comments"
     )
@@ -209,7 +210,7 @@ class Completion(models.Model):
         indexes = [models.Index(fields=["user", "route"])]
 
 
-class CompletionPhoto(models.Model):
+class CompletionPhoto(Moderatable):
     """A photo attached to a completion — turns a logbook entry into a trip report."""
 
     completion = models.ForeignKey(

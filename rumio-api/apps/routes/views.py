@@ -90,6 +90,8 @@ class RouteViewSet(viewsets.ModelViewSet):
             qs = base.filter(is_public=True)
         # Hide routes from users in a mutual-block relationship with the viewer.
         qs = qs.exclude(user_id__in=blocked_user_ids(user))
+        # Exclude moderator-hidden routes from every public listing and detail.
+        qs = qs.filter(is_hidden=False)
         return self._apply_filters(qs)
 
     def _apply_filters(self, qs):
@@ -344,7 +346,13 @@ class RouteViewSet(viewsets.ModelViewSet):
             Completion.objects.filter(user=request.user, route=route).delete()
             return Response(status=status.HTTP_204_NO_CONTENT)
 
-        qs = route.completions.select_related("user").prefetch_related("photos")[:50]
+        from django.db.models import Prefetch
+
+        from apps.social.models import CompletionPhoto
+
+        qs = route.completions.select_related("user").prefetch_related(
+            Prefetch("photos", queryset=CompletionPhoto.objects.filter(is_hidden=False))
+        )[:50]
         serializer = CompletionSerializer(qs, many=True, context=ctx)
         return Response(serializer.data)
 
@@ -357,6 +365,7 @@ class RouteViewSet(viewsets.ModelViewSet):
         qs = (
             Route.objects.filter(saves__user=request.user)
             .filter(Q(is_public=True) | Q(user=request.user))
+            .filter(is_hidden=False)
             .select_related("user")
             .annotate(likes_total=Count("likes", distinct=True))
             .order_by("-saves__created_at")
@@ -389,6 +398,7 @@ class RouteViewSet(viewsets.ModelViewSet):
         # (not paginated) to preserve the response shape web/mobile clients rely on.
         qs = (
             route.comments.select_related("user")
+            .filter(is_hidden=False)
             .exclude(user_id__in=blocked_user_ids(request.user))[:500]
         )
         serializer = CommentSerializer(qs, many=True, context=ctx)
@@ -460,7 +470,7 @@ class RouteViewSet(viewsets.ModelViewSet):
             return Response(serializer.data, status=status.HTTP_201_CREATED)
         # select_related fixes the N+1 on photo uploaders; cap to bound the
         # response. Bare array (not paginated) to keep the client contract.
-        qs = route.photos.select_related("user")[:200]
+        qs = route.photos.select_related("user").filter(is_hidden=False)[:200]
         serializer = RoutePhotoSerializer(qs, many=True, context=ctx)
         return Response(serializer.data)
 
@@ -507,7 +517,7 @@ class RouteViewSet(viewsets.ModelViewSet):
         # arbitrary row cap. Weight = sum over the cell of (1 + like count) =
         # route count + total likes.
         rows = (
-            Route.objects.filter(is_public=True, start_point__isnull=False)
+            Route.objects.filter(is_public=True, is_hidden=False, start_point__isnull=False)
             .annotate(
                 cell_lat=_SnappedCoord(F("start_point"), "ST_Y", 3),
                 cell_lng=_SnappedCoord(F("start_point"), "ST_X", 3),
@@ -534,7 +544,7 @@ class RouteViewSet(viewsets.ModelViewSet):
         # Cast start_point to geography so distance and the radius are measured
         # in metres, not the geometry column's native degrees (SRID 4326).
         qs = (
-            Route.objects.filter(is_public=True)
+            Route.objects.filter(is_public=True, is_hidden=False)
             .exclude(pk=route.pk)
             .annotate(
                 start_geog=Cast(
@@ -557,7 +567,7 @@ class RouteViewSet(viewsets.ModelViewSet):
         """The most popular public routes — recent likes weighted, then all-time."""
         since = timezone.now() - timedelta(days=30)
         qs = (
-            Route.objects.filter(is_public=True)
+            Route.objects.filter(is_public=True, is_hidden=False)
             .select_related("user")
             .annotate(
                 likes_total=Count("likes", distinct=True),
@@ -583,7 +593,7 @@ class RouteViewSet(viewsets.ModelViewSet):
             "following_id", flat=True
         )
         qs = (
-            Route.objects.filter(is_public=True, user_id__in=following_ids)
+            Route.objects.filter(is_public=True, is_hidden=False, user_id__in=following_ids)
             .exclude(user_id__in=blocked_user_ids(request.user))
             .select_related("user")
             .annotate(likes_total=Count("likes", distinct=True))

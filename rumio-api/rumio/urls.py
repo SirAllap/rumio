@@ -20,6 +20,7 @@ urlpatterns = [
     path("api/", include("apps.social.urls")),
     path("api/challenges/", include("apps.challenges.urls")),
     path("api/tracking/", include("apps.tracking.urls")),
+    path("api/moderation/", include("apps.moderation.urls")),
 ]
 
 # OpenAPI schema + Swagger UI — only mounted when explicitly enabled (off in

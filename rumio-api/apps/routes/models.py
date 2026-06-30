@@ -4,6 +4,7 @@ from django.contrib.postgres.fields import ArrayField
 from django.contrib.postgres.indexes import GinIndex
 from django.db import models
 
+from apps.moderation.mixins import Moderatable
 from core.difficulty import DIFFICULTY_CHOICES
 
 
@@ -42,7 +43,7 @@ ROUTE_TAGS = {
 }
 
 
-class Route(models.Model):
+class Route(Moderatable):
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
@@ -115,7 +116,7 @@ class Waypoint(models.Model):
         return self.name
 
 
-class RoutePhoto(models.Model):
+class RoutePhoto(Moderatable):
     route = models.ForeignKey(
         Route, on_delete=models.CASCADE, related_name="photos"
     )

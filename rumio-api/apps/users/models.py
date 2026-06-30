@@ -24,7 +24,17 @@ class User(AbstractUser):
     # Time-limited premium, e.g. the launch promo (free for new users). Premium
     # is "active" while this is in the future — see ``has_premium``.
     premium_until = models.DateTimeField(null=True, blank=True, default=None)
+    # Content moderator: can act on reports and take content down via the
+    # moderation API, WITHOUT Django-admin/DB access (that's is_staff/superuser).
+    # Least privilege — irreversible actions (purge, user suspension) stay
+    # superuser-only. See core.permissions.IsModerator.
+    is_moderator = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    @property
+    def can_moderate(self) -> bool:
+        """Effective moderation privilege: superuser, Django staff, or moderator."""
+        return bool(self.is_superuser or self.is_staff or self.is_moderator)
 
     @property
     def has_premium(self) -> bool:

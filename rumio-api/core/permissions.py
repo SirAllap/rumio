@@ -19,3 +19,30 @@ class IsPremium(BasePermission):
             # Effective premium: permanent grant OR an active time-limited promo.
             and getattr(user, "has_premium", False)
         )
+
+
+class IsModerator(BasePermission):
+    """Allow only content moderators (moderator flag, Django staff, or superuser).
+
+    Gates the moderation API so a non-moderator calling it directly gets 403.
+    Reversible content actions (hide/restore/resolve) are allowed here; the
+    irreversible ones (purge, user suspension) require IsSuperuser on top.
+    """
+
+    message = "Moderator access is required."
+
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(
+            user and user.is_authenticated and getattr(user, "can_moderate", False)
+        )
+
+
+class IsSuperuser(BasePermission):
+    """Allow only superusers — for irreversible moderation (purge, suspension)."""
+
+    message = "Superuser access is required for this action."
+
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(user and user.is_authenticated and user.is_superuser)

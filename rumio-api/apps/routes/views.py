@@ -479,10 +479,27 @@ class RouteViewSet(viewsets.ModelViewSet):
         throttle_classes=when_enabled(PhotoRateThrottle),
     )
     def photos(self, request, pk=None):
-        """List route photos, or add one (any authenticated user)."""
+        """List route photos, or add one (route owner or a completer)."""
         route = self.get_object()
         ctx = self.get_serializer_context()
         if request.method == "POST":
+            # Restrict uploads to the route owner or people who've logged a
+            # completion — ties photo contributions to those who've actually done
+            # the trail, cutting drive-by malicious-image abuse. Moderators can
+            # still remove any photo (apps.moderation), and the route owner is
+            # always allowed.
+            is_owner = route.user_id == request.user.id
+            has_completed = Completion.objects.filter(
+                route=route, user=request.user
+            ).exists()
+            if not (is_owner or has_completed):
+                return Response(
+                    {
+                        "detail": "Only the route owner or someone who has completed "
+                        "this route can add photos."
+                    },
+                    status=status.HTTP_403_FORBIDDEN,
+                )
             serializer = RoutePhotoSerializer(data=request.data, context=ctx)
             serializer.is_valid(raise_exception=True)
             serializer.save(user=request.user, route=route)

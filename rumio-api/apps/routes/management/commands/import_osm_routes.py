@@ -1,0 +1,224 @@
+"""Import real outdoor routes from OpenStreetMap so the app launches with data.
+
+OSM route relations are free to reuse under the ODbL (with attribution), unlike
+the consumer route apps whose terms forbid it. This command fetches relations
+for a region, stitches their geometry into tracks, optionally enriches elevation
+from Open-Meteo, then runs each track through Rumio's existing GPX/metrics
+pipeline so distance, elevation gain, difficulty, route type and the thumbnail
+are computed exactly as they are for a user upload.
+
+Imported routes are owned by a dedicated "OpenStreetMap" account and carry an
+attribution line, so the credit ODbL requires is visible on every route card.
+
+    # By a named region preset
+    python manage.py import_osm_routes --region andalucia --limit 40
+
+    # By an explicit bounding box (west,south,east,north — Rumio's ordering)
+    python manage.py import_osm_routes --bbox -5.9,37.3,-5.8,37.4
+
+    # Preview without writing, or skip the elevation lookup
+    python manage.py import_osm_routes --region madrid --dry-run
+    python manage.py import_osm_routes --region spain --no-elevation
+
+Idempotent: a route with the same owner and title is skipped, so re-running
+tops up new routes without duplicating existing ones.
+"""
+from __future__ import annotations
+
+from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management.base import BaseCommand, CommandError
+from django.db import transaction
+
+from apps.routes.models import Route
+from apps.routes.serializers import attach_track_thumbnail
+from core import osm
+from core.difficulty import calculate_difficulty
+from core.geo import classify_route_type
+from core.gpx import GPXParseError, build_gpx_track, parse_gpx
+
+User = get_user_model()
+
+IMPORT_USERNAME = "openstreetmap"
+IMPORT_DISPLAY_NAME = "OpenStreetMap"
+IMPORT_EMAIL = "osm-import@rumio.app"
+
+
+class Command(BaseCommand):
+    help = "Import real public routes from OpenStreetMap (ODbL) for a region."
+
+    def add_arguments(self, parser):
+        target = parser.add_mutually_exclusive_group(required=True)
+        target.add_argument(
+            "--region",
+            choices=sorted(osm.REGION_BBOXES),
+            help="A named bounding-box preset.",
+        )
+        target.add_argument(
+            "--bbox",
+            help="Explicit bounding box 'west,south,east,north' (lng,lat order).",
+        )
+        parser.add_argument(
+            "--limit",
+            type=int,
+            default=25,
+            help="Maximum number of routes to import (default: 25).",
+        )
+        parser.add_argument(
+            "--activities",
+            help="Comma-separated OSM route values to include "
+            f"(default: all of {', '.join(osm.ACTIVITY_BY_OSM_ROUTE)}).",
+        )
+        parser.add_argument(
+            "--no-elevation",
+            action="store_true",
+            help="Skip the Open-Meteo elevation lookup (faster; flatter metrics).",
+        )
+        parser.add_argument(
+            "--overpass-endpoint",
+            default=osm.OVERPASS_DEFAULT_ENDPOINT,
+            help="Override the Overpass API endpoint.",
+        )
+        parser.add_argument(
+            "--dry-run",
+            action="store_true",
+            help="Fetch and report what would be imported without writing.",
+        )
+
+    def handle(self, *args, **options):
+        bbox = self._resolve_bbox(options)
+        route_values = self._resolve_activities(options.get("activities"))
+
+        query = osm.build_overpass_query(bbox, route_values=route_values)
+        self.stdout.write("Querying Overpass for route relations…")
+        try:
+            data = osm.fetch_overpass(query, endpoint=options["overpass_endpoint"])
+            candidates = osm.relations_from_overpass(data)
+        except osm.OSMError as exc:
+            raise CommandError(str(exc)) from exc
+
+        if not candidates:
+            self.stdout.write(self.style.WARNING("No route relations found."))
+            return
+
+        candidates = candidates[: options["limit"]]
+        self.stdout.write(
+            f"Found {len(candidates)} candidate route(s) to import."
+        )
+
+        if options["dry_run"]:
+            for route in candidates:
+                self.stdout.write(
+                    f"  • [{route.activity_type}] {route.name} "
+                    f"({len(route.coords)} pts)"
+                )
+            self.stdout.write(self.style.SUCCESS("Dry run — nothing written."))
+            return
+
+        owner = self._get_import_user()
+        created, skipped, failed = 0, 0, 0
+        for route in candidates:
+            if Route.objects.filter(user=owner, title=route.name).exists():
+                skipped += 1
+                continue
+            try:
+                with transaction.atomic():
+                    self._import_one(owner, route, options["no_elevation"])
+                created += 1
+                self.stdout.write(f"  ✓ {route.name}")
+            except (GPXParseError, ValueError) as exc:
+                failed += 1
+                self.stdout.write(
+                    self.style.WARNING(f"  ✗ {route.name}: {exc}")
+                )
+
+        self.stdout.write(
+            self.style.SUCCESS(
+                f"Done: {created} imported, {skipped} skipped (already present), "
+                f"{failed} failed."
+            )
+        )
+
+    # -- helpers -----------------------------------------------------------
+
+    def _resolve_bbox(self, options):
+        if options.get("region"):
+            return osm.REGION_BBOXES[options["region"]]
+        try:
+            west, south, east, north = (float(v) for v in options["bbox"].split(","))
+        except ValueError as exc:
+            raise CommandError(
+                "--bbox must be four numbers 'west,south,east,north'."
+            ) from exc
+        if west >= east or south >= north:
+            raise CommandError("--bbox must have west<east and south<north.")
+        return (west, south, east, north)
+
+    def _resolve_activities(self, raw):
+        if not raw:
+            return None
+        values = [v.strip() for v in raw.split(",") if v.strip()]
+        unknown = [v for v in values if v not in osm.ACTIVITY_BY_OSM_ROUTE]
+        if unknown:
+            raise CommandError(
+                f"Unknown activities: {', '.join(unknown)}. "
+                f"Choose from {', '.join(osm.ACTIVITY_BY_OSM_ROUTE)}."
+            )
+        return values
+
+    def _get_import_user(self):
+        user, created = User.objects.get_or_create(
+            username=IMPORT_USERNAME,
+            defaults={"name": IMPORT_DISPLAY_NAME, "email": IMPORT_EMAIL},
+        )
+        if created:
+            user.set_unusable_password()
+            user.save()
+        return user
+
+    def _import_one(self, owner, osm_route, no_elevation):
+        coords = osm_route.coords
+        elevations = None
+        if not no_elevation:
+            try:
+                elevations = osm.fetch_elevations(coords)
+            except osm.OSMError as exc:
+                # Elevation is best-effort; metrics still work without it.
+                self.stdout.write(
+                    self.style.WARNING(
+                        f"    (no elevation for {osm_route.name}: {exc})"
+                    )
+                )
+
+        gpx = build_gpx_track(osm_route.name, coords, elevations=elevations)
+        parsed = parse_gpx(gpx)
+        description = (
+            f"A {osm_route.activity_type.replace('_', ' ')} route in "
+            f"{osm_route.name}.\n\n{osm.ATTRIBUTION}"
+        )
+        route = Route.objects.create(
+            user=owner,
+            title=osm_route.name,
+            description=description,
+            activity_type=osm_route.activity_type,
+            difficulty=calculate_difficulty(
+                parsed.elevation_gain_m, parsed.distance_km
+            ),
+            route_type=classify_route_type(list(parsed.path.coords)),
+            tags=osm_route.tags,
+            distance_km=parsed.distance_km,
+            elevation_gain_m=parsed.elevation_gain_m,
+            duration_min=parsed.duration_min,
+            elevation_profile=parsed.elevation_profile,
+            path=parsed.path,
+            start_point=parsed.start_point,
+            bbox=parsed.bbox,
+            gpx_file=SimpleUploadedFile(
+                f"{osm_route.name}.gpx",
+                gpx.encode(),
+                content_type="application/gpx+xml",
+            ),
+            is_public=True,
+        )
+        attach_track_thumbnail(route, list(parsed.path.coords))
+        return route

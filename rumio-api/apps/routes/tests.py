@@ -966,6 +966,48 @@ class OverpassFetchTests(SimpleTestCase):
                 osm.fetch_overpass("q", max_attempts=1, sleep=lambda s: None)
 
 
+class ElevationFetchTests(SimpleTestCase):
+    def test_samples_long_tracks_and_aligns(self):
+        from core import osm
+
+        coords = [(i / 1000, 37.0 + i / 1000) for i in range(500)]
+        batch_sizes = []
+
+        def fake_urlopen(req, timeout=None):
+            q = req.full_url.split("?", 1)[1]
+            lats = [p for p in q.split("&") if p.startswith("latitude=")][0]
+            count = len(lats.replace("latitude=", "").split("%2C"))
+            batch_sizes.append(count)
+            body = '{"elevation": [' + ",".join(str(100 + i) for i in range(count)) + "]}"
+            return _FakeResp(body.encode())
+
+        with mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
+            out = osm.fetch_elevations(coords, sleep=lambda s: None)
+
+        self.assertEqual(len(out), 500)  # aligned to the original coords
+        self.assertLessEqual(sum(batch_sizes), osm.ELEVATION_MAX_POINTS)  # sampled
+        self.assertIsNotNone(out[0])
+        self.assertIsNone(out[1])  # strided positions stay None
+
+    def test_retries_on_429(self):
+        from core import osm
+
+        calls = []
+
+        def fake_urlopen(req, timeout=None):
+            calls.append(1)
+            if len(calls) == 1:
+                raise _http_429(req.full_url)
+            return _FakeResp(b'{"elevation": [100, 101, 102]}')
+
+        with mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
+            out = osm.fetch_elevations(
+                [(0, 37.0), (0.001, 37.001), (0.002, 37.002)], sleep=lambda s: None
+            )
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(out[0], 100.0)
+
+
 class ImportOSMCommandTests(TestCase):
     def _run(self, **kwargs):
         from core import osm
@@ -1024,3 +1066,39 @@ class ImportOSMCommandTests(TestCase):
             )
         # Already populated → never touches the network on a cold start.
         overpass.assert_not_called()
+
+
+class BackfillElevationCommandTests(TestCase):
+    def _seed_flat_route(self):
+        from core import osm
+
+        with mock.patch.object(
+            osm, "fetch_overpass", return_value=_overpass_relation()
+        ):
+            call_command("import_osm_routes", region="andalucia", no_elevation=True)
+        return Route.objects.get(title="Test Trail")
+
+    def test_backfill_fills_elevation_and_difficulty(self):
+        from core import osm
+
+        route = self._seed_flat_route()
+        self.assertEqual(route.elevation_profile, [])
+        self.assertEqual(route.elevation_gain_m, 0)
+
+        # Path has 3 points; return a real climb.
+        with mock.patch.object(
+            osm, "fetch_elevations", return_value=[820.0, 1010.0, 1180.0]
+        ):
+            call_command("backfill_osm_elevation", limit=10)
+
+        route.refresh_from_db()
+        self.assertGreater(route.elevation_gain_m, 0)
+        self.assertTrue(route.elevation_profile)
+        # A second run is a no-op (profile now non-empty → not selected again).
+        with mock.patch.object(osm, "fetch_elevations") as elev:
+            call_command("backfill_osm_elevation", limit=10)
+        elev.assert_not_called()
+
+    def test_backfill_safe_without_osm_account(self):
+        # No OpenStreetMap user yet → must not error.
+        call_command("backfill_osm_elevation", limit=10)

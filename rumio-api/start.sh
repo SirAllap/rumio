@@ -27,7 +27,12 @@ if [ "${IMPORT_OSM:-true}" = "true" ]; then
       --region "${IMPORT_OSM_REGION:-andalucia}" \
       --limit "${IMPORT_OSM_LIMIT:-60}" \
       --skip-if-populated "${IMPORT_OSM_LIMIT:-60}" \
-      || echo "import_osm_routes skipped" ) &
+      || echo "import_osm_routes skipped"
+    # Fill in elevation for any routes imported flat (elevation API was rate-
+    # limited). Bounded per boot; runs after the import so they don't compete,
+    # and becomes a quick no-op once every route has a profile.
+    python manage.py backfill_osm_elevation --limit "${BACKFILL_ELEVATION_LIMIT:-25}" \
+      || echo "backfill_osm_elevation skipped" ) &
 fi
 
 exec gunicorn rumio.wsgi:application \

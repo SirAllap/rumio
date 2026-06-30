@@ -85,7 +85,7 @@ export function GoogleSignInButton({
       callback: handleCredential,
     });
     window.google.accounts.id.renderButton(ref.current, {
-      theme: "outline",
+      theme: "filled_black",
       size: "large",
       width: 320,
       text: "continue_with",

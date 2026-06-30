@@ -29,6 +29,14 @@ export function Dialog({
   const panelRef = useRef<HTMLDivElement>(null);
   // Remember what was focused before opening so we can restore it on close.
   const lastFocused = useRef<Element | null>(null);
+  // Keep the latest onClose in a ref so the focus/scroll effect can depend only
+  // on `open`. Callers often pass an inline onClose (a new identity every
+  // render); without this, any parent re-render while the dialog is open would
+  // re-run the effect and yank focus back to the first element mid-interaction.
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  });
 
   useEffect(() => {
     if (!open) return;
@@ -39,7 +47,7 @@ export function Dialog({
 
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") {
-        onClose();
+        onCloseRef.current();
         return;
       }
       // Trap Tab focus inside the panel so keyboard users can't tab out to the
@@ -82,7 +90,7 @@ export function Dialog({
       document.body.style.overflow = prevOverflow;
       if (lastFocused.current instanceof HTMLElement) lastFocused.current.focus();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open || typeof document === "undefined") return null;
 

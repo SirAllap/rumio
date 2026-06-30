@@ -19,6 +19,7 @@ import { PopularRoutes } from "@/components/PopularRoutes";
 import { RouteCard } from "@/components/RouteCard";
 import { RoutesMap } from "@/components/RoutesMap";
 import { listRoutes } from "@/lib/api";
+import { listOfflineRoutes } from "@/lib/offline";
 import {
   ACTIVITY_LABELS,
   DIFFICULTY_LABELS,
@@ -39,6 +40,7 @@ export default function ExploreScreen() {
   const [page, setPage] = useState(1);
   const [hasNext, setHasNext] = useState(false);
   const [error, setError] = useState(false);
+  const [offlineMode, setOfflineMode] = useState(false);
 
   // Monotonic request id: lets us ignore responses from superseded queries so a
   // slow earlier request can't clobber the results of a newer one.
@@ -115,11 +117,23 @@ export default function ExploreScreen() {
         setRoutes((prev) => (reset ? data.results : [...prev, ...data.results]));
         setHasNext(Boolean(data.next));
         setPage(nextPage);
+        setOfflineMode(false);
       } catch {
         if (id !== reqId.current) return;
         if (reset) {
-          setRoutes([]);
-          setError(true);
+          // Offline fallback: show downloaded routes so the app stays useful
+          // and the user can reach their offline-saved trails with no signal.
+          const downloads = await listOfflineRoutes().catch(() => []);
+          if (id !== reqId.current) return;
+          if (downloads.length > 0) {
+            setRoutes(downloads);
+            setOfflineMode(true);
+            setError(false);
+            setHasNext(false);
+          } else {
+            setRoutes([]);
+            setError(true);
+          }
         }
       } finally {
         if (id === reqId.current) {
@@ -366,6 +380,12 @@ export default function ExploreScreen() {
         )}
       </View>
 
+      {offlineMode && (
+        <Text style={styles.offlineBanner}>
+          You&apos;re offline — showing your downloaded routes.
+        </Text>
+      )}
+
       {loading ? (
         <ActivityIndicator style={{ marginTop: 32 }} color="#15803d" />
       ) : mapView ? (
@@ -515,6 +535,15 @@ const styles = StyleSheet.create({
   },
   applyText: { color: "#fff", fontWeight: "700" },
   list: { padding: 12 },
+  offlineBanner: {
+    backgroundColor: "#fef3c7",
+    color: "#92400e",
+    fontSize: 13,
+    fontWeight: "600",
+    textAlign: "center",
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+  },
   empty: { textAlign: "center", color: "#6b7280", marginTop: 40 },
   emptyBox: { alignItems: "center", gap: 12, marginTop: 40 },
 });

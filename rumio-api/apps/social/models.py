@@ -1,4 +1,6 @@
 from django.conf import settings
+from django.contrib.contenttypes.fields import GenericForeignKey
+from django.contrib.contenttypes.models import ContentType
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils import timezone
@@ -232,3 +234,75 @@ class Download(models.Model):
         Route, on_delete=models.CASCADE, related_name="downloads"
     )
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class ContentReport(models.Model):
+    """A user flagging objectionable content (a route, comment, or user) for
+    review. Required for app-store UGC compliance; reviewed via Django admin."""
+
+    class Reason(models.TextChoices):
+        SPAM = "spam", "Spam or misleading"
+        INAPPROPRIATE = "inappropriate", "Inappropriate or offensive"
+        HARASSMENT = "harassment", "Harassment or abuse"
+        DANGEROUS = "dangerous", "Dangerous or unsafe"
+        OTHER = "other", "Other"
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        REVIEWED = "reviewed", "Reviewed"
+        ACTIONED = "actioned", "Actioned"
+        DISMISSED = "dismissed", "Dismissed"
+
+    reporter = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="content_reports",
+    )
+    # Generic target so any model (Route, Comment, User) can be reported.
+    content_type = models.ForeignKey(ContentType, on_delete=models.CASCADE)
+    object_id = models.PositiveIntegerField()
+    target = GenericForeignKey("content_type", "object_id")
+    reason = models.CharField(max_length=20, choices=Reason.choices)
+    note = models.TextField(blank=True)
+    status = models.CharField(
+        max_length=12, choices=Status.choices, default=Status.PENDING
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["status", "created_at"])]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["reporter", "content_type", "object_id"],
+                name="unique_report_per_reporter_target",
+            )
+        ]
+
+
+class UserBlock(models.Model):
+    """A user blocking another. Hides content from each other (bidirectional)."""
+
+    blocker = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="blocking"
+    )
+    blocked = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="blocked_by"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ("blocker", "blocked")
+        ordering = ["-created_at"]
+
+
+def blocked_user_ids(user) -> set[int]:
+    """Ids of users hidden from ``user``: those they blocked OR who blocked them
+    (blocking is bidirectional). Empty for anonymous users."""
+    if not user or not user.is_authenticated:
+        return set()
+    blocked = UserBlock.objects.filter(blocker=user).values_list("blocked_id", flat=True)
+    blockers = UserBlock.objects.filter(blocked=user).values_list(
+        "blocker_id", flat=True
+    )
+    return set(blocked) | set(blockers)

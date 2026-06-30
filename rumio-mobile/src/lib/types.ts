@@ -24,7 +24,16 @@ export interface User {
   followers_count: number;
   following_count: number;
   is_following: boolean;
+  is_blocked?: boolean;
 }
+
+export type ReportTargetType = "route" | "comment" | "user";
+export type ReportReason =
+  | "spam"
+  | "inappropriate"
+  | "harassment"
+  | "dangerous"
+  | "other";
 
 export interface RouteListItem {
   id: number;

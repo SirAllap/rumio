@@ -1,12 +1,15 @@
 from django.urls import path
 
 from .views import (
+    BlockDeleteView,
+    BlockListCreateView,
     CollectionDetailView,
     CollectionListCreateView,
     CollectionRouteView,
     CommentDeleteView,
     CompletionPhotoView,
     NotificationListView,
+    ReportCreateView,
     mark_read,
     unread_count,
 )
@@ -36,4 +39,7 @@ urlpatterns = [
         CollectionRouteView.as_view(),
         name="collection-route",
     ),
+    path("reports/", ReportCreateView.as_view(), name="report-create"),
+    path("blocks/", BlockListCreateView.as_view(), name="blocks"),
+    path("blocks/<str:username>/", BlockDeleteView.as_view(), name="block-delete"),
 ]

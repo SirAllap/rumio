@@ -10,6 +10,8 @@ import type {
   Paginated,
   Review,
   RouteDetail,
+  ReportReason,
+  ReportTargetType,
   RouteFilters,
   RouteListItem,
   TrackingSession,
@@ -368,6 +370,29 @@ export const followUser = (username: string) =>
 
 export const unfollowUser = (username: string) =>
   apiFetch<void>(`/api/users/${username}/follow/`, { method: "DELETE", auth: true });
+
+// --- Moderation (report / block) ---
+export const reportContent = (
+  targetType: ReportTargetType,
+  targetId: number,
+  reason: ReportReason,
+  note?: string,
+) =>
+  apiFetch<void>(`/api/reports/`, {
+    method: "POST",
+    body: { target_type: targetType, target_id: targetId, reason, note },
+    auth: true,
+  });
+
+export const blockUser = (username: string) =>
+  apiFetch<void>(`/api/blocks/`, {
+    method: "POST",
+    body: { username },
+    auth: true,
+  });
+
+export const unblockUser = (username: string) =>
+  apiFetch<void>(`/api/blocks/${username}/`, { method: "DELETE", auth: true });
 
 // --- Collections / lists ---
 export const listMyCollections = () =>

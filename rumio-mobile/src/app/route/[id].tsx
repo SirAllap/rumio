@@ -50,6 +50,7 @@ import { Button } from "@/components/ui";
 import { MapUnavailable } from "@/components/MapUnavailable";
 import { MAPS_ENABLED } from "@/lib/maps";
 import { AddToListModal } from "@/components/AddToListModal";
+import { ReportModal } from "@/components/ReportModal";
 import { ElevationProfile } from "@/components/ElevationProfile";
 import { NearbyRoutes } from "@/components/NearbyRoutes";
 import { RoutePhotos } from "@/components/RoutePhotos";
@@ -88,6 +89,7 @@ export default function RouteDetailScreen() {
   const [conditions, setConditions] = useState<ConditionReport[]>([]);
   const [waypoints, setWaypoints] = useState<Waypoint[]>([]);
   const [offlineSaved, setOfflineSaved] = useState(false);
+  const [reportVisible, setReportVisible] = useState(false);
 
   useEffect(() => {
     setOfflineSaved(isRouteOffline(id));
@@ -300,7 +302,18 @@ export default function RouteDetailScreen() {
                     <Ionicons name="create-outline" size={24} color="#15803d" />
                   </Pressable>
                 )
-              : undefined,
+              : () => (
+                  <Pressable
+                    onPress={() =>
+                      user ? setReportVisible(true) : router.push("/login")
+                    }
+                    style={{ marginRight: 12, padding: 2 }}
+                    accessibilityRole="button"
+                    accessibilityLabel="Report route"
+                  >
+                    <Ionicons name="ellipsis-horizontal" size={24} color="#15803d" />
+                  </Pressable>
+                ),
         }}
       />
       {region && !MAPS_ENABLED && <MapUnavailable style={styles.map} />}
@@ -522,6 +535,13 @@ export default function RouteDetailScreen() {
           routeId={Number(id)}
           visible={listModal}
           onClose={() => setListModal(false)}
+        />
+        <ReportModal
+          visible={reportVisible}
+          onClose={() => setReportVisible(false)}
+          targetType="route"
+          targetId={route.id}
+          label="route"
         />
 
         {waypoints.length > 0 && (

@@ -1,3 +1,5 @@
+from django.contrib.auth import get_user_model
+from django.contrib.contenttypes.models import ContentType
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from rest_framework import generics, status
@@ -8,14 +10,29 @@ from rest_framework.views import APIView
 
 from apps.routes.models import Route
 
-from .models import Collection, Comment, Completion, Notification
+from .models import (
+    Collection,
+    Comment,
+    Completion,
+    ContentReport,
+    Follow,
+    Notification,
+    UserBlock,
+)
 from .serializers import (
+    BlockedUserSerializer,
     CollectionDetailSerializer,
     CollectionSerializer,
     CommentSerializer,
     CompletionPhotoSerializer,
     NotificationSerializer,
+    ReportInputSerializer,
 )
+
+User = get_user_model()
+
+# target_type from the client → the model whose row is being reported.
+_REPORT_TARGETS = {"route": Route, "comment": Comment, "user": User}
 
 
 class CommentDeleteView(generics.DestroyAPIView):
@@ -107,6 +124,66 @@ class CompletionPhotoView(APIView):
         serializer.is_valid(raise_exception=True)
         serializer.save(completion=completion)
         return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+
+class ReportCreateView(APIView):
+    """Flag a route, comment, or user for moderator review. Idempotent: a second
+    report of the same target by the same user updates it rather than erroring."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        serializer = ReportInputSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        model = _REPORT_TARGETS[data["target_type"]]
+        target = get_object_or_404(model, pk=data["target_id"])
+        ContentReport.objects.update_or_create(
+            reporter=request.user,
+            content_type=ContentType.objects.get_for_model(model),
+            object_id=target.pk,
+            defaults={"reason": data["reason"], "note": data.get("note", "")},
+        )
+        return Response(status=status.HTTP_201_CREATED)
+
+
+class BlockListCreateView(APIView):
+    """List who the caller has blocked, or block a user by ``username``."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        blocks = UserBlock.objects.filter(blocker=request.user).select_related(
+            "blocked"
+        )
+        return Response(BlockedUserSerializer(blocks, many=True).data)
+
+    def post(self, request):
+        username = request.data.get("username")
+        target = get_object_or_404(User, username=username)
+        if target == request.user:
+            return Response(
+                {"detail": "You can't block yourself."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        UserBlock.objects.get_or_create(blocker=request.user, blocked=target)
+        # Blocking severs any follow relationship in both directions.
+        Follow.objects.filter(
+            Q(follower=request.user, following=target)
+            | Q(follower=target, following=request.user)
+        ).delete()
+        return Response(status=status.HTTP_201_CREATED)
+
+
+class BlockDeleteView(APIView):
+    """Unblock a previously-blocked user."""
+
+    permission_classes = [IsAuthenticated]
+
+    def delete(self, request, username):
+        target = get_object_or_404(User, username=username)
+        UserBlock.objects.filter(blocker=request.user, blocked=target).delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 @api_view(["GET"])

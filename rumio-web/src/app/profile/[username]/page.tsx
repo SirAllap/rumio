@@ -4,7 +4,9 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { BlockButton } from "@/components/social/BlockButton";
 import { FollowButton } from "@/components/social/FollowButton";
+import { ReportButton } from "@/components/social/ReportButton";
 import { BadgeShelf } from "@/components/profile/BadgeShelf";
 import { ProfileRouteTabs } from "@/components/profile/ProfileRouteTabs";
 import { ProfileStats } from "@/components/profile/ProfileStats";
@@ -77,7 +79,11 @@ export default async function ProfilePage({
             </div>
           </div>
         </div>
-        <FollowButton username={user.username} />
+        <div className="flex flex-wrap items-center gap-2">
+          <FollowButton username={user.username} />
+          <BlockButton username={user.username} />
+          <ReportButton targetType="user" targetId={user.id} label="user" />
+        </div>
       </div>
 
       {user.bio && <p className="mb-6 max-w-2xl text-sm">{user.bio}</p>}

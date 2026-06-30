@@ -21,6 +21,7 @@ from apps.social.models import (
     Like,
     Review,
     Saved,
+    blocked_user_ids,
 )
 from apps.social.serializers import (
     CommentSerializer,
@@ -86,6 +87,8 @@ class RouteViewSet(viewsets.ModelViewSet):
             qs = base.filter(Q(is_public=True) | Q(user=user))
         else:
             qs = base.filter(is_public=True)
+        # Hide routes from users in a mutual-block relationship with the viewer.
+        qs = qs.exclude(user_id__in=blocked_user_ids(user))
         return self._apply_filters(qs)
 
     def _apply_filters(self, qs):
@@ -347,7 +350,10 @@ class RouteViewSet(viewsets.ModelViewSet):
         # select_related avoids the N+1 on comment authors; cap the result so a
         # very busy route can't return an unbounded list. Kept as a bare array
         # (not paginated) to preserve the response shape web/mobile clients rely on.
-        qs = route.comments.select_related("user")[:500]
+        qs = (
+            route.comments.select_related("user")
+            .exclude(user_id__in=blocked_user_ids(request.user))[:500]
+        )
         serializer = CommentSerializer(qs, many=True, context=ctx)
         return Response(serializer.data)
 
@@ -541,6 +547,7 @@ class RouteViewSet(viewsets.ModelViewSet):
         )
         qs = (
             Route.objects.filter(is_public=True, user_id__in=following_ids)
+            .exclude(user_id__in=blocked_user_ids(request.user))
             .select_related("user")
             .annotate(likes_total=Count("likes", distinct=True))
         )

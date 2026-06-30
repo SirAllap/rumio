@@ -169,6 +169,12 @@ MAX_PHOTO_UPLOAD_BYTES = env.int("MAX_PHOTO_UPLOAD_BYTES", default=8 * 1024 * 10
 # "trail too short" guard.
 MIN_ROUTE_DISTANCE_M = env.int("MIN_ROUTE_DISTANCE_M", default=100)
 
+# Launch promo: new users get premium free for PREMIUM_PROMO_MONTHS months.
+# Flip PREMIUM_PROMO_ENABLED off once real billing is live (existing promo users
+# keep their premium_until until it lapses).
+PREMIUM_PROMO_ENABLED = env.bool("PREMIUM_PROMO_ENABLED", default=True)
+PREMIUM_PROMO_MONTHS = env.int("PREMIUM_PROMO_MONTHS", default=6)
+
 # Public web base used to build live-tracking share links (Profile → web app).
 TRACKING_SHARE_BASE_URL = env(
     "TRACKING_SHARE_BASE_URL", default="https://rumio-blush.vercel.app"

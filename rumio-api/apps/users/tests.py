@@ -420,6 +420,87 @@ class SocialLoginTests(APITestCase):
         self.assertEqual(resp.status_code, 400)
 
 
+class PremiumPromoTests(APITestCase):
+    """Launch promo: new users get premium free for a window; effective premium
+    flows through the API and the IsPremium gate."""
+
+    def _auth(self, username, password="testpass123"):
+        resp = self.client.post(
+            "/api/auth/login/",
+            {"username": username, "password": password},
+            format="json",
+        )
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {resp.data['access']}")
+
+    def _register(self, username, email):
+        return self.client.post(
+            "/api/auth/register/",
+            {"username": username, "email": email, "password": "testpass123"},
+            format="json",
+        )
+
+    def test_registration_grants_promo(self):
+        from django.utils import timezone
+
+        resp = self._register("promo", "promo@x.com")
+        self.assertEqual(resp.status_code, 201, resp.data)
+        user = User.objects.get(username="promo")
+        self.assertIsNotNone(user.premium_until)
+        self.assertTrue(user.premium_until > timezone.now())
+        self.assertTrue(user.has_premium)
+
+    def test_me_reports_effective_premium(self):
+        self._register("promo2", "promo2@x.com")
+        self._auth("promo2")
+        me = self.client.get("/api/auth/me/")
+        self.assertEqual(me.status_code, 200)
+        self.assertTrue(me.data["is_premium"])
+        self.assertIsNotNone(me.data["premium_until"])
+
+    def test_social_signup_grants_promo(self):
+        from unittest.mock import patch
+
+        info = {"sub": "g-promo", "email": "soc@x.com", "name": "Soc"}
+        with patch("apps.users.views.verify_id_token", return_value=info):
+            resp = self.client.post(
+                "/api/auth/social/",
+                {"provider": "google", "id_token": "fake"},
+                format="json",
+            )
+        self.assertEqual(resp.status_code, 200)
+        user = User.objects.get(email="soc@x.com")
+        self.assertIsNotNone(user.premium_until)
+        self.assertTrue(user.has_premium)
+
+    def test_promo_user_can_use_premium_endpoint(self):
+        self._register("promo3", "promo3@x.com")
+        self._auth("promo3")
+        resp = self.client.post(
+            "/api/tracking/sessions/", {"title": "Hi"}, format="json"
+        )
+        self.assertEqual(resp.status_code, 201, resp.data)
+
+    def test_expired_promo_is_not_premium(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        user = User.objects.create_user(
+            username="exp", email="exp@x.com", password="testpass123"
+        )
+        user.premium_until = timezone.now() - timedelta(days=1)
+        user.save(update_fields=["premium_until"])
+        self.assertFalse(user.has_premium)
+
+        self._auth("exp")
+        me = self.client.get("/api/auth/me/")
+        self.assertFalse(me.data["is_premium"])
+        blocked = self.client.post(
+            "/api/tracking/sessions/", {"title": "x"}, format="json"
+        )
+        self.assertEqual(blocked.status_code, 403)
+
+
 class AuthLoggingTests(APITestCase):
     def setUp(self):
         User.objects.create_user(

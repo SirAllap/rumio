@@ -1,5 +1,9 @@
+from datetime import timedelta
+
+from django.conf import settings
 from django.contrib.auth.models import AbstractUser
 from django.db import models
+from django.utils import timezone
 
 
 class User(AbstractUser):
@@ -14,13 +18,38 @@ class User(AbstractUser):
     name = models.CharField(max_length=150, blank=True)
     avatar = models.ImageField(upload_to="avatars/", blank=True, null=True)
     bio = models.TextField(blank=True)
-    # Premium entitlement. Gates paid features (live tracking, offline maps,
-    # turn-by-turn navigation); enforced server-side via core.permissions.IsPremium.
+    # Permanent premium grant (admin / future billing). Gates paid features
+    # (live tracking, offline maps, turn-by-turn navigation).
     is_premium = models.BooleanField(default=False)
+    # Time-limited premium, e.g. the launch promo (free for new users). Premium
+    # is "active" while this is in the future — see ``has_premium``.
+    premium_until = models.DateTimeField(null=True, blank=True, default=None)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    @property
+    def has_premium(self) -> bool:
+        """Effective premium: a permanent grant OR an unexpired time-limited one.
+        Single source of truth for the serializer and core.permissions.IsPremium."""
+        return self.is_premium or (
+            self.premium_until is not None and self.premium_until > timezone.now()
+        )
 
     def __str__(self):
         return self.username
+
+
+def grant_signup_promo(user: "User") -> None:
+    """Give a brand-new user the launch promo: premium free for N months.
+
+    No-op when the promo is disabled or the user already has an end date, so it's
+    safe to call from every signup path (email + social).
+    """
+    if not settings.PREMIUM_PROMO_ENABLED or user.premium_until is not None:
+        return
+    user.premium_until = timezone.now() + timedelta(
+        days=30 * settings.PREMIUM_PROMO_MONTHS
+    )
+    user.save(update_fields=["premium_until"])
 
 
 class SocialAccount(models.Model):

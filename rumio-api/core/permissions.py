@@ -16,5 +16,6 @@ class IsPremium(BasePermission):
         return bool(
             user
             and user.is_authenticated
-            and getattr(user, "is_premium", False)
+            # Effective premium: permanent grant OR an active time-limited promo.
+            and getattr(user, "has_premium", False)
         )

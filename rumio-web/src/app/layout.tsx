@@ -31,11 +31,12 @@ export const metadata: Metadata = {
     process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"
   ),
   title: {
-    default: "Rumio — Discover and share outdoor GPS routes",
+    default:
+      "Rumio — Discover, Plan & Share Hiking, Cycling & Running Routes",
     template: "%s · Rumio",
   },
   description:
-    "Rumio is a free platform to discover, plan and share hiking, cycling and trail running routes.",
+    "Explore trails on one interactive map. Rumio shows distance, elevation and difficulty for every hike, ride or run — plus live weather and reviews. Free, no account needed.",
   // Default canonical to the site root; per-page generateMetadata overrides
   // this with the specific canonical path (#143).
   alternates: { canonical: "/" },

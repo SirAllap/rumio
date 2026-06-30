@@ -62,3 +62,11 @@
   height: 100%;
   z-index: 0;
 }
+
+/* Animated route line on the landing-page map mockup. Gated behind
+   motion-safe: in the markup, so reduced-motion users never see it move. */
+@keyframes rumio-route-dash {
+  to {
+    stroke-dashoffset: -28;
+  }
+}

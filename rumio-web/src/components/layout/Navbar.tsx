@@ -44,6 +44,17 @@ export function Navbar() {
               {l.label}
             </Link>
           ))}
+          {!loading && user?.can_moderate && (
+            <Link
+              href="/moderation"
+              className={cn(
+                "px-3 py-2 text-sm font-medium hover:text-primary",
+                pathname.startsWith("/moderation") ? "text-primary" : "text-foreground",
+              )}
+            >
+              Moderation
+            </Link>
+          )}
         </nav>
 
         {/* Actions. On mobile the primary links live in the bottom nav, so the

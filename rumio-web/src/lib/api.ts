@@ -6,6 +6,8 @@ import type {
   Completion,
   CompletionPhoto,
   ConditionReport,
+  ModerationActionLog,
+  ModerationReport,
   Notification,
   Paginated,
   Review,
@@ -604,3 +606,87 @@ export const deleteAccount = () =>
 // Download a JSON archive of the current user's data (GDPR portability).
 export const exportMyData = () =>
   apiFetch<unknown>(`/api/auth/me/export/`, { method: "POST", auth: true });
+
+// --- Moderation (staff-gated; the API enforces IsModerator/IsSuperuser) -------
+
+export interface ReportFilters {
+  status?: string;
+  reason?: string;
+  type?: string;
+}
+
+export const listReports = (filters: ReportFilters = {}) => {
+  const params = new URLSearchParams();
+  Object.entries(filters).forEach(([k, v]) => {
+    if (v) params.set(k, v);
+  });
+  const s = params.toString();
+  return apiFetch<Paginated<ModerationReport>>(
+    `/api/moderation/reports/${s ? `?${s}` : ""}`,
+    { auth: true },
+  );
+};
+
+export const listModerationActions = () =>
+  apiFetch<Paginated<ModerationActionLog>>(`/api/moderation/actions/`, { auth: true });
+
+export const resolveReport = (
+  id: number,
+  status: "reviewed" | "actioned" | "dismissed",
+  note?: string,
+) =>
+  apiFetch<{ status: string }>(`/api/moderation/reports/${id}/resolve/`, {
+    method: "POST",
+    body: { status, note },
+    auth: true,
+  });
+
+export const hideContent = (
+  target_type: "route" | "comment" | "route_photo" | "completion_photo",
+  target_id: number,
+  reason?: string,
+) =>
+  apiFetch<{ hidden: boolean }>(`/api/moderation/hide/`, {
+    method: "POST",
+    body: { target_type, target_id, reason },
+    auth: true,
+  });
+
+export const restoreContent = (
+  target_type: "route" | "comment" | "route_photo" | "completion_photo",
+  target_id: number,
+) =>
+  apiFetch<{ hidden: boolean }>(`/api/moderation/restore/`, {
+    method: "POST",
+    body: { target_type, target_id },
+    auth: true,
+  });
+
+export const removePhoto = (
+  photo_type: "route_photo" | "completion_photo",
+  photo_id: number,
+  reason?: string,
+) =>
+  apiFetch<{ removed: boolean }>(`/api/moderation/photos/remove/`, {
+    method: "POST",
+    body: { photo_type, photo_id, reason },
+    auth: true,
+  });
+
+export const suspendUser = (username: string, reason?: string) =>
+  apiFetch<{ is_active: boolean }>(`/api/moderation/users/${username}/suspend/`, {
+    method: "POST",
+    body: { reason },
+    auth: true,
+  });
+
+export const purgeContent = (
+  target_type: "route" | "comment" | "route_photo" | "completion_photo",
+  target_id: number,
+  reason?: string,
+) =>
+  apiFetch<{ purged: boolean }>(`/api/moderation/purge/`, {
+    method: "POST",
+    body: { target_type, target_id, reason },
+    auth: true,
+  });

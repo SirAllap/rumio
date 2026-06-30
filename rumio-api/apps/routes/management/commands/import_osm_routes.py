@@ -85,8 +85,9 @@ class Command(BaseCommand):
         )
         parser.add_argument(
             "--overpass-endpoint",
-            default=osm.OVERPASS_DEFAULT_ENDPOINT,
-            help="Override the Overpass API endpoint.",
+            default=None,
+            help="Use a single Overpass endpoint instead of the built-in "
+            "mirror list (which is tried in order, with retries on 429).",
         )
         parser.add_argument(
             "--dry-run",

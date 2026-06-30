@@ -8,6 +8,7 @@ import { Ban, Check, Eye, EyeOff, ShieldAlert, Trash2 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   hideContent,
+  listModerationActions,
   listReports,
   purgeContent,
   resolveReport,
@@ -16,7 +17,7 @@ import {
   type ReportFilters,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import type { ModerationReport } from "@/lib/types";
+import type { ModerationActionLog, ModerationReport } from "@/lib/types";
 import { formatApiError, formatRelativeTime } from "@/lib/utils";
 
 const STATUSES = ["pending", "reviewed", "actioned", "dismissed"];
@@ -30,6 +31,7 @@ export default function ModerationPage() {
   const { user, loading: authLoading } = useAuth();
   const router = useRouter();
 
+  const [tab, setTab] = useState<"reports" | "activity">("reports");
   const [filters, setFilters] = useState<ReportFilters>({ status: "pending" });
   const [reports, setReports] = useState<ModerationReport[]>([]);
   const [loading, setLoading] = useState(true);
@@ -88,6 +90,29 @@ export default function ModerationPage() {
         <h1 className="text-2xl font-bold">Moderation</h1>
       </div>
 
+      {/* Tabs */}
+      <div className="mb-4 flex gap-1 border-b">
+        {(["reports", "activity"] as const).map((t) => (
+          <button
+            key={t}
+            type="button"
+            onClick={() => setTab(t)}
+            className={
+              "px-3 py-2 text-sm font-medium capitalize " +
+              (tab === t
+                ? "border-b-2 border-primary text-primary"
+                : "text-muted-foreground hover:text-foreground")
+            }
+          >
+            {t === "activity" ? "Activity log" : "Reports"}
+          </button>
+        ))}
+      </div>
+
+      {tab === "activity" && <ActivityLog />}
+
+      {tab === "reports" && (
+        <>
       {/* Filters */}
       <div className="mb-4 flex flex-wrap gap-2">
         <Select
@@ -240,7 +265,43 @@ export default function ModerationPage() {
           ))}
         </ul>
       )}
+        </>
+      )}
     </div>
+  );
+}
+
+function ActivityLog() {
+  const [actions, setActions] = useState<ModerationActionLog[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    listModerationActions()
+      .then((d) => setActions(d.results))
+      .catch((e) => setError(formatApiError(e, "Could not load the activity log.")))
+      .finally(() => setLoading(false));
+  }, []);
+
+  if (loading) return <p className="text-muted-foreground">Loading…</p>;
+  if (error) return <p className="text-sm text-destructive">{error}</p>;
+  if (actions.length === 0)
+    return <p className="text-muted-foreground">No moderation actions yet.</p>;
+
+  return (
+    <ul className="space-y-2">
+      {actions.map((a) => (
+        <li key={a.id} className="rounded-lg border bg-card p-3 text-sm">
+          <span className="font-medium">@{a.actor ?? "system"}</span>{" "}
+          <span className="text-muted-foreground">{a.action.replace(/_/g, " ")}</span>{" "}
+          <span className="font-medium">{a.target_repr}</span>
+          {a.reason ? <span className="text-muted-foreground"> · “{a.reason}”</span> : null}
+          <span className="ml-1 text-xs text-muted-foreground">
+            · {formatRelativeTime(a.created_at)}
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }
 

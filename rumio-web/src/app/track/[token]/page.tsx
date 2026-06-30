@@ -3,7 +3,7 @@
 import { useEffect, useState, use } from "react";
 
 import TrackMap from "@/components/map/TrackMap";
-import { getTrackingSession } from "@/lib/api";
+import { ApiError, getTrackingSession } from "@/lib/api";
 import type { TrackingSession } from "@/lib/types";
 
 // Poll cadence for the live track. Short enough to feel live, light on the API.
@@ -30,8 +30,17 @@ export default function TrackPage(props: { params: Promise<{ token: string }> })
           clearInterval(timer);
           timer = null;
         }
-      } catch {
-        if (active) setError(true);
+      } catch (err) {
+        if (!active) return;
+        setError(true);
+        // A 4xx means the share link is invalid or expired and won't recover —
+        // stop polling so a forgotten tab doesn't hit the API every 4s forever.
+        // Transient (network / 5xx) errors keep polling so an active track
+        // heals itself once connectivity returns.
+        if (err instanceof ApiError && err.status >= 400 && err.status < 500 && timer) {
+          clearInterval(timer);
+          timer = null;
+        }
       }
     }
 

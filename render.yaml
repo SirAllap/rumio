@@ -36,22 +36,27 @@ services:
       # Gunicorn worker count. Keep at 2 on the free tier to stay under 512 MB.
       - key: WEB_CONCURRENCY
         value: "2"
-      # This blueprint is the public demo instance, so seed demo content on
-      # boot (idempotent). start.sh defaults SEED_DEMO=false, so non-demo
-      # deploys don't seed; flip this to "false" for a real-user deployment.
+      # Real-user launch (not a demo): don't seed synthetic demo content, which
+      # would otherwise reappear on every deploy. Set "true" only for a throwaway
+      # demo instance.
       - key: SEED_DEMO
-        value: "true"
+        value: "false"
       # Import real public routes from OpenStreetMap (ODbL, attributed) on boot
-      # so the app launches with genuine content, not just synthetic demo data.
-      # Runs in the background (never blocks the health check) and becomes a
-      # no-op once IMPORT_OSM_LIMIT routes exist. Change IMPORT_OSM_REGION to
-      # any of: andalucia, catalonia, madrid, spain.
+      # so the app launches with genuine content. Runs in the background (never
+      # blocks the health check) and becomes a no-op once IMPORT_OSM_LIMIT routes
+      # exist. Region "spain" covers the whole country; per-community presets
+      # (galicia, valencia, aragon, …) are also available — see core/osm.py.
       - key: IMPORT_OSM
         value: "true"
       - key: IMPORT_OSM_REGION
-        value: "andalucia"
+        value: "spain"
       - key: IMPORT_OSM_LIMIT
-        value: "60"
+        value: "250"
+      # One-time pre-launch cleanup of test routes (keeps only OSM imports). Set
+      # "true" for a SINGLE deploy then set back to "false" — leaving it on would
+      # delete real users' routes on every boot.
+      - key: PRUNE_TEST_ROUTES
+        value: "false"
       # Render route thumbnails over real OpenStreetMap tiles (geographic
       # context on cards). Falls back to a plain track image if tiles fail.
       - key: THUMBNAIL_TILES

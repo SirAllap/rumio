@@ -109,9 +109,19 @@ docker compose exec api python manage.py import_osm_routes --bbox -5.9,37.3,-5.8
 docker compose exec api python manage.py import_osm_routes --region madrid --dry-run
 ```
 
-Idempotent (re-running tops up new routes without duplicating). Attribution
-note: keep the "© OpenStreetMap contributors (ODbL)" credit that each imported
-route carries — it satisfies the licence.
+Routes come with real OSM descriptions where available, enriched tags
+(paved/mountain/wheelchair/dog-friendly), computed difficulty and elevation
+profile, and a balanced spread across activity types so every discovery filter
+has content. Idempotent (re-running tops up new routes without duplicating).
+Attribution note: keep the "© OpenStreetMap contributors (ODbL)" credit that
+each imported route carries — it satisfies the licence.
+
+**On Render (no shell needed):** `render.yaml` sets `IMPORT_OSM=true`, so
+`start.sh` runs the import automatically on deploy — in the background (it never
+blocks the health check) and only until `IMPORT_OSM_LIMIT` routes exist, after
+which cold starts skip it without any network call. Tune it from the Render
+dashboard env vars: `IMPORT_OSM_REGION` (`andalucia`, `catalonia`, `madrid`,
+`spain`) and `IMPORT_OSM_LIMIT`.
 
 ## Main endpoints
 

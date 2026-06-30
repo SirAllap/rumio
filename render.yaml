@@ -41,6 +41,17 @@ services:
       # deploys don't seed; flip this to "false" for a real-user deployment.
       - key: SEED_DEMO
         value: "true"
+      # Import real public routes from OpenStreetMap (ODbL, attributed) on boot
+      # so the app launches with genuine content, not just synthetic demo data.
+      # Runs in the background (never blocks the health check) and becomes a
+      # no-op once IMPORT_OSM_LIMIT routes exist. Change IMPORT_OSM_REGION to
+      # any of: andalucia, catalonia, madrid, spain.
+      - key: IMPORT_OSM
+        value: "true"
+      - key: IMPORT_OSM_REGION
+        value: "andalucia"
+      - key: IMPORT_OSM_LIMIT
+        value: "60"
       # Render route thumbnails over real OpenStreetMap tiles (geographic
       # context on cards). Falls back to a plain track image if tiles fail.
       - key: THUMBNAIL_TILES

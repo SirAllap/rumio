@@ -764,34 +764,37 @@ class SeedDemoCommandTests(TestCase):
         self.assertEqual(Route.objects.filter(user=demo).count(), first_count)
 
 
-def _overpass_relation(name="Test Trail", route="hiking"):
+def _relation(name="Test Trail", route="hiking", osm_id=42, extra_tags=None):
     """A two-way Overpass ``out geom`` relation whose ways connect end-to-end."""
+    tags = {"type": "route", "route": route, "name": name}
+    if extra_tags:
+        tags.update(extra_tags)
     return {
-        "elements": [
+        "type": "relation",
+        "id": osm_id,
+        "tags": tags,
+        "members": [
             {
-                "type": "relation",
-                "id": 42,
-                "tags": {"type": "route", "route": route, "name": name},
-                "members": [
-                    {
-                        "type": "way",
-                        "geometry": [
-                            {"lat": 37.000, "lon": -3.000},
-                            {"lat": 37.010, "lon": -3.000},
-                        ],
-                    },
-                    # Out of order and reversed — exercises the stitcher.
-                    {
-                        "type": "way",
-                        "geometry": [
-                            {"lat": 37.020, "lon": -3.000},
-                            {"lat": 37.010, "lon": -3.000},
-                        ],
-                    },
+                "type": "way",
+                "geometry": [
+                    {"lat": 37.000, "lon": -3.000},
+                    {"lat": 37.010, "lon": -3.000},
                 ],
-            }
-        ]
+            },
+            # Out of order and reversed — exercises the stitcher.
+            {
+                "type": "way",
+                "geometry": [
+                    {"lat": 37.020, "lon": -3.000},
+                    {"lat": 37.010, "lon": -3.000},
+                ],
+            },
+        ],
     }
+
+
+def _overpass_relation(name="Test Trail", route="hiking", extra_tags=None):
+    return {"elements": [_relation(name=name, route=route, extra_tags=extra_tags)]}
 
 
 class OSMParsingTests(SimpleTestCase):
@@ -830,6 +833,41 @@ class OSMParsingTests(SimpleTestCase):
         routes = osm.relations_from_overpass(_overpass_relation(route="mtb"))
         self.assertEqual(routes[0].activity_type, "mountain_biking")
         self.assertIn("mountain", routes[0].tags)
+
+    def test_rich_tags_and_description_extracted(self):
+        from core import osm
+
+        routes = osm.relations_from_overpass(
+            _overpass_relation(
+                extra_tags={
+                    "surface": "asphalt",
+                    "wheelchair": "yes",
+                    "dog": "leashed",
+                    "description": "A lovely riverside loop.",
+                }
+            )
+        )
+        route = routes[0]
+        self.assertEqual(route.description, "A lovely riverside loop.")
+        self.assertIn("paved", route.tags)
+        self.assertIn("wheelchair", route.tags)
+        self.assertIn("dog_friendly", route.tags)
+
+    def test_interleave_balances_activities(self):
+        from core import osm
+
+        routes = [
+            osm.OSMRoute(osm_id=i, name=f"H{i}", activity_type="hiking")
+            for i in range(5)
+        ] + [
+            osm.OSMRoute(osm_id=i, name=f"C{i}", activity_type="cycling")
+            for i in range(5)
+        ]
+        picked = osm.interleave_by_activity(routes, limit=4)
+        kinds = [r.activity_type for r in picked]
+        # A 4-route launch set should not be all one activity.
+        self.assertEqual(kinds.count("hiking"), 2)
+        self.assertEqual(kinds.count("cycling"), 2)
 
 
 class ImportOSMCommandTests(TestCase):
@@ -879,3 +917,14 @@ class ImportOSMCommandTests(TestCase):
         elev.assert_not_called()
         route = Route.objects.get(title="Test Trail")
         self.assertEqual(route.elevation_gain_m, 0)
+
+    def test_skip_if_populated_avoids_network(self):
+        from core import osm
+
+        self._run()  # first import creates one route
+        with mock.patch.object(osm, "fetch_overpass") as overpass:
+            call_command(
+                "import_osm_routes", region="andalucia", skip_if_populated=1
+            )
+        # Already populated → never touches the network on a cold start.
+        overpass.assert_not_called()

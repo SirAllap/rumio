@@ -74,6 +74,7 @@ class OSMRoute:
     activity_type: str
     coords: list[tuple[float, float]] = field(default_factory=list)  # (lng, lat)
     tags: list[str] = field(default_factory=list)  # Rumio ROUTE_TAGS slugs
+    description: str = ""  # the OSM `description` tag, when present
 
 
 def build_overpass_query(
@@ -198,14 +199,33 @@ def _dedupe(coords: list[tuple[float, float]]) -> list[tuple[float, float]]:
 
 
 def _tags_from_osm(osm_tags: dict) -> list[str]:
-    """Map a few OSM relation tags onto Rumio's curated tag slugs."""
+    """Map OSM relation tags onto Rumio's curated tag slugs (best-effort).
+
+    Only mappings that are reliable on a *route relation* are used — adding a
+    tag we can't actually confirm (e.g. "waterfall") would be noise. Returns
+    de-duplicated slugs in a stable order.
+    """
     tags: list[str] = []
+    route = osm_tags.get("route", "")
     surface = osm_tags.get("surface", "")
+    sac = osm_tags.get("sac_scale", "")
+
     if surface in {"paved", "asphalt", "concrete", "paving_stones"}:
         tags.append("paved")
-    if osm_tags.get("route") == "mtb":
+    # Alpine hiking grades and MTB routes are mountainous by definition.
+    if route == "mtb" or sac in {
+        "mountain_hiking",
+        "demanding_mountain_hiking",
+        "alpine_hiking",
+        "demanding_alpine_hiking",
+        "difficult_alpine_hiking",
+    }:
         tags.append("mountain")
-    return tags
+    if osm_tags.get("wheelchair") == "yes":
+        tags.append("wheelchair")
+    if osm_tags.get("dog") in {"yes", "leashed"}:
+        tags.append("dog_friendly")
+    return list(dict.fromkeys(tags))
 
 
 def relations_from_overpass(data: dict) -> list[OSMRoute]:
@@ -238,6 +258,34 @@ def relations_from_overpass(data: dict) -> list[OSMRoute]:
                 activity_type=activity,
                 coords=coords,
                 tags=_tags_from_osm(osm_tags),
+                description=(osm_tags.get("description") or "").strip(),
             )
         )
     return routes
+
+
+def interleave_by_activity(routes: list[OSMRoute], limit: int) -> list[OSMRoute]:
+    """Pick up to ``limit`` routes with a balanced spread across activities.
+
+    Taking the first N relations Overpass returns tends to be all one activity,
+    which leaves Rumio's discovery filters (cycling, MTB, trail running…) empty.
+    Round-robin across activity buckets so a fresh deploy has content under
+    every filter. Order within a bucket is preserved.
+    """
+    buckets: dict[str, list[OSMRoute]] = {}
+    for route in routes:
+        buckets.setdefault(route.activity_type, []).append(route)
+
+    selected: list[OSMRoute] = []
+    queues = list(buckets.values())
+    cursor = 0
+    while len(selected) < limit and any(queues):
+        queue = queues[cursor % len(queues)]
+        if queue:
+            selected.append(queue.pop(0))
+        cursor += 1
+        # Drop emptied buckets so the round-robin stays tight.
+        if cursor % len(queues) == 0:
+            queues = [q for q in queues if q]
+            cursor = 0
+    return selected

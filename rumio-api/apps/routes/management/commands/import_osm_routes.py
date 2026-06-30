@@ -75,6 +75,15 @@ class Command(BaseCommand):
             help="Skip the Open-Meteo elevation lookup (faster; flatter metrics).",
         )
         parser.add_argument(
+            "--skip-if-populated",
+            type=int,
+            default=0,
+            metavar="N",
+            help="Exit before any network call when the OpenStreetMap account "
+            "already owns at least N routes. Used on boot so cold starts don't "
+            "re-query Overpass once the app is seeded (0 disables the guard).",
+        )
+        parser.add_argument(
             "--overpass-endpoint",
             default=osm.OVERPASS_DEFAULT_ENDPOINT,
             help="Override the Overpass API endpoint.",
@@ -89,6 +98,17 @@ class Command(BaseCommand):
         bbox = self._resolve_bbox(options)
         route_values = self._resolve_activities(options.get("activities"))
 
+        dry_run = options["dry_run"]
+        # Don't create the import account on a dry run (it writes nothing).
+        owner = None if dry_run else self._get_import_user()
+        threshold = options["skip_if_populated"]
+        if owner is not None and threshold and owner.routes.count() >= threshold:
+            self.stdout.write(
+                f"OpenStreetMap account already has ≥{threshold} routes — "
+                "skipping import."
+            )
+            return
+
         query = osm.build_overpass_query(bbox, route_values=route_values)
         self.stdout.write("Querying Overpass for route relations…")
         try:
@@ -101,12 +121,13 @@ class Command(BaseCommand):
             self.stdout.write(self.style.WARNING("No route relations found."))
             return
 
-        candidates = candidates[: options["limit"]]
+        # Balanced spread across activity types so every filter has content.
+        candidates = osm.interleave_by_activity(candidates, options["limit"])
         self.stdout.write(
             f"Found {len(candidates)} candidate route(s) to import."
         )
 
-        if options["dry_run"]:
+        if dry_run:
             for route in candidates:
                 self.stdout.write(
                     f"  • [{route.activity_type}] {route.name} "
@@ -115,7 +136,6 @@ class Command(BaseCommand):
             self.stdout.write(self.style.SUCCESS("Dry run — nothing written."))
             return
 
-        owner = self._get_import_user()
         created, skipped, failed = 0, 0, 0
         for route in candidates:
             if Route.objects.filter(user=owner, title=route.name).exists():
@@ -192,10 +212,11 @@ class Command(BaseCommand):
 
         gpx = build_gpx_track(osm_route.name, coords, elevations=elevations)
         parsed = parse_gpx(gpx)
-        description = (
-            f"A {osm_route.activity_type.replace('_', ' ')} route in "
-            f"{osm_route.name}.\n\n{osm.ATTRIBUTION}"
+        # Prefer the route's own OSM description; fall back to a generated line.
+        intro = osm_route.description or (
+            f"A {osm_route.activity_type.replace('_', ' ')} route — {osm_route.name}."
         )
+        description = f"{intro[:1500]}\n\n{osm.ATTRIBUTION}"
         route = Route.objects.create(
             user=owner,
             title=osm_route.name,

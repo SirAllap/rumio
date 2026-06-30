@@ -528,6 +528,52 @@ class RouteAPITests(APITestCase):
         filtered = self.client.get("/api/routes/?route_type=point_to_point").data
         self.assertGreaterEqual(filtered["count"], 1)
 
+    def test_following_filter(self):
+        from apps.social.models import Follow
+
+        self.authenticate()
+        mine = self._create_route("Mine")
+        # A route authored by someone else.
+        other = User.objects.create_user(
+            username="other", email="o@x.com", password="testpass123"
+        )
+        theirs = Route.objects.get(pk=self._create_route("Theirs"))
+        Route.objects.filter(pk=theirs.pk).update(user=other)
+
+        # Not following yet → following=1 yields neither route.
+        none = self.client.get("/api/routes/?following=1").data
+        self.assertEqual(none["count"], 0)
+
+        # After following `other`, their route shows; mine still doesn't.
+        Follow.objects.create(follower=self.user, following=other)
+        followed = self.client.get("/api/routes/?following=1").data
+        ids = [r["id"] for r in followed["results"]]
+        self.assertIn(theirs.pk, ids)
+        self.assertNotIn(mine, ids)
+
+    def test_month_filter(self):
+        from datetime import datetime, timezone as dt_timezone
+
+        self.authenticate()
+        june = Route.objects.get(pk=self._create_route("June"))
+        august = Route.objects.get(pk=self._create_route("August"))
+        Route.objects.filter(pk=june.pk).update(
+            created_at=datetime(2025, 6, 15, tzinfo=dt_timezone.utc)
+        )
+        Route.objects.filter(pk=august.pk).update(
+            created_at=datetime(2025, 8, 15, tzinfo=dt_timezone.utc)
+        )
+        # Single month.
+        only_june = self.client.get("/api/routes/?month=6").data
+        ids = [r["id"] for r in only_june["results"]]
+        self.assertIn(june.pk, ids)
+        self.assertNotIn(august.pk, ids)
+        # Comma list matches either; bad tokens are ignored.
+        both = self.client.get("/api/routes/?month=6,8,99,foo").data
+        ids = [r["id"] for r in both["results"]]
+        self.assertIn(june.pk, ids)
+        self.assertIn(august.pk, ids)
+
     def test_review_create_update_and_aggregate(self):
         self.authenticate()
         rid = self._create_route("Reviewed")

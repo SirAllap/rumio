@@ -251,8 +251,33 @@ export interface RouteFilters {
   ordering?: string;
   near?: string; // "lng,lat"
   radius_km?: number;
+  // Premium filters (Wikiloc-style): routes by authors you follow, and routes
+  // recorded in given calendar months ("6" or "6,7,8").
+  following?: boolean;
+  month?: string;
   page?: number;
 }
+
+// Upper bounds for the Wikiloc-style range sliders in the filter sheet. A route
+// at/above the max reads as "no upper limit" (the filter is dropped).
+export const DISTANCE_MAX_KM = 200;
+export const ELEVATION_MAX_M = 2000;
+
+// "Time of year" month grid, in calendar order. `value` is the API `month` key.
+export const MONTHS: { value: number; label: string }[] = [
+  { value: 1, label: "Jan." },
+  { value: 2, label: "Feb." },
+  { value: 3, label: "Mar." },
+  { value: 4, label: "Apr." },
+  { value: 5, label: "May" },
+  { value: 6, label: "June" },
+  { value: 7, label: "July" },
+  { value: 8, label: "Aug." },
+  { value: 9, label: "Sept." },
+  { value: 10, label: "Oct." },
+  { value: 11, label: "Nov." },
+  { value: 12, label: "Dec." },
+];
 
 export const ACTIVITY_LABELS: Record<string, string> = {
   hiking: "Hiking",

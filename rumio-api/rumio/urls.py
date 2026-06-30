@@ -11,7 +11,7 @@ from apps.storage.views import serve_stored_file
 from .health import health
 
 urlpatterns = [
-    path("admin/", admin.site.urls),
+    path(settings.ADMIN_URL, admin.site.urls),
     path("api/health/", health, name="health"),
     # API
     path("api/auth/", include("apps.users.auth_urls")),
@@ -20,14 +20,19 @@ urlpatterns = [
     path("api/", include("apps.social.urls")),
     path("api/challenges/", include("apps.challenges.urls")),
     path("api/tracking/", include("apps.tracking.urls")),
-    # OpenAPI schema + Swagger UI
-    path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
-    path(
-        "api/docs/",
-        SpectacularSwaggerView.as_view(url_name="schema"),
-        name="swagger-ui",
-    ),
 ]
+
+# OpenAPI schema + Swagger UI — only mounted when explicitly enabled (off in
+# production by default) so the API surface isn't advertised to the world.
+if settings.API_DOCS_ENABLED:
+    urlpatterns += [
+        path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
+        path(
+            "api/docs/",
+            SpectacularSwaggerView.as_view(url_name="schema"),
+            name="swagger-ui",
+        ),
+    ]
 
 # Serve user-uploaded media. With cloud storage (R2) the bucket serves files
 # directly. Otherwise files live in the database (DatabaseStorage) and we serve

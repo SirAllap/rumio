@@ -132,7 +132,18 @@ else:
         }
     }
 
+# Reuse database connections for up to CONN_MAX_AGE seconds instead of opening a
+# fresh one per request. Important on managed Postgres (Neon/Render) where a new
+# connection is comparatively expensive; health checks drop conns the server has
+# already closed so a pooled-but-dead connection can't surface as a 500.
+DATABASES["default"]["CONN_MAX_AGE"] = env.int("CONN_MAX_AGE", default=60)
+DATABASES["default"]["CONN_HEALTH_CHECKS"] = True
+
 AUTH_USER_MODEL = "users.User"
+
+# Path prefix for the Django admin. Moving it off the well-known /admin/ in
+# production cuts automated login-bruteforce noise. Keep the trailing slash.
+ADMIN_URL = env("DJANGO_ADMIN_URL", default="admin/")
 
 # Let users sign in with either their username or their email. The custom
 # backend handles both; the default ModelBackend stays as a fallback (e.g. for
@@ -300,6 +311,10 @@ if not TESTING:
         # curb account-creation flooding / enumeration and refresh hammering.
         "register": env("THROTTLE_REGISTER", default="5/min"),
         "refresh": env("THROTTLE_REFRESH", default="20/min"),
+        # Moderation write endpoints — capped well below the global user rate so
+        # report/block can't be used to flood the review queue or harass.
+        "report": env("THROTTLE_REPORT", default="20/min"),
+        "block": env("THROTTLE_BLOCK", default="30/min"),
     }
 
 # Configure DRF's view of the proxy chain so client-IP-based throttles see the
@@ -332,6 +347,11 @@ SPECTACULAR_SETTINGS = {
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
 }
+
+# Expose the OpenAPI schema + Swagger UI only when explicitly enabled. Defaults
+# to on in development and off in production, so the API surface isn't advertised
+# to the world by default. Flip API_DOCS_ENABLED=true to publish docs in prod.
+API_DOCS_ENABLED = env.bool("API_DOCS_ENABLED", default=DEBUG)
 
 # --- CORS / CSRF (web frontend) ---
 def _origins(name, default):
@@ -389,8 +409,48 @@ LOGGING = {
     },
 }
 
+# --- Error monitoring (Sentry) ---
+# Opt-in: a no-op unless SENTRY_DSN is set, so dev/test/sandbox runs are
+# unaffected. PII is not sent by default; traces sampling is env-tunable.
+SENTRY_DSN = env("SENTRY_DSN", default="")
+if SENTRY_DSN:
+    import sentry_sdk
+    from sentry_sdk.integrations.django import DjangoIntegration
+
+    sentry_sdk.init(
+        dsn=SENTRY_DSN,
+        integrations=[DjangoIntegration()],
+        traces_sample_rate=env.float("SENTRY_TRACES_SAMPLE_RATE", default=0.0),
+        send_default_pii=False,
+        environment=env("SENTRY_ENVIRONMENT", default="production"),
+    )
+
 # --- Production hardening (only when DEBUG is off) ---
 if not DEBUG:
+    from django.core.exceptions import ImproperlyConfigured
+
+    # Verification + password-reset emails silently break if the console backend
+    # is still active in production — fail fast at boot instead.
+    if "console" in EMAIL_BACKEND:
+        raise ImproperlyConfigured(
+            "A real email backend must be configured in production "
+            "(set EMAIL_HOST or EMAIL_BACKEND); the console backend would drop "
+            "verification and password-reset emails."
+        )
+
+    # CORS/CSRF origins are sync:false in render.yaml. If they're left unset the
+    # localhost defaults would 403 the real frontend — require them explicitly.
+    if not env.list("CORS_ALLOWED_ORIGINS", default=[]):
+        raise ImproperlyConfigured(
+            "CORS_ALLOWED_ORIGINS must be set explicitly in production "
+            "(the web frontend's origin)."
+        )
+    if not env.list("CSRF_TRUSTED_ORIGINS", default=[]):
+        raise ImproperlyConfigured(
+            "CSRF_TRUSTED_ORIGINS must be set explicitly in production "
+            "(needed for admin login over HTTPS behind a proxy)."
+        )
+
     # Compress + hash static assets, served by WhiteNoise.
     STORAGES["staticfiles"] = {
         "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"

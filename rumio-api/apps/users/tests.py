@@ -885,3 +885,32 @@ class BackfillPromoTests(TestCase):
         other.refresh_from_db()
         self.assertIsNotNone(target.premium_until)
         self.assertIsNone(other.premium_until)
+
+
+class BootstrapAdminTests(TestCase):
+    """`bootstrap_admin` promotes an existing account to full admin (env-driven)."""
+
+    def test_promotes_existing_user(self):
+        u = User.objects.create_user(username="dave", email="d@x.com", password="x")
+        self.assertFalse(u.is_superuser)
+        call_command("bootstrap_admin", username="dave")
+        u.refresh_from_db()
+        self.assertTrue(u.is_staff)
+        self.assertTrue(u.is_superuser)
+        self.assertTrue(u.is_moderator)
+
+    def test_match_by_email(self):
+        User.objects.create_user(username="e1", email="match@x.com", password="x")
+        call_command("bootstrap_admin", email="match@x.com")
+        self.assertTrue(User.objects.get(username="e1").is_superuser)
+
+    def test_missing_user_without_password_is_noop(self):
+        call_command("bootstrap_admin", username="ghost")
+        self.assertFalse(User.objects.filter(username="ghost").exists())
+
+    def test_creates_when_password_given(self):
+        call_command(
+            "bootstrap_admin", username="new", email="n@x.com", password="secretpass1"
+        )
+        created = User.objects.get(username="new")
+        self.assertTrue(created.is_superuser and created.is_moderator)

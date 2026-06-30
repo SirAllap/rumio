@@ -6,6 +6,25 @@ set -e
 python manage.py migrate --noinput
 python manage.py collectstatic --noinput
 
+# Promote an account to admin without a shell (Render free tier has none): set
+# BOOTSTRAP_ADMIN_USERNAME (or _EMAIL) on your existing account and redeploy to
+# make it staff + superuser + moderator. Idempotent; best-effort. _PASSWORD is
+# only needed to create the account if it doesn't exist yet.
+if [ -n "${BOOTSTRAP_ADMIN_USERNAME:-}${BOOTSTRAP_ADMIN_EMAIL:-}" ]; then
+  python manage.py bootstrap_admin \
+    ${BOOTSTRAP_ADMIN_USERNAME:+--username "$BOOTSTRAP_ADMIN_USERNAME"} \
+    ${BOOTSTRAP_ADMIN_EMAIL:+--email "$BOOTSTRAP_ADMIN_EMAIL"} \
+    ${BOOTSTRAP_ADMIN_PASSWORD:+--password "$BOOTSTRAP_ADMIN_PASSWORD"} \
+    || echo "bootstrap_admin skipped"
+fi
+
+# Grant the 6-month launch promo to EXISTING users who signed up before it (the
+# auto-grant only covers new signups). Opt in with BACKFILL_PROMO=true; idempotent
+# (skips users who already have an end date), so safe to leave on.
+if [ "${BACKFILL_PROMO:-false}" = "true" ]; then
+  python manage.py backfill_promo || echo "backfill_promo skipped"
+fi
+
 # Optionally seed demo content on boot so a fresh (Shell-less, free-tier) demo
 # deploy isn't empty. Off by default so real deployments never couple their
 # startup path to demo seeding (a future non-idempotent seed_demo could

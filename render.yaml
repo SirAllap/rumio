@@ -57,6 +57,20 @@ services:
       # delete real users' routes on every boot.
       - key: PRUNE_TEST_ROUTES
         value: "false"
+      # No shell on the free tier → bootstrap admin via env. Set this to YOUR
+      # existing username and redeploy to make that account staff + superuser +
+      # moderator (idempotent; safe to leave set). Use _EMAIL instead to match by
+      # email, and _PASSWORD only if the account doesn't exist yet.
+      - key: BOOTSTRAP_ADMIN_USERNAME
+        sync: false
+      - key: BOOTSTRAP_ADMIN_EMAIL
+        sync: false
+      - key: BOOTSTRAP_ADMIN_PASSWORD
+        sync: false
+      # Grant the 6-month launch promo to existing users (new signups get it
+      # automatically). Set "true" once and redeploy; idempotent, safe to leave on.
+      - key: BACKFILL_PROMO
+        value: "false"
       # Render route thumbnails over real OpenStreetMap tiles (geographic
       # context on cards). Falls back to a plain track image if tiles fail.
       - key: THUMBNAIL_TILES

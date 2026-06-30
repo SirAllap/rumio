@@ -206,6 +206,29 @@ class EmailVerificationTests(APITestCase):
         self.assertEqual(len(mail.outbox), 1)
         self.assertIn("alice@x.com", mail.outbox[0].to)
 
+    def test_verification_email_has_branded_html_alternative(self):
+        from django.core import mail
+
+        self.client.post(
+            "/api/auth/register/",
+            {
+                "username": "alice",
+                "email": "alice@x.com",
+                "password": "testpass123",
+                "name": "Alice",
+            },
+            format="json",
+        )
+        msg = mail.outbox[0]
+        # Plain-text body is always present...
+        self.assertIn("verify-email", msg.body)
+        # ...plus a branded HTML alternative with the CTA link.
+        html = {ct: c for c, ct in msg.alternatives}.get("text/html")
+        self.assertIsNotNone(html)
+        self.assertIn("Rumio", html)
+        self.assertIn("verify-email", html)
+        self.assertIn("Verify email", html)
+
     def test_verify_email_with_valid_token(self):
         from django.utils.encoding import force_bytes
         from django.utils.http import urlsafe_base64_encode

@@ -3,6 +3,10 @@
     "name": "rumio-mobile",
     "slug": "rumio-mobile",
     "version": "1.0.0",
+    "description": "Discover, plan and share hiking, cycling and trail-running routes. Record your GPS tracks, follow community trails, and take routes with you offline.",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "rumiomobile",

@@ -216,9 +216,14 @@ class UserSuspendView(APIView):
         return [t() for t in _scoped()]
 
     def post(self, request, username):
+        from apps.users.services import blacklist_user_tokens
+
         user = get_object_or_404(User, username=username)
         user.is_active = False
         user.save(update_fields=["is_active"])
+        # is_active=False blocks fresh logins, but a still-valid refresh token
+        # would otherwise keep minting access tokens — cut those off too.
+        blacklist_user_tokens(user)
         log_action(
             request.user,
             ModerationAction.Action.SUSPEND_USER,

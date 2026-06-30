@@ -20,11 +20,6 @@ def anonymize_user(user) -> None:
     - Linked social accounts are removed and all refresh tokens blacklisted, so
       existing sessions can't mint new access tokens.
     """
-    from rest_framework_simplejwt.token_blacklist.models import (
-        BlacklistedToken,
-        OutstandingToken,
-    )
-
     uid = user.pk
 
     # Drop the avatar file from storage where possible (best-effort).
@@ -47,6 +42,18 @@ def anonymize_user(user) -> None:
     user.save()
 
     user.social_accounts.all().delete()
+    blacklist_user_tokens(user)
+
+
+def blacklist_user_tokens(user) -> None:
+    """Blacklist all of a user's outstanding refresh tokens so existing sessions
+    can't mint new access tokens. Used by account deletion AND moderator
+    suspension — without it, setting is_active=False only blocks fresh logins,
+    not a still-valid refresh token."""
+    from rest_framework_simplejwt.token_blacklist.models import (
+        BlacklistedToken,
+        OutstandingToken,
+    )
 
     for token in OutstandingToken.objects.filter(user=user):
         BlacklistedToken.objects.get_or_create(token=token)

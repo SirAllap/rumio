@@ -196,6 +196,23 @@ class ModerationTests(APITestCase):
         self.normal.refresh_from_db()
         self.assertFalse(self.normal.is_active)
 
+    def test_suspend_revokes_existing_session(self):
+        # The user has a live session (refresh token) before being suspended.
+        self.client.credentials()
+        tokens = self.client.post(
+            "/api/auth/login/",
+            {"username": self.normal.username, "password": "x"},
+            format="json",
+        ).data
+        self.client.force_authenticate(self.admin)
+        self.client.post(f"/api/moderation/users/{self.normal.username}/suspend/")
+        # Their refresh token can no longer mint a new access token.
+        self.client.credentials()
+        refreshed = self.client.post(
+            "/api/auth/refresh/", {"refresh": tokens["refresh"]}, format="json"
+        )
+        self.assertEqual(refreshed.status_code, 401)
+
     # --- report resolution ----------------------------------------------------
 
     def test_resolve_report_sets_status_and_logs(self):

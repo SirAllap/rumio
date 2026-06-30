@@ -59,6 +59,8 @@ import { TripReports } from "@/components/TripReports";
 import { TripWeatherPlanner } from "@/components/TripWeatherPlanner";
 import { WeatherWidget } from "@/components/WeatherWidget";
 import {
+  ACTIVITY_ICONS,
+  ACTIVITY_LABELS,
   CONDITION_LABELS,
   DIFFICULTY_LABELS,
   ROUTE_TAGS,
@@ -69,6 +71,14 @@ import {
   type RouteDetail,
   type Waypoint,
 } from "@/lib/types";
+
+// Difficulty accent colours, matching RouteCard (easy→green ramping to red).
+const DIFFICULTY_COLOR: Record<string, string> = {
+  easy: "#16a34a",
+  moderate: "#f59e0b",
+  hard: "#ea580c",
+  very_hard: "#dc2626",
+};
 
 export default function RouteDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -339,6 +349,38 @@ export default function RouteDetailScreen() {
       )}
       <View style={styles.content}>
         <Text style={styles.title}>{route.title}</Text>
+        {/* Wikiloc-style pill row: activity · difficulty · rating, matching RouteCard. */}
+        <View style={styles.pillRow}>
+          <View style={styles.activityPill}>
+            <Ionicons
+              name={ACTIVITY_ICONS[route.activity_type] ?? "navigate-outline"}
+              size={13}
+              color="#15803d"
+            />
+            <Text style={styles.activityPillText}>
+              {ACTIVITY_LABELS[route.activity_type] ?? route.activity_type}
+            </Text>
+          </View>
+          <View style={styles.difficultyPill}>
+            <View
+              style={[
+                styles.difficultyDot,
+                { backgroundColor: DIFFICULTY_COLOR[route.difficulty] ?? "#4b5563" },
+              ]}
+            />
+            <Text
+              style={[
+                styles.difficultyPillText,
+                { color: DIFFICULTY_COLOR[route.difficulty] ?? "#4b5563" },
+              ]}
+            >
+              {DIFFICULTY_LABELS[route.difficulty] ?? route.difficulty}
+            </Text>
+          </View>
+          {route.rating_avg != null && (
+            <StarsDisplay value={route.rating_avg} count={route.reviews_count} size={13} />
+          )}
+        </View>
         {!!route.route_type && (
           <Text style={styles.routeType}>
             {ROUTE_TYPE_LABELS[route.route_type] ?? route.route_type}
@@ -704,6 +746,28 @@ const styles = StyleSheet.create({
   map: { width: "100%", height: 280 },
   content: { padding: 16, gap: 6 },
   title: { fontSize: 22, fontWeight: "800", color: "#111827" },
+  pillRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8, marginTop: 2 },
+  activityPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: "#f0fdf4",
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+  },
+  activityPillText: { fontSize: 12, fontWeight: "700", color: "#15803d" },
+  difficultyPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    backgroundColor: "#f3f4f6",
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+  },
+  difficultyDot: { width: 7, height: 7, borderRadius: 999 },
+  difficultyPillText: { fontSize: 12, fontWeight: "700" },
   author: { color: "#6b7280" },
   statsRow: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 10 },
   stat: {

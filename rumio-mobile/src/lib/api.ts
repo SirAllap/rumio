@@ -530,6 +530,23 @@ export const socialLogin = (provider: "google" | "apple", idToken: string) =>
 
 export const getMe = () => apiFetch<User>(`/api/auth/me/`, { auth: true });
 
+// Register this device's Expo push token so the web's "send to phone" can
+// reach it. Re-registering an existing token is idempotent server-side.
+export const registerPushToken = (token: string, platform: string) =>
+  apiFetch<void>(`/api/auth/me/push-token/`, {
+    method: "POST",
+    body: { token, platform },
+    auth: true,
+  });
+
+// Forget this device's push token (on logout).
+export const unregisterPushToken = (token: string) =>
+  apiFetch<void>(`/api/auth/me/push-token/`, {
+    method: "DELETE",
+    body: { token },
+    auth: true,
+  });
+
 // Blacklist the refresh token server-side, then clear local tokens.
 export async function logout(): Promise<void> {
   if (refreshToken) {

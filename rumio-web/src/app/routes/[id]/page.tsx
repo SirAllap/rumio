@@ -20,6 +20,7 @@ import { LikeSaveBar } from "@/components/social/LikeSaveBar";
 import { ReportButton } from "@/components/social/ReportButton";
 import { NearbyRoutes } from "@/components/route/NearbyRoutes";
 import { ShareButton } from "@/components/route/ShareButton";
+import { SendToPhoneButton } from "@/components/route/SendToPhoneButton";
 import { ReviewSection } from "@/components/social/ReviewSection";
 import { TripReportSection } from "@/components/social/TripReportSection";
 import { StarRatingDisplay } from "@/components/ui/StarRating";
@@ -216,6 +217,7 @@ export default async function RoutePage({
           />
           <AddToListButton routeId={route.id} />
           <ShareButton title={route.title} />
+          <SendToPhoneButton routeId={route.id} />
           <a href={gpxDownloadUrl(route.id)}>
             <Button variant="outline">
               <Download className="h-4 w-4" /> GPX

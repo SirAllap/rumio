@@ -1,8 +1,11 @@
+from unittest import mock
+
 from django.contrib.auth import get_user_model
 from django.test import SimpleTestCase
 from rest_framework.test import APITestCase
 
 from core.badges import BADGES, compute_badges
+from core.push import is_expo_token, send_push
 
 User = get_user_model()
 
@@ -69,6 +72,110 @@ class LogoutTests(APITestCase):
         self.assertEqual(refreshed.status_code, 200)
         self.assertIn("refresh", refreshed.data)
         self.assertNotEqual(refreshed.data["refresh"], self.tokens["refresh"])
+
+
+class _FakeResp:
+    """Minimal context-manager stand-in for urlopen()'s response."""
+
+    def __init__(self, body: bytes):
+        self._body = body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def read(self):
+        return self._body
+
+
+class PushHelperTests(SimpleTestCase):
+    def test_is_expo_token(self):
+        self.assertTrue(is_expo_token("ExponentPushToken[abc]"))
+        self.assertTrue(is_expo_token("ExpoPushToken[abc]"))
+        self.assertFalse(is_expo_token("fcm-raw-token"))
+        self.assertFalse(is_expo_token(""))
+
+    def test_send_push_skips_non_expo_without_network(self):
+        # No valid tokens -> never hits the network.
+        with mock.patch("core.push.urllib.request.urlopen") as urlopen:
+            out = send_push(["not-a-token"], "t", "b")
+        urlopen.assert_not_called()
+        self.assertEqual(out, {"accepted": 0, "invalid": []})
+
+    def test_send_push_counts_ok_and_flags_dead_tokens(self):
+        body = (
+            b'{"data": [{"status": "ok"},'
+            b' {"status": "error", "details": {"error": "DeviceNotRegistered"}}]}'
+        )
+        good, dead = "ExponentPushToken[good]", "ExponentPushToken[dead]"
+        with mock.patch(
+            "core.push.urllib.request.urlopen", return_value=_FakeResp(body)
+        ):
+            out = send_push([good, dead], "Title", "Body", {"route_id": 1})
+        self.assertEqual(out["accepted"], 1)
+        self.assertEqual(out["invalid"], [dead])
+
+    def test_send_push_swallows_network_error(self):
+        with mock.patch(
+            "core.push.urllib.request.urlopen", side_effect=OSError("boom")
+        ):
+            out = send_push(["ExponentPushToken[x]"], "t", "b")
+        self.assertEqual(out, {"accepted": 0, "invalid": []})
+
+
+class PushTokenEndpointTests(APITestCase):
+    def setUp(self):
+        User.objects.create_user(
+            username="alice", email="a@x.com", password="testpass123"
+        )
+        login = self.client.post(
+            "/api/auth/login/",
+            {"username": "alice", "password": "testpass123"},
+            format="json",
+        )
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {login.data['access']}")
+
+    def test_register_and_unregister_token(self):
+        from .models import DeviceToken
+
+        resp = self.client.post(
+            "/api/auth/me/push-token/",
+            {"token": "ExponentPushToken[abc]", "platform": "ios"},
+            format="json",
+        )
+        self.assertEqual(resp.status_code, 204)
+        self.assertEqual(DeviceToken.objects.count(), 1)
+
+        # Re-registering the same token is idempotent.
+        self.client.post(
+            "/api/auth/me/push-token/",
+            {"token": "ExponentPushToken[abc]", "platform": "ios"},
+            format="json",
+        )
+        self.assertEqual(DeviceToken.objects.count(), 1)
+
+        out = self.client.delete(
+            "/api/auth/me/push-token/",
+            {"token": "ExponentPushToken[abc]"},
+            format="json",
+        )
+        self.assertEqual(out.status_code, 204)
+        self.assertEqual(DeviceToken.objects.count(), 0)
+
+    def test_register_requires_token(self):
+        resp = self.client.post("/api/auth/me/push-token/", {}, format="json")
+        self.assertEqual(resp.status_code, 400)
+
+    def test_register_requires_auth(self):
+        self.client.credentials()
+        resp = self.client.post(
+            "/api/auth/me/push-token/",
+            {"token": "ExponentPushToken[abc]"},
+            format="json",
+        )
+        self.assertEqual(resp.status_code, 401)
 
 
 class FollowTests(APITestCase):

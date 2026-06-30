@@ -1102,3 +1102,54 @@ class BackfillElevationCommandTests(TestCase):
     def test_backfill_safe_without_osm_account(self):
         # No OpenStreetMap user yet → must not error.
         call_command("backfill_osm_elevation", limit=10)
+
+
+class SendToPhoneTests(APITestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="david", email="d@x.com", password="testpass123"
+        )
+        login = self.client.post(
+            "/api/auth/login/",
+            {"username": "david", "password": "testpass123"},
+            format="json",
+        )
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {login.data['access']}")
+        created = self.client.post(
+            "/api/routes/",
+            {"title": "Sierra route", "activity_type": "hiking", "gpx_file": gpx_upload()},
+            format="multipart",
+        )
+        self.route_id = created.data["id"]
+
+    def test_409_when_no_device_linked(self):
+        resp = self.client.post(f"/api/routes/{self.route_id}/send_to_phone/")
+        self.assertEqual(resp.status_code, 409)
+
+    def test_sends_to_linked_device(self):
+        self.user.device_tokens.create(token="ExponentPushToken[abc]", platform="ios")
+        with mock.patch(
+            "apps.routes.views.send_push",
+            return_value={"accepted": 1, "invalid": []},
+        ) as send:
+            resp = self.client.post(f"/api/routes/{self.route_id}/send_to_phone/")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.data["sent"], 1)
+        # The route id is delivered in the push payload for deep-linking.
+        _, kwargs = send.call_args
+        self.assertEqual(kwargs["data"]["route_id"], self.route_id)
+
+    def test_prunes_dead_tokens_and_502s_when_none_delivered(self):
+        self.user.device_tokens.create(token="ExponentPushToken[dead]", platform="ios")
+        with mock.patch(
+            "apps.routes.views.send_push",
+            return_value={"accepted": 0, "invalid": ["ExponentPushToken[dead]"]},
+        ):
+            resp = self.client.post(f"/api/routes/{self.route_id}/send_to_phone/")
+        self.assertEqual(resp.status_code, 502)
+        self.assertEqual(self.user.device_tokens.count(), 0)
+
+    def test_requires_auth(self):
+        self.client.credentials()
+        resp = self.client.post(f"/api/routes/{self.route_id}/send_to_phone/")
+        self.assertEqual(resp.status_code, 401)

@@ -4,9 +4,13 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
+import {
+  PasswordStrength,
+  meetsPasswordRequirements,
+} from "@/components/auth/PasswordStrength";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
 import { ApiError, confirmPasswordReset } from "@/lib/api";
 
@@ -19,6 +23,8 @@ function ResetForm() {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [done, setDone] = useState(false);
+  const [password, setPassword] = useState("");
+  const passwordOk = meetsPasswordRequirements(password);
 
   if (!uid || !token) {
     return (
@@ -79,28 +85,29 @@ function ResetForm() {
     <form onSubmit={submit} className="space-y-4">
       <div>
         <Label htmlFor="password">New password</Label>
-        <Input
+        <PasswordInput
           id="password"
           name="password"
-          type="password"
           required
           minLength={8}
           autoComplete="new-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
         />
+        <PasswordStrength password={password} />
       </div>
       <div>
         <Label htmlFor="confirm">Confirm new password</Label>
-        <Input
+        <PasswordInput
           id="confirm"
           name="confirm"
-          type="password"
           required
           minLength={8}
           autoComplete="new-password"
         />
       </div>
       {error && <p className="text-sm text-destructive">{error}</p>}
-      <Button type="submit" className="w-full" disabled={pending}>
+      <Button type="submit" className="w-full" disabled={pending || !passwordOk}>
         {pending ? "Resetting…" : "Reset password"}
       </Button>
     </form>

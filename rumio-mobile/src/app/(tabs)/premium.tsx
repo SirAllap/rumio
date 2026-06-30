@@ -123,7 +123,8 @@ export default function PremiumScreen() {
       </View>
 
       <View style={styles.cta}>
-        <Button title="Try it FREE for 14 days" onPress={startTrial} size="lg" fullWidth />
+        <Button title="Try it FREE for 6 months" onPress={startTrial} size="lg" fullWidth />
+        <Text style={styles.launchOffer}>Limited-time launch offer</Text>
       </View>
 
       <Text style={styles.legal}>
@@ -198,6 +199,13 @@ const styles = StyleSheet.create({
   planPriceActive: { color: colors.text },
   planPerMonth: { ...typography.caption, marginTop: spacing.xs },
   cta: { paddingHorizontal: spacing.xl, marginTop: spacing.xxl },
+  launchOffer: {
+    ...typography.caption,
+    color: colors.primary,
+    textAlign: "center",
+    fontWeight: "700",
+    marginTop: spacing.sm,
+  },
   legal: {
     ...typography.captionSm,
     paddingHorizontal: spacing.xl,

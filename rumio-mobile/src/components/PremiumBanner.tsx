@@ -12,10 +12,10 @@ export function PremiumBanner() {
       style={styles.banner}
       onPress={() => router.push("/premium")}
       accessibilityRole="button"
-      accessibilityLabel="Try Rumio Premium for free"
+      accessibilityLabel="Try Rumio Premium free for 6 months"
     >
       <Ionicons name="sparkles" size={18} color={colors.white} />
-      <Text style={styles.text}>Try Rumio Premium for FREE</Text>
+      <Text style={styles.text}>Try Rumio Premium — 6 months FREE</Text>
     </Pressable>
   );
 }

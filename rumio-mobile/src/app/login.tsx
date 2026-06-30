@@ -1,15 +1,26 @@
+import { Ionicons } from "@expo/vector-icons";
 import { Link, useRouter } from "expo-router";
 import { useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import {
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Button, Input } from "@/components/ui";
 import { GoogleSignInButton } from "@/components/GoogleSignInButton";
+import { Button, Input } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
-import { colors, spacing } from "@/lib/theme";
+import { colors, radius, spacing, typography } from "@/lib/theme";
 
 export default function LoginScreen() {
   const { login } = useAuth();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -37,34 +48,130 @@ export default function LoginScreen() {
   }
 
   return (
-    <View style={styles.container}>
-      <Input
-        placeholder="Username or email"
-        autoCapitalize="none"
-        value={username}
-        onChangeText={setUsername}
-      />
-      <Input
-        placeholder="Password"
-        secureTextEntry
-        value={password}
-        onChangeText={setPassword}
-      />
-      {error && <Text style={styles.error}>{error}</Text>}
-      <Button title="Log in" onPress={submit} loading={pending} size="lg" fullWidth />
-      <GoogleSignInButton onError={setError} onSuccess={afterLogin} />
-      <Link href="/forgot-password" style={styles.link}>
-        Forgot your password?
-      </Link>
-      <Link href="/register" style={styles.link}>
-        No account? Sign up
-      </Link>
-    </View>
+    <KeyboardAvoidingView
+      style={styles.flex}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    >
+      <ScrollView
+        style={styles.flex}
+        contentContainerStyle={styles.scroll}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Branded hero */}
+        <View style={[styles.hero, { paddingTop: insets.top + spacing.lg }]}>
+          {router.canGoBack() && (
+            <Pressable
+              onPress={() => router.back()}
+              style={styles.back}
+              accessibilityRole="button"
+              accessibilityLabel="Go back"
+              hitSlop={10}
+            >
+              <Ionicons name="chevron-back" size={24} color={colors.white} />
+            </Pressable>
+          )}
+          <View style={styles.brandMark}>
+            <Ionicons name="trail-sign" size={30} color={colors.white} />
+          </View>
+          <Text style={styles.brand}>Rumio</Text>
+          <Text style={styles.tagline}>Find your next trail.</Text>
+        </View>
+
+        {/* Form sheet */}
+        <View style={styles.sheet}>
+          <Text style={styles.title}>Welcome back</Text>
+          <Text style={styles.subtitle}>Log in to pick up where you left off.</Text>
+
+          <Input
+            placeholder="Username or email"
+            autoCapitalize="none"
+            autoCorrect={false}
+            value={username}
+            onChangeText={setUsername}
+            returnKeyType="next"
+          />
+          <Input
+            placeholder="Password"
+            secureTextEntry
+            value={password}
+            onChangeText={setPassword}
+            returnKeyType="go"
+            onSubmitEditing={submit}
+          />
+
+          {error && <Text style={styles.error}>{error}</Text>}
+
+          <Button title="Log in" onPress={submit} loading={pending} size="lg" fullWidth />
+
+          <Link href="/forgot-password" style={styles.forgot}>
+            Forgot your password?
+          </Link>
+
+          <View style={styles.divider}>
+            <View style={styles.line} />
+            <Text style={styles.dividerText}>or</Text>
+            <View style={styles.line} />
+          </View>
+
+          <GoogleSignInButton onError={setError} onSuccess={afterLogin} />
+
+          <View style={styles.footer}>
+            <Text style={styles.footerText}>No account? </Text>
+            <Link href="/register" style={styles.footerLink}>
+              Sign up — it&apos;s free
+            </Link>
+          </View>
+        </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, padding: 20, gap: spacing.lg, backgroundColor: colors.surface },
-  error: { color: colors.danger },
-  link: { color: colors.primary, textAlign: "center", marginTop: spacing.md, fontWeight: "600" },
+  flex: { flex: 1, backgroundColor: colors.primary },
+  scroll: { flexGrow: 1, backgroundColor: colors.surface },
+  hero: {
+    backgroundColor: colors.primary,
+    alignItems: "center",
+    paddingBottom: spacing.xxl + spacing.lg,
+    paddingHorizontal: spacing.xl,
+  },
+  back: { position: "absolute", left: spacing.lg, top: spacing.lg, zIndex: 1 },
+  brandMark: {
+    width: 64,
+    height: 64,
+    borderRadius: radius.pill,
+    backgroundColor: "rgba(255,255,255,0.18)",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: spacing.md,
+  },
+  brand: { fontSize: 30, fontWeight: "800", color: colors.white, letterSpacing: 0.5 },
+  tagline: { fontSize: 15, color: colors.primarySurface, marginTop: spacing.xs },
+  sheet: {
+    flex: 1,
+    backgroundColor: colors.surface,
+    marginTop: -spacing.xxl,
+    borderTopLeftRadius: radius.xl,
+    borderTopRightRadius: radius.xl,
+    padding: spacing.xl,
+    paddingTop: spacing.xxl,
+    gap: spacing.lg,
+  },
+  title: { ...typography.h1, fontSize: 24 },
+  subtitle: { ...typography.body, color: colors.textMuted, marginTop: -spacing.sm },
+  error: { color: colors.danger, fontSize: 13 },
+  forgot: {
+    color: colors.primary,
+    fontWeight: "600",
+    fontSize: 14,
+    textAlign: "center",
+  },
+  divider: { flexDirection: "row", alignItems: "center", gap: spacing.md },
+  line: { flex: 1, height: 1, backgroundColor: colors.border },
+  dividerText: { color: colors.textFaint, fontSize: 13 },
+  footer: { flexDirection: "row", justifyContent: "center", marginTop: spacing.sm },
+  footerText: { color: colors.textMuted, fontSize: 14 },
+  footerLink: { color: colors.primary, fontWeight: "700", fontSize: 14 },
 });

@@ -1,21 +1,32 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { Pressable, StyleSheet, Text } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
+import { usePremium } from "@/lib/premium";
 import { colors, radius, spacing } from "@/lib/theme";
 
-/** "Try Rumio Premium for FREE" banner linking to the Premium tab. */
+/**
+ * "6 months of Premium — free" banner linking to the Premium tab. Renders
+ * nothing for users who already have Premium, so they aren't nagged to "get"
+ * something they already have.
+ */
 export function PremiumBanner() {
   const router = useRouter();
+  const isPremium = usePremium();
+  if (isPremium) return null;
   return (
     <Pressable
       style={styles.banner}
       onPress={() => router.push("/premium")}
       accessibilityRole="button"
-      accessibilityLabel="Try Rumio Premium free for 6 months"
+      accessibilityLabel="6 months of Rumio Premium, free, no payment"
     >
-      <Ionicons name="sparkles" size={18} color={colors.white} />
-      <Text style={styles.text}>Try Rumio Premium — 6 months FREE</Text>
+      <Ionicons name="sparkles" size={20} color={colors.white} />
+      <View style={{ flex: 1 }}>
+        <Text style={styles.title}>6 months of Premium — free</Text>
+        <Text style={styles.subtitle}>No card, no payment. Tap to see what&apos;s included.</Text>
+      </View>
+      <Ionicons name="chevron-forward" size={18} color={colors.white} />
     </Pressable>
   );
 }
@@ -24,12 +35,12 @@ const styles = StyleSheet.create({
   banner: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
-    gap: spacing.sm,
+    gap: spacing.md,
     backgroundColor: colors.primary,
-    borderRadius: radius.pill,
+    borderRadius: radius.lg,
     paddingVertical: spacing.lg,
     paddingHorizontal: spacing.xl,
   },
-  text: { color: colors.white, fontWeight: "800", fontSize: 16 },
+  title: { color: colors.white, fontWeight: "800", fontSize: 15 },
+  subtitle: { color: colors.primarySurface, fontSize: 12, marginTop: 1 },
 });

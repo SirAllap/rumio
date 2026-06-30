@@ -1,215 +1,195 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useRef, useState } from "react";
-import {
-  Alert,
-  FlatList,
-  Pressable,
-  StyleSheet,
-  Text,
-  useWindowDimensions,
-  View,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
-} from "react-native";
+import { useRouter } from "expo-router";
+import { StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Badge, Button, Card, Screen } from "@/components/ui";
+import { Button, Screen } from "@/components/ui";
+import { useAuth } from "@/lib/auth";
+import { usePremium } from "@/lib/premium";
 import { colors, radius, spacing, typography } from "@/lib/theme";
 
-// Premium feature highlights, shown as a swipeable carousel like Wikiloc's
-// upsell. Each slide pairs an illustrative icon with a short pitch.
+// What Premium unlocks. Shown as a clean checklist so it's obvious these are
+// included — for free — during the launch offer, not things to buy.
 const FEATURES: { icon: keyof typeof Ionicons.glyphMap; title: string; subtitle: string }[] = [
   {
     icon: "navigate",
-    title: "Turn-by-turn Navigation",
-    subtitle:
-      "Follow any trail with a live direction arrow, distance remaining, and off-route alerts.",
+    title: "Turn-by-turn navigation",
+    subtitle: "A live direction arrow, distance remaining, and off-route alerts on any trail.",
   },
   {
     icon: "cloud-download",
-    title: "Offline Maps",
-    subtitle:
-      "Download routes before you go and keep navigating with no signal — wherever the trail leads.",
+    title: "Offline maps",
+    subtitle: "Download routes before you go and keep navigating with no signal.",
   },
   {
     icon: "share-social",
-    title: "Live Tracking",
-    subtitle:
-      "Share a live map link so friends and family can follow your activity in real time.",
+    title: "Live tracking",
+    subtitle: "Share a live map link so friends and family can follow your outing.",
   },
   {
     icon: "shield-checkmark",
     title: "Peace of mind",
-    subtitle:
-      "Stay oriented and keep your people informed on every outing, near or far.",
+    subtitle: "Stay oriented and keep your people informed, near or far.",
   },
-];
-
-const PLANS = [
-  { id: "year", label: "1 Year", price: "€19.99", perMonth: "€1.67/month", highlight: true },
-  { id: "quarter", label: "3 months", price: "€9.99", perMonth: "€3.33/month", highlight: false },
 ];
 
 export default function PremiumScreen() {
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
-  const [slide, setSlide] = useState(0);
-
-  function onScroll(e: NativeSyntheticEvent<NativeScrollEvent>) {
-    const next = Math.round(e.nativeEvent.contentOffset.x / width);
-    if (next !== slide) setSlide(next);
-  }
-
-  function startTrial() {
-    Alert.alert(
-      "Coming soon",
-      "Rumio Premium isn't available to purchase yet. Hang tight — it's on the way!",
-    );
-  }
+  const router = useRouter();
+  const { user, refreshUser } = useAuth();
+  const isPremium = usePremium();
 
   return (
-    <Screen scroll contentStyle={{ paddingBottom: spacing.xxl }}>
-      <Text style={[styles.heroTitle, { paddingTop: insets.top + spacing.xl }]}>
-        Get Rumio Premium
-      </Text>
+    <Screen scroll surface contentStyle={{ paddingBottom: spacing.xxl }}>
+      {/* Hero — leads with FREE so there's no doubt the 6 months cost nothing. */}
+      <View style={[styles.hero, { paddingTop: insets.top + spacing.xxl }]}>
+        <View style={styles.freePill}>
+          <Ionicons name="sparkles" size={14} color={colors.primary} />
+          <Text style={styles.freePillText}>LAUNCH GIFT</Text>
+        </View>
+        <Text style={styles.heroTitle}>6 months of Premium,{"\n"}completely free</Text>
+        <Text style={styles.heroSubtitle}>
+          No payment. No card. Nothing to buy. Every paid feature is unlocked for your
+          first 6 months — our gift for joining Rumio early.
+        </Text>
+      </View>
 
-      <FlatList
-        data={FEATURES}
-        keyExtractor={(f) => f.title}
-        horizontal
-        pagingEnabled
-        showsHorizontalScrollIndicator={false}
-        onMomentumScrollEnd={onScroll}
-        renderItem={({ item }) => (
-          <View style={[styles.slide, { width }]}>
-            <View style={styles.slideIcon}>
-              <Ionicons name={item.icon} size={56} color={colors.primary} />
-            </View>
-            <Text style={styles.slideTitle}>{item.title}</Text>
-            <Text style={styles.slideSubtitle}>{item.subtitle}</Text>
+      {/* Entitlement state */}
+      {isPremium ? (
+        <View style={styles.activeCard}>
+          <View style={styles.activeIcon}>
+            <Ionicons name="checkmark-circle" size={28} color={colors.primary} />
           </View>
-        )}
-      />
-
-      <View style={styles.dots}>
-        {FEATURES.map((f, i) => (
-          <View
-            key={f.title}
-            style={[styles.dot, i === slide && styles.dotActive]}
+          <View style={{ flex: 1 }}>
+            <Text style={styles.activeTitle}>Premium is active</Text>
+            <Text style={styles.activeSubtitle}>
+              Every feature below is unlocked on your account — free, no payment needed.
+            </Text>
+          </View>
+        </View>
+      ) : !user ? (
+        <View style={styles.cta}>
+          <Button
+            title="Create a free account"
+            onPress={() => router.push("/register")}
+            size="lg"
+            fullWidth
           />
-        ))}
-      </View>
+          <Text style={styles.ctaNote}>
+            Your 6 months of Premium are added automatically — no payment step.
+          </Text>
+        </View>
+      ) : (
+        <View style={styles.cta}>
+          <Button
+            title="Refresh my status"
+            onPress={() => void refreshUser()}
+            size="lg"
+            fullWidth
+          />
+          <Text style={styles.ctaNote}>
+            Your launch Premium is being rolled out. Pull to refresh if it isn&apos;t
+            active yet.
+          </Text>
+        </View>
+      )}
 
-      <View style={styles.plans}>
-        {PLANS.map((p) => (
-          <View key={p.id} style={styles.planWrap}>
-            {p.highlight && (
-              <View style={styles.saveBadge}>
-                <Badge label="SAVE 50%" tone="primary" />
-              </View>
-            )}
-            <Card
-              elevated={p.highlight}
-              style={[styles.planCard, p.highlight && styles.planCardActive]}
-            >
-              <Text style={styles.planLabel}>{p.label}</Text>
-              <Text style={[styles.planPrice, p.highlight && styles.planPriceActive]}>
-                {p.price}
-              </Text>
-              <Text style={styles.planPerMonth}>{p.perMonth}</Text>
-            </Card>
+      {/* What's included */}
+      <Text style={styles.sectionTitle}>What&apos;s included</Text>
+      <View style={styles.features}>
+        {FEATURES.map((f) => (
+          <View key={f.title} style={styles.featureRow}>
+            <View style={styles.featureIcon}>
+              <Ionicons name={f.icon} size={22} color={colors.primary} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.featureTitle}>{f.title}</Text>
+              <Text style={styles.featureSubtitle}>{f.subtitle}</Text>
+            </View>
+            <Ionicons name="checkmark" size={20} color={colors.primaryStrong} />
           </View>
         ))}
-      </View>
-
-      <View style={styles.cta}>
-        <Button title="Try it FREE for 6 months" onPress={startTrial} size="lg" fullWidth />
-        <Text style={styles.launchOffer}>Limited-time launch offer</Text>
       </View>
 
       <Text style={styles.legal}>
-        Recurring billing, cancel anytime. You have full control over the status of
-        your subscription. Payment is charged at confirmation of purchase or at the
-        end of the trial period if applicable. Rumio Premium subscriptions
-        automatically renew unless you cancel at least 24 hours before the renewal
-        date. You can manage your subscription from your app store account settings
-        or from Profile → Settings.
+        This is a free launch offer — no payment is required and nothing renews. Paid
+        plans may arrive later; if they do, we&apos;ll let you know well in advance and
+        you&apos;ll never be charged without opting in.
       </Text>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  heroTitle: {
-    ...typography.h1,
-    fontSize: 26,
-    textAlign: "center",
+  hero: {
+    backgroundColor: colors.primary,
     paddingHorizontal: spacing.xl,
-    marginBottom: spacing.lg,
+    paddingBottom: spacing.xxl,
+    borderBottomLeftRadius: radius.xl,
+    borderBottomRightRadius: radius.xl,
+    gap: spacing.md,
   },
-  slide: {
+  freePill: {
+    flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: spacing.xxl,
-    gap: spacing.lg,
-  },
-  slideIcon: {
-    width: 120,
-    height: 120,
+    alignSelf: "flex-start",
+    gap: spacing.xs,
+    backgroundColor: colors.white,
     borderRadius: radius.pill,
-    backgroundColor: colors.primarySurfaceFaint,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.xs,
+  },
+  freePillText: { color: colors.primary, fontWeight: "800", fontSize: 12, letterSpacing: 0.5 },
+  heroTitle: { fontSize: 28, fontWeight: "800", color: colors.white, marginTop: spacing.sm },
+  heroSubtitle: { fontSize: 15, lineHeight: 21, color: colors.primarySurface },
+  activeCard: {
+    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
+    gap: spacing.lg,
+    marginHorizontal: spacing.xl,
+    marginTop: spacing.xl,
+    padding: spacing.lg,
+    backgroundColor: colors.primarySurfaceFaint,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.primaryBorder,
+  },
+  activeIcon: { alignItems: "center", justifyContent: "center" },
+  activeTitle: { ...typography.cardTitle, color: colors.primary },
+  activeSubtitle: { ...typography.caption, marginTop: 2 },
+  cta: { paddingHorizontal: spacing.xl, marginTop: spacing.xl, gap: spacing.sm },
+  ctaNote: { ...typography.caption, textAlign: "center" },
+  sectionTitle: {
+    ...typography.title,
+    paddingHorizontal: spacing.xl,
+    marginTop: spacing.xxl,
     marginBottom: spacing.sm,
   },
-  slideTitle: { ...typography.h2, textAlign: "center" },
-  slideSubtitle: {
-    ...typography.body,
-    color: colors.textMuted,
-    textAlign: "center",
-  },
-  dots: {
+  features: { paddingHorizontal: spacing.xl, gap: spacing.md },
+  featureRow: {
     flexDirection: "row",
-    justifyContent: "center",
-    gap: spacing.sm,
-    marginTop: spacing.xl,
-    marginBottom: spacing.xl,
-  },
-  dot: {
-    width: 7,
-    height: 7,
-    borderRadius: radius.pill,
-    backgroundColor: colors.border,
-  },
-  dotActive: { backgroundColor: colors.primary, width: 20 },
-  plans: {
-    flexDirection: "row",
+    alignItems: "center",
     gap: spacing.lg,
-    paddingHorizontal: spacing.xl,
+    padding: spacing.lg,
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
-  planWrap: { flex: 1, justifyContent: "flex-end" },
-  saveBadge: { alignItems: "center", marginBottom: spacing.sm },
-  planCard: { alignItems: "center", paddingVertical: spacing.xl },
-  planCardActive: {
-    borderColor: colors.primary,
-    borderWidth: 2,
+  featureIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: radius.pill,
     backgroundColor: colors.primarySurfaceFaint,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  planLabel: { ...typography.cardTitle, marginBottom: spacing.sm },
-  planPrice: { fontSize: 26, fontWeight: "800", color: colors.textMuted },
-  planPriceActive: { color: colors.text },
-  planPerMonth: { ...typography.caption, marginTop: spacing.xs },
-  cta: { paddingHorizontal: spacing.xl, marginTop: spacing.xxl },
-  launchOffer: {
-    ...typography.caption,
-    color: colors.primary,
-    textAlign: "center",
-    fontWeight: "700",
-    marginTop: spacing.sm,
-  },
+  featureTitle: { ...typography.cardTitle },
+  featureSubtitle: { ...typography.caption, marginTop: 2 },
   legal: {
     ...typography.captionSm,
     paddingHorizontal: spacing.xl,
-    marginTop: spacing.xl,
+    marginTop: spacing.xxl,
     lineHeight: 17,
   },
 });

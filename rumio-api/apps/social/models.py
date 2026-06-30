@@ -271,7 +271,12 @@ class ContentReport(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
-        indexes = [models.Index(fields=["status", "created_at"])]
+        indexes = [
+            models.Index(
+                fields=["status", "created_at"],
+                name="social_cont_status_created_idx",
+            )
+        ]
         constraints = [
             models.UniqueConstraint(
                 fields=["reporter", "content_type", "object_id"],

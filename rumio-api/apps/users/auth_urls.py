@@ -14,6 +14,7 @@ from .throttles import (
     UsernameRateThrottle,
 )
 from .views import (
+    AccountExportView,
     ChangePasswordView,
     EmailVerifyConfirmView,
     LogoutView,
@@ -68,6 +69,7 @@ urlpatterns = [
     path("refresh/", ThrottledTokenRefreshView.as_view(), name="auth-refresh"),
     path("logout/", LogoutView.as_view(), name="auth-logout"),
     path("me/", MeView.as_view(), name="auth-me"),
+    path("me/export/", AccountExportView.as_view(), name="auth-me-export"),
     path("password/", ChangePasswordView.as_view(), name="auth-password"),
     path(
         "password/reset/",

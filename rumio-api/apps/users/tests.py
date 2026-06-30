@@ -567,3 +567,131 @@ class EmailOrUsernameLoginTests(APITestCase):
             format="json",
         )
         self.assertEqual(resp.status_code, 401)
+
+
+SAMPLE_GPX = """<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="t" xmlns="http://www.topografix.com/GPX/1/1">
+  <trk><trkseg>
+    <trkpt lat="37.31" lon="-5.89"><ele>50</ele></trkpt>
+    <trkpt lat="37.33" lon="-5.87"><ele>120</ele></trkpt>
+  </trkseg></trk>
+</gpx>
+"""
+
+
+class AccountLifecycleTests(APITestCase):
+    """Anonymize-on-delete and data export (App Store 5.1.1 + GDPR)."""
+
+    def setUp(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        self.gpx = SimpleUploadedFile
+        self.user = User.objects.create_user(
+            username="alice", email="al@x.com", password="testpass123", name="Alice"
+        )
+        self.tokens = self.client.post(
+            "/api/auth/login/",
+            {"username": "alice", "password": "testpass123"},
+            format="json",
+        ).data
+        self._auth()
+
+    def _auth(self):
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {self.tokens['access']}"
+        )
+
+    def _make_route(self, title="Trail"):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        return self.client.post(
+            "/api/routes/",
+            {
+                "title": title,
+                "activity_type": "hiking",
+                "gpx_file": SimpleUploadedFile(
+                    "a.gpx", SAMPLE_GPX.encode(), content_type="application/gpx+xml"
+                ),
+            },
+            format="multipart",
+        ).data["id"]
+
+    def test_delete_anonymizes_identity_and_keeps_routes(self):
+        from apps.routes.models import Route
+
+        rid = self._make_route("My trail")
+        resp = self.client.delete("/api/auth/me/")
+        self.assertEqual(resp.status_code, 204)
+
+        self.user.refresh_from_db()
+        self.assertFalse(self.user.is_active)
+        self.assertEqual(self.user.username, f"deleted_{self.user.pk}")
+        self.assertEqual(self.user.email, f"deleted_{self.user.pk}@deleted.invalid")
+        self.assertEqual(self.user.name, "")
+        self.assertEqual(self.user.bio, "")
+        self.assertFalse(self.user.has_usable_password())
+        self.assertFalse(self.user.email_verified)
+
+        # The route survives, still de-authored to the anonymized row.
+        route = Route.objects.get(id=rid)
+        self.assertEqual(route.user_id, self.user.pk)
+
+    def test_delete_removes_social_accounts(self):
+        from apps.users.models import SocialAccount
+
+        SocialAccount.objects.create(user=self.user, provider="google", uid="g1")
+        self.client.delete("/api/auth/me/")
+        self.assertEqual(SocialAccount.objects.filter(user=self.user).count(), 0)
+
+    def test_delete_blacklists_refresh_token(self):
+        self.client.delete("/api/auth/me/")
+        # Old refresh token is dead → cannot mint new access.
+        refreshed = self.client.post(
+            "/api/auth/refresh/",
+            {"refresh": self.tokens["refresh"]},
+            format="json",
+        )
+        self.assertEqual(refreshed.status_code, 401)
+
+    def test_deleted_user_cannot_log_in(self):
+        self.client.delete("/api/auth/me/")
+        self.client.credentials()
+        resp = self.client.post(
+            "/api/auth/login/",
+            {"username": "alice", "password": "testpass123"},
+            format="json",
+        )
+        self.assertEqual(resp.status_code, 401)
+
+    def test_delete_requires_auth(self):
+        self.client.credentials()
+        resp = self.client.delete("/api/auth/me/")
+        self.assertEqual(resp.status_code, 401)
+
+    def test_export_returns_archive(self):
+        from apps.routes.models import Route
+        from apps.social.models import Collection, Comment, Completion
+
+        rid = self._make_route("Exported trail")
+        route = Route.objects.get(id=rid)
+        Completion.objects.create(user=self.user, route=route)
+        Comment.objects.create(user=self.user, route=route, body="nice")
+        Collection.objects.create(owner=self.user, name="Favorites")
+
+        resp = self.client.post("/api/auth/me/export/")
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("attachment", resp["Content-Disposition"])
+        data = resp.json()
+        self.assertEqual(data["profile"]["username"], "alice")
+        self.assertEqual(data["profile"]["email"], "al@x.com")
+        self.assertEqual(len(data["routes"]), 1)
+        self.assertEqual(data["routes"][0]["title"], "Exported trail")
+        self.assertEqual(len(data["completions"]), 1)
+        self.assertEqual(len(data["comments"]), 1)
+        self.assertEqual(len(data["collections"]), 1)
+        self.assertEqual(data["collections"][0]["route_ids"], [])
+
+    def test_export_requires_auth(self):
+        self.client.credentials()
+        resp = self.client.post("/api/auth/me/export/")
+        self.assertEqual(resp.status_code, 401)

@@ -9,7 +9,13 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { changePassword, resendVerification, updateMe } from "@/lib/api";
+import {
+  changePassword,
+  deleteAccount,
+  exportMyData,
+  resendVerification,
+  updateMe,
+} from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { cn, formatApiError } from "@/lib/utils";
 
@@ -19,7 +25,7 @@ interface Msg {
 }
 
 export default function SettingsPage() {
-  const { user, loading, refreshUser } = useAuth();
+  const { user, loading, refreshUser, logout } = useAuth();
   const router = useRouter();
 
   const [name, setName] = useState("");
@@ -30,6 +36,10 @@ export default function SettingsPage() {
   const [savingPw, setSavingPw] = useState(false);
   const [verifyMsg, setVerifyMsg] = useState<string | null>(null);
   const [resending, setResending] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [deleteConfirm, setDeleteConfirm] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const [accountMsg, setAccountMsg] = useState<Msg | null>(null);
   // Seed the form from `user` exactly once (per user id) so a later auth
   // refresh that produces a new `user` reference doesn't clobber in-progress
   // edits (#142).
@@ -101,6 +111,40 @@ export default function SettingsPage() {
       setVerifyMsg("Could not send the email. Please try again later.");
     } finally {
       setResending(false);
+    }
+  }
+
+  async function downloadData() {
+    setExporting(true);
+    setAccountMsg(null);
+    try {
+      const data = await exportMyData();
+      const blob = new Blob([JSON.stringify(data, null, 2)], {
+        type: "application/json",
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "rumio-data-export.json";
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setAccountMsg({ text: formatApiError(err, "Could not export your data."), ok: false });
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  async function confirmDelete() {
+    setDeleting(true);
+    setAccountMsg(null);
+    try {
+      await deleteAccount();
+      await logout();
+      router.replace("/");
+    } catch (err) {
+      setAccountMsg({ text: formatApiError(err, "Could not delete your account."), ok: false });
+      setDeleting(false);
     }
   }
 
@@ -203,6 +247,53 @@ export default function SettingsPage() {
             Terms of Service
             <span aria-hidden="true">›</span>
           </Link>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Your data</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <p className="text-sm text-muted-foreground">
+            Download a copy of your account data — profile, routes, completions,
+            comments and lists — as a JSON file.
+          </p>
+          <Button variant="outline" onClick={downloadData} disabled={exporting}>
+            {exporting ? "Preparing…" : "Download my data"}
+          </Button>
+        </CardContent>
+      </Card>
+
+      <Card className="border-destructive/40">
+        <CardHeader>
+          <CardTitle className="text-destructive">Delete account</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <p className="text-sm text-muted-foreground">
+            This permanently anonymizes your account and signs you out
+            everywhere. Your username, email and profile are erased and cannot be
+            recovered. Routes and comments you shared remain but are no longer
+            linked to you. Type <strong>DELETE</strong> to confirm.
+          </p>
+          <Input
+            value={deleteConfirm}
+            onChange={(e) => setDeleteConfirm(e.target.value)}
+            placeholder="DELETE"
+            aria-label="Type DELETE to confirm"
+          />
+          {accountMsg && (
+            <p className={cn("text-sm", accountMsg.ok ? "text-green-600 dark:text-green-400" : "text-destructive")}>
+              {accountMsg.text}
+            </p>
+          )}
+          <Button
+            variant="destructive"
+            onClick={confirmDelete}
+            disabled={deleting || deleteConfirm !== "DELETE"}
+          >
+            {deleting ? "Deleting…" : "Delete my account"}
+          </Button>
         </CardContent>
       </Card>
     </div>

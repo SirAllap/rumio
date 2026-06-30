@@ -7,6 +7,8 @@ Two services, both with free tiers, both deployable from a phone browser:
 
 > Free tiers sleep when idle, so the first request after a pause is slow (cold start). That's normal.
 
+> **Going live?** Once deployed, see [LAUNCH.md](./LAUNCH.md) for the go-live switches (make yourself admin, grant the launch promo, clear test data, import routes) — all via Render env vars, no shell needed.
+
 ---
 
 ## Step 1 — Backend on Render

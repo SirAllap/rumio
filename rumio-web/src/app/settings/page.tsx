@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
@@ -180,6 +181,28 @@ export default function SettingsPage() {
               {savingPw ? "Saving…" : "Change password"}
             </Button>
           </form>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Legal</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col divide-y">
+          <Link
+            href="/privacy"
+            className="flex items-center justify-between py-3 text-sm hover:text-primary"
+          >
+            Privacy Policy
+            <span aria-hidden="true">›</span>
+          </Link>
+          <Link
+            href="/terms"
+            className="flex items-center justify-between py-3 text-sm hover:text-primary"
+          >
+            Terms of Service
+            <span aria-hidden="true">›</span>
+          </Link>
         </CardContent>
       </Card>
     </div>

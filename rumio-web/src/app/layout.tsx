@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import "./globals.css";
 
 import { BottomNav } from "@/components/layout/BottomNav";
+import { Footer } from "@/components/layout/Footer";
 import { Navbar } from "@/components/layout/Navbar";
 import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
 import { AuthProvider } from "@/lib/auth";
@@ -65,9 +66,10 @@ export default function RootLayout({
               horizontally-scrolling strip) can never stretch the page past the
               viewport and break the layout. `clip` (not `hidden`) avoids
               creating a scroll container, so sticky/fixed children still work. */}
-          <main className="min-h-[calc(100vh-3.5rem)] overflow-x-clip pb-16 md:pb-0">
+          <main className="min-h-[calc(100vh-3.5rem)] overflow-x-clip">
             {children}
           </main>
+          <Footer />
           <BottomNav />
         </AuthProvider>
       </body>

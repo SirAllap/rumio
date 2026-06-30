@@ -80,6 +80,10 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "privacyUrl": "https://rumio-blush.vercel.app/privacy",
+      "termsUrl": "https://rumio-blush.vercel.app/terms"
     }
   }
 }

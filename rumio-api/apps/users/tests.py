@@ -1,7 +1,10 @@
+from datetime import timedelta
 from unittest import mock
 
 from django.contrib.auth import get_user_model
-from django.test import SimpleTestCase
+from django.core.management import call_command
+from django.test import SimpleTestCase, TestCase
+from django.utils import timezone
 from rest_framework.test import APITestCase
 
 from core.badges import BADGES, compute_badges
@@ -825,3 +828,60 @@ class AccountLifecycleTests(APITestCase):
         self.client.credentials()
         resp = self.client.post("/api/auth/me/export/")
         self.assertEqual(resp.status_code, 401)
+
+
+class BackfillPromoTests(TestCase):
+    """`backfill_promo` grants the launch promo to existing users who missed it."""
+
+    def test_grants_promo_to_eligible_user(self):
+        user = User.objects.create_user(username="newcomer", email="n@x.com", password="x")
+        self.assertIsNone(user.premium_until)
+
+        call_command("backfill_promo", "--months", "6")
+
+        user.refresh_from_db()
+        self.assertIsNotNone(user.premium_until)
+        self.assertTrue(user.has_premium)
+        # ~6 months out (30*6 days), allow a day of slack for clock/rounding.
+        expected = timezone.now() + timedelta(days=30 * 6)
+        self.assertLess(abs((user.premium_until - expected).total_seconds()), 86400)
+
+    def test_does_not_shorten_existing_promo(self):
+        far = timezone.now() + timedelta(days=365)
+        user = User.objects.create_user(
+            username="early", email="e@x.com", password="x", premium_until=far
+        )
+
+        call_command("backfill_promo", "--months", "6")
+
+        user.refresh_from_db()
+        self.assertEqual(user.premium_until, far)
+
+    def test_skips_permanent_premium(self):
+        user = User.objects.create_user(
+            username="vip", email="v@x.com", password="x", is_premium=True
+        )
+
+        call_command("backfill_promo")
+
+        user.refresh_from_db()
+        self.assertIsNone(user.premium_until)
+
+    def test_dry_run_changes_nothing(self):
+        user = User.objects.create_user(username="curious", email="c@x.com", password="x")
+
+        call_command("backfill_promo", "--dry-run")
+
+        user.refresh_from_db()
+        self.assertIsNone(user.premium_until)
+
+    def test_user_filter_targets_single_account(self):
+        target = User.objects.create_user(username="pick", email="p@x.com", password="x")
+        other = User.objects.create_user(username="leave", email="l@x.com", password="x")
+
+        call_command("backfill_promo", "--user", "pick")
+
+        target.refresh_from_db()
+        other.refresh_from_db()
+        self.assertIsNotNone(target.premium_until)
+        self.assertIsNone(other.premium_until)

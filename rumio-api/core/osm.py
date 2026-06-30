@@ -261,7 +261,7 @@ def fetch_elevations(
         elevations = data.get("elevation") or []
         for i in range(len(chunk)):
             value = elevations[i] if i < len(elevations) else None
-            values.append(float(value) if isinstance(value, (int, float)) else None)
+            values.append(float(value) if isinstance(value, int | float) else None)
 
     for idx, value in zip(sample_idx, values, strict=False):
         out[idx] = value

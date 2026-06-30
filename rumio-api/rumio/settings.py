@@ -429,14 +429,26 @@ if SENTRY_DSN:
 if not DEBUG:
     from django.core.exceptions import ImproperlyConfigured
 
-    # Verification + password-reset emails silently break if the console backend
-    # is still active in production — fail fast at boot instead.
+    # Verification + password-reset emails need a real backend in production.
+    # While email isn't set up yet, don't crash the whole app: fall back to the
+    # dummy backend (silently discards mail) and warn. Those emails won't be
+    # delivered until EMAIL_HOST/EMAIL_BACKEND is configured. Set
+    # REQUIRE_EMAIL_BACKEND=true to restore the hard fail before going live.
     if "console" in EMAIL_BACKEND:
-        raise ImproperlyConfigured(
-            "A real email backend must be configured in production "
-            "(set EMAIL_HOST or EMAIL_BACKEND); the console backend would drop "
-            "verification and password-reset emails."
+        if env.bool("REQUIRE_EMAIL_BACKEND", default=False):
+            raise ImproperlyConfigured(
+                "A real email backend must be configured in production "
+                "(set EMAIL_HOST or EMAIL_BACKEND); the console backend would "
+                "drop verification and password-reset emails."
+            )
+        import sys
+
+        print(
+            "WARNING: no real email backend configured — using the dummy "
+            "backend; verification and password-reset emails will NOT be sent.",
+            file=sys.stderr,
         )
+        EMAIL_BACKEND = "django.core.mail.backends.dummy.EmailBackend"
 
     # CORS/CSRF origins are sync:false in render.yaml. If they're left unset the
     # localhost defaults would 403 the real frontend — require them explicitly.

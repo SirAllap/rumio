@@ -7,6 +7,7 @@ import { BottomNav } from "@/components/layout/BottomNav";
 import { Footer } from "@/components/layout/Footer";
 import { Navbar } from "@/components/layout/Navbar";
 import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
+import { LoginGateProvider } from "@/components/auth/LoginGate";
 import { AuthProvider } from "@/lib/auth";
 
 const geistSans = localFont({
@@ -61,18 +62,20 @@ export default async function RootLayout(
       </head>
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
         <AuthProvider>
-          <ServiceWorkerRegister />
-          <Navbar />
-          {/* Pad the bottom on mobile so content clears the fixed tab bar.
-              overflow-x-clip is a safety net: a stray too-wide child (e.g. a
-              horizontally-scrolling strip) can never stretch the page past the
-              viewport and break the layout. `clip` (not `hidden`) avoids
-              creating a scroll container, so sticky/fixed children still work. */}
-          <main className="min-h-[calc(100vh-3.5rem)] overflow-x-clip">
-            {children}
-          </main>
-          <Footer />
-          <BottomNav />
+          <LoginGateProvider>
+            <ServiceWorkerRegister />
+            <Navbar />
+            {/* Pad the bottom on mobile so content clears the fixed tab bar.
+                overflow-x-clip is a safety net: a stray too-wide child (e.g. a
+                horizontally-scrolling strip) can never stretch the page past the
+                viewport and break the layout. `clip` (not `hidden`) avoids
+                creating a scroll container, so sticky/fixed children still work. */}
+            <main className="min-h-[calc(100vh-3.5rem)] overflow-x-clip">
+              {children}
+            </main>
+            <Footer />
+            <BottomNav />
+          </LoginGateProvider>
         </AuthProvider>
       </body>
     </html>

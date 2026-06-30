@@ -1,9 +1,9 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Bookmark, CheckCircle2, Heart, Loader2 } from "lucide-react";
 
+import { useLoginGate } from "@/components/auth/LoginGate";
 import { Button } from "@/components/ui/button";
 import {
   completeRoute,
@@ -33,7 +33,7 @@ export function LikeSaveBar({
   initialCompleted?: boolean;
 }) {
   const { user } = useAuth();
-  const router = useRouter();
+  const { requireAuth } = useLoginGate();
   const [likes, setLikes] = useState(initialLikes);
   const [liked, setLiked] = useState(initialLiked);
   const [saved, setSaved] = useState(initialSaved);
@@ -53,7 +53,7 @@ export function LikeSaveBar({
   }, [user, routeId]);
 
   async function toggleLike() {
-    if (!user) return router.push("/login");
+    if (!user && !(await requireAuth("Log in to like routes you love."))) return;
     setPendingAction("like");
     const next = !liked;
     setLiked(next);
@@ -69,7 +69,7 @@ export function LikeSaveBar({
   }
 
   async function toggleSave() {
-    if (!user) return router.push("/login");
+    if (!user && !(await requireAuth("Log in to save routes for later."))) return;
     setPendingAction("save");
     const next = !saved;
     setSaved(next);
@@ -83,7 +83,7 @@ export function LikeSaveBar({
   }
 
   async function toggleCompleted() {
-    if (!user) return router.push("/login");
+    if (!user && !(await requireAuth("Log in to track routes you've completed."))) return;
     setPendingAction("complete");
     const next = !completed;
     setCompleted(next);

@@ -1,9 +1,9 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Flag } from "lucide-react";
 
+import { useLoginGate } from "@/components/auth/LoginGate";
 import { Button } from "@/components/ui/button";
 import { reportContent } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -27,7 +27,7 @@ export function ReportButton({
   label?: string;
 }) {
   const { user } = useAuth();
-  const router = useRouter();
+  const { requireAuth } = useLoginGate();
   const [open, setOpen] = useState(false);
   const [done, setDone] = useState(false);
   const [pending, setPending] = useState(false);
@@ -56,7 +56,11 @@ export function ReportButton({
       <Button
         variant="outline"
         size="sm"
-        onClick={() => (user ? setOpen((o) => !o) : router.push("/login"))}
+        onClick={async () => {
+          if (user || (await requireAuth("Log in to report content."))) {
+            setOpen((o) => !o);
+          }
+        }}
         aria-label={`Report ${label}`}
       >
         <Flag className="h-4 w-4" aria-hidden="true" /> Report

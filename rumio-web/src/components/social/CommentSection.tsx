@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Trash2 } from "lucide-react";
 
+import { LoginPrompt } from "@/components/auth/LoginPrompt";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { deleteComment, getComments, postComment } from "@/lib/api";
@@ -79,12 +80,9 @@ export function CommentSection({ routeId }: { routeId: number }) {
           </Button>
         </form>
       ) : (
-        <p className="text-sm text-muted-foreground">
-          <Link href="/login" className="text-primary underline">
-            Log in
-          </Link>{" "}
+        <LoginPrompt feature="Log in to share your experience on this route.">
           to leave a comment.
-        </p>
+        </LoginPrompt>
       )}
 
       <ul className="space-y-3">

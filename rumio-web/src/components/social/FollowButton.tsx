@@ -1,16 +1,16 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { UserPlus, UserCheck } from "lucide-react";
 
+import { useLoginGate } from "@/components/auth/LoginGate";
 import { Button } from "@/components/ui/button";
 import { followUser, getUserState, unfollowUser } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 
 export function FollowButton({ username }: { username: string }) {
   const { user } = useAuth();
-  const router = useRouter();
+  const { requireAuth } = useLoginGate();
   const [following, setFollowing] = useState(false);
   const [pending, setPending] = useState(false);
 
@@ -28,10 +28,8 @@ export function FollowButton({ username }: { username: string }) {
   if (user && user.username === username) return null;
 
   async function toggle() {
-    if (!user) {
-      router.push("/login");
+    if (!user && !(await requireAuth(`Log in to follow ${username} and other explorers.`)))
       return;
-    }
     setPending(true);
     const next = !following;
     setFollowing(next);

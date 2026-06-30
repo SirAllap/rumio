@@ -1,9 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import { CloudRain } from "lucide-react";
 
+import { LoginPrompt } from "@/components/auth/LoginPrompt";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { getConditions, postCondition } from "@/lib/api";
@@ -71,12 +71,9 @@ export function ConditionSection({ routeId }: { routeId: number }) {
           </Button>
         </form>
       ) : (
-        <p className="text-sm text-muted-foreground">
-          <Link href="/login" className="text-primary underline">
-            Log in
-          </Link>{" "}
+        <LoginPrompt feature="Log in to report current trail conditions.">
           to report trail conditions.
-        </p>
+        </LoginPrompt>
       )}
 
       <ul className="space-y-2">

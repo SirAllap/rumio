@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { GoogleSignInButton } from "@/components/auth/GoogleSignInButton";
 import {
   PasswordStrength,
   meetsPasswordRequirements,
@@ -49,7 +50,16 @@ export default function RegisterPage() {
         <CardHeader>
           <CardTitle>Create your Rumio account</CardTitle>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-4">
+          <GoogleSignInButton
+            onError={setError}
+            onSuccess={() => router.push("/")}
+          />
+          <div className="flex items-center gap-3 text-xs text-muted-foreground">
+            <span className="h-px flex-1 bg-border" />
+            or sign up with email
+            <span className="h-px flex-1 bg-border" />
+          </div>
           <form onSubmit={submit} className="space-y-4">
             <div>
               <Label htmlFor="username">Username</Label>

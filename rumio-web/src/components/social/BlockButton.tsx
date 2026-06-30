@@ -1,16 +1,16 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Ban } from "lucide-react";
 
+import { useLoginGate } from "@/components/auth/LoginGate";
 import { Button } from "@/components/ui/button";
 import { blockUser, getUserState, unblockUser } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 
 export function BlockButton({ username }: { username: string }) {
   const { user } = useAuth();
-  const router = useRouter();
+  const { requireAuth } = useLoginGate();
   const [blocked, setBlocked] = useState(false);
   const [pending, setPending] = useState(false);
 
@@ -26,10 +26,7 @@ export function BlockButton({ username }: { username: string }) {
   if (user && user.username === username) return null;
 
   async function toggle() {
-    if (!user) {
-      router.push("/login");
-      return;
-    }
+    if (!user && !(await requireAuth())) return;
     setPending(true);
     const next = !blocked;
     setBlocked(next);

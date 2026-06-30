@@ -1,9 +1,9 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Check, ListPlus } from "lucide-react";
 
+import { useLoginGate } from "@/components/auth/LoginGate";
 import { Button } from "@/components/ui/button";
 import {
   addRouteToCollection,
@@ -16,7 +16,7 @@ import type { Collection } from "@/lib/types";
 
 export function AddToListButton({ routeId }: { routeId: number }) {
   const { user } = useAuth();
-  const router = useRouter();
+  const { requireAuth } = useLoginGate();
   const [open, setOpen] = useState(false);
   const [collections, setCollections] = useState<Collection[]>([]);
   const [added, setAdded] = useState<Set<number>>(new Set());
@@ -36,7 +36,7 @@ export function AddToListButton({ routeId }: { routeId: number }) {
   }, [open]);
 
   async function toggle() {
-    if (!user) return router.push("/login");
+    if (!user && !(await requireAuth("Log in to organise routes into lists."))) return;
     const next = !open;
     setOpen(next);
     if (next) {

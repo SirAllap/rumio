@@ -128,11 +128,14 @@ async function rawFetch(path: string, options: FetchOptions, token?: string | nu
 // each refresh; with refresh-token rotation the first one invalidates the rest,
 // logging the user out.
 //
-// NOTE (#158): rumio-mobile/src/lib/api.ts carries a near-identical copy of
-// this refresh/retry machinery, differing only in its token store
-// (expo-secure-store vs localStorage). Keep the two in sync; the long-term fix
-// is to extract this transport-agnostic core into a shared package
-// parameterized by the TokenStore interface above.
+// NOTE (#158): the mobile client (rumio-mobile/src/lib/api.ts) has its own
+// refresh implementation. Only the single-flight + retry-once-on-401 *pattern*
+// below is shared; the transports are intentionally different — web refreshes
+// via a same-origin BFF call carrying an httpOnly cookie (no token ever in JS),
+// while mobile POSTs a secure-store refresh token to the API directly. A shared
+// package would couple two divergent flows across two bundlers (Next vs Metro)
+// to dedupe ~10 lines of boilerplate — net negative, so they stay separate. If
+// you change the single-flight/retry behaviour, mirror it in the other client.
 let refreshing: Promise<string | null> | null = null;
 
 function tryRefresh(): Promise<string | null> {

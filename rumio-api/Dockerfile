@@ -1,8 +1,9 @@
-# TODO: pin to digest — append @sha256:<digest> for a reproducible, tamper-proof
-# build (resolve with `docker buildx imagetools inspect python:3.12-slim`), and
-# let Dependabot/Renovate bump it. Until then, prefer a specific patch tag over
-# the floating minor tag to reduce drift.
-FROM python:3.12.11-slim
+# Pinned to the image digest for reproducible, tamper-proof builds: a mutable
+# tag can be repointed upstream, but a digest can't. The tag is kept for
+# readability; the digest after @ is what's actually enforced. To bump, run
+# `docker buildx imagetools inspect python:3.12.11-slim` (or let Dependabot
+# update it) and replace the digest below.
+FROM python:3.12.11-slim@sha256:47ae396f09c1303b8653019811a8498470603d7ffefc29cb07c88f1f8cb3d19f
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1

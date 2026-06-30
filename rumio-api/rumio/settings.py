@@ -60,6 +60,9 @@ DJANGO_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "django.contrib.gis",
+    # Required since Django 6.0 to use ArrayField / GinIndex (postgres.E005);
+    # routes.Route.tags relies on both.
+    "django.contrib.postgres",
 ]
 
 THIRD_PARTY_APPS = [

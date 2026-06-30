@@ -33,6 +33,9 @@ const CardTitle = React.forwardRef<
   HTMLDivElement,
   React.HTMLAttributes<HTMLHeadingElement>
 >(({ className, ...props }, ref) => (
+  // Reusable heading primitive: the heading content is always supplied by
+  // consumers via children, which the rule can't see through {...props}.
+  // eslint-disable-next-line jsx-a11y/heading-has-content
   <h3
     ref={ref}
     className={cn("text-lg font-semibold leading-none tracking-tight", className)}

@@ -31,19 +31,29 @@ function LocateControl() {
   return (
     <div className="leaflet-top leaflet-right">
       <div className="leaflet-control leaflet-bar">
-        <a
-          href="#"
-          role="button"
+        {/* A real button (not an anchor) — it performs an action, not
+            navigation. Inline styles replicate Leaflet's default `.leaflet-bar a`
+            sizing/colours so the control looks unchanged. */}
+        <button
+          type="button"
           title="Center on my location"
           aria-label="Center on my location"
-          onClick={(e) => {
-            e.preventDefault();
-            locate();
+          onClick={() => locate()}
+          style={{
+            display: "block",
+            width: 26,
+            height: 26,
+            fontSize: 18,
+            lineHeight: "26px",
+            textAlign: "center",
+            background: "#fff",
+            color: "#000",
+            border: "none",
+            cursor: "pointer",
           }}
-          style={{ fontSize: 18, lineHeight: "26px", textAlign: "center" }}
         >
           ◎
-        </a>
+        </button>
       </div>
     </div>
   );

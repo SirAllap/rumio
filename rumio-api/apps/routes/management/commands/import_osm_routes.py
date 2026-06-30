@@ -35,7 +35,7 @@ from apps.routes.serializers import attach_track_thumbnail
 from core import osm
 from core.difficulty import calculate_difficulty
 from core.geo import classify_route_type
-from core.gpx import GPXParseError, build_gpx_track, parse_gpx
+from core.gpx import build_gpx_track, parse_gpx
 
 User = get_user_model()
 
@@ -146,7 +146,11 @@ class Command(BaseCommand):
                     self._import_one(owner, route, options["no_elevation"])
                 created += 1
                 self.stdout.write(f"  ✓ {route.name}")
-            except (GPXParseError, ValueError) as exc:
+            except Exception as exc:  # noqa: BLE001
+                # An unattended import over messy real-world OSM data must not
+                # let one bad record (bad geometry, over-long field, DB error)
+                # abort the whole batch — the atomic() block rolls back just
+                # this route, and we move on.
                 failed += 1
                 self.stdout.write(
                     self.style.WARNING(f"  ✗ {route.name}: {exc}")
@@ -210,16 +214,18 @@ class Command(BaseCommand):
                     )
                 )
 
-        gpx = build_gpx_track(osm_route.name, coords, elevations=elevations)
+        # Title is a CharField(max_length=200); real OSM names can exceed it.
+        title = osm_route.name[:200]
+        gpx = build_gpx_track(title, coords, elevations=elevations)
         parsed = parse_gpx(gpx)
         # Prefer the route's own OSM description; fall back to a generated line.
         intro = osm_route.description or (
-            f"A {osm_route.activity_type.replace('_', ' ')} route — {osm_route.name}."
+            f"A {osm_route.activity_type.replace('_', ' ')} route — {title}."
         )
         description = f"{intro[:1500]}\n\n{osm.ATTRIBUTION}"
         route = Route.objects.create(
             user=owner,
-            title=osm_route.name,
+            title=title,
             description=description,
             activity_type=osm_route.activity_type,
             difficulty=calculate_difficulty(
@@ -235,7 +241,8 @@ class Command(BaseCommand):
             start_point=parsed.start_point,
             bbox=parsed.bbox,
             gpx_file=SimpleUploadedFile(
-                f"{osm_route.name}.gpx",
+                # Keep the upload name filesystem-safe (names contain "/", etc.).
+                f"osm-{osm_route.osm_id}.gpx",
                 gpx.encode(),
                 content_type="application/gpx+xml",
             ),

@@ -32,6 +32,15 @@ from apps.social.serializers import (
 from core.gpx import build_gpx_track
 from core.kml import build_kml
 from core.push import send_push
+from core.throttles import (
+    CommentRateThrottle,
+    CompletionRateThrottle,
+    ConditionRateThrottle,
+    PhotoRateThrottle,
+    PushSendRateThrottle,
+    ReviewRateThrottle,
+    when_enabled,
+)
 
 from .models import Route
 from .permissions import IsOwnerOrReadOnly
@@ -276,7 +285,12 @@ class RouteViewSet(viewsets.ModelViewSet):
         Like.objects.filter(user=request.user, route=route).delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
-    @action(detail=True, methods=["post"], permission_classes=[IsAuthenticated])
+    @action(
+        detail=True,
+        methods=["post"],
+        permission_classes=[IsAuthenticated],
+        throttle_classes=when_enabled(PushSendRateThrottle),
+    )
     def send_to_phone(self, request, pk=None):
         """Push this route to the caller's phone(s) so they can open it in the app.
 
@@ -325,6 +339,7 @@ class RouteViewSet(viewsets.ModelViewSet):
         detail=True,
         methods=["get", "post", "delete"],
         permission_classes=[IsAuthenticatedOrReadOnly],
+        throttle_classes=when_enabled(CompletionRateThrottle),
     )
     def complete(self, request, pk=None):
         """Log a completion of this route, list them, or clear your own.
@@ -384,6 +399,7 @@ class RouteViewSet(viewsets.ModelViewSet):
         detail=True,
         methods=["get", "post"],
         permission_classes=[IsAuthenticatedOrReadOnly],
+        throttle_classes=when_enabled(CommentRateThrottle),
     )
     def comments(self, request, pk=None):
         route = self.get_object()
@@ -408,6 +424,7 @@ class RouteViewSet(viewsets.ModelViewSet):
         detail=True,
         methods=["get", "post", "delete"],
         permission_classes=[IsAuthenticatedOrReadOnly],
+        throttle_classes=when_enabled(ReviewRateThrottle),
     )
     def reviews(self, request, pk=None):
         """List reviews, or upsert/remove the current user's own review.
@@ -440,6 +457,7 @@ class RouteViewSet(viewsets.ModelViewSet):
         detail=True,
         methods=["get", "post"],
         permission_classes=[IsAuthenticatedOrReadOnly],
+        throttle_classes=when_enabled(ConditionRateThrottle),
     )
     def conditions(self, request, pk=None):
         """List recent trail-condition reports, or post a new one."""
@@ -458,6 +476,7 @@ class RouteViewSet(viewsets.ModelViewSet):
         detail=True,
         methods=["get", "post"],
         permission_classes=[IsAuthenticatedOrReadOnly],
+        throttle_classes=when_enabled(PhotoRateThrottle),
     )
     def photos(self, request, pk=None):
         """List route photos, or add one (any authenticated user)."""

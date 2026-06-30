@@ -326,6 +326,19 @@ if not TESTING:
         "block": env("THROTTLE_BLOCK", default="30/min"),
         # Bounds a compromised moderator token; generous for real review work.
         "moderation": env("THROTTLE_MODERATION", default="120/min"),
+        # Write/UGC endpoints — defence-in-depth caps (per user, or per IP for
+        # anon) well above normal interactive use, so one account/IP can't flood
+        # content, follows, push or verification mail. See core/throttles.py.
+        "comment": env("THROTTLE_COMMENT", default="20/min"),
+        "review": env("THROTTLE_REVIEW", default="20/min"),
+        "condition": env("THROTTLE_CONDITION", default="20/min"),
+        "completion": env("THROTTLE_COMPLETION", default="30/min"),
+        "photo": env("THROTTLE_PHOTO", default="15/min"),
+        "follow": env("THROTTLE_FOLLOW", default="30/min"),
+        "push_send": env("THROTTLE_PUSH_SEND", default="10/min"),
+        "push_token": env("THROTTLE_PUSH_TOKEN", default="15/min"),
+        "verify_resend": env("THROTTLE_VERIFY_RESEND", default="5/min"),
+        "social_login": env("THROTTLE_SOCIAL_LOGIN", default="10/min"),
     }
 
 # Configure DRF's view of the proxy chain so client-IP-based throttles see the

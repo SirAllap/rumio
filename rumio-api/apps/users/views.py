@@ -21,6 +21,13 @@ from apps.social.models import Collection, Completion, Follow
 from apps.social.serializers import CollectionSerializer
 from core.badges import compute_badges
 from core.social import SocialAuthError, verify_id_token
+from core.throttles import (
+    FollowRateThrottle,
+    PushTokenRateThrottle,
+    SocialLoginRateThrottle,
+    VerifyResendRateThrottle,
+    when_enabled,
+)
 
 from .auth_log import client_ip
 from .emails import send_password_reset_email, send_verification_email
@@ -146,6 +153,7 @@ class PushTokenView(APIView):
     """
 
     permission_classes = [IsAuthenticated]
+    throttle_classes = when_enabled(PushTokenRateThrottle)
 
     def post(self, request):
         token = (request.data.get("token") or "").strip()
@@ -287,6 +295,7 @@ class ResendVerificationView(APIView):
     """Re-send the verification email to the authenticated user."""
 
     permission_classes = [IsAuthenticated]
+    throttle_classes = when_enabled(VerifyResendRateThrottle)
     serializer_class = None
 
     def post(self, request):
@@ -304,6 +313,7 @@ class SocialLoginView(generics.GenericAPIView):
 
     serializer_class = SocialLoginSerializer
     permission_classes = [AllowAny]
+    throttle_classes = when_enabled(SocialLoginRateThrottle)
 
     def post(self, request):
         serializer = self.get_serializer(data=request.data)
@@ -489,6 +499,7 @@ class FollowView(APIView):
     """Follow or unfollow a user by username."""
 
     permission_classes = [IsAuthenticated]
+    throttle_classes = when_enabled(FollowRateThrottle)
     serializer_class = None
 
     def post(self, request, username):

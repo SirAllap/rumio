@@ -59,10 +59,31 @@ services:
       # Optional: a Redis URL so rate-limit counters are shared across workers.
       - key: REDIS_URL
         sync: false
-      # Set these two AFTER you know your Vercel URL, then redeploy:
+      # Set these two AFTER you know your Vercel URL, then redeploy. REQUIRED in
+      # production — the app now fails fast at boot if either is unset (an unset
+      # CORS origin would otherwise 403 the real frontend).
       - key: CORS_ALLOWED_ORIGINS
         sync: false
       - key: CSRF_TRUSTED_ORIGINS
+        sync: false
+      # Transactional email (verification + password reset). REQUIRED in
+      # production: the app fails fast at boot if no real backend is configured,
+      # because the console backend would silently drop these emails. Point
+      # EMAIL_HOST at your provider (Resend/SES/SendGrid) and set the rest.
+      - key: EMAIL_HOST
+        sync: false
+      - key: EMAIL_HOST_USER
+        sync: false
+      - key: EMAIL_HOST_PASSWORD
+        sync: false
+      - key: DEFAULT_FROM_EMAIL
+        sync: false
+      # Error monitoring. Optional: a no-op unless set. Get a DSN from Sentry.
+      - key: SENTRY_DSN
+        sync: false
+      # Optional hardening: move the Django admin off the default /admin/ path
+      # (keep the trailing slash, e.g. "manage-8If2/"). Defaults to "admin/".
+      - key: DJANGO_ADMIN_URL
         sync: false
       # Uploads (avatars, route thumbnails, photos, GPX) persist by default:
       # with USE_R2=False they're stored in the PostgreSQL database, which

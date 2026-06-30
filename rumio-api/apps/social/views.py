@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.contenttypes.models import ContentType
 from django.db.models import Q
@@ -6,6 +7,7 @@ from rest_framework import generics, status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnly
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from apps.routes.models import Route
@@ -131,6 +133,9 @@ class ReportCreateView(APIView):
     report of the same target by the same user updates it rather than erroring."""
 
     permission_classes = [IsAuthenticated]
+    # Tighter, dedicated limit (settings: "report") below the global user rate.
+    throttle_classes = [] if settings.TESTING else [ScopedRateThrottle]
+    throttle_scope = "report"
 
     def post(self, request):
         serializer = ReportInputSerializer(data=request.data)
@@ -151,6 +156,9 @@ class BlockListCreateView(APIView):
     """List who the caller has blocked, or block a user by ``username``."""
 
     permission_classes = [IsAuthenticated]
+    # Tighter, dedicated limit (settings: "block") below the global user rate.
+    throttle_classes = [] if settings.TESTING else [ScopedRateThrottle]
+    throttle_scope = "block"
 
     def get(self, request):
         blocks = UserBlock.objects.filter(blocker=request.user).select_related(

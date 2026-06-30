@@ -57,6 +57,27 @@ export function GoogleSignInButton({
     [socialLogin, onSuccess, onError],
   );
 
+  // Detect when Google Identity Services is available. Relying on <Script>'s
+  // onLoad alone is not enough: next/script loads a given src only once, so on
+  // a second mount (client-side nav between /login and /register, or the login
+  // modal opening after the script already loaded) onLoad never re-fires and
+  // the button would silently never render. Poll window.google as a fallback so
+  // the button appears regardless of whether this instance triggered the load.
+  useEffect(() => {
+    if (typeof window === "undefined" || !CLIENT_ID) return;
+    if (window.google?.accounts?.id) {
+      setReady(true);
+      return;
+    }
+    const timer = setInterval(() => {
+      if (window.google?.accounts?.id) {
+        setReady(true);
+        clearInterval(timer);
+      }
+    }, 150);
+    return () => clearInterval(timer);
+  }, []);
+
   useEffect(() => {
     if (!ready || !CLIENT_ID || !window.google || !ref.current) return;
     window.google.accounts.id.initialize({
@@ -77,9 +98,10 @@ export function GoogleSignInButton({
     <>
       <Script
         src="https://accounts.google.com/gsi/client"
+        strategy="afterInteractive"
         onLoad={() => setReady(true)}
       />
-      <div ref={ref} className="flex justify-center" />
+      <div ref={ref} className="flex min-h-[44px] justify-center" />
     </>
   );
 }

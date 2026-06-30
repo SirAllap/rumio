@@ -43,3 +43,6 @@ example
 # generated native folders
 /ios
 /android
+
+# Play Store submission service-account key (never commit)
+play-service-account.json

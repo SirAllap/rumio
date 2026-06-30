@@ -19,13 +19,8 @@ on:
         description: "API the app talks to (baked in as EXPO_PUBLIC_API_URL)"
         required: false
         default: "https://rumio-api.onrender.com"
-  push:
-    branches:
-      - main
-      - claude/mobile-app-apk-testing-pcl7vs
-    paths:
-      - "rumio-mobile/**"
-      - ".github/workflows/mobile-apk.yml"
+  # Auto-run on push temporarily disabled (GitHub Actions minutes exhausted).
+  # Restore the push: block below to re-enable.
 
 # Need write access to publish the APK as a release asset.
 permissions:

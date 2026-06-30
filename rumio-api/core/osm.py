@@ -65,9 +65,26 @@ ATTRIBUTION = "Imported from OpenStreetMap — © OpenStreetMap contributors (OD
 # A few ready-made bounding boxes (west, south, east, north) so deployers can
 # seed by name. Matches Rumio's own bbox ordering (lng,lat / lng,lat).
 REGION_BBOXES = {
+    # Autonomous communities (approximate, west,south,east,north). Importing
+    # per-region gives geographic spread/density control; "spain" covers the
+    # whole country in one box for a broad seed.
     "andalucia": (-7.55, 36.00, -1.62, 38.73),
+    "aragon": (-2.17, 39.86, 0.78, 42.92),
+    "asturias": (-7.19, 42.88, -4.51, 43.66),
+    "baleares": (1.16, 38.60, 4.40, 40.10),
+    "canarias": (-18.30, 27.50, -13.30, 29.50),
+    "cantabria": (-4.84, 42.70, -3.10, 43.51),
+    "castilla_la_mancha": (-5.42, 38.30, -0.93, 41.36),
+    "castilla_y_leon": (-7.07, 40.08, -1.77, 43.24),
     "catalonia": (0.15, 40.52, 3.33, 42.86),
+    "extremadura": (-7.55, 37.95, -4.65, 40.49),
+    "galicia": (-9.30, 41.80, -6.73, 43.79),
+    "la_rioja": (-3.13, 41.91, -1.68, 42.64),
     "madrid": (-4.58, 40.06, -3.05, 41.17),
+    "murcia": (-2.35, 37.38, -0.65, 38.77),
+    "navarra": (-2.54, 41.91, -0.73, 43.32),
+    "pais_vasco": (-3.45, 42.47, -1.72, 43.46),
+    "valencia": (-1.53, 37.84, 0.66, 40.79),
     "spain": (-9.30, 35.95, 3.32, 43.79),
 }
 

@@ -1,6 +1,7 @@
 from unittest import mock
 
 from django.contrib.auth import get_user_model
+from django.contrib.gis.geos import LineString, Point
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.test import SimpleTestCase, TestCase, override_settings
@@ -1153,3 +1154,38 @@ class SendToPhoneTests(APITestCase):
         self.client.credentials()
         resp = self.client.post(f"/api/routes/{self.route_id}/send_to_phone/")
         self.assertEqual(resp.status_code, 401)
+
+
+class PruneTestRoutesTests(TestCase):
+    """`prune_test_routes` keeps only routes owned by the openstreetmap account."""
+
+    def _make_route(self, user, title):
+        track = LineString(*_TRACK, srid=4326)
+        return Route.objects.create(
+            user=user,
+            title=title,
+            path=track,
+            start_point=Point(_TRACK[0], srid=4326),
+            bbox=track.envelope,
+            gpx_file=SimpleUploadedFile(f"{title}.gpx", b"<gpx/>"),
+        )
+
+    def setUp(self):
+        self.osm = User.objects.create_user(username="openstreetmap", email="osm@x.com", password="x")
+        self.tester = User.objects.create_user(username="tester", email="t@x.com", password="x")
+        self._make_route(self.osm, "Real OSM trail")
+        self._make_route(self.tester, "Junk test route 1")
+        self._make_route(self.tester, "Junk test route 2")
+
+    def test_dry_run_deletes_nothing(self):
+        call_command("prune_test_routes")  # no --yes
+        self.assertEqual(Route.objects.count(), 3)
+
+    def test_prune_keeps_only_osm(self):
+        call_command("prune_test_routes", yes=True)
+        remaining = list(Route.objects.values_list("title", flat=True))
+        self.assertEqual(remaining, ["Real OSM trail"])
+
+    def test_keep_user_spares_extra_owner(self):
+        call_command("prune_test_routes", yes=True, keep_users=["tester"])
+        self.assertEqual(Route.objects.count(), 3)

@@ -15,6 +15,14 @@ if [ "${SEED_DEMO:-false}" = "true" ]; then
   python manage.py seed_demo || echo "seed_demo skipped"
 fi
 
+# One-time pre-launch cleanup: delete test routes, keeping only OpenStreetMap
+# imports. Opt in with PRUNE_TEST_ROUTES=true for a SINGLE deploy, then UNSET it
+# — left on it would delete real users' routes on every boot once the app is
+# live. Best-effort; never blocks boot.
+if [ "${PRUNE_TEST_ROUTES:-false}" = "true" ]; then
+  python manage.py prune_test_routes --yes || echo "prune_test_routes skipped"
+fi
+
 # Import real public routes from OpenStreetMap (ODbL) so the app launches with
 # genuine content — not just synthetic demo data. Runs in the BACKGROUND so a
 # slow Overpass/elevation fetch never delays gunicorn or the health check, and

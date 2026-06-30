@@ -228,19 +228,33 @@ export default function ModerationPage() {
                 >
                   <Check className="h-4 w-4" /> Dismiss
                 </Button>
-                {isSuper && r.target.owner && (
-                  <Button
-                    size="sm"
-                    variant="destructive"
-                    disabled={busy === r.id}
-                    onClick={() => {
-                      if (window.confirm(`Suspend @${r.target.owner}? They won't be able to sign in.`))
-                        void act(r.id, () => suspendUser(r.target.owner!, r.reason));
-                    }}
-                  >
-                    <Ban className="h-4 w-4" /> Suspend owner
-                  </Button>
-                )}
+                {isSuper &&
+                  (() => {
+                    // The account to suspend: the reported user, or the owner of
+                    // the reported route/comment.
+                    const target =
+                      r.target_type === "user" ? r.target.username : r.target.owner;
+                    if (!target) return null;
+                    const label =
+                      r.target_type === "user" ? "Suspend" : "Suspend owner";
+                    return (
+                      <Button
+                        size="sm"
+                        variant="destructive"
+                        disabled={busy === r.id}
+                        onClick={() => {
+                          if (
+                            window.confirm(
+                              `Suspend @${target}? They won't be able to sign in.`,
+                            )
+                          )
+                            void act(r.id, () => suspendUser(target, r.reason));
+                        }}
+                      >
+                        <Ban className="h-4 w-4" /> {label}
+                      </Button>
+                    );
+                  })()}
                 {isSuper && HIDEABLE.has(r.target_type) && r.target.id && (
                   <Button
                     size="sm"

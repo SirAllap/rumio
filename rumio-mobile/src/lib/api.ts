@@ -213,6 +213,12 @@ async function fetchWithTimeout(
 // Single in-flight refresh shared by all callers. Without this, concurrent 401s
 // each refresh; with refresh-token rotation the first one invalidates the rest,
 // logging the user out.
+//
+// The web client (rumio-web/src/lib/api.ts) shares this single-flight/retry
+// pattern but refreshes differently (a BFF call carrying an httpOnly cookie, no
+// token in JS). The two are intentionally NOT extracted into a shared package
+// (see #158): the transports diverge and the shared core is ~10 lines. If you
+// change this behaviour, mirror it in the web client.
 let refreshing: Promise<boolean> | null = null;
 
 function tryRefresh(): Promise<boolean> {

@@ -1,4 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
+import { File, Paths } from "expo-file-system";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import { useState } from "react";
@@ -6,8 +7,10 @@ import {
   ActivityIndicator,
   Alert,
   Linking,
+  Platform,
   Pressable,
   ScrollView,
+  Share,
   StyleSheet,
   Switch,
   Text,
@@ -17,7 +20,9 @@ import {
 
 import {
   changePassword,
+  deleteAccount,
   errorMessage,
+  exportMyData,
   resendVerification,
   updateAvatar,
   updateMe,
@@ -33,7 +38,7 @@ import { WEB_URL } from "@/lib/config";
 import { getDevPremium, setDevPremium } from "@/lib/premium";
 
 export default function SettingsScreen() {
-  const { user, refreshUser } = useAuth();
+  const { user, refreshUser, logout } = useAuth();
   const router = useRouter();
   const [devPremium, setDevPremiumState] = useState(getDevPremium());
   const [name, setName] = useState(user?.name ?? "");
@@ -43,6 +48,7 @@ export default function SettingsScreen() {
   const [busy, setBusy] = useState(false);
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [resending, setResending] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   if (!user) {
     return (
@@ -77,6 +83,48 @@ export default function SettingsScreen() {
     } finally {
       setResending(false);
     }
+  }
+
+  async function downloadData() {
+    setExporting(true);
+    try {
+      const data = await exportMyData();
+      const file = new File(Paths.cache, "rumio-data-export.json");
+      file.create({ overwrite: true });
+      file.write(JSON.stringify(data, null, 2));
+      await Share.share(
+        Platform.OS === "ios"
+          ? { url: file.uri }
+          : { message: file.uri, title: "rumio-data-export.json" },
+      );
+    } catch (e) {
+      Alert.alert("Error", errorMessage(e, "Could not export your data."));
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  function confirmDelete() {
+    Alert.alert(
+      "Delete account?",
+      "This permanently anonymizes your account and signs you out. Your username, email and profile are erased and cannot be recovered. Routes and comments you shared remain but are no longer linked to you.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await deleteAccount();
+              await logout();
+              router.replace("/login");
+            } catch (e) {
+              Alert.alert("Error", errorMessage(e, "Could not delete your account."));
+            }
+          },
+        },
+      ],
+    );
   }
 
   async function saveProfile() {
@@ -196,6 +244,20 @@ export default function SettingsScreen() {
       >
         <Text style={styles.linkRowText}>Terms of Service</Text>
         <Ionicons name="open-outline" size={18} color="#9ca3af" />
+      </Pressable>
+
+      <Text style={[styles.section, { marginTop: 28 }]}>Account</Text>
+      <Pressable style={styles.linkRow} onPress={downloadData} disabled={exporting}>
+        <Text style={styles.linkRowText}>
+          {exporting ? "Preparing…" : "Download my data"}
+        </Text>
+        <Ionicons name="download-outline" size={18} color="#9ca3af" />
+      </Pressable>
+      <Pressable style={styles.linkRow} onPress={confirmDelete}>
+        <Text style={[styles.linkRowText, { color: "#dc2626" }]}>
+          Delete account
+        </Text>
+        <Ionicons name="trash-outline" size={18} color="#dc2626" />
       </Pressable>
 
       {__DEV__ && (

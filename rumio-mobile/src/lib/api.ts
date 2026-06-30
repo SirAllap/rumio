@@ -591,6 +591,15 @@ export const resendVerification = () =>
     auth: true,
   });
 
+// Permanently delete (anonymize) the current account. Routes/comments survive
+// but are de-authored; all sessions are revoked server-side.
+export const deleteAccount = () =>
+  apiFetch<void>(`/api/auth/me/`, { method: "DELETE", auth: true });
+
+// Fetch a JSON archive of the current user's data (GDPR portability).
+export const exportMyData = () =>
+  apiFetch<unknown>(`/api/auth/me/export/`, { method: "POST", auth: true });
+
 // Confirm an email address with the uid+token from the verification email.
 export const verifyEmail = (uid: string, token: string) =>
   apiFetch<{ email_verified: boolean }>(`/api/auth/verify-email/`, {

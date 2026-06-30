@@ -35,6 +35,7 @@ from .serializers import (
     SocialLoginSerializer,
     UserSerializer,
 )
+from .services import anonymize_user, export_user_data
 from .throttles import PasswordResetRateThrottle, RegisterRateThrottle
 from .tokens import email_verification_token
 
@@ -111,8 +112,8 @@ class RegisterView(generics.CreateAPIView):
         send_verification_email(user)
 
 
-class MeView(generics.RetrieveUpdateAPIView):
-    """Retrieve or update the currently authenticated user's profile."""
+class MeView(generics.RetrieveUpdateDestroyAPIView):
+    """Retrieve, update or delete the currently authenticated user's account."""
 
     permission_classes = [IsAuthenticated]
 
@@ -128,6 +129,28 @@ class MeView(generics.RetrieveUpdateAPIView):
         super().update(request, *args, **kwargs)
         # Return the full profile representation after updating.
         return Response(UserSerializer(self.get_object(), context={"request": request}).data)
+
+    def destroy(self, request, *args, **kwargs):
+        # Anonymize instead of deleting the row, so the user's routes/comments
+        # survive but are de-authored. This also blacklists their tokens.
+        anonymize_user(request.user)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+@extend_schema(request=None, responses={200: None})
+class AccountExportView(APIView):
+    """Download a JSON archive of the authenticated user's data (portability)."""
+
+    permission_classes = [IsAuthenticated]
+    serializer_class = None
+
+    def post(self, request):
+        data = export_user_data(request.user)
+        response = Response(data)
+        response["Content-Disposition"] = (
+            'attachment; filename="rumio-data-export.json"'
+        )
+        return response
 
 
 @extend_schema(request=None, responses={205: None, 400: None})

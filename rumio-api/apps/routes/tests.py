@@ -324,6 +324,41 @@ class RouteAPITests(APITestCase):
             format="multipart",
         ).data["id"]
 
+    def test_photo_upload_restricted_to_owner_or_completer(self):
+        self.authenticate()
+        rid = self._create_route("Owned")
+        # Owner can always add.
+        owner_add = self.client.post(
+            f"/api/routes/{rid}/photos/", {"photo": png_upload()}, format="multipart"
+        )
+        self.assertEqual(owner_add.status_code, 201, owner_add.data)
+
+        # A different user who hasn't completed the route is refused.
+        User.objects.create_user(
+            username="stranger", email="s@x.com", password="testpass123"
+        )
+        login = self.client.post(
+            "/api/auth/login/",
+            {"username": "stranger", "password": "testpass123"},
+            format="json",
+        )
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {login.data['access']}")
+        denied = self.client.post(
+            f"/api/routes/{rid}/photos/", {"photo": png_upload()}, format="multipart"
+        )
+        self.assertEqual(denied.status_code, 403)
+
+        # Once they've logged a completion, they can add.
+        from apps.social.models import Completion
+
+        Completion.objects.create(
+            user=User.objects.get(username="stranger"), route=Route.objects.get(id=rid)
+        )
+        allowed = self.client.post(
+            f"/api/routes/{rid}/photos/", {"photo": png_upload()}, format="multipart"
+        )
+        self.assertEqual(allowed.status_code, 201, allowed.data)
+
     def test_popular_orders_by_likes(self):
         self.authenticate()
         quiet = self._create_route("Quiet")

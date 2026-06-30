@@ -903,6 +903,69 @@ class OSMParsingTests(SimpleTestCase):
         self.assertEqual(kinds.count("cycling"), 2)
 
 
+class _FakeResp:
+    def __init__(self, data):
+        self._data = data
+
+    def read(self):
+        return self._data
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+def _http_429(url):
+    import email.message
+    import urllib.error
+
+    return urllib.error.HTTPError(url, 429, "Too Many", email.message.Message(), None)
+
+
+class OverpassFetchTests(SimpleTestCase):
+    def test_retries_on_429_then_succeeds(self):
+        from core import osm
+
+        calls = []
+
+        def fake_urlopen(req, timeout=None):
+            calls.append(req.full_url)
+            if len(calls) == 1:
+                raise _http_429(req.full_url)
+            return _FakeResp(b'{"elements": []}')
+
+        with mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
+            data = osm.fetch_overpass(
+                "q", endpoint="https://x/api", sleep=lambda s: None
+            )
+        self.assertEqual(data, {"elements": []})
+        self.assertEqual(len(calls), 2)
+
+    def test_falls_through_to_next_mirror(self):
+        from core import osm
+
+        def fake_urlopen(req, timeout=None):
+            if req.full_url == osm.OVERPASS_ENDPOINTS[0]:
+                raise _http_429(req.full_url)
+            return _FakeResp(b'{"elements": [1]}')
+
+        with mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
+            data = osm.fetch_overpass("q", max_attempts=2, sleep=lambda s: None)
+        self.assertEqual(data, {"elements": [1]})
+
+    def test_raises_after_all_endpoints_exhausted(self):
+        from core import osm
+
+        def fake_urlopen(req, timeout=None):
+            raise _http_429(req.full_url)
+
+        with mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
+            with self.assertRaises(osm.OSMError):
+                osm.fetch_overpass("q", max_attempts=1, sleep=lambda s: None)
+
+
 class ImportOSMCommandTests(TestCase):
     def _run(self, **kwargs):
         from core import osm

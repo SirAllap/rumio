@@ -18,13 +18,24 @@ for weather) → hand the coordinates to the existing GPX/metrics pipeline.
 from __future__ import annotations
 
 import json
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
 
-# Public Overpass mirror. Overrideable so deployers can point at a self-hosted
-# instance or a different mirror if this one is rate-limiting.
-OVERPASS_DEFAULT_ENDPOINT = "https://overpass-api.de/api/interpreter"
+# Public Overpass mirrors, tried in order. The public servers rate-limit per IP
+# (HTTP 429), so on throttling/transient errors we back off and fall through to
+# the next mirror. Overrideable via fetch_overpass(endpoint=...).
+OVERPASS_ENDPOINTS = [
+    "https://overpass-api.de/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+    "https://overpass.private.coffee/api/interpreter",
+]
+OVERPASS_DEFAULT_ENDPOINT = OVERPASS_ENDPOINTS[0]
+
+# HTTP statuses worth retrying (rate-limit + transient gateway errors).
+_OVERPASS_RETRY_STATUS = {429, 502, 503, 504}
 
 # Open-Meteo's elevation API (Copernicus DEM, CC-BY 4.0). No key required; up
 # to 100 coordinates per request.
@@ -131,21 +142,55 @@ def build_overpass_geom_query(relation_ids, timeout: int = 180) -> str:
     )
 
 
+def _retry_after_seconds(exc: urllib.error.HTTPError) -> float | None:
+    """Parse a numeric Retry-After header (seconds), capped, else None."""
+    value = exc.headers.get("Retry-After") if exc.headers else None
+    if value and value.isdigit():
+        return min(float(value), 30.0)
+    return None
+
+
 def fetch_overpass(
-    query: str, endpoint: str = OVERPASS_DEFAULT_ENDPOINT, timeout: int = 240
+    query: str,
+    endpoint: str | None = None,
+    timeout: int = 240,
+    max_attempts: int = 4,
+    sleep=time.sleep,
 ) -> dict:
-    """POST an Overpass query and return the decoded JSON (network call)."""
+    """POST an Overpass query and return the decoded JSON (network call).
+
+    Public Overpass servers rate-limit per IP (HTTP 429). To survive that on a
+    shared cloud IP, each endpoint is retried with exponential backoff (honoring
+    a numeric ``Retry-After``), then we fall through to the next mirror. Pass an
+    explicit ``endpoint`` to target just one server. Raises :class:`OSMError`
+    only after every endpoint and attempt is exhausted.
+    """
+    endpoints = [endpoint] if endpoint else OVERPASS_ENDPOINTS
     body = urllib.parse.urlencode({"data": query}).encode()
-    request = urllib.request.Request(
-        endpoint,
-        data=body,
-        headers={"User-Agent": USER_AGENT, "Accept": "application/json"},
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
-            return json.loads(response.read().decode("utf-8"))
-    except (OSError, ValueError) as exc:
-        raise OSMError(f"Overpass request failed: {exc}") from exc
+    headers = {"User-Agent": USER_AGENT, "Accept": "application/json"}
+    last_exc: Exception | None = None
+
+    for url in endpoints:
+        for attempt in range(max_attempts):
+            request = urllib.request.Request(url, data=body, headers=headers)
+            try:
+                with urllib.request.urlopen(request, timeout=timeout) as response:
+                    return json.loads(response.read().decode("utf-8"))
+            except urllib.error.HTTPError as exc:
+                last_exc = exc
+                retryable = exc.code in _OVERPASS_RETRY_STATUS
+                if retryable and attempt < max_attempts - 1:
+                    sleep(_retry_after_seconds(exc) or 2.0**attempt)
+                    continue
+                break  # non-retryable, or out of attempts → next mirror
+            except (OSError, ValueError) as exc:
+                last_exc = exc
+                if attempt < max_attempts - 1:
+                    sleep(2.0**attempt)
+                    continue
+                break
+
+    raise OSMError(f"Overpass request failed: {last_exc}")
 
 
 def fetch_elevations(

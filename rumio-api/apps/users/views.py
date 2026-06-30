@@ -353,7 +353,7 @@ class UserRoutesView(generics.ListAPIView):
     def get_queryset(self):
         user = get_object_or_404(User, username=self.kwargs["username"])
         qs = (
-            Route.objects.filter(user=user)
+            Route.objects.filter(user=user, is_hidden=False)
             .select_related("user")
             .annotate(likes_total=Count("likes", distinct=True))
         )
@@ -458,7 +458,7 @@ class UserCompletedView(generics.ListAPIView):
         )
         qs = (
             Route.objects.filter(id__in=list(completed_ids))
-            .filter(is_public=True)
+            .filter(is_public=True, is_hidden=False)
             .select_related("user")
             .annotate(likes_total=Count("likes", distinct=True))
             .order_by("-id")

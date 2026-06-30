@@ -24,6 +24,7 @@ def qualifying_routes_count(challenge, user) -> int:
 
     qs = Route.objects.filter(
         user=user,
+        is_hidden=False,
         created_at__date__gte=challenge.start_date,
         created_at__date__lte=challenge.end_date,
     )

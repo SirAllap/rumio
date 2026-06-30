@@ -88,6 +88,11 @@ class UserSerializer(serializers.ModelSerializer):
     # Effective premium (permanent grant OR active promo). Clients read this same
     # `is_premium` key, so the promo "just works" without app/web changes.
     is_premium = serializers.SerializerMethodField()
+    # Moderation flags — only ever true for the requesting user themselves, so a
+    # profile response never leaks who the moderators are. The web app reads these
+    # off /me to show the Moderation surface and gate superuser-only actions.
+    can_moderate = serializers.SerializerMethodField()
+    is_superuser = serializers.SerializerMethodField()
 
     class Meta:
         model = User
@@ -102,6 +107,8 @@ class UserSerializer(serializers.ModelSerializer):
             "created_at",
             "is_premium",
             "premium_until",
+            "can_moderate",
+            "is_superuser",
             "routes_count",
             "followers_count",
             "following_count",
@@ -112,6 +119,18 @@ class UserSerializer(serializers.ModelSerializer):
 
     def get_is_premium(self, obj) -> bool:
         return obj.has_premium
+
+    def _is_self(self, obj) -> bool:
+        request = self.context.get("request")
+        return bool(
+            request and request.user.is_authenticated and request.user.pk == obj.pk
+        )
+
+    def get_can_moderate(self, obj) -> bool:
+        return self._is_self(obj) and obj.can_moderate
+
+    def get_is_superuser(self, obj) -> bool:
+        return self._is_self(obj) and obj.is_superuser
 
     def get_is_blocked(self, obj) -> bool:
         request = self.context.get("request")

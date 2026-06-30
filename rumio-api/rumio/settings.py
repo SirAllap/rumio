@@ -80,6 +80,7 @@ LOCAL_APPS = [
     "apps.social",
     "apps.challenges",
     "apps.tracking",
+    "apps.moderation",
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
@@ -323,6 +324,8 @@ if not TESTING:
         # report/block can't be used to flood the review queue or harass.
         "report": env("THROTTLE_REPORT", default="20/min"),
         "block": env("THROTTLE_BLOCK", default="30/min"),
+        # Bounds a compromised moderator token; generous for real review work.
+        "moderation": env("THROTTLE_MODERATION", default="120/min"),
     }
 
 # Configure DRF's view of the proxy chain so client-IP-based throttles see the

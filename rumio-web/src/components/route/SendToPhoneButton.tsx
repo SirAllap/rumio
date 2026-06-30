@@ -1,9 +1,9 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Check, Smartphone } from "lucide-react";
 
+import { useLoginGate } from "@/components/auth/LoginGate";
 import { Button } from "@/components/ui/button";
 import { ApiError, sendRouteToPhone } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -16,13 +16,13 @@ import { useAuth } from "@/lib/auth";
  */
 export function SendToPhoneButton({ routeId }: { routeId: number }) {
   const { user } = useAuth();
-  const router = useRouter();
+  const { requireAuth } = useLoginGate();
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
   async function send() {
-    if (!user) return router.push("/login");
+    if (!user && !(await requireAuth("Log in to send routes to your phone."))) return;
     setBusy(true);
     setMessage(null);
     try {

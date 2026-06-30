@@ -1,9 +1,9 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Trophy } from "lucide-react";
 
+import { useLoginGate } from "@/components/auth/LoginGate";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -27,7 +27,7 @@ function daysRemaining(endDate: string): string {
 
 export default function ChallengesPage() {
   const { user } = useAuth();
-  const router = useRouter();
+  const { requireAuth } = useLoginGate();
   const [challenges, setChallenges] = useState<Challenge[]>([]);
   const [loading, setLoading] = useState(true);
   const [joining, setJoining] = useState<number | null>(null);
@@ -41,10 +41,7 @@ export default function ChallengesPage() {
   }, []);
 
   async function join(id: number) {
-    if (!user) {
-      router.push("/login");
-      return;
-    }
+    if (!user && !(await requireAuth("Log in to join challenges and earn badges."))) return;
     setError(null);
     setJoining(id);
     try {

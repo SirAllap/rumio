@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import { LoginPrompt } from "@/components/auth/LoginPrompt";
 import { StarRatingDisplay, StarRatingInput } from "@/components/ui/StarRating";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -147,12 +148,9 @@ export function ReviewSection({
           </div>
         </form>
       ) : (
-        <p className="text-sm text-muted-foreground">
-          <Link href="/login" className="text-primary underline">
-            Log in
-          </Link>{" "}
+        <LoginPrompt feature="Log in to rate and review this route.">
           to rate and review this route.
-        </p>
+        </LoginPrompt>
       )}
 
       <ul className="space-y-3">

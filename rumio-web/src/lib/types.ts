@@ -46,6 +46,46 @@ export interface User {
   following_count: number;
   is_following: boolean;
   is_blocked?: boolean;
+  // Moderation flags — only ever true for the authenticated user themselves.
+  can_moderate?: boolean;
+  is_superuser?: boolean;
+}
+
+export interface ModerationTargetPreview {
+  id?: number;
+  deleted?: boolean;
+  // route
+  title?: string;
+  owner?: string;
+  thumbnail?: string | null;
+  is_hidden?: boolean;
+  // comment
+  body?: string;
+  route_id?: number;
+  // user
+  username?: string;
+  is_active?: boolean;
+}
+
+export interface ModerationReport {
+  id: number;
+  reason: ReportReason;
+  status: "pending" | "reviewed" | "actioned" | "dismissed";
+  note: string;
+  created_at: string;
+  reporter: string;
+  target_type: "route" | "comment" | "user";
+  target: ModerationTargetPreview;
+  report_count: number;
+}
+
+export interface ModerationActionLog {
+  id: number;
+  actor: string | null;
+  action: string;
+  target_repr: string;
+  reason: string;
+  created_at: string;
 }
 
 export type ReportTargetType = "route" | "comment" | "user";

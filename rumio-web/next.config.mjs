@@ -35,6 +35,9 @@ const nextConfig = {
       // Common remote upload/CDN hosts for user-supplied imagery.
       { protocol: "https", hostname: "**.amazonaws.com" },
       { protocol: "https", hostname: "**.cloudfront.net" },
+      // Cloudflare R2 — route thumbnails/photos are served from the bucket's
+      // public r2.dev domain (pub-<hash>.r2.dev) in production.
+      { protocol: "https", hostname: "**.r2.dev" },
       { protocol: "https", hostname: "res.cloudinary.com" },
       { protocol: "https", hostname: "lh3.googleusercontent.com" },
       { protocol: "https", hostname: "avatars.githubusercontent.com" },

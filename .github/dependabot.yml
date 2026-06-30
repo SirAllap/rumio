@@ -1,0 +1,36 @@
+# Dependabot keeps dependencies — including the SHA-pinned GitHub Actions — up
+# to date with grouped, weekly PRs. For github-actions it bumps the pinned SHA
+# and refreshes the trailing `# vN` comment automatically.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: pip
+    directory: /rumio-api
+    schedule:
+      interval: weekly
+    groups:
+      python:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: /rumio-web
+    schedule:
+      interval: weekly
+    groups:
+      web:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: /rumio-mobile
+    schedule:
+      interval: weekly
+    groups:
+      mobile:
+        patterns: ["*"]

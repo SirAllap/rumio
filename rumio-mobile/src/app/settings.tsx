@@ -5,6 +5,7 @@ import { useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -28,6 +29,7 @@ import {
   photoFormData,
   PhotoPermissionError,
 } from "@/lib/photos";
+import { WEB_URL } from "@/lib/config";
 import { getDevPremium, setDevPremium } from "@/lib/premium";
 
 export default function SettingsScreen() {
@@ -178,6 +180,22 @@ export default function SettingsScreen() {
       <Pressable style={styles.linkRow} onPress={() => router.push("/offline")}>
         <Text style={styles.linkRowText}>Downloaded routes</Text>
         <Ionicons name="chevron-forward" size={18} color="#9ca3af" />
+      </Pressable>
+
+      <Text style={[styles.section, { marginTop: 28 }]}>Legal</Text>
+      <Pressable
+        style={styles.linkRow}
+        onPress={() => Linking.openURL(`${WEB_URL}/privacy`)}
+      >
+        <Text style={styles.linkRowText}>Privacy Policy</Text>
+        <Ionicons name="open-outline" size={18} color="#9ca3af" />
+      </Pressable>
+      <Pressable
+        style={styles.linkRow}
+        onPress={() => Linking.openURL(`${WEB_URL}/terms`)}
+      >
+        <Text style={styles.linkRowText}>Terms of Service</Text>
+        <Ionicons name="open-outline" size={18} color="#9ca3af" />
       </Pressable>
 
       {__DEV__ && (

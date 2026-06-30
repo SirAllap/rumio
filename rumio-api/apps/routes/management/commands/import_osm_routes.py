@@ -109,20 +109,38 @@ class Command(BaseCommand):
             )
             return
 
-        query = osm.build_overpass_query(bbox, route_values=route_values)
-        self.stdout.write("Querying Overpass for route relations…")
+        endpoint = options["overpass_endpoint"]
         try:
-            data = osm.fetch_overpass(query, endpoint=options["overpass_endpoint"])
-            candidates = osm.relations_from_overpass(data)
+            # Phase 1: cheap metadata (no geometry) for every relation in the
+            # region, so we can balance/select without loading a region-sized
+            # blob into memory (that OOMs small instances).
+            self.stdout.write("Querying Overpass for route relations…")
+            meta_query = osm.build_overpass_query(bbox, route_values=route_values)
+            metas = osm.relations_meta_from_overpass(
+                osm.fetch_overpass(meta_query, endpoint=endpoint)
+            )
+            if not metas:
+                self.stdout.write(self.style.WARNING("No route relations found."))
+                return
+
+            # Balanced spread across activity types so every filter has content.
+            selected = osm.interleave_by_activity(metas, options["limit"])
+
+            # Phase 2: fetch geometry only for the selected handful.
+            self.stdout.write(
+                f"Fetching geometry for {len(selected)} selected route(s)…"
+            )
+            geom_query = osm.build_overpass_geom_query([m.osm_id for m in selected])
+            candidates = osm.relations_from_overpass(
+                osm.fetch_overpass(geom_query, endpoint=endpoint)
+            )
         except osm.OSMError as exc:
             raise CommandError(str(exc)) from exc
 
         if not candidates:
-            self.stdout.write(self.style.WARNING("No route relations found."))
+            self.stdout.write(self.style.WARNING("No usable route geometry found."))
             return
 
-        # Balanced spread across activity types so every filter has content.
-        candidates = osm.interleave_by_activity(candidates, options["limit"])
         self.stdout.write(
             f"Found {len(candidates)} candidate route(s) to import."
         )

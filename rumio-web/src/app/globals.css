@@ -1,6 +1,8 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
+
+/* Keep the existing JS theme (colors, container, keyframes, plugins) under
+   Tailwind v4 via the legacy config bridge. */
+@config "../../tailwind.config.ts";
 
 @layer base {
   :root {

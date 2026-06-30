@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, use } from "react";
 
 import TrackMap from "@/components/map/TrackMap";
 import { getTrackingSession } from "@/lib/api";
@@ -9,7 +9,8 @@ import type { TrackingSession } from "@/lib/types";
 // Poll cadence for the live track. Short enough to feel live, light on the API.
 const POLL_MS = 4000;
 
-export default function TrackPage({ params }: { params: { token: string } }) {
+export default function TrackPage(props: { params: Promise<{ token: string }> }) {
+  const params = use(props.params);
   const { token } = params;
   const [session, setSession] = useState<TrackingSession | null>(null);
   const [error, setError] = useState(false);

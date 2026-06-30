@@ -21,7 +21,7 @@ try {
 const googleEnabled = Boolean(process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID);
 const GSI = "https://accounts.google.com";
 
-export function middleware(request: NextRequest) {
+export function proxy(request: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
 
   // In dev, Next injects eval-based HMR/runtime helpers, so 'unsafe-eval' is

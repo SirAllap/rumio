@@ -5,6 +5,8 @@ from rest_framework import serializers
 
 from core.thumbnail import validate_image_size
 
+from .models import grant_signup_promo
+
 User = get_user_model()
 
 
@@ -53,6 +55,7 @@ class RegisterSerializer(serializers.ModelSerializer):
         user = User(**validated_data)
         user.set_password(password)
         user.save()
+        grant_signup_promo(user)
         return user
 
 
@@ -80,6 +83,9 @@ class UserSerializer(serializers.ModelSerializer):
     email = serializers.SerializerMethodField()
     # Whether the authenticated viewer follows this user.
     is_following = serializers.SerializerMethodField()
+    # Effective premium (permanent grant OR active promo). Clients read this same
+    # `is_premium` key, so the promo "just works" without app/web changes.
+    is_premium = serializers.SerializerMethodField()
 
     class Meta:
         model = User
@@ -93,12 +99,16 @@ class UserSerializer(serializers.ModelSerializer):
             "bio",
             "created_at",
             "is_premium",
+            "premium_until",
             "routes_count",
             "followers_count",
             "following_count",
             "is_following",
         )
-        read_only_fields = ("id", "created_at", "email_verified", "is_premium")
+        read_only_fields = ("id", "created_at", "email_verified", "premium_until")
+
+    def get_is_premium(self, obj) -> bool:
+        return obj.has_premium
 
     def get_email(self, obj) -> str | None:
         request = self.context.get("request")

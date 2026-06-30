@@ -24,7 +24,7 @@ from core.social import SocialAuthError, verify_id_token
 
 from .auth_log import client_ip
 from .emails import send_password_reset_email, send_verification_email
-from .models import SocialAccount
+from .models import SocialAccount, grant_signup_promo
 from .serializers import (
     ChangePasswordSerializer,
     EmailVerifyConfirmSerializer,
@@ -79,6 +79,7 @@ def _social_user(provider: str, info: dict) -> User:
         )
         user.set_unusable_password()
         user.save()
+        grant_signup_promo(user)
     elif not user.email_verified:
         # The provider verified this email, so trust it on the existing account.
         user.email_verified = True

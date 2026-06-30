@@ -9,7 +9,16 @@ class RumioUserAdmin(UserAdmin):
     fieldsets = UserAdmin.fieldsets + (
         (
             "Rumio profile",
-            {"fields": ("name", "avatar", "bio", "email_verified", "is_premium")},
+            {
+                "fields": (
+                    "name",
+                    "avatar",
+                    "bio",
+                    "email_verified",
+                    "is_premium",
+                    "premium_until",
+                )
+            },
         ),
     )
     list_display = (

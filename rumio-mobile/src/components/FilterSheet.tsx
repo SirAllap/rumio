@@ -1,0 +1,577 @@
+import { Ionicons } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
+import { useEffect, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  View,
+} from "react-native";
+
+import { RangeSlider } from "@/components/RangeSlider";
+import { listRoutes } from "@/lib/api";
+import { usePremium } from "@/lib/premium";
+import { colors, radius, spacing } from "@/lib/theme";
+import {
+  ACTIVITY_ICONS,
+  ACTIVITY_LABELS,
+  DIFFICULTY_LABELS,
+  DISTANCE_MAX_KM,
+  ELEVATION_MAX_M,
+  MONTHS,
+  ROUTE_ORDERING,
+  ROUTE_TAGS,
+  type RouteFilters,
+} from "@/lib/types";
+
+const RATINGS = [3, 4] as const;
+
+type Props = {
+  visible: boolean;
+  initial: RouteFilters;
+  onClose: () => void;
+  onApply: (filters: RouteFilters) => void;
+};
+
+/**
+ * Wikiloc-style full-screen filter sheet: activity, distance/elevation range
+ * sliders, difficulty grid, "only loops", tags, rating, sort, plus the
+ * premium-gated "authors you follow" and "time of year" filters. Edits a local
+ * draft and only commits on Apply; the footer shows a live result count.
+ */
+export function FilterSheet({ visible, initial, onClose, onApply }: Props) {
+  const router = useRouter();
+  const isPremium = usePremium();
+  const [draft, setDraft] = useState<RouteFilters>(initial);
+
+  // Reset the draft to the live filters each time the sheet opens. Done with
+  // the "store previous prop" render-time pattern (not an effect) so the draft
+  // is correct on the first render after opening, with no extra paint.
+  const [wasVisible, setWasVisible] = useState(visible);
+  if (visible !== wasVisible) {
+    setWasVisible(visible);
+    if (visible) setDraft(initial);
+  }
+
+  const distLower = draft.min_distance ?? 0;
+  const distUpper = draft.max_distance ?? DISTANCE_MAX_KM;
+  const elevLower = draft.min_elevation ?? 0;
+  const elevUpper = draft.max_elevation ?? ELEVATION_MAX_M;
+  const selectedTags = draft.tags ? draft.tags.split(",") : [];
+  const selectedMonths = draft.month
+    ? draft.month.split(",").map(Number)
+    : [];
+
+  function patch(p: Partial<RouteFilters>) {
+    setDraft((d) => ({ ...d, ...p }));
+  }
+
+  function setDistance(lo: number, hi: number) {
+    patch({
+      min_distance: lo > 0 ? lo : undefined,
+      max_distance: hi < DISTANCE_MAX_KM ? hi : undefined,
+    });
+  }
+  function setElevation(lo: number, hi: number) {
+    patch({
+      min_elevation: lo > 0 ? lo : undefined,
+      max_elevation: hi < ELEVATION_MAX_M ? hi : undefined,
+    });
+  }
+
+  function toggleSingle(key: "activity_type" | "difficulty", value: string) {
+    patch({ [key]: draft[key] === value ? undefined : value } as Partial<RouteFilters>);
+  }
+  function toggleTag(slug: string) {
+    const next = selectedTags.includes(slug)
+      ? selectedTags.filter((t) => t !== slug)
+      : [...selectedTags, slug];
+    patch({ tags: next.length ? next.join(",") : undefined });
+  }
+  function toggleMonth(m: number) {
+    const next = selectedMonths.includes(m)
+      ? selectedMonths.filter((x) => x !== m)
+      : [...selectedMonths, m].sort((a, b) => a - b);
+    patch({ month: next.length ? next.join(",") : undefined });
+  }
+
+  // A premium-gated control: if the user isn't premium, bounce to the upsell
+  // instead of toggling. Returns true when the action should proceed.
+  function gate(): boolean {
+    if (isPremium) return true;
+    onClose();
+    router.push("/(tabs)/premium");
+    return false;
+  }
+
+  function reset() {
+    setDraft({ ordering: draft.ordering ?? "recent" });
+  }
+
+  // Live result count for the Apply button — debounced so dragging a slider
+  // doesn't spam the API. Ignores stale responses via a monotonic id.
+  const [count, setCount] = useState<number | null>(null);
+  const [counting, setCounting] = useState(false);
+  const reqId = useRef(0);
+  useEffect(() => {
+    if (!visible) return;
+    const id = ++reqId.current;
+    const t = setTimeout(async () => {
+      if (id === reqId.current) setCounting(true);
+      try {
+        const data = await listRoutes({ ...draft, page: 1 });
+        if (id === reqId.current) setCount(data.count);
+      } catch {
+        if (id === reqId.current) setCount(null);
+      } finally {
+        if (id === reqId.current) setCounting(false);
+      }
+    }, 350);
+    return () => clearTimeout(t);
+  }, [draft, visible]);
+
+  // React Compiler memoizes this automatically; a manual useMemo over
+  // render-created arrays trips preserve-manual-memoization.
+  let activeCount = 0;
+  if (draft.activity_type) activeCount++;
+  if (draft.difficulty) activeCount++;
+  if (draft.route_type) activeCount++;
+  if (draft.min_rating) activeCount++;
+  if (selectedTags.length) activeCount++;
+  if (draft.min_distance != null || draft.max_distance != null) activeCount++;
+  if (draft.min_elevation != null || draft.max_elevation != null) activeCount++;
+  if (draft.following) activeCount++;
+  if (selectedMonths.length) activeCount++;
+
+  return (
+    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
+      <View style={styles.container}>
+        <View style={styles.header}>
+          <Pressable
+            onPress={onClose}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Close filters"
+          >
+            <Ionicons name="close" size={26} color={colors.text} />
+          </Pressable>
+          <Text style={styles.headerTitle}>Filters</Text>
+          <Pressable onPress={reset} hitSlop={8} accessibilityRole="button">
+            <Text style={styles.reset}>Reset</Text>
+          </Pressable>
+        </View>
+
+        <ScrollView contentContainerStyle={styles.body}>
+          {/* Activity */}
+          <Section title="Activity">
+            <View style={styles.grid}>
+              {Object.entries(ACTIVITY_LABELS).map(([k, label]) => {
+                const active = draft.activity_type === k;
+                return (
+                  <Pressable
+                    key={k}
+                    onPress={() => toggleSingle("activity_type", k)}
+                    style={[styles.gridItem, active && styles.gridItemActive]}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                  >
+                    <Ionicons
+                      name={ACTIVITY_ICONS[k] ?? "navigate-outline"}
+                      size={18}
+                      color={active ? colors.primary : colors.textMuted}
+                    />
+                    <Text
+                      style={[styles.gridText, active && styles.gridTextActive]}
+                    >
+                      {label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </Section>
+
+          {/* Distance */}
+          <Section title="Distance">
+            <RangeSlider
+              min={0}
+              max={DISTANCE_MAX_KM}
+              step={5}
+              lower={distLower}
+              upper={distUpper}
+              onChange={setDistance}
+              formatValue={(v, isMax) =>
+                `${isMax ? "+" : ""}${v} km`
+              }
+            />
+          </Section>
+
+          {/* Elevation gain */}
+          <Section title="Elevation gain">
+            <RangeSlider
+              min={0}
+              max={ELEVATION_MAX_M}
+              step={50}
+              lower={elevLower}
+              upper={elevUpper}
+              onChange={setElevation}
+              formatValue={(v, isMax) =>
+                `${isMax ? "+" : ""}${v.toLocaleString()} m`
+              }
+            />
+          </Section>
+
+          {/* Difficulty */}
+          <Section title="Difficulty">
+            <View style={styles.row4}>
+              {Object.entries(DIFFICULTY_LABELS).map(([k, label]) => {
+                const active = draft.difficulty === k;
+                return (
+                  <Pressable
+                    key={k}
+                    onPress={() => toggleSingle("difficulty", k)}
+                    style={[styles.diff, active && styles.diffActive]}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                  >
+                    <Text
+                      style={[styles.diffText, active && styles.diffTextActive]}
+                    >
+                      {label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </Section>
+
+          {/* Only loops */}
+          <View style={styles.switchRow}>
+            <Text style={styles.switchLabel}>Only loops</Text>
+            <Switch
+              value={draft.route_type === "loop"}
+              onValueChange={(on) =>
+                patch({ route_type: on ? "loop" : undefined })
+              }
+              trackColor={{ true: colors.primaryBorder, false: colors.border }}
+              thumbColor={
+                draft.route_type === "loop" ? colors.primary : "#f4f3f4"
+              }
+            />
+          </View>
+
+          {/* Tags */}
+          <Section title="Trail features">
+            <View style={styles.wrap}>
+              {Object.entries(ROUTE_TAGS).map(([k, label]) => {
+                const active = selectedTags.includes(k);
+                return (
+                  <Pressable
+                    key={k}
+                    onPress={() => toggleTag(k)}
+                    style={[styles.chip, active && styles.chipActive]}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                  >
+                    <Text
+                      style={[styles.chipText, active && styles.chipTextActive]}
+                    >
+                      {label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </Section>
+
+          {/* Minimum rating */}
+          <Section title="Minimum rating">
+            <View style={styles.wrap}>
+              {RATINGS.map((r) => {
+                const active = draft.min_rating === r;
+                return (
+                  <Pressable
+                    key={r}
+                    onPress={() =>
+                      patch({ min_rating: active ? undefined : r })
+                    }
+                    style={[styles.chip, active && styles.chipActive]}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                  >
+                    <Text
+                      style={[styles.chipText, active && styles.chipTextActive]}
+                    >
+                      {r}★+
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </Section>
+
+          {/* Sort */}
+          <Section title="Sort by">
+            <View style={styles.wrap}>
+              {ROUTE_ORDERING.map((o) => {
+                const active = (draft.ordering ?? "recent") === o.value;
+                return (
+                  <Pressable
+                    key={o.value}
+                    onPress={() => patch({ ordering: o.value })}
+                    style={[styles.chip, active && styles.chipActive]}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                  >
+                    <Text
+                      style={[styles.chipText, active && styles.chipTextActive]}
+                    >
+                      {o.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </Section>
+
+          {/* Premium: authors you follow */}
+          <View style={styles.premiumCard}>
+            <View style={styles.premiumBadge}>
+              <Text style={styles.premiumBadgeText}>PREMIUM</Text>
+            </View>
+            <View style={styles.switchRow}>
+              <Text style={styles.switchLabel}>Only authors you follow</Text>
+              <Switch
+                value={Boolean(draft.following)}
+                onValueChange={(on) => {
+                  if (!on) return patch({ following: undefined });
+                  if (gate()) patch({ following: true });
+                }}
+                trackColor={{ true: colors.primaryBorder, false: colors.border }}
+                thumbColor={draft.following ? colors.primary : "#f4f3f4"}
+              />
+            </View>
+          </View>
+
+          {/* Premium: time of year */}
+          <View style={styles.premiumCard}>
+            <View style={styles.premiumBadge}>
+              <Text style={styles.premiumBadgeText}>PREMIUM</Text>
+            </View>
+            <Text style={styles.sectionTitle}>Time of year</Text>
+            <View style={styles.months}>
+              {MONTHS.map((m) => {
+                const active = selectedMonths.includes(m.value);
+                return (
+                  <Pressable
+                    key={m.value}
+                    onPress={() => {
+                      if (active) return toggleMonth(m.value);
+                      if (gate()) toggleMonth(m.value);
+                    }}
+                    style={[styles.month, active && styles.monthActive]}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                  >
+                    <Text
+                      style={[
+                        styles.monthText,
+                        active && styles.monthTextActive,
+                      ]}
+                    >
+                      {m.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+        </ScrollView>
+
+        <View style={styles.footer}>
+          <Pressable
+            style={styles.applyBtn}
+            onPress={() => {
+              onApply(draft);
+              onClose();
+            }}
+            accessibilityRole="button"
+          >
+            {counting ? (
+              <ActivityIndicator color={colors.white} />
+            ) : (
+              <Text style={styles.applyText}>
+                {count != null
+                  ? `Show ${count.toLocaleString()} ${
+                      count === 1 ? "trail" : "trails"
+                    }`
+                  : "Show results"}
+                {activeCount > 0 ? ` · ${activeCount} filters` : ""}
+              </Text>
+            )}
+          </Pressable>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+function Section({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <View style={styles.section}>
+      <Text style={styles.sectionTitle}>{title}</Text>
+      {children}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.bg },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.xxl + spacing.lg,
+    paddingBottom: spacing.lg,
+    backgroundColor: colors.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  headerTitle: { fontSize: 18, fontWeight: "800", color: colors.text },
+  reset: { fontSize: 15, fontWeight: "700", color: colors.primary },
+  body: { padding: spacing.xl, gap: spacing.lg, paddingBottom: spacing.xxl },
+  section: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    padding: spacing.xl,
+    gap: spacing.md,
+  },
+  sectionTitle: { fontSize: 16, fontWeight: "800", color: colors.text },
+  grid: { flexDirection: "row", flexWrap: "wrap", gap: spacing.md },
+  gridItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.chipBg,
+  },
+  gridItemActive: {
+    backgroundColor: colors.primarySurface,
+    borderColor: colors.primary,
+  },
+  gridText: { fontSize: 14, color: colors.textMuted, fontWeight: "600" },
+  gridTextActive: { color: colors.primary, fontWeight: "700" },
+  row4: { flexDirection: "row", gap: spacing.sm },
+  diff: {
+    flex: 1,
+    paddingVertical: spacing.lg,
+    borderRadius: radius.md,
+    backgroundColor: colors.chipBg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: "center",
+  },
+  diffActive: {
+    backgroundColor: colors.primarySurface,
+    borderColor: colors.primary,
+  },
+  diffText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: colors.textMuted,
+    textAlign: "center",
+  },
+  diffTextActive: { color: colors.primary },
+  switchRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    paddingHorizontal: spacing.xl,
+    paddingVertical: spacing.lg,
+  },
+  switchLabel: { fontSize: 16, fontWeight: "700", color: colors.text },
+  wrap: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
+  chip: {
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    backgroundColor: colors.surface,
+  },
+  chipActive: {
+    backgroundColor: colors.primarySurface,
+    borderColor: colors.primary,
+  },
+  chipText: { color: colors.textMuted, fontSize: 13, fontWeight: "600" },
+  chipTextActive: { color: colors.primary, fontWeight: "700" },
+  premiumCard: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1.5,
+    borderColor: colors.accent,
+    padding: spacing.xl,
+    gap: spacing.md,
+  },
+  premiumBadge: {
+    alignSelf: "flex-start",
+    backgroundColor: colors.accent,
+    borderRadius: radius.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 3,
+  },
+  premiumBadgeText: {
+    color: colors.white,
+    fontSize: 11,
+    fontWeight: "800",
+    letterSpacing: 0.5,
+  },
+  months: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
+  month: {
+    width: "23%",
+    paddingVertical: spacing.lg,
+    borderRadius: radius.md,
+    backgroundColor: colors.chipBg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: "center",
+  },
+  monthActive: {
+    backgroundColor: colors.primarySurface,
+    borderColor: colors.primary,
+  },
+  monthText: { fontSize: 13, fontWeight: "600", color: colors.textMuted },
+  monthTextActive: { color: colors.primary, fontWeight: "700" },
+  footer: {
+    padding: spacing.xl,
+    paddingBottom: spacing.xxl + spacing.md,
+    backgroundColor: colors.surface,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  applyBtn: {
+    backgroundColor: colors.primary,
+    borderRadius: radius.pill,
+    paddingVertical: spacing.lg + 2,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  applyText: { color: colors.white, fontSize: 16, fontWeight: "800" },
+});

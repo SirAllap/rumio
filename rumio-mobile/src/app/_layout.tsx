@@ -1,15 +1,22 @@
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import { useEffect } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { initAds } from "@/lib/ads";
 import { AuthProvider } from "@/lib/auth";
 import { usePushNavigation } from "@/lib/push";
 
 export default function RootLayout() {
   // Open the route carried by a tapped push (both warm and cold start).
   usePushNavigation();
+
+  // Initialise the ad SDK once at startup (no-op when unavailable / Premium).
+  useEffect(() => {
+    initAds();
+  }, []);
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>

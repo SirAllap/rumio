@@ -186,6 +186,36 @@ class RouteViewSet(viewsets.ModelViewSet):
             except (ValueError, TypeError):
                 pass
 
+        # Premium filter: only routes authored by users the viewer follows.
+        # Anonymous viewers follow nobody, so this yields an empty set for them
+        # (matching the gated UI — the filter is offered only to signed-in
+        # premium users). Truthy values: "1"/"true".
+        following = params.get("following")
+        if following and following.lower() in ("1", "true"):
+            user = self.request.user
+            if user.is_authenticated:
+                followed_ids = Follow.objects.filter(follower=user).values_list(
+                    "following_id", flat=True
+                )
+                qs = qs.filter(user_id__in=followed_ids)
+            else:
+                qs = qs.none()
+
+        # Premium filter: "time of year" — routes created in any of the given
+        # calendar months. month=6 or month=6,7,8 (1-12); bad values ignored.
+        month = params.get("month")
+        if month:
+            months = []
+            for raw in month.split(","):
+                try:
+                    m = int(raw)
+                except (ValueError, TypeError):
+                    continue
+                if 1 <= m <= 12:
+                    months.append(m)
+            if months:
+                qs = qs.filter(created_at__month__in=months)
+
         return self._apply_ordering(qs)
 
     # Whitelisted sort keys → ORM ordering. Nulls handled so unrated/zero

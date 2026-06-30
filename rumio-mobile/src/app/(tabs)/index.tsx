@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import * as Location from "expo-location";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -15,22 +15,27 @@ import {
   View,
 } from "react-native";
 
+import { AdBanner } from "@/components/AdBanner";
+import { FilterSheet } from "@/components/FilterSheet";
 import { PopularRoutes } from "@/components/PopularRoutes";
 import { RouteCard } from "@/components/RouteCard";
 import { RoutesMap } from "@/components/RoutesMap";
+import { SponsoredRow } from "@/components/SponsoredRow";
 import { listRoutes } from "@/lib/api";
 import { listOfflineRoutes } from "@/lib/offline";
+import { colors, radius, spacing } from "@/lib/theme";
 import {
   ACTIVITY_LABELS,
   DIFFICULTY_LABELS,
-  ROUTE_ORDERING,
+  MONTHS,
   ROUTE_TAGS,
-  ROUTE_TYPE_LABELS,
   type RouteFilters,
   type RouteListItem,
 } from "@/lib/types";
 
-const RATINGS = [3, 4] as const;
+// Insert a banner ad after every Nth route in the list (free users only; the
+// banner self-hides for Premium / when ads are unavailable).
+const AD_INTERVAL = 8;
 
 export default function ExploreScreen() {
   const [routes, setRoutes] = useState<RouteListItem[]>([]);
@@ -41,18 +46,14 @@ export default function ExploreScreen() {
   const [hasNext, setHasNext] = useState(false);
   const [error, setError] = useState(false);
   const [offlineMode, setOfflineMode] = useState(false);
+  const [totalCount, setTotalCount] = useState<number | null>(null);
 
   // Monotonic request id: lets us ignore responses from superseded queries so a
   // slow earlier request can't clobber the results of a newer one.
   const reqId = useRef(0);
 
-  // Input state (numeric fields are applied via the Apply button)
   const [searchText, setSearchText] = useState("");
-  const [minDist, setMinDist] = useState("");
-  const [maxDist, setMaxDist] = useState("");
-  const [minElev, setMinElev] = useState("");
-  const [maxElev, setMaxElev] = useState("");
-  const [showMore, setShowMore] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   // Applied filters (drive the query). Default sort matches the API default.
   const [filters, setFilters] = useState<RouteFilters>({ ordering: "recent" });
   const [mapView, setMapView] = useState(false);
@@ -101,8 +102,6 @@ export default function ExploreScreen() {
     }
   }
 
-  const selectedTags = filters.tags ? filters.tags.split(",") : [];
-
   const run = useCallback(
     async (nextPage: number) => {
       const reset = nextPage === 1;
@@ -116,6 +115,7 @@ export default function ExploreScreen() {
         if (id !== reqId.current) return; // superseded by a newer query
         setRoutes((prev) => (reset ? data.results : [...prev, ...data.results]));
         setHasNext(Boolean(data.next));
+        setTotalCount(data.count);
         setPage(nextPage);
         setOfflineMode(false);
       } catch {
@@ -150,233 +150,169 @@ export default function ExploreScreen() {
     run(1);
   }, [run]);
 
-  function num(v: string): number | undefined {
-    return v ? Number(v) : undefined;
+  function applySearch() {
+    setFilters((f) => ({ ...f, search: searchText || undefined }));
   }
 
-  function applyTextFilters() {
+  function setActivity(value: string) {
     setFilters((f) => ({
       ...f,
-      search: searchText || undefined,
-      min_distance: num(minDist),
-      max_distance: num(maxDist),
-      min_elevation: num(minElev),
-      max_elevation: num(maxElev),
+      activity_type: f.activity_type === value ? undefined : value,
     }));
   }
 
-  function setChip(
-    key: "activity_type" | "difficulty" | "route_type",
-    value?: string
-  ) {
-    setFilters((f) => ({ ...f, [key]: f[key] === value ? undefined : value }));
-  }
+  // Number of applied filters beyond search/sort, for the Filters button badge.
+  const advancedCount = useMemo(() => {
+    let n = 0;
+    if (filters.activity_type) n++;
+    if (filters.difficulty) n++;
+    if (filters.route_type) n++;
+    if (filters.min_rating) n++;
+    if (filters.tags) n++;
+    if (filters.min_distance != null || filters.max_distance != null) n++;
+    if (filters.min_elevation != null || filters.max_elevation != null) n++;
+    if (filters.following) n++;
+    if (filters.month) n++;
+    return n;
+  }, [filters]);
 
-  function setRating(value: number) {
-    setFilters((f) => ({
-      ...f,
-      min_rating: f.min_rating === value ? undefined : value,
-    }));
+  // Human-readable active-filter pills (with one-tap removal).
+  const activePills = useMemo(() => buildPills(filters), [filters]);
+  function removePill(p: Pill) {
+    setFilters((f) => ({ ...f, ...p.clear }));
   }
-
-  function toggleTag(slug: string) {
-    setFilters((f) => {
-      const current = f.tags ? f.tags.split(",") : [];
-      const next = current.includes(slug)
-        ? current.filter((t) => t !== slug)
-        : [...current, slug];
-      return { ...f, tags: next.length ? next.join(",") : undefined };
-    });
-  }
-
-  function setOrdering(value: string) {
-    setFilters((f) => ({ ...f, ordering: value }));
-  }
-
-  // Count of active "More filters" selections, for the toggle badge.
-  const advancedCount =
-    (filters.route_type ? 1 : 0) +
-    (filters.min_rating ? 1 : 0) +
-    selectedTags.length +
-    (filters.min_distance != null || filters.max_distance != null ? 1 : 0) +
-    (filters.min_elevation != null || filters.max_elevation != null ? 1 : 0);
 
   function loadMore() {
     if (hasNext && !loadingMore && !loading) run(page + 1);
   }
 
+  // Interleave banner ads into the route list (free users) without disturbing
+  // the underlying route data shape.
+  type Row = { type: "route"; route: RouteListItem } | { type: "ad"; key: string };
+  const rows: Row[] = useMemo(() => {
+    const out: Row[] = [];
+    routes.forEach((r, i) => {
+      out.push({ type: "route", route: r });
+      if ((i + 1) % AD_INTERVAL === 0) out.push({ type: "ad", key: `ad-${i}` });
+    });
+    return out;
+  }, [routes]);
+
+  const noFilters = advancedCount === 0 && !filters.search && !nearMe;
+
   return (
     <View style={styles.container}>
       <View style={styles.filters}>
         <View style={styles.searchRow}>
-          <TextInput
-            style={styles.search}
-            placeholder="Search routes…"
-            value={searchText}
-            onChangeText={setSearchText}
-            onSubmitEditing={applyTextFilters}
-            returnKeyType="search"
-          />
+          <View style={styles.searchBox}>
+            <Ionicons name="search" size={18} color={colors.textFaint} />
+            <TextInput
+              style={styles.search}
+              placeholder="Find trails"
+              placeholderTextColor={colors.textFaint}
+              value={searchText}
+              onChangeText={setSearchText}
+              onSubmitEditing={applySearch}
+              returnKeyType="search"
+            />
+          </View>
           <Pressable
-            style={[styles.viewToggle, nearMe && styles.viewToggleActive]}
-            onPress={toggleNearMe}
+            style={[styles.filterBtn, advancedCount > 0 && styles.filterBtnActive]}
+            onPress={() => setFiltersOpen(true)}
             accessibilityRole="button"
-            accessibilityState={{ selected: nearMe }}
-            accessibilityLabel="Trails near me"
-          >
-            {locating ? (
-              <ActivityIndicator size="small" color="#15803d" />
-            ) : (
-              <Ionicons
-                name="locate"
-                size={20}
-                color={nearMe ? "#fff" : "#15803d"}
-              />
-            )}
-          </Pressable>
-          <Pressable
-            style={styles.viewToggle}
-            onPress={() => setMapView((m) => !m)}
-            accessibilityRole="button"
-            accessibilityLabel={mapView ? "Show list view" : "Show map view"}
+            accessibilityLabel="Open filters"
           >
             <Ionicons
-              name={mapView ? "list" : "map"}
-              size={20}
-              color="#15803d"
+              name="options-outline"
+              size={18}
+              color={advancedCount > 0 ? colors.white : colors.primary}
             />
+            <Text
+              style={[
+                styles.filterBtnText,
+                advancedCount > 0 && styles.filterBtnTextActive,
+              ]}
+            >
+              Filters{advancedCount > 0 ? ` ${advancedCount}` : ""}
+            </Text>
           </Pressable>
         </View>
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chips}>
+        <View style={styles.toolRow}>
+          {totalCount != null && (
+            <Text style={styles.count}>
+              {totalCount.toLocaleString()} trails
+            </Text>
+          )}
+          <View style={styles.toolBtns}>
+            <Pressable
+              style={[styles.iconBtn, nearMe && styles.iconBtnActive]}
+              onPress={toggleNearMe}
+              accessibilityRole="button"
+              accessibilityState={{ selected: nearMe }}
+              accessibilityLabel="Trails near me"
+            >
+              {locating ? (
+                <ActivityIndicator size="small" color={colors.primary} />
+              ) : (
+                <Ionicons
+                  name="locate"
+                  size={18}
+                  color={nearMe ? colors.white : colors.primary}
+                />
+              )}
+            </Pressable>
+            <Pressable
+              style={styles.iconBtn}
+              onPress={() => setMapView((m) => !m)}
+              accessibilityRole="button"
+              accessibilityLabel={mapView ? "Show list view" : "Show map view"}
+            >
+              <Ionicons
+                name={mapView ? "list" : "map"}
+                size={18}
+                color={colors.primary}
+              />
+            </Pressable>
+          </View>
+        </View>
+
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.chips}
+          contentContainerStyle={styles.chipsContent}
+        >
           {Object.entries(ACTIVITY_LABELS).map(([k, label]) => (
             <Chip
               key={k}
               label={label}
               active={filters.activity_type === k}
-              onPress={() => setChip("activity_type", k)}
-            />
-          ))}
-        </ScrollView>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chips}>
-          {Object.entries(DIFFICULTY_LABELS).map(([k, label]) => (
-            <Chip
-              key={k}
-              label={label}
-              active={filters.difficulty === k}
-              onPress={() => setChip("difficulty", k)}
+              onPress={() => setActivity(k)}
             />
           ))}
         </ScrollView>
 
-        <View style={styles.sortRow}>
-          <Ionicons name="swap-vertical" size={14} color="#6b7280" />
-          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-            {ROUTE_ORDERING.map((o) => (
-              <Chip
-                key={o.value}
-                label={o.label}
-                active={(filters.ordering ?? "recent") === o.value}
-                onPress={() => setOrdering(o.value)}
-              />
+        {activePills.length > 0 && (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.pills}
+            contentContainerStyle={styles.chipsContent}
+          >
+            {activePills.map((p) => (
+              <Pressable
+                key={p.key}
+                style={styles.pill}
+                onPress={() => removePill(p)}
+                accessibilityRole="button"
+                accessibilityLabel={`Remove filter ${p.label}`}
+              >
+                <Text style={styles.pillText}>{p.label}</Text>
+                <Ionicons name="close" size={13} color={colors.primary} />
+              </Pressable>
             ))}
           </ScrollView>
-        </View>
-
-        <Pressable
-          style={styles.moreToggle}
-          onPress={() => setShowMore((s) => !s)}
-          accessibilityRole="button"
-          accessibilityState={{ expanded: showMore }}
-          accessibilityLabel="Toggle more filters"
-        >
-          <Ionicons
-            name={showMore ? "chevron-up" : "chevron-down"}
-            size={16}
-            color="#15803d"
-          />
-          <Text style={styles.moreText}>
-            More filters{advancedCount > 0 ? ` (${advancedCount})` : ""}
-          </Text>
-        </Pressable>
-
-        {showMore && (
-          <View style={styles.more}>
-            <Text style={styles.groupLabel}>Route type</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chips}>
-              {Object.entries(ROUTE_TYPE_LABELS).map(([k, label]) => (
-                <Chip
-                  key={k}
-                  label={label}
-                  active={filters.route_type === k}
-                  onPress={() => setChip("route_type", k)}
-                />
-              ))}
-            </ScrollView>
-
-            <Text style={styles.groupLabel}>Minimum rating</Text>
-            <View style={styles.chipsWrap}>
-              {RATINGS.map((r) => (
-                <Chip
-                  key={r}
-                  label={`${r}★+`}
-                  active={filters.min_rating === r}
-                  onPress={() => setRating(r)}
-                />
-              ))}
-            </View>
-
-            <Text style={styles.groupLabel}>Tags</Text>
-            <View style={styles.chipsWrap}>
-              {Object.entries(ROUTE_TAGS).map(([k, label]) => (
-                <Chip
-                  key={k}
-                  label={label}
-                  active={selectedTags.includes(k)}
-                  onPress={() => toggleTag(k)}
-                />
-              ))}
-            </View>
-
-            <Text style={styles.groupLabel}>Distance (km)</Text>
-            <View style={styles.rangeRow}>
-              <TextInput
-                style={styles.range}
-                placeholder="Min"
-                keyboardType="numeric"
-                value={minDist}
-                onChangeText={setMinDist}
-              />
-              <TextInput
-                style={styles.range}
-                placeholder="Max"
-                keyboardType="numeric"
-                value={maxDist}
-                onChangeText={setMaxDist}
-              />
-            </View>
-
-            <Text style={styles.groupLabel}>Elevation gain (m)</Text>
-            <View style={styles.rangeRow}>
-              <TextInput
-                style={styles.range}
-                placeholder="Min"
-                keyboardType="numeric"
-                value={minElev}
-                onChangeText={setMinElev}
-              />
-              <TextInput
-                style={styles.range}
-                placeholder="Max"
-                keyboardType="numeric"
-                value={maxElev}
-                onChangeText={setMaxElev}
-              />
-              <Pressable style={styles.apply} onPress={applyTextFilters}>
-                <Text style={styles.applyText}>Apply</Text>
-              </Pressable>
-            </View>
-          </View>
         )}
       </View>
 
@@ -387,23 +323,34 @@ export default function ExploreScreen() {
       )}
 
       {loading ? (
-        <ActivityIndicator style={{ marginTop: 32 }} color="#15803d" />
+        <ActivityIndicator style={{ marginTop: 32 }} color={colors.primary} />
       ) : mapView ? (
         <RoutesMap routes={routes} />
       ) : (
         <FlatList
-          data={routes}
-          keyExtractor={(r) => String(r.id)}
-          renderItem={({ item }) => <RouteCard route={item} />}
+          data={rows}
+          keyExtractor={(row) =>
+            row.type === "ad" ? row.key : `r-${row.route.id}`
+          }
+          renderItem={({ item }) =>
+            item.type === "ad" ? (
+              <AdBanner />
+            ) : (
+              <RouteCard route={item.route} />
+            )
+          }
           contentContainerStyle={styles.list}
           ListHeaderComponent={
-            Object.keys(filters).length === 0 ? <PopularRoutes /> : null
+            <View>
+              <SponsoredRow />
+              {noFilters ? <PopularRoutes /> : null}
+            </View>
           }
           onEndReached={loadMore}
           onEndReachedThreshold={0.5}
           ListFooterComponent={
             loadingMore ? (
-              <ActivityIndicator style={{ marginVertical: 16 }} color="#15803d" />
+              <ActivityIndicator style={{ marginVertical: 16 }} color={colors.primary} />
             ) : null
           }
           refreshControl={
@@ -419,8 +366,8 @@ export default function ExploreScreen() {
             error ? (
               <View style={styles.emptyBox}>
                 <Text style={styles.empty}>Couldn&apos;t load routes.</Text>
-                <Pressable style={styles.apply} onPress={() => run(1)}>
-                  <Text style={styles.applyText}>Retry</Text>
+                <Pressable style={styles.retry} onPress={() => run(1)}>
+                  <Text style={styles.retryText}>Retry</Text>
                 </Pressable>
               </View>
             ) : (
@@ -429,8 +376,82 @@ export default function ExploreScreen() {
           }
         />
       )}
+
+      <FilterSheet
+        visible={filtersOpen}
+        initial={filters}
+        onClose={() => setFiltersOpen(false)}
+        onApply={(next) => {
+          setFilters(next);
+          // Keep the quick search box in sync with the sheet's edits.
+          setSearchText(next.search ?? "");
+          // The sheet doesn't manage near-me; preserve whatever the toolbar set.
+          setNearMe(Boolean(next.near));
+        }}
+      />
     </View>
   );
+}
+
+type Pill = { key: string; label: string; clear: Partial<RouteFilters> };
+
+// Build the removable summary pills from the applied filters.
+function buildPills(f: RouteFilters): Pill[] {
+  const pills: Pill[] = [];
+  if (f.difficulty)
+    pills.push({
+      key: "difficulty",
+      label: DIFFICULTY_LABELS[f.difficulty] ?? f.difficulty,
+      clear: { difficulty: undefined },
+    });
+  if (f.route_type === "loop")
+    pills.push({ key: "loop", label: "Loops", clear: { route_type: undefined } });
+  if (f.min_distance != null || f.max_distance != null)
+    pills.push({
+      key: "dist",
+      label: `${f.min_distance ?? 0}–${f.max_distance ?? "200+"} km`,
+      clear: { min_distance: undefined, max_distance: undefined },
+    });
+  if (f.min_elevation != null || f.max_elevation != null)
+    pills.push({
+      key: "elev",
+      label: `${f.min_elevation ?? 0}–${f.max_elevation ?? "2000+"} m`,
+      clear: { min_elevation: undefined, max_elevation: undefined },
+    });
+  if (f.min_rating)
+    pills.push({
+      key: "rating",
+      label: `${f.min_rating}★+`,
+      clear: { min_rating: undefined },
+    });
+  if (f.tags)
+    f.tags.split(",").forEach((t) =>
+      pills.push({
+        key: `tag-${t}`,
+        label: ROUTE_TAGS[t] ?? t,
+        clear: {
+          tags:
+            f.tags!
+              .split(",")
+              .filter((x) => x !== t)
+              .join(",") || undefined,
+        },
+      }),
+    );
+  if (f.following)
+    pills.push({
+      key: "following",
+      label: "Authors you follow",
+      clear: { following: undefined },
+    });
+  if (f.month) {
+    const labels = f.month
+      .split(",")
+      .map((m) => MONTHS.find((x) => x.value === Number(m))?.label ?? m)
+      .join(", ");
+    pills.push({ key: "month", label: labels, clear: { month: undefined } });
+  }
+  return pills;
 }
 
 function Chip({
@@ -456,94 +477,110 @@ function Chip({
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#f9fafb" },
-  filters: { paddingTop: 8, backgroundColor: "#fff", borderBottomWidth: 1, borderBottomColor: "#e5e7eb" },
-  searchRow: { flexDirection: "row", gap: 8, paddingHorizontal: 12, alignItems: "center" },
-  search: {
-    flex: 1,
-    height: 44,
-    borderWidth: 1,
-    borderColor: "#e5e7eb",
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    backgroundColor: "#fff",
-    fontSize: 15,
+  container: { flex: 1, backgroundColor: colors.bg },
+  filters: {
+    paddingTop: spacing.md,
+    backgroundColor: colors.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
   },
-  viewToggle: {
-    width: 44,
+  searchRow: {
+    flexDirection: "row",
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    alignItems: "center",
+  },
+  searchBox: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
     height: 44,
-    borderRadius: 10,
     borderWidth: 1,
-    borderColor: "#15803d",
+    borderColor: colors.border,
+    borderRadius: radius.pill,
+    paddingHorizontal: spacing.lg,
+    backgroundColor: colors.bg,
+  },
+  search: { flex: 1, fontSize: 15, color: colors.text },
+  filterBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.xs,
+    height: 44,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.primary,
+    backgroundColor: colors.surface,
+  },
+  filterBtnActive: { backgroundColor: colors.primary },
+  filterBtnText: { color: colors.primary, fontWeight: "700", fontSize: 14 },
+  filterBtnTextActive: { color: colors.white },
+  toolRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+  },
+  count: { fontSize: 13, color: colors.textFaint, fontWeight: "600" },
+  toolBtns: { flexDirection: "row", gap: spacing.md, marginLeft: "auto" },
+  iconBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.primary,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#fff",
+    backgroundColor: colors.surface,
   },
-  viewToggleActive: { backgroundColor: "#15803d" },
-  chips: { paddingHorizontal: 12, paddingVertical: 6 },
-  chipsWrap: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-  },
+  iconBtnActive: { backgroundColor: colors.primary },
+  chips: { paddingVertical: spacing.md },
+  chipsContent: { paddingHorizontal: spacing.lg, gap: spacing.sm },
   chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 999,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.pill,
     borderWidth: 1,
-    borderColor: "#d1d5db",
-    marginRight: 8,
+    borderColor: colors.borderStrong,
   },
-  chipActive: { backgroundColor: "#dcfce7", borderColor: "#15803d" },
-  chipText: { color: "#4b5563", fontSize: 13 },
-  chipTextActive: { color: "#15803d", fontWeight: "700" },
-  sortRow: { flexDirection: "row", alignItems: "center", gap: 4, paddingLeft: 12 },
-  moreToggle: {
+  chipActive: { backgroundColor: colors.primarySurface, borderColor: colors.primary },
+  chipText: { color: colors.textMuted, fontSize: 13 },
+  chipTextActive: { color: colors.primary, fontWeight: "700" },
+  pills: { paddingBottom: spacing.md },
+  pill: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  moreText: { color: "#15803d", fontWeight: "600", fontSize: 13 },
-  more: { paddingBottom: 8, borderTopWidth: 1, borderTopColor: "#f3f4f6" },
-  groupLabel: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: "#6b7280",
-    paddingHorizontal: 12,
-    marginTop: 8,
-  },
-  rangeRow: { flexDirection: "row", gap: 8, paddingHorizontal: 12, paddingVertical: 6 },
-  range: {
-    flex: 1,
-    height: 40,
+    gap: spacing.xs,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.pill,
+    backgroundColor: colors.primarySurface,
     borderWidth: 1,
-    borderColor: "#e5e7eb",
-    borderRadius: 10,
-    paddingHorizontal: 12,
+    borderColor: colors.primaryBorder,
   },
-  apply: {
-    height: 40,
-    paddingHorizontal: 18,
-    borderRadius: 10,
-    backgroundColor: "#15803d",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  applyText: { color: "#fff", fontWeight: "700" },
-  list: { padding: 12 },
+  pillText: { color: colors.primary, fontSize: 13, fontWeight: "700" },
+  list: { padding: spacing.lg },
   offlineBanner: {
     backgroundColor: "#fef3c7",
     color: "#92400e",
     fontSize: 13,
     fontWeight: "600",
     textAlign: "center",
-    paddingVertical: 8,
-    paddingHorizontal: 16,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.xl,
   },
-  empty: { textAlign: "center", color: "#6b7280", marginTop: 40 },
-  emptyBox: { alignItems: "center", gap: 12, marginTop: 40 },
+  empty: { textAlign: "center", color: colors.textMuted, marginTop: 40 },
+  emptyBox: { alignItems: "center", gap: spacing.lg, marginTop: 40 },
+  retry: {
+    height: 40,
+    paddingHorizontal: 18,
+    borderRadius: radius.md,
+    backgroundColor: colors.primary,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  retryText: { color: colors.white, fontWeight: "700" },
 });

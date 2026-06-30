@@ -309,3 +309,103 @@ class CompletionTests(APITestCase):
             format="multipart",
         )
         self.assertEqual(resp.status_code, 404)
+
+
+class ModerationTests(APITestCase):
+    def setUp(self):
+        self.alice = User.objects.create_user(
+            username="alice", email="al@x.com", password="testpass123"
+        )
+        self.bob = User.objects.create_user(
+            username="bob", email="bo@x.com", password="testpass123"
+        )
+
+    def _auth(self, username):
+        login = self.client.post(
+            "/api/auth/login/",
+            {"username": username, "password": "testpass123"},
+            format="json",
+        )
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {login.data['access']}")
+
+    def _make_route(self, title="R"):
+        return self.client.post(
+            "/api/routes/",
+            {
+                "title": title,
+                "activity_type": "hiking",
+                "gpx_file": SimpleUploadedFile(
+                    "a.gpx", SAMPLE_GPX.encode(), content_type="application/gpx+xml"
+                ),
+            },
+            format="multipart",
+        ).data["id"]
+
+    def _titles(self):
+        return [r["title"] for r in self.client.get("/api/routes/").data["results"]]
+
+    def test_report_route_is_idempotent(self):
+        self._auth("bob")
+        rid = self._make_route("Bob route")
+        self._auth("alice")
+        r1 = self.client.post(
+            "/api/reports/",
+            {"target_type": "route", "target_id": rid, "reason": "spam"},
+            format="json",
+        )
+        self.assertEqual(r1.status_code, 201, r1.data)
+        r2 = self.client.post(
+            "/api/reports/",
+            {"target_type": "route", "target_id": rid, "reason": "inappropriate"},
+            format="json",
+        )
+        self.assertEqual(r2.status_code, 201)
+        from .models import ContentReport
+
+        reports = ContentReport.objects.filter(reporter=self.alice)
+        self.assertEqual(reports.count(), 1)  # deduped
+        self.assertEqual(reports.first().reason, "inappropriate")  # updated
+
+    def test_report_requires_valid_target(self):
+        self._auth("alice")
+        resp = self.client.post(
+            "/api/reports/",
+            {"target_type": "route", "target_id": 999999, "reason": "spam"},
+            format="json",
+        )
+        self.assertEqual(resp.status_code, 404)
+
+    def test_block_hides_routes_and_unblock_restores(self):
+        self._auth("bob")
+        self._make_route("Bob route")
+        self._auth("alice")
+        self.assertIn("Bob route", self._titles())
+        blk = self.client.post("/api/blocks/", {"username": "bob"}, format="json")
+        self.assertEqual(blk.status_code, 201)
+        self.assertNotIn("Bob route", self._titles())
+        self.assertTrue(self.client.get("/api/users/bob/").data["is_blocked"])
+        unblk = self.client.delete("/api/blocks/bob/")
+        self.assertEqual(unblk.status_code, 204)
+        self.assertIn("Bob route", self._titles())
+
+    def test_block_is_bidirectional(self):
+        self._auth("alice")
+        self._make_route("Alice route")
+        self._auth("bob")
+        self._make_route("Bob route")
+        self.client.post("/api/blocks/", {"username": "alice"}, format="json")
+        self.assertNotIn("Alice route", self._titles())  # bob can't see alice
+        self._auth("alice")
+        self.assertNotIn("Bob route", self._titles())  # alice can't see bob
+
+    def test_cannot_block_self(self):
+        self._auth("alice")
+        resp = self.client.post("/api/blocks/", {"username": "alice"}, format="json")
+        self.assertEqual(resp.status_code, 400)
+
+    def test_blocks_list(self):
+        self._auth("alice")
+        self.client.post("/api/blocks/", {"username": "bob"}, format="json")
+        resp = self.client.get("/api/blocks/")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual([b["username"] for b in resp.data], ["bob"])

@@ -17,6 +17,8 @@ import type {
   Review,
   RouteDetail,
   RouteFilters,
+  ReportReason,
+  ReportTargetType,
   RouteListItem,
   RoutePhoto,
   TrackingSession,
@@ -465,6 +467,30 @@ export const stopTrackingSession = (token: string) =>
     method: "POST",
     auth: true,
   });
+
+// --- Moderation (report / block) ---
+
+export const reportContent = (
+  targetType: ReportTargetType,
+  targetId: number,
+  reason: ReportReason,
+  note?: string,
+) =>
+  apiFetch<void>(`/api/reports/`, {
+    method: "POST",
+    body: { target_type: targetType, target_id: targetId, reason, note },
+    auth: true,
+  });
+
+export const blockUser = (username: string) =>
+  apiFetch<void>(`/api/blocks/`, {
+    method: "POST",
+    body: { username },
+    auth: true,
+  });
+
+export const unblockUser = (username: string) =>
+  apiFetch<void>(`/api/blocks/${username}/`, { method: "DELETE", auth: true });
 
 export const listChallenges = () =>
   apiFetch<Paginated<Challenge>>(`/api/challenges/`);

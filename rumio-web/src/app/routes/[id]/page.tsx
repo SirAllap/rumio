@@ -17,6 +17,7 @@ import { CommentSection } from "@/components/social/CommentSection";
 import { ConditionSection } from "@/components/social/ConditionSection";
 import { AddToListButton } from "@/components/social/AddToListButton";
 import { LikeSaveBar } from "@/components/social/LikeSaveBar";
+import { ReportButton } from "@/components/social/ReportButton";
 import { NearbyRoutes } from "@/components/route/NearbyRoutes";
 import { ShareButton } from "@/components/route/ShareButton";
 import { ReviewSection } from "@/components/social/ReviewSection";
@@ -225,6 +226,7 @@ export default async function RoutePage({
               <Download className="h-4 w-4" /> KML
             </Button>
           </a>
+          <ReportButton targetType="route" targetId={route.id} label="route" />
         </div>
       </header>
 

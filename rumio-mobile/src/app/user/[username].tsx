@@ -3,6 +3,7 @@ import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   Pressable,
   Share,
@@ -16,12 +17,15 @@ import { ProfileHeader } from "@/components/ProfileHeader";
 import { ProfileLists } from "@/components/ProfileLists";
 import { ProfileStats } from "@/components/ProfileStats";
 import { ProfileTabs, type ProfileTabItem } from "@/components/ProfileTabs";
+import { ReportModal } from "@/components/ReportModal";
 import { RouteCard } from "@/components/RouteCard";
 import {
+  blockUser,
   followUser,
   getUser,
   getUserCompleted,
   getUserRoutes,
+  unblockUser,
   unfollowUser,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -39,6 +43,8 @@ export default function UserProfileScreen() {
   const [tab, setTab] = useState<Tab>("routes");
   const [routes, setRoutes] = useState<RouteListItem[]>([]);
   const [following, setFollowing] = useState(false);
+  const [blocked, setBlocked] = useState(false);
+  const [reportVisible, setReportVisible] = useState(false);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [hasNext, setHasNext] = useState(false);
@@ -71,6 +77,7 @@ export default function UserProfileScreen() {
       .then((u) => {
         setProfile(u);
         setFollowing(u.is_following);
+        setBlocked(!!u.is_blocked);
       })
       .catch(() => setProfile(null))
       .finally(() => setLoading(false));
@@ -115,6 +122,37 @@ export default function UserProfileScreen() {
     }
   }
 
+  async function toggleBlock() {
+    if (!me) {
+      router.push("/login");
+      return;
+    }
+    const next = !blocked;
+    setBlocked(next);
+    try {
+      await (next ? blockUser(username) : unblockUser(username));
+    } catch {
+      setBlocked(!next);
+      Alert.alert("Something went wrong", "Please try again in a moment.");
+    }
+  }
+
+  function openActions() {
+    if (!me) {
+      router.push("/login");
+      return;
+    }
+    Alert.alert(username, undefined, [
+      { text: "Report user", onPress: () => setReportVisible(true) },
+      {
+        text: blocked ? "Unblock user" : "Block user",
+        style: blocked ? "default" : "destructive",
+        onPress: toggleBlock,
+      },
+      { text: "Cancel", style: "cancel" },
+    ]);
+  }
+
   if (loading) return <ActivityIndicator style={{ flex: 1 }} color={colors.primary} />;
   if (!profile) {
     return (
@@ -132,6 +170,7 @@ export default function UserProfileScreen() {
   ];
 
   return (
+    <>
     <FlatList
       style={styles.container}
       data={tab === "lists" ? [] : routes}
@@ -155,13 +194,24 @@ export default function UserProfileScreen() {
             options={{
               title: profile.username,
               headerRight: () => (
-                <Pressable
-                  onPress={shareProfile}
-                  hitSlop={8}
-                  accessibilityLabel="Share profile"
-                >
-                  <Ionicons name="share-social-outline" size={22} color={colors.primary} />
-                </Pressable>
+                <View style={styles.headerActions}>
+                  <Pressable
+                    onPress={shareProfile}
+                    hitSlop={8}
+                    accessibilityLabel="Share profile"
+                  >
+                    <Ionicons name="share-social-outline" size={22} color={colors.primary} />
+                  </Pressable>
+                  {!isSelf && (
+                    <Pressable
+                      onPress={openActions}
+                      hitSlop={8}
+                      accessibilityLabel="More actions"
+                    >
+                      <Ionicons name="ellipsis-horizontal" size={22} color={colors.primary} />
+                    </Pressable>
+                  )}
+                </View>
               ),
             }}
           />
@@ -207,12 +257,21 @@ export default function UserProfileScreen() {
         )
       }
     />
+    <ReportModal
+      visible={reportVisible}
+      onClose={() => setReportVisible(false)}
+      targetType="user"
+      targetId={profile.id}
+      label="user"
+    />
+    </>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
+  headerActions: { flexDirection: "row", alignItems: "center", gap: spacing.xl },
   section: { paddingHorizontal: spacing.xl },
   routeItem: { paddingHorizontal: spacing.xl },
   followBtn: {

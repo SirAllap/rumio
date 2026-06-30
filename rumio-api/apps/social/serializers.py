@@ -11,9 +11,28 @@ from .models import (
     Completion,
     CompletionPhoto,
     ConditionReport,
+    ContentReport,
     Notification,
     Review,
 )
+
+
+class ReportInputSerializer(serializers.Serializer):
+    """Validates a report request. ``target_type`` maps to a reportable model."""
+
+    target_type = serializers.ChoiceField(choices=["route", "comment", "user"])
+    target_id = serializers.IntegerField(min_value=1)
+    reason = serializers.ChoiceField(choices=ContentReport.Reason.values)
+    note = serializers.CharField(required=False, allow_blank=True, max_length=1000)
+
+
+class BlockedUserSerializer(serializers.Serializer):
+    """A user the caller has blocked (for the 'blocked users' list)."""
+
+    username = serializers.CharField(source="blocked.username")
+    name = serializers.CharField(source="blocked.name")
+    avatar = serializers.ImageField(source="blocked.avatar")
+    created_at = serializers.DateTimeField()
 
 
 class CommentSerializer(serializers.ModelSerializer):

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, use } from "react";
 import { Trash2 } from "lucide-react";
 
 import { RouteCard } from "@/components/route/RouteCard";
@@ -17,11 +17,12 @@ import { useAuth } from "@/lib/auth";
 import type { CollectionDetail } from "@/lib/types";
 import { formatApiError } from "@/lib/utils";
 
-export default function CollectionPage({
-  params,
-}: {
-  params: { id: string };
-}) {
+export default function CollectionPage(
+  props: {
+    params: Promise<{ id: string }>;
+  }
+) {
+  const params = use(props.params);
   const router = useRouter();
   const { user } = useAuth();
   const [collection, setCollection] = useState<CollectionDetail | null>(null);

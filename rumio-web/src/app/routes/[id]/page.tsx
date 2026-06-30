@@ -49,11 +49,12 @@ const loadRoute = cache(async (id: string): Promise<RouteDetail | null> => {
   }
 });
 
-export async function generateMetadata({
-  params,
-}: {
-  params: { id: string };
-}): Promise<Metadata> {
+export async function generateMetadata(
+  props: {
+    params: Promise<{ id: string }>;
+  }
+): Promise<Metadata> {
+  const params = await props.params;
   const route = await loadRoute(params.id);
   if (!route) return { title: "Route not found" };
 
@@ -131,11 +132,12 @@ async function WeatherWidgetAsync({ lat, lng }: { lat: number; lng: number }) {
   return <WeatherWidget weather={weather} />;
 }
 
-export default async function RoutePage({
-  params,
-}: {
-  params: { id: string };
-}) {
+export default async function RoutePage(
+  props: {
+    params: Promise<{ id: string }>;
+  }
+) {
+  const params = await props.params;
   const route = await loadRoute(params.id);
   if (!route) notFound();
 

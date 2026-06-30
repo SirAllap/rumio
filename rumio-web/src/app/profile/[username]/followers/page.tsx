@@ -6,11 +6,12 @@ import type { User } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
-export default async function FollowersPage({
-  params,
-}: {
-  params: { username: string };
-}) {
+export default async function FollowersPage(
+  props: {
+    params: Promise<{ username: string }>;
+  }
+) {
+  const params = await props.params;
   let users: User[] = [];
   try {
     users = (await getFollowers(params.username)).results;

@@ -31,7 +31,7 @@ export default function ExploreClient() {
   const [page, setPage] = useState(1);
   const [hasNext, setHasNext] = useState(false);
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
-  const bboxDebounce = useRef<ReturnType<typeof setTimeout>>();
+  const bboxDebounce = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // Monotonic request id so out-of-order responses are ignored.
   const requestId = useRef(0);
 

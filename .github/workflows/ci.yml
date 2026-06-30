@@ -40,9 +40,10 @@ jobs:
     runs-on: ubuntu-latest
     services:
       db:
-        # TODO: pin to digest — append @sha256:<digest> for a reproducible,
-        # tamper-proof image; keep in sync with docker-compose.yml.
-        image: postgis/postgis:16-3.4
+        # Pinned to the image digest for reproducible CI (refresh via
+        # `docker buildx imagetools inspect postgis/postgis:16-3.4`). Keep the
+        # digest in sync with docker-compose.yml.
+        image: postgis/postgis:16-3.4@sha256:44126d872ac91993766c341e369c539e8196614321765d36a6f1bab0419a5fa5
         env:
           POSTGRES_DB: rumio
           POSTGRES_USER: rumio

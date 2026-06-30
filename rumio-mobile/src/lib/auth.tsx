@@ -9,6 +9,7 @@ import {
 
 import * as api from "./api";
 import { registerDeviceForPush, unregisterDeviceForPush } from "./push";
+import { cacheUser, clearCachedUser, getCachedUser } from "./session";
 import type { User } from "./types";
 
 interface AuthContextValue {
@@ -34,20 +35,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const hydrate = useCallback(async () => {
     try {
-      setUser(await api.getMe());
+      const me = await api.getMe();
+      setUser(me);
+      // Persist for offline launches so the app shows you logged in with no signal.
+      void cacheUser(me);
       // Register this device for push so the web's "send to phone" can reach
       // it. Best-effort and idempotent — never blocks or fails hydration.
       void registerDeviceForPush();
     } catch (err) {
       // Only treat a genuine auth failure (401/403) as an invalid session and
       // wipe tokens. A transient network/timeout error at launch (common for
-      // an offline-first outdoor app) must NOT log the user out — keep the
-      // stored tokens so hydration can succeed once connectivity returns.
+      // an offline-first outdoor app) must NOT log the user out.
       if (err instanceof api.ApiError && (err.status === 401 || err.status === 403)) {
         await api.clearTokens();
+        await clearCachedUser();
         setUser(null);
+      } else if (api.hasSession()) {
+        // Offline / transient: keep the user signed in by restoring the cached
+        // profile, so authed screens (profile, downloads) work with no signal.
+        const cached = await getCachedUser();
+        if (cached) setUser(cached);
       }
-      // Otherwise leave tokens and user state untouched.
     }
   }, []);
 
@@ -95,6 +103,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // depends on a possibly-hanging network call. api.logout best-effort
     // blacklists the refresh token server-side and clears stored tokens.
     setUser(null);
+    void clearCachedUser();
     // Drop this device's push token first (needs the still-valid access token),
     // then blacklist the refresh token and clear local storage.
     void (async () => {

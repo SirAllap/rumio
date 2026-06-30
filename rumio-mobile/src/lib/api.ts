@@ -47,6 +47,11 @@ export async function loadTokens(): Promise<void> {
   }
 }
 
+/** True when a refresh token is loaded — i.e. there's a (possibly offline) session. */
+export function hasSession(): boolean {
+  return !!refreshToken;
+}
+
 export async function setTokens(tokens: AuthTokens): Promise<void> {
   accessToken = tokens.access;
   refreshToken = tokens.refresh;

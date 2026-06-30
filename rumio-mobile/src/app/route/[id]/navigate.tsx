@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Button, LoadingState } from "@/components/ui";
 import { getRoute, getWaypoints } from "@/lib/api";
+import { getOfflineRoute } from "@/lib/offline";
 import { formatDistance } from "@/lib/format";
 import {
   cumulativeDistances,
@@ -68,7 +69,23 @@ export default function NavigateScreen() {
     let active = true;
     (async () => {
       try {
-        const route = await getRoute(id);
+        // Try the network, then fall back to the offline download so a
+        // premium user can actually FOLLOW a downloaded route with no signal —
+        // the whole point of offline maps.
+        let route;
+        let wps;
+        try {
+          route = await getRoute(id);
+          wps = await getWaypoints(id).catch(() => []);
+        } catch {
+          const cached = await getOfflineRoute(id);
+          if (!cached) {
+            if (active) setCoords([]);
+            return;
+          }
+          route = cached.route;
+          wps = cached.waypoints;
+        }
         if (!active) return;
         const path: LatLng[] = route.path.coordinates.map(([lng, lat]) => ({
           latitude: lat,
@@ -79,7 +96,6 @@ export default function NavigateScreen() {
         cumRef.current = cum;
         setCoords(path);
 
-        const wps = await getWaypoints(id).catch(() => []);
         if (!active) return;
         const pins = wps
           .filter((w) => w.point?.coordinates?.length === 2)

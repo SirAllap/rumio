@@ -271,3 +271,22 @@ export function routeMarkers(
     arrows,
   };
 }
+
+/**
+ * Keep only the part of a track between `startM` and `endM` metres along it
+ * (e.g. to cut the walk to the car off either end). Returns the original array
+ * when nothing would be removed, and never returns fewer than two points.
+ */
+export function trimPoints<T extends { latitude: number; longitude: number }>(
+  points: T[],
+  startM: number,
+  endM: number,
+): T[] {
+  if (points.length < 2) return points;
+  const cum: number[] = [0];
+  for (let i = 1; i < points.length; i++) cum.push(cum[i - 1] + haversine(points[i - 1], points[i]));
+  const total = cum[cum.length - 1];
+  if (startM <= 0 && endM >= total) return points;
+  const kept = points.filter((_, i) => cum[i] >= startM && cum[i] <= endM);
+  return kept.length >= 2 ? kept : points;
+}

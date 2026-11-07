@@ -43,7 +43,8 @@ import {
 import { formatClock, formatDistance, formatPace } from "@/lib/format";
 import { tapMedium } from "@/lib/haptics";
 import { RecordingSummary } from "@/components/RecordingSummary";
-import { computeActivityStats } from "@/lib/activityStats";
+import { computeActivityStats, trimPoints } from "@/lib/activityStats";
+import { RangeSlider } from "@/components/RangeSlider";
 import { t, useLang } from "@/lib/i18n";
 import { buildGpx, haversine, type TrackPoint } from "@/lib/gpx";
 import {
@@ -112,6 +113,8 @@ export default function RecordScreen() {
   const distRef = useRef(0);
   const nextKm = useRef(1);
   const lastKmElapsed = useRef(0);
+  // Optional crop of the finished track, in metres along it: [start, end].
+  const [trim, setTrim] = useState<[number, number] | null>(null);
   const [kmAlert, setKmAlert] = useState<string | null>(null);
   const kmAlertTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [coords, setCoords] = useState<Coord[]>([]);
@@ -262,6 +265,7 @@ export default function RecordScreen() {
   }
 
   function resetLiveCounters() {
+    setTrim(null);
     pausedRef.current = false;
     setPaused(false);
     movingRef.current = 0;
@@ -557,7 +561,8 @@ export default function RecordScreen() {
       Alert.alert("Not enough data", "Record at least a few seconds of movement.");
       return;
     }
-    if (distanceM < MIN_ROUTE_DISTANCE_M) {
+    const uploadDistanceM = summary?.distanceM ?? distanceM;
+    if (uploadDistanceM < MIN_ROUTE_DISTANCE_M) {
       // Keep the draft — the user can resume and keep recording.
       Alert.alert(
         "Route too short",
@@ -570,7 +575,7 @@ export default function RecordScreen() {
       return;
     }
     setUploading(true);
-    const gpx = buildGpx(points, title.trim());
+    const gpx = buildGpx(effectivePoints, title.trim());
     const file = new File(Paths.cache, `rumio-${Date.now()}.gpx`);
     try {
       file.create();
@@ -680,9 +685,21 @@ export default function RecordScreen() {
 
   // --- Summary values (hooks must stay above the login gate) ---
   const isStopped = !recording && points.length > 0;
+  // The track as it will be saved: the recording with any crop applied.
+  const effectivePoints = useMemo(
+    () => (isStopped && trim ? trimPoints(points, trim[0], trim[1]) : points),
+    [isStopped, trim, points],
+  );
+  const effectiveCoords = useMemo(
+    () =>
+      isStopped && trim
+        ? effectivePoints.map((p) => ({ latitude: p.latitude, longitude: p.longitude }))
+        : coords,
+    [isStopped, trim, effectivePoints, coords],
+  );
   const summary = useMemo(
-    () => (isStopped ? computeActivityStats(points) : null),
-    [isStopped, points],
+    () => (isStopped ? computeActivityStats(effectivePoints) : null),
+    [isStopped, effectivePoints],
   );
   // Frame the whole track on the map once the recording is stopped.
   useEffect(() => {
@@ -735,27 +752,27 @@ export default function RecordScreen() {
               longitudeDelta: 0.02,
             }}
           >
-            <Polyline coordinates={coords} strokeColor="#15803d" strokeWidth={4} />
+            <Polyline coordinates={effectiveCoords} strokeColor="#15803d" strokeWidth={4} />
             {!stopped && coords.length > 0 && (
               <Marker coordinate={coords[coords.length - 1]} />
             )}
-            {stopped && coords.length > 1 && (
+            {stopped && effectiveCoords.length > 1 && (
               <Marker
-                coordinate={coords[0]}
+                coordinate={effectiveCoords[0]}
                 title={t("map.start")}
                 pinColor="#15803d"
               />
             )}
-            {stopped && summary && coords.length > 1 && summary.kind === "out_and_back" && (
+            {stopped && summary && effectiveCoords.length > 1 && summary.kind === "out_and_back" && (
               <Marker
-                coordinate={coords[summary.turnIndex]}
+                coordinate={effectiveCoords[summary.turnIndex]}
                 title={t("map.turnAt", { km: (summary.turnDistanceM / 1000).toFixed(1) })}
                 pinColor="#f59e0b"
               />
             )}
-            {stopped && coords.length > 1 && (
+            {stopped && effectiveCoords.length > 1 && (
               <Marker
-                coordinate={coords[coords.length - 1]}
+                coordinate={effectiveCoords[effectiveCoords.length - 1]}
                 title={t("map.finish")}
                 pinColor="#dc2626"
               />
@@ -913,7 +930,32 @@ export default function RecordScreen() {
           </View>
         )}
 
-        {stopped && <RecordingSummary points={points} elapsedS={elapsed} />}
+        {stopped && <RecordingSummary points={effectivePoints} elapsedS={elapsed} />}
+
+        {stopped && distanceM > 2 * MIN_ROUTE_DISTANCE_M && (
+          <View style={styles.trimCard}>
+            <Text style={styles.trimTitle}>{t("trim.title")}</Text>
+            <Text style={styles.trimHint}>{t("trim.hint")}</Text>
+            <RangeSlider
+              min={0}
+              max={Math.round(distanceM)}
+              step={10}
+              lower={trim ? trim[0] : 0}
+              upper={trim ? trim[1] : Math.round(distanceM)}
+              formatValue={(v) => formatDistance(v / 1000)}
+              onChange={(lo, up) => {
+                // Always keep at least the minimum route length.
+                if (up - lo < MIN_ROUTE_DISTANCE_M) return;
+                setTrim(lo <= 0 && up >= Math.round(distanceM) ? null : [lo, up]);
+              }}
+            />
+            {trim && (
+              <Pressable onPress={() => setTrim(null)} accessibilityRole="button">
+                <Text style={styles.trimReset}>{t("trim.reset")}</Text>
+              </Pressable>
+            )}
+          </View>
+        )}
 
         {stopped && (
           <View style={styles.form}>
@@ -1083,6 +1125,17 @@ const styles = StyleSheet.create({
   },
   restoredText: { flex: 1, color: "#15803d", fontSize: 13, fontWeight: "600" },
   metrics: { flexDirection: "row", justifyContent: "space-between" },
+  trimCard: {
+    backgroundColor: "#fff",
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "#e5e7eb",
+    padding: 14,
+    gap: 6,
+  },
+  trimTitle: { fontSize: 14, fontWeight: "700", color: "#111827" },
+  trimHint: { fontSize: 12, color: "#6b7280" },
+  trimReset: { color: "#15803d", fontWeight: "700", fontSize: 13 },
   pausedBanner: {
     flexDirection: "row",
     alignItems: "center",

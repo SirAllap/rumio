@@ -6,6 +6,7 @@ import {
   classifyKind,
   computeActivityStats,
   routeMarkers,
+  trimPoints,
 } from "./activityStats";
 import type { TrackPoint } from "./gpx";
 
@@ -134,5 +135,24 @@ describe("routeMarkers", () => {
 
   it("returns nothing for a track with fewer than two points", () => {
     expect(routeMarkers([{ latitude: 1, longitude: 1 }]).arrows).toEqual([]);
+  });
+});
+
+describe("trimPoints", () => {
+  const pts = line(101, 0.0001); // ~1.1 km long, ~11 m between points
+
+  it("returns the same array when nothing is trimmed", () => {
+    expect(trimPoints(pts, 0, 1e9)).toBe(pts);
+  });
+
+  it("drops points before the start and after the end", () => {
+    const t = trimPoints(pts, 200, 800);
+    expect(t.length).toBeLessThan(pts.length);
+    expect(t[0].latitude).toBeGreaterThan(pts[0].latitude);
+    expect(t[t.length - 1].latitude).toBeLessThan(pts[100].latitude);
+  });
+
+  it("never returns fewer than two points", () => {
+    expect(trimPoints(pts, 500, 501).length).toBeGreaterThanOrEqual(2);
   });
 });

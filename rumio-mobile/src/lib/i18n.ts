@@ -71,6 +71,23 @@ const en = {
   "nav.say.arrived": "You have reached the end",
   "nav.say.km1": "1 kilometre left",
   "nav.say.kmN": "{km} kilometres left",
+  // History
+  "hist.title": "History",
+  "hist.open": "History and records",
+  "hist.empty": "You haven't recorded or uploaded any routes yet.",
+  "hist.routes": "Routes",
+  "hist.distance": "Distance",
+  "hist.climb": "Climb",
+  "hist.time": "Time",
+  "hist.lastMonths": "Last 6 months (km)",
+  "hist.records": "Personal records",
+  "hist.longest": "Longest route",
+  "hist.mostClimb": "Most climbing",
+  "hist.longestTime": "Longest outing",
+  "hist.loadError": "Couldn't load your history. Pull down to retry.",
+  "trim.title": "Trim the track",
+  "trim.hint": "Drag the ends to cut off the start or the finish (e.g. the walk to the car).",
+  "trim.reset": "Restore the full track",
 } as const;
 
 export type Key = keyof typeof en;
@@ -134,6 +151,22 @@ const es: Record<Key, string> = {
   "nav.say.arrived": "Has llegado al final",
   "nav.say.km1": "Queda un kilómetro",
   "nav.say.kmN": "Quedan {km} kilómetros",
+  "hist.title": "Historial",
+  "hist.open": "Historial y récords",
+  "hist.empty": "Todavía no has grabado ni subido ninguna ruta.",
+  "hist.routes": "Rutas",
+  "hist.distance": "Distancia",
+  "hist.climb": "Desnivel",
+  "hist.time": "Tiempo",
+  "hist.lastMonths": "Últimos 6 meses (km)",
+  "hist.records": "Récords personales",
+  "hist.longest": "Ruta más larga",
+  "hist.mostClimb": "Más desnivel",
+  "hist.longestTime": "Salida más larga",
+  "hist.loadError": "No se pudo cargar tu historial. Desliza hacia abajo para reintentar.",
+  "trim.title": "Recortar el track",
+  "trim.hint": "Arrastra los extremos para quitar el principio o el final (por ejemplo, el paseo hasta el coche).",
+  "trim.reset": "Recuperar el track completo",
 };
 
 const dictionaries: Record<Lang, Record<Key, string>> = { es, en };

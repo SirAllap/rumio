@@ -12,6 +12,7 @@ import { RouteCard } from "@/components/RouteCard";
 import { Button, EmptyState, LoadingState } from "@/components/ui";
 import { createCollection, getUserRoutes, listMyCollections } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { t, useLang } from "@/lib/i18n";
 import { colors, radius, spacing } from "@/lib/theme";
 import type { Collection, RouteListItem } from "@/lib/types";
 
@@ -19,6 +20,7 @@ type Tab = "routes" | "lists" | "planned";
 
 export default function ProfileScreen() {
   const { user, loading, logout } = useAuth();
+  useLang();
   const router = useRouter();
   const [tab, setTab] = useState<Tab>("routes");
   const [routes, setRoutes] = useState<RouteListItem[]>([]);
@@ -141,6 +143,9 @@ export default function ProfileScreen() {
             <View style={styles.quickActions}>
               <Pressable style={styles.quickBtn} onPress={() => router.push("/saved")}>
                 <Text style={styles.quickText}>Saved routes</Text>
+              </Pressable>
+              <Pressable style={styles.quickBtn} onPress={() => router.push("/history")}>
+                <Text style={styles.quickText}>{t("hist.open")}</Text>
               </Pressable>
               <Pressable onPress={logout} accessibilityRole="button">
                 <Text style={styles.logoutText}>Log out</Text>

@@ -32,6 +32,7 @@ import {
   errorMessage,
   NetworkError,
 } from "@/lib/api";
+import { mapThemeProps } from "@/lib/mapStyle";
 import { API_URL } from "@/lib/config";
 import { useAuth } from "@/lib/auth";
 import {
@@ -717,6 +718,7 @@ export default function RecordScreen() {
       {MAPS_ENABLED ? (
         <>
           <MapView
+            {...mapThemeProps}
             ref={mapRef}
             style={styles.map}
             showsUserLocation

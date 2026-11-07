@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import MapView, { Marker, type Region } from "react-native-maps";
 
+import { mapThemeProps } from "@/lib/mapStyle";
 import { formatDistance } from "@/lib/format";
 import { MAPS_ENABLED } from "@/lib/maps";
 import { MapUnavailable } from "@/components/MapUnavailable";
@@ -96,6 +97,7 @@ export function RoutesMap({ routes }: { routes: RouteListItem[] }) {
   return (
     <View style={styles.container}>
       <MapView
+        {...mapThemeProps}
         ref={mapRef}
         style={styles.map}
         initialRegion={region}

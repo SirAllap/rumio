@@ -12,6 +12,7 @@ import {
 } from "react-native";
 import MapView, { Marker, Polyline, type MapPressEvent } from "react-native-maps";
 
+import { mapThemeProps } from "@/lib/mapStyle";
 import { createRouteFromPath, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { MAPS_ENABLED } from "@/lib/maps";
@@ -70,6 +71,7 @@ export default function PlannerScreen() {
     <View style={styles.container}>
       {MAPS_ENABLED ? (
         <MapView
+          {...mapThemeProps}
           style={styles.map}
           onPress={addPoint}
           initialRegion={{

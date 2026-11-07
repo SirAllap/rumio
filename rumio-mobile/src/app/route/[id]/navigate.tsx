@@ -8,6 +8,7 @@ import MapView, { Marker, Polyline, type Region } from "react-native-maps";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Button, LoadingState } from "@/components/ui";
+import { mapThemeProps } from "@/lib/mapStyle";
 import { getRoute, getWaypoints } from "@/lib/api";
 import { getOfflineRoute } from "@/lib/offline";
 import { formatDistance } from "@/lib/format";
@@ -298,6 +299,7 @@ export default function NavigateScreen() {
     <View style={styles.container}>
       <Stack.Screen options={{ headerShown: false }} />
       <MapView
+        {...mapThemeProps}
         style={StyleSheet.absoluteFill}
         initialRegion={region}
         showsUserLocation

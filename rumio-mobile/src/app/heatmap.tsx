@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import MapView, { Circle, Heatmap, type Region } from "react-native-maps";
 
+import { mapThemeProps } from "@/lib/mapStyle";
 import { getHeatmap } from "@/lib/api";
 import { MAPS_ENABLED } from "@/lib/maps";
 import { MapUnavailable } from "@/components/MapUnavailable";
@@ -113,7 +114,7 @@ export default function HeatmapScreen() {
 
   return (
     <View style={styles.container}>
-      <MapView style={styles.map} initialRegion={region}>
+      <MapView style={styles.map} initialRegion={region} {...mapThemeProps}>
         {Platform.OS === "android" && weighted.length > 0 ? (
           <Heatmap
             points={weighted}

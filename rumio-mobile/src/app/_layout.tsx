@@ -1,4 +1,4 @@
-import { Stack } from "expo-router";
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -7,8 +7,26 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { initAds } from "@/lib/ads";
 import { AuthProvider } from "@/lib/auth";
+import { darkFlag } from "@/lib/darkFlag";
 import { loadPrefs } from "@/lib/prefs";
+import { brandText } from "@/lib/theme";
 import { usePushNavigation } from "@/lib/push";
+
+// Navigation chrome (headers, tab bar, screen background) follows the same
+// dark palette as the stylesheets remapped in lib/darkMode.ts.
+const navTheme = darkFlag.dark
+  ? {
+      ...DarkTheme,
+      colors: {
+        ...DarkTheme.colors,
+        primary: brandText,
+        background: "#121614",
+        card: "#121614",
+        text: "#ecf1ed",
+        border: "#2a322d",
+      },
+    }
+  : DefaultTheme;
 
 export default function RootLayout() {
   // Open the route carried by a tapped push (both warm and cold start).
@@ -29,8 +47,9 @@ export default function RootLayout() {
       <SafeAreaProvider>
       <ErrorBoundary>
       <AuthProvider>
-        <StatusBar style="dark" />
-        <Stack screenOptions={{ headerTintColor: "#15803d" }}>
+        <StatusBar style={darkFlag.dark ? "light" : "dark"} />
+        <ThemeProvider value={navTheme}>
+        <Stack screenOptions={{ headerTintColor: brandText }}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="route/[id]" options={{ title: "Route" }} />
           <Stack.Screen name="route/[id]/edit" options={{ title: "Edit route" }} />
@@ -64,6 +83,7 @@ export default function RootLayout() {
             options={{ title: "Verify email" }}
           />
         </Stack>
+        </ThemeProvider>
       </AuthProvider>
       </ErrorBoundary>
       </SafeAreaProvider>

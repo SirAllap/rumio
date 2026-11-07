@@ -36,6 +36,7 @@ import {
 } from "@/lib/photos";
 import { WEB_URL } from "@/lib/config";
 import { t, useLang } from "@/lib/i18n";
+import { getThemePref, setThemePref, type ThemePref } from "@/lib/darkMode";
 import { getPrefs, updatePrefs } from "@/lib/prefs";
 import { getDevPremium, setDevPremium } from "@/lib/premium";
 
@@ -46,6 +47,7 @@ export default function SettingsScreen() {
   useLang();
   const [prefs, setPrefsState] = useState(getPrefs());
   const choose = (patch: Partial<typeof prefs>) => setPrefsState(updatePrefs(patch));
+  const [theme, setThemeState] = useState<ThemePref>(getThemePref());
   const [name, setName] = useState(user?.name ?? "");
   const [bio, setBio] = useState(user?.bio ?? "");
   const [oldPw, setOldPw] = useState("");
@@ -202,6 +204,31 @@ export default function SettingsScreen() {
           </Pressable>
         ))}
       </View>
+
+      <Text style={[styles.section, { marginTop: 18 }]}>{t("set.theme")}</Text>
+      <View style={styles.chipRow}>
+        {([
+          ["auto", t("set.themeAuto")],
+          ["light", t("set.themeLight")],
+          ["dark", t("set.themeDark")],
+        ] as const).map(([value, label]) => (
+          <Pressable
+            key={value}
+            onPress={() => {
+              setThemePref(value);
+              setThemeState(value);
+            }}
+            style={[styles.chip, theme === value && styles.chipActive]}
+            accessibilityRole="button"
+            accessibilityState={{ selected: theme === value }}
+          >
+            <Text style={[styles.chipText, theme === value && styles.chipTextActive]}>
+              {label}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+      <Text style={styles.toggleHint}>{t("set.themeHint")}</Text>
 
       <Text style={[styles.section, { marginTop: 18 }]}>{t("set.units")}</Text>
       <View style={styles.chipRow}>

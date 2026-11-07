@@ -33,6 +33,7 @@ import {
   unlikeRoute,
   unsaveRoute,
 } from "@/lib/api";
+import { mapThemeProps } from "@/lib/mapStyle";
 import { useAuth } from "@/lib/auth";
 import { usePremium } from "@/lib/premium";
 import {
@@ -335,7 +336,7 @@ export default function RouteDetailScreen() {
       />
       {region && !MAPS_ENABLED && <MapUnavailable style={styles.map} />}
       {region && MAPS_ENABLED && (
-        <MapView style={styles.map} initialRegion={region}>
+        <MapView style={styles.map} initialRegion={region} {...mapThemeProps}>
           <Polyline coordinates={coords} strokeColor="#15803d" strokeWidth={4} />
           {coords.length > 0 && (
             <Marker

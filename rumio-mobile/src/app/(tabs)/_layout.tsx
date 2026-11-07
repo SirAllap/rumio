@@ -4,14 +4,15 @@ import { Tabs } from "expo-router";
 import { HeaderBell } from "@/components/HeaderBell";
 import { HeaderMapButton } from "@/components/HeaderMapButton";
 import { t, useLang } from "@/lib/i18n";
+import { brandText } from "@/lib/theme";
 
 export default function TabsLayout() {
   useLang();
   return (
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor: "#15803d",
-        headerTitleStyle: { color: "#15803d" },
+        tabBarActiveTintColor: brandText,
+        headerTitleStyle: { color: brandText },
       }}
     >
       <Tabs.Screen

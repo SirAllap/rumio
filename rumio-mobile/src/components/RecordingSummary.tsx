@@ -4,7 +4,7 @@ import { StyleSheet, Text, View } from "react-native";
 
 import { ElevationProfile } from "@/components/ElevationProfile";
 import { computeActivityStats } from "@/lib/activityStats";
-import { formatClock, formatDistance, formatElevation } from "@/lib/format";
+import { formatClock, formatDistance, formatElevation, formatSpeed } from "@/lib/format";
 import type { TrackPoint } from "@/lib/gpx";
 import { t, useLang } from "@/lib/i18n";
 
@@ -66,9 +66,9 @@ export function RecordingSummary({
         <Stat label={t("sum.distance")} value={formatDistance(s.distanceM / 1000)} />
         <Stat label={t("sum.time")} value={formatClock(elapsedS)} />
         <Stat label={t("sum.moving")} value={formatClock(s.movingS)} />
-        <Stat label={t("sum.avgSpeed")} value={`${s.avgSpeedKmh.toFixed(1)} km/h`} />
-        <Stat label={t("sum.ascent")} value={`+${Math.round(s.ascentM)} m`} />
-        <Stat label={t("sum.descent")} value={`−${Math.round(s.descentM)} m`} />
+        <Stat label={t("sum.avgSpeed")} value={formatSpeed(s.avgSpeedKmh)} />
+        <Stat label={t("sum.ascent")} value={`+${formatElevation(s.ascentM)}`} />
+        <Stat label={t("sum.descent")} value={`−${formatElevation(s.descentM)}`} />
       </View>
 
       {s.maxAltM != null && (

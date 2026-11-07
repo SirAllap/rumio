@@ -35,12 +35,17 @@ import {
   PhotoPermissionError,
 } from "@/lib/photos";
 import { WEB_URL } from "@/lib/config";
+import { t, useLang } from "@/lib/i18n";
+import { getPrefs, updatePrefs } from "@/lib/prefs";
 import { getDevPremium, setDevPremium } from "@/lib/premium";
 
 export default function SettingsScreen() {
   const { user, refreshUser, logout } = useAuth();
   const router = useRouter();
   const [devPremium, setDevPremiumState] = useState(getDevPremium());
+  useLang();
+  const [prefs, setPrefsState] = useState(getPrefs());
+  const choose = (patch: Partial<typeof prefs>) => setPrefsState(updatePrefs(patch));
   const [name, setName] = useState(user?.name ?? "");
   const [bio, setBio] = useState(user?.bio ?? "");
   const [oldPw, setOldPw] = useState("");
@@ -177,7 +182,60 @@ export default function SettingsScreen() {
           </Pressable>
         </View>
       )}
-      <Text style={styles.section}>Profile</Text>
+      <Text style={styles.section}>{t("set.language")}</Text>
+      <View style={styles.chipRow}>
+        {([
+          ["auto", t("set.langAuto")],
+          ["es", "Español"],
+          ["en", "English"],
+        ] as const).map(([value, label]) => (
+          <Pressable
+            key={value}
+            onPress={() => choose({ language: value })}
+            style={[styles.chip, prefs.language === value && styles.chipActive]}
+            accessibilityRole="button"
+            accessibilityState={{ selected: prefs.language === value }}
+          >
+            <Text style={[styles.chipText, prefs.language === value && styles.chipTextActive]}>
+              {label}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+
+      <Text style={[styles.section, { marginTop: 18 }]}>{t("set.units")}</Text>
+      <View style={styles.chipRow}>
+        {([
+          ["metric", t("set.metric")],
+          ["imperial", t("set.imperial")],
+        ] as const).map(([value, label]) => (
+          <Pressable
+            key={value}
+            onPress={() => choose({ units: value })}
+            style={[styles.chip, prefs.units === value && styles.chipActive]}
+            accessibilityRole="button"
+            accessibilityState={{ selected: prefs.units === value }}
+          >
+            <Text style={[styles.chipText, prefs.units === value && styles.chipTextActive]}>
+              {label}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+
+      <View style={[styles.toggleRow, { marginTop: 14 }]}>
+        <View style={styles.toggleText}>
+          <Text style={styles.toggleLabel}>{t("set.voice")}</Text>
+          <Text style={styles.toggleHint}>{t("set.voiceHint")}</Text>
+        </View>
+        <Switch
+          value={prefs.voice}
+          onValueChange={(v) => choose({ voice: v })}
+          trackColor={{ true: "#15803d" }}
+        />
+      </View>
+
+      <Text style={[styles.section, { marginTop: 22 }]}>Profile</Text>
       <View style={styles.avatarRow}>
         <View style={styles.avatar}>
           {user.avatar ? (
@@ -320,6 +378,17 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   changePhotoText: { color: "#15803d", fontWeight: "600" },
+  chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  chip: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "#d1d5db",
+  },
+  chipActive: { backgroundColor: "#dcfce7", borderColor: "#15803d" },
+  chipText: { color: "#4b5563", fontSize: 13, fontWeight: "600" },
+  chipTextActive: { color: "#15803d", fontWeight: "800" },
   label: { fontSize: 13, color: "#6b7280", marginTop: 10, marginBottom: 4 },
   input: {
     height: 44,

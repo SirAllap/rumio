@@ -40,7 +40,7 @@ import {
   saveDraft,
   type RecordingDraft,
 } from "@/lib/drafts";
-import { formatClock, formatDistance, formatPace } from "@/lib/format";
+import { formatClock, formatDistance, formatElevation, formatPace, formatSpeed } from "@/lib/format";
 import { tapMedium } from "@/lib/haptics";
 import { RecordingSummary } from "@/components/RecordingSummary";
 import { computeActivityStats, trimPoints } from "@/lib/activityStats";
@@ -400,21 +400,14 @@ export default function RecordScreen() {
       await Location.requestForegroundPermissionsAsync();
     if (status !== "granted") {
       if (canAskAgain) {
-        Alert.alert(
-          "Permission needed",
-          "Location access is required to record a route."
-        );
+        Alert.alert(t("r.permission"), t("r.permissionBody"));
       } else {
         // Permanently denied: the OS won't show the prompt again, so send the
         // user to the app settings to enable it manually.
-        Alert.alert(
-          "Location is off",
-          "Enable location access for Rumio in Settings to record a route.",
-          [
-            { text: "Not now", style: "cancel" },
-            { text: "Open settings", onPress: () => Linking.openSettings() },
-          ]
-        );
+        Alert.alert(t("r.locOff"), t("r.locOffBody"), [
+          { text: t("r.notNow"), style: "cancel" },
+          { text: t("r.openSettings"), onPress: () => Linking.openSettings() },
+        ]);
       }
       return;
     }
@@ -425,14 +418,10 @@ export default function RecordScreen() {
     // is best-effort rather than blocking.
     const background = await requestBackgroundPermission();
     if (!background) {
-      Alert.alert(
-        "Background location off",
-        "For accurate tracking with your phone locked or in your pocket, allow location access “All the time” in Settings. Recording will continue while the app is open.",
-        [
-          { text: "Continue", style: "cancel" },
-          { text: "Open settings", onPress: () => Linking.openSettings() },
-        ]
-      );
+      Alert.alert(t("r.bgOff"), t("r.bgOffBody"), [
+        { text: t("r.continue"), style: "cancel" },
+        { text: t("r.openSettings"), onPress: () => Linking.openSettings() },
+      ]);
     }
 
     setPoints([]);
@@ -458,10 +447,7 @@ export default function RecordScreen() {
     const ok = await startBackgroundUpdates();
     if (!ok) {
       await stop();
-      Alert.alert(
-        "Couldn't start GPS",
-        "Location tracking is unavailable right now. Please try again.",
-      );
+      Alert.alert(t("r.gpsFail"), t("r.gpsFailBody"));
       return;
     }
 
@@ -521,7 +507,7 @@ export default function RecordScreen() {
 
   function openWaypoint() {
     if (!lastCoord.current) {
-      Alert.alert("No fix yet", "Wait for a GPS fix before dropping a waypoint.");
+      Alert.alert(t("r.noFix"), t("r.noFixBody"));
       return;
     }
     setWpName("");
@@ -558,20 +544,17 @@ export default function RecordScreen() {
 
   async function upload() {
     if (points.length < 2) {
-      Alert.alert("Not enough data", "Record at least a few seconds of movement.");
+      Alert.alert(t("r.notEnough"), t("r.notEnoughBody"));
       return;
     }
     const uploadDistanceM = summary?.distanceM ?? distanceM;
     if (uploadDistanceM < MIN_ROUTE_DISTANCE_M) {
       // Keep the draft — the user can resume and keep recording.
-      Alert.alert(
-        "Route too short",
-        `Keep recording — a route needs at least ${MIN_ROUTE_DISTANCE_M} m before you can save it.`,
-      );
+      Alert.alert(t("r.tooShort"), t("r.tooShortBody", { m: MIN_ROUTE_DISTANCE_M }));
       return;
     }
     if (!title.trim()) {
-      Alert.alert("Title required", "Give your route a title.");
+      Alert.alert(t("r.titleRequired"), t("r.titleRequiredBody"));
       return;
     }
     setUploading(true);
@@ -666,7 +649,7 @@ export default function RecordScreen() {
   // --- Derived live values ---
   const lastPt = points[points.length - 1];
   const liveAltitude =
-    lastPt?.altitude != null ? `${Math.round(lastPt.altitude)} m` : "—";
+    lastPt?.altitude != null ? formatElevation(lastPt.altitude) : "—";
   const liveSpeed = (() => {
     // Average over the last few fixes so a single noisy fix doesn't jump around.
     const win = points.slice(-5);
@@ -676,7 +659,7 @@ export default function RecordScreen() {
     if (t0 == null || t1 == null || t1 <= t0) return "—";
     let d = 0;
     for (let i = 1; i < win.length; i++) d += haversine(win[i - 1], win[i]);
-    return `${((d / ((t1 - t0) / 1000)) * 3.6).toFixed(1)} km/h`;
+    return formatSpeed((d / ((t1 - t0) / 1000)) * 3.6);
   })();
   const toStart =
     coords.length > 1
@@ -812,7 +795,7 @@ export default function RecordScreen() {
       ) : (
         <MapUnavailable
           style={styles.map}
-          message="Map preview unavailable — recording still works."
+          message={t("r.mapUnavailable")}
         />
       )}
 
@@ -825,7 +808,7 @@ export default function RecordScreen() {
           <View style={styles.restoredBanner}>
             <Ionicons name="save-outline" size={16} color="#15803d" />
             <Text style={styles.restoredText}>
-              Restored your last recording — finish and upload it below.
+              {t("r.restored")}
             </Text>
           </View>
         )}
@@ -843,7 +826,7 @@ export default function RecordScreen() {
         <View style={styles.metrics}>
           <Metric label={t("rec.speed")} value={liveSpeed} />
           <Metric label={t("rec.altitude")} value={liveAltitude} />
-          <Metric label={t("rec.gain")} value={`${Math.round(elevationM)} m`} />
+          <Metric label={t("rec.gain")} value={formatElevation(elevationM)} />
         </View>
         {recording && (
           <View style={styles.metrics}>
@@ -862,10 +845,10 @@ export default function RecordScreen() {
             >
               <View style={styles.liveRowText}>
                 <Text style={styles.liveLabel}>
-                  Share live location{premium ? "" : " (Premium)"}
+                  {t("r.shareLive")}{premium ? "" : " (Premium)"}
                 </Text>
                 <Text style={styles.liveHint}>
-                  Friends can follow your activity on a live map.
+                  {t("r.shareLiveHint")}
                 </Text>
               </View>
               {premium ? (
@@ -880,13 +863,13 @@ export default function RecordScreen() {
             </Pressable>
             <Pressable style={styles.primaryBtn} onPress={start}>
               <Ionicons name="play" size={18} color="#fff" />
-              <Text style={styles.primaryBtnText}>Start recording</Text>
+              <Text style={styles.primaryBtnText}>{t("r.start")}</Text>
             </Pressable>
             <Pressable onPress={() => router.push("/planner")}>
-              <Text style={styles.planLink}>Or plan a route on the map</Text>
+              <Text style={styles.planLink}>{t("r.orPlan")}</Text>
             </Pressable>
             <Pressable onPress={() => router.push("/import-gpx")}>
-              <Text style={styles.planLink}>Or import a GPX file</Text>
+              <Text style={styles.planLink}>{t("r.orImport")}</Text>
             </Pressable>
           </>
         )}
@@ -897,7 +880,7 @@ export default function RecordScreen() {
             onPress={shareLiveLink}
           >
             <Ionicons name="share-social-outline" size={18} color="#15803d" />
-            <Text style={styles.waypointBtnText}>Share live link</Text>
+            <Text style={styles.waypointBtnText}>{t("r.shareLink")}</Text>
           </Pressable>
         )}
 
@@ -961,13 +944,12 @@ export default function RecordScreen() {
           <View style={styles.form}>
             {waypoints.length > 0 && (
               <Text style={styles.waypointNote}>
-                {waypoints.length} waypoint{waypoints.length > 1 ? "s" : ""} will be
-                saved with this route.
+                {t("r.wpNote", { n: waypoints.length })}
               </Text>
             )}
             <TextInput
               style={styles.input}
-              placeholder="Route title"
+              placeholder={t("r.routeTitle")}
               value={title}
               onChangeText={setTitle}
             />
@@ -1001,12 +983,12 @@ export default function RecordScreen() {
               ) : (
                 <>
                   <Ionicons name="cloud-upload-outline" size={18} color="#fff" />
-                  <Text style={styles.primaryBtnText}>Upload route</Text>
+                  <Text style={styles.primaryBtnText}>{t("r.upload")}</Text>
                 </>
               )}
             </Pressable>
             <Pressable onPress={discard}>
-              <Text style={styles.discard}>Discard</Text>
+              <Text style={styles.discard}>{t("r.discard")}</Text>
             </Pressable>
           </View>
         )}
@@ -1015,7 +997,7 @@ export default function RecordScreen() {
       <Modal visible={wpModal} transparent animationType="fade" onRequestClose={() => setWpModal(false)}>
         <View style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>Name this waypoint</Text>
+            <Text style={styles.modalTitle}>{t("r.wpTitle")}</Text>
             <TextInput
               style={styles.input}
               placeholder="e.g. Summit, Water source, Junction"
@@ -1043,10 +1025,10 @@ export default function RecordScreen() {
             </Pressable>
             <View style={styles.modalActions}>
               <Pressable onPress={() => setWpModal(false)}>
-                <Text style={styles.modalCancel}>Cancel</Text>
+                <Text style={styles.modalCancel}>{t("r.cancel")}</Text>
               </Pressable>
               <Pressable style={styles.modalSave} onPress={saveWaypoint}>
-                <Text style={styles.primaryBtnText}>Save</Text>
+                <Text style={styles.primaryBtnText}>{t("r.save")}</Text>
               </Pressable>
             </View>
           </View>
@@ -1062,7 +1044,7 @@ export default function RecordScreen() {
         <Pressable style={styles.actBackdrop} onPress={() => setActPicker(false)}>
           <Pressable style={styles.actSheet} onPress={(e) => e.stopPropagation()}>
             <View style={styles.actHeader}>
-              <Text style={styles.modalTitle}>Select an activity</Text>
+              <Text style={styles.modalTitle}>{t("r.selectActivity")}</Text>
               <Pressable onPress={() => setActPicker(false)} accessibilityLabel="Close">
                 <Ionicons name="close" size={22} color="#6b7280" />
               </Pressable>

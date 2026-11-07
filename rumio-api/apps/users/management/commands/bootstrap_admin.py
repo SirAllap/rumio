@@ -58,11 +58,12 @@ class Command(BaseCommand):
             )
             self.stdout.write(f"Created account {user.username!r}.")
 
+        # The password is ONLY used to create a missing account (see --password).
+        # Resetting an existing account's password on every boot would silently
+        # undo the owner's own password changes.
         user.is_staff = True
         user.is_superuser = True
         user.is_moderator = True
-        if password:
-            user.set_password(password)
         user.save()
         self.stdout.write(
             self.style.SUCCESS(

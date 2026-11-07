@@ -24,6 +24,7 @@ import { MAPS_ENABLED } from "@/lib/maps";
 import { usePremium } from "@/lib/premium";
 import { bearingToTarget, crossedRemainingKm, guidanceTarget, hintFor, relativeBearing } from "@/lib/guidance";
 import { t, useLang } from "@/lib/i18n";
+import { getPrefs } from "@/lib/prefs";
 import { speak, stopSpeaking } from "@/lib/voice";
 import { colors, radius, shadows, spacing } from "@/lib/theme";
 import { MapUnavailable } from "@/components/MapUnavailable";
@@ -60,8 +61,8 @@ export default function NavigateScreen() {
   const [arrived, setArrived] = useState(false);
   useLang();
   // Spoken alerts are opt-in (off by default; vibration is always on).
-  const [voice, setVoice] = useState(false);
-  const voiceRef = useRef(false);
+  const [voice, setVoice] = useState(() => getPrefs().voice);
+  const voiceRef = useRef(getPrefs().voice);
   voiceRef.current = voice;
   // Where to head next: degrees clockwise from the way the phone is facing.
   const [relBearing, setRelBearing] = useState<number | null>(null);
@@ -331,7 +332,7 @@ export default function NavigateScreen() {
           <Text style={styles.bannerText}>
             {denied
               ? t("nav.locationOff")
-              : t("nav.offRoute", { m: Math.round(offRouteM ?? 0) })}
+              : t("nav.offRoute", { d: formatDistance((offRouteM ?? 0) / 1000) })}
           </Text>
         </View>
       )}
@@ -377,7 +378,7 @@ export default function NavigateScreen() {
               />
               <Metric
                 label={t("nav.offTrack")}
-                value={offRouteM == null ? "—" : `${Math.round(offRouteM)} m`}
+                value={offRouteM == null ? "—" : formatDistance(offRouteM / 1000)}
               />
             </View>
           </>

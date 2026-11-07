@@ -1,3 +1,5 @@
+import { FT_PER_M, getUnits, KM_PER_MI } from "./units";
+
 export function formatDuration(minutes: number): string {
   // Round the total first so e.g. 119.6 → "2h 0min", never "1h 60min".
   const total = Math.round(minutes);
@@ -7,12 +9,25 @@ export function formatDuration(minutes: number): string {
 }
 
 export function formatDistance(km: number): string {
+  if (getUnits() === "imperial") {
+    const mi = km / KM_PER_MI;
+    return mi < 0.1 ? `${Math.round(km * 1000 * FT_PER_M)} ft` : `${mi.toFixed(2)} mi`;
+  }
   return km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(2)} km`;
 }
 
-/** Elevation gain in whole metres. */
+/** Elevation in whole metres (or feet when the user prefers imperial). */
 export function formatElevation(meters: number): string {
-  return `${Math.round(meters)} m`;
+  return getUnits() === "imperial"
+    ? `${Math.round(meters * FT_PER_M)} ft`
+    : `${Math.round(meters)} m`;
+}
+
+/** Speed from km/h: "4.7 km/h" or "2.9 mph". */
+export function formatSpeed(kmh: number): string {
+  return getUnits() === "imperial"
+    ? `${(kmh / KM_PER_MI).toFixed(1)} mph`
+    : `${kmh.toFixed(1)} km/h`;
 }
 
 /** Elapsed time as H:MM:SS (or M:SS under an hour) from a second count. */
@@ -44,8 +59,9 @@ export function formatMonthYear(iso: string): string {
 /** Pace as M:SS per km from distance (m) and elapsed time (s). */
 export function formatPace(distanceM: number, elapsedSec: number): string {
   if (distanceM < 20 || elapsedSec < 1) return "—";
-  const secPerKm = elapsedSec / (distanceM / 1000);
-  const m = Math.floor(secPerKm / 60);
-  const s = Math.round(secPerKm % 60);
-  return `${m}:${String(s).padStart(2, "0")} /km`;
+  const imperial = getUnits() === "imperial";
+  const secPerUnit = (elapsedSec / (distanceM / 1000)) * (imperial ? KM_PER_MI : 1);
+  const m = Math.floor(secPerUnit / 60);
+  const s = Math.round(secPerUnit % 60);
+  return `${m}:${String(s).padStart(2, "0")} /${imperial ? "mi" : "km"}`;
 }

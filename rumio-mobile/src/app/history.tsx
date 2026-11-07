@@ -144,7 +144,7 @@ export default function HistoryScreen() {
           <View style={styles.groupHeader}>
             <Text style={styles.groupTitle}>{g.label}</Text>
             <Text style={styles.groupTotals}>
-              {g.count} · {formatDistance(g.km)} · +{Math.round(g.climbM)} m
+              {g.count} · {formatDistance(g.km)} · +{formatElevation(g.climbM)}
             </Text>
           </View>
           {g.routes.map((r) => (
@@ -153,7 +153,7 @@ export default function HistoryScreen() {
                 <Text style={styles.rowTitle} numberOfLines={1}>{r.title}</Text>
                 <Text style={styles.rowSub}>
                   {new Date(r.created_at).toLocaleDateString(lang === "en" ? "en-GB" : "es-ES")} ·{" "}
-                  {formatDistance(r.distance_km)} · +{Math.round(r.elevation_gain_m)} m
+                  {formatDistance(r.distance_km)} · +{formatElevation(r.elevation_gain_m)}
                 </Text>
               </View>
               <Ionicons name="chevron-forward" size={18} color={colors.textFaint} />

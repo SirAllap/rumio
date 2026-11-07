@@ -297,7 +297,7 @@ export default function RouteDetailScreen() {
   if (!route) {
     return (
       <View style={styles.center}>
-        <Text>Route not found.</Text>
+        <Text>{tr("d.notFound")}</Text>
       </View>
     );
   }
@@ -470,7 +470,7 @@ export default function RouteDetailScreen() {
 
         {coords.length > 1 && (
           <Button
-            title={premium ? "Follow this trail" : "Follow this trail (Premium)"}
+            title={premium ? tr("d.follow") : `${tr("d.follow")} (Premium)`}
             icon={premium ? "navigate" : "lock-closed"}
             size="lg"
             fullWidth
@@ -485,10 +485,10 @@ export default function RouteDetailScreen() {
           <Button
             title={
               offlineSaved
-                ? "Downloaded for offline"
+                ? tr("d.dlDone")
                 : premium
-                  ? "Download for offline"
-                  : "Download for offline (Premium)"
+                  ? tr("d.dlOffline")
+                  : `${tr("d.dlOffline")} (Premium)`
             }
             icon={
               offlineSaved
@@ -509,7 +509,7 @@ export default function RouteDetailScreen() {
             onPress={toggleLike}
             accessibilityRole="button"
             accessibilityState={{ selected: liked }}
-            accessibilityLabel={liked ? "Unlike this route" : "Like this route"}
+            accessibilityLabel={liked ? tr("d.unlike") : tr("d.like")}
           >
             <Ionicons
               name={liked ? "heart" : "heart-outline"}
@@ -551,19 +551,19 @@ export default function RouteDetailScreen() {
         </View>
 
         <View style={styles.statsRow}>
-          <Stat icon="navigate-outline" label="Distance" value={formatDistance(route.distance_km)} />
-          <Stat icon="trending-up-outline" label="Elevation" value={formatElevation(route.elevation_gain_m)} />
-          <Stat icon="time-outline" label="Duration" value={formatDuration(route.duration_min)} />
+          <Stat icon="navigate-outline" label={tr("d.distance")} value={formatDistance(route.distance_km)} />
+          <Stat icon="trending-up-outline" label={tr("d.elevation")} value={formatElevation(route.elevation_gain_m)} />
+          <Stat icon="time-outline" label={tr("d.duration")} value={formatDuration(route.duration_min)} />
           <Stat
             icon="speedometer-outline"
-            label="Difficulty"
+            label={tr("d.difficulty")}
             value={DIFFICULTY_LABELS[route.difficulty] ?? route.difficulty}
           />
         </View>
 
         {route.elevation_profile?.length > 1 && (
           <>
-            <Text style={styles.sectionTitle}>Elevation</Text>
+            <Text style={styles.sectionTitle}>{tr("d.elevation")}</Text>
             <ElevationProfile profile={route.elevation_profile} />
           </>
         )}
@@ -597,7 +597,7 @@ export default function RouteDetailScreen() {
             accessibilityLabel="Add to list"
           >
             <Ionicons name="list-outline" size={16} color="#15803d" />
-            <Text style={styles.exportText}>Add to list</Text>
+            <Text style={styles.exportText}>{tr("d.addToList")}</Text>
           </Pressable>
           <Pressable
             style={styles.exportBtn}
@@ -647,7 +647,7 @@ export default function RouteDetailScreen() {
         {waypoints.length > 0 && (
           <>
             <Text style={styles.sectionTitle}>
-              Waypoints ({waypoints.length})
+              {tr("d.waypoints", { n: waypoints.length })}
             </Text>
             {waypoints.map((w, i) => (
               <View key={w.id} style={styles.waypoint}>
@@ -674,7 +674,7 @@ export default function RouteDetailScreen() {
 
         <RoutePhotos routeId={Number(id)} />
 
-        <Text style={styles.sectionTitle}>Trail conditions</Text>
+        <Text style={styles.sectionTitle}>{tr("d.conditions")}</Text>
         {route.latest_condition && (
           <View style={styles.conditionBanner}>
             <Text style={styles.conditionStatus}>
@@ -713,7 +713,7 @@ export default function RouteDetailScreen() {
         <TripReports routeId={Number(id)} />
 
         <View style={styles.reviewHead}>
-          <Text style={styles.sectionTitle}>Reviews ({route.reviews_count})</Text>
+          <Text style={styles.sectionTitle}>{tr("d.reviews", { n: route.reviews_count })}</Text>
           <StarsDisplay value={route.rating_avg} count={route.reviews_count} />
         </View>
         <View style={styles.rateRow}>
@@ -732,11 +732,11 @@ export default function RouteDetailScreen() {
           </View>
         ))}
 
-        <Text style={styles.sectionTitle}>Comments ({comments.length})</Text>
+        <Text style={styles.sectionTitle}>{tr("d.comments", { n: comments.length })}</Text>
         <View style={styles.commentForm}>
           <TextInput
             style={styles.commentInput}
-            placeholder={user ? "Add a comment…" : "Log in to comment"}
+            placeholder={user ? tr("d.addComment") : tr("d.loginComment")}
             value={body}
             onChangeText={setBody}
             editable={!!user}

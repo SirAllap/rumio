@@ -7,6 +7,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { initAds } from "@/lib/ads";
 import { AuthProvider } from "@/lib/auth";
+import { loadPrefs } from "@/lib/prefs";
 import { usePushNavigation } from "@/lib/push";
 
 export default function RootLayout() {
@@ -16,6 +17,11 @@ export default function RootLayout() {
   // Initialise the ad SDK once at startup (no-op when unavailable / Premium).
   useEffect(() => {
     initAds();
+  }, []);
+
+  // Apply the saved language/units as soon as the app starts.
+  useEffect(() => {
+    void loadPrefs();
   }, []);
 
   return (

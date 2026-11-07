@@ -157,19 +157,19 @@ export function FilterSheet({ visible, initial, onClose, onApply }: Props) {
             onPress={onClose}
             hitSlop={8}
             accessibilityRole="button"
-            accessibilityLabel="Close filters"
+            accessibilityLabel={t("f.close")}
           >
             <Ionicons name="close" size={26} color={colors.text} />
           </Pressable>
-          <Text style={styles.headerTitle}>Filters</Text>
+          <Text style={styles.headerTitle}>{t("f.title")}</Text>
           <Pressable onPress={reset} hitSlop={8} accessibilityRole="button">
-            <Text style={styles.reset}>Reset</Text>
+            <Text style={styles.reset}>{t("f.reset")}</Text>
           </Pressable>
         </View>
 
         <ScrollView contentContainerStyle={styles.body}>
           {/* Activity */}
-          <Section title="Activity">
+          <Section title={t("f.activity")}>
             <View style={styles.grid}>
               {Object.entries(ACTIVITY_LABELS).map(([k, label]) => {
                 const active = draft.activity_type === k;
@@ -198,7 +198,7 @@ export function FilterSheet({ visible, initial, onClose, onApply }: Props) {
           </Section>
 
           {/* Distance */}
-          <Section title="Distance">
+          <Section title={t("f.distance")}>
             <RangeSlider
               min={0}
               max={DISTANCE_MAX_KM}
@@ -213,7 +213,7 @@ export function FilterSheet({ visible, initial, onClose, onApply }: Props) {
           </Section>
 
           {/* Elevation gain */}
-          <Section title="Elevation gain">
+          <Section title={t("f.gain")}>
             <RangeSlider
               min={0}
               max={ELEVATION_MAX_M}
@@ -228,7 +228,7 @@ export function FilterSheet({ visible, initial, onClose, onApply }: Props) {
           </Section>
 
           {/* Difficulty */}
-          <Section title="Difficulty">
+          <Section title={t("f.difficulty")}>
             <View style={styles.row4}>
               {Object.entries(DIFFICULTY_LABELS).map(([k, label]) => {
                 const active = draft.difficulty === k;
@@ -274,7 +274,7 @@ export function FilterSheet({ visible, initial, onClose, onApply }: Props) {
           </Section>
 
           {/* Tags */}
-          <Section title="Trail features">
+          <Section title={t("f.features")}>
             <View style={styles.wrap}>
               {Object.entries(ROUTE_TAGS).map(([k, label]) => {
                 const active = selectedTags.includes(k);
@@ -298,7 +298,7 @@ export function FilterSheet({ visible, initial, onClose, onApply }: Props) {
           </Section>
 
           {/* Minimum rating */}
-          <Section title="Minimum rating">
+          <Section title={t("f.rating")}>
             <View style={styles.wrap}>
               {RATINGS.map((r) => {
                 const active = draft.min_rating === r;
@@ -324,7 +324,7 @@ export function FilterSheet({ visible, initial, onClose, onApply }: Props) {
           </Section>
 
           {/* Sort */}
-          <Section title="Sort by">
+          <Section title={t("f.sort")}>
             <View style={styles.wrap}>
               {ROUTE_ORDERING.map((o) => {
                 const active = (draft.ordering ?? "recent") === o.value;
@@ -349,11 +349,13 @@ export function FilterSheet({ visible, initial, onClose, onApply }: Props) {
 
           {/* Premium: authors you follow */}
           <View style={styles.premiumCard}>
-            <View style={styles.premiumBadge}>
-              <Text style={styles.premiumBadgeText}>PREMIUM</Text>
-            </View>
+            {!isPremium && (
+              <View style={styles.premiumBadge}>
+                <Text style={styles.premiumBadgeText}>PREMIUM</Text>
+              </View>
+            )}
             <View style={styles.switchRow}>
-              <Text style={styles.switchLabel}>Only authors you follow</Text>
+              <Text style={styles.switchLabel}>{t("f.onlyFollowed")}</Text>
               <Switch
                 value={Boolean(draft.following)}
                 onValueChange={(on) => {
@@ -368,10 +370,12 @@ export function FilterSheet({ visible, initial, onClose, onApply }: Props) {
 
           {/* Premium: time of year */}
           <View style={styles.premiumCard}>
-            <View style={styles.premiumBadge}>
-              <Text style={styles.premiumBadgeText}>PREMIUM</Text>
-            </View>
-            <Text style={styles.sectionTitle}>Time of year</Text>
+            {!isPremium && (
+              <View style={styles.premiumBadge}>
+                <Text style={styles.premiumBadgeText}>PREMIUM</Text>
+              </View>
+            )}
+            <Text style={styles.sectionTitle}>{t("f.timeOfYear")}</Text>
             <View style={styles.months}>
               {MONTHS.map((m) => {
                 const active = selectedMonths.includes(m.value);
@@ -415,11 +419,12 @@ export function FilterSheet({ visible, initial, onClose, onApply }: Props) {
             ) : (
               <Text style={styles.applyText}>
                 {count != null
-                  ? `Show ${count.toLocaleString()} ${
-                      count === 1 ? "trail" : "trails"
-                    }`
-                  : "Show results"}
-                {activeCount > 0 ? ` · ${activeCount} filters` : ""}
+                  ? t("f.showN", {
+                      n: count.toLocaleString(),
+                      unit: count === 1 ? t("f.trail") : t("f.trails"),
+                    })
+                  : t("f.showResults")}
+                {activeCount > 0 ? ` · ${t("f.activeN", { n: activeCount })}` : ""}
               </Text>
             )}
           </Pressable>

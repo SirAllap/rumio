@@ -23,6 +23,7 @@ import { RoutesMap } from "@/components/RoutesMap";
 import { SponsoredRow } from "@/components/SponsoredRow";
 import { listRoutes } from "@/lib/api";
 import { geocodePlace } from "@/lib/geocode";
+import { t, useLang } from "@/lib/i18n";
 import { haversine } from "@/lib/gpx";
 import { listOfflineRoutes } from "@/lib/offline";
 import { colors, radius, spacing } from "@/lib/theme";
@@ -40,6 +41,7 @@ import {
 const AD_INTERVAL = 8;
 
 export default function ExploreScreen() {
+  useLang();
   const [routes, setRoutes] = useState<RouteListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -109,14 +111,10 @@ export default function ExploreScreen() {
         await Location.requestForegroundPermissionsAsync();
       if (status !== "granted") {
         if (!canAskAgain) {
-          Alert.alert(
-            "Location is off",
-            "Enable location access for Rumio in Settings to find trails near you.",
-            [
-              { text: "Not now", style: "cancel" },
-              { text: "Open settings", onPress: () => Linking.openSettings() },
-            ],
-          );
+          Alert.alert(t("r.locOff"), t("x.locOffNear"), [
+            { text: t("r.notNow"), style: "cancel" },
+            { text: t("r.openSettings"), onPress: () => Linking.openSettings() },
+          ]);
         }
         return;
       }
@@ -131,7 +129,7 @@ export default function ExploreScreen() {
         radius_km: 25,
       }));
     } catch {
-      Alert.alert("Location error", "Couldn't get your location. Try again.");
+      Alert.alert(t("x.locError"), t("x.locErrorBody"));
     } finally {
       setLocating(false);
     }
@@ -310,7 +308,7 @@ export default function ExploreScreen() {
             <Ionicons name="search" size={18} color={colors.textFaint} />
             <TextInput
               style={styles.search}
-              placeholder="Find trails"
+              placeholder={t("x.find")}
               placeholderTextColor={colors.textFaint}
               value={searchText}
               onChangeText={setSearchText}
@@ -322,7 +320,7 @@ export default function ExploreScreen() {
             style={[styles.filterBtn, advancedCount > 0 && styles.filterBtnActive]}
             onPress={() => setFiltersOpen(true)}
             accessibilityRole="button"
-            accessibilityLabel="Open filters"
+            accessibilityLabel={t("x.openFilters")}
           >
             <Ionicons
               name="options-outline"
@@ -343,7 +341,7 @@ export default function ExploreScreen() {
         <View style={styles.toolRow}>
           {totalCount != null && (
             <Text style={styles.count}>
-              {totalCount.toLocaleString()} trails
+              {t("x.trails", { n: totalCount.toLocaleString() })}
               {areaNote ? ` ${areaNote}` : ""}
             </Text>
           )}
@@ -353,7 +351,7 @@ export default function ExploreScreen() {
               onPress={toggleNearMe}
               accessibilityRole="button"
               accessibilityState={{ selected: nearMe }}
-              accessibilityLabel="Trails near me"
+              accessibilityLabel={t("x.nearMe")}
             >
               {locating ? (
                 <ActivityIndicator size="small" color={colors.primary} />
@@ -369,7 +367,7 @@ export default function ExploreScreen() {
               style={styles.iconBtn}
               onPress={() => setMapView((m) => !m)}
               accessibilityRole="button"
-              accessibilityLabel={mapView ? "Show list view" : "Show map view"}
+              accessibilityLabel={mapView ? t("x.showList") : t("x.showMap")}
             >
               <Ionicons
                 name={mapView ? "list" : "map"}
@@ -421,7 +419,7 @@ export default function ExploreScreen() {
 
       {offlineMode && (
         <Text style={styles.offlineBanner}>
-          You&apos;re offline — showing your downloaded routes.
+          {t("x.offline")}
         </Text>
       )}
 
@@ -468,13 +466,13 @@ export default function ExploreScreen() {
           ListEmptyComponent={
             error ? (
               <View style={styles.emptyBox}>
-                <Text style={styles.empty}>Couldn&apos;t load routes.</Text>
+                <Text style={styles.empty}>{t("x.loadError")}</Text>
                 <Pressable style={styles.retry} onPress={() => run(1)}>
-                  <Text style={styles.retryText}>Retry</Text>
+                  <Text style={styles.retryText}>{t("x.retry")}</Text>
                 </Pressable>
               </View>
             ) : (
-              <Text style={styles.empty}>No routes match these filters.</Text>
+              <Text style={styles.empty}>{t("x.noMatch")}</Text>
             )
           }
         />
@@ -508,7 +506,7 @@ function buildPills(f: RouteFilters): Pill[] {
       clear: { difficulty: undefined },
     });
   if (f.route_type === "loop")
-    pills.push({ key: "loop", label: "Loops", clear: { route_type: undefined } });
+    pills.push({ key: "loop", label: t("x.loops"), clear: { route_type: undefined } });
   if (f.min_distance != null || f.max_distance != null)
     pills.push({
       key: "dist",
@@ -544,7 +542,7 @@ function buildPills(f: RouteFilters): Pill[] {
   if (f.following)
     pills.push({
       key: "following",
-      label: "Authors you follow",
+      label: t("x.following"),
       clear: { following: undefined },
     });
   if (f.month) {

@@ -63,6 +63,9 @@ class Route(Moderatable):
     route_type = models.CharField(
         max_length=20, choices=RouteType.choices, blank=True
     )
+    # Autonomous community slug (core.regions), derived from the start point so
+    # "Andalucía" / "Madrid" searches are exact. Blank when outside Spain.
+    region = models.CharField(max_length=40, blank=True, db_index=True, default="")
     # Curated feature/accessibility tag slugs (see ROUTE_TAGS).
     tags = ArrayField(
         models.CharField(max_length=30), default=list, blank=True

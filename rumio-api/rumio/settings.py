@@ -184,10 +184,20 @@ MAX_PHOTO_UPLOAD_BYTES = env.int("MAX_PHOTO_UPLOAD_BYTES", default=8 * 1024 * 10
 # "trail too short" guard.
 MIN_ROUTE_DISTANCE_M = env.int("MIN_ROUTE_DISTANCE_M", default=100)
 
+# Fill in altitude (via an elevation API) for uploaded GPX files that have none.
+# Best-effort and time-bounded; turn off if the elevation API causes trouble.
+# (Never during tests: they must not depend on a network service.)
+ELEVATION_LOOKUP_ON_UPLOAD = env.bool("ELEVATION_LOOKUP_ON_UPLOAD", default=True) and not TESTING
+
 # Launch promo: new users get premium free for PREMIUM_PROMO_MONTHS months.
 # Flip PREMIUM_PROMO_ENABLED off once real billing is live (existing promo users
 # keep their premium_until until it lapses).
 PREMIUM_PROMO_ENABLED = env.bool("PREMIUM_PROMO_ENABLED", default=True)
+
+# While on, every signed-in user can use the premium-gated features (live
+# tracking, offline downloads...). Off = enforce the paywall again. Kept as a
+# single switch so "free for everyone for now" can be reverted without code.
+PREMIUM_FREE_FOR_ALL = env.bool("PREMIUM_FREE_FOR_ALL", default=True)
 PREMIUM_PROMO_MONTHS = env.int("PREMIUM_PROMO_MONTHS", default=6)
 
 # Expo push notifications ("send this route to my phone"). The access token is

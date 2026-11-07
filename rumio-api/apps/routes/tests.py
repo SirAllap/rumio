@@ -452,6 +452,35 @@ class RouteAPITests(APITestCase):
         resp = self.client.get("/api/routes/?search=waterfall")
         self.assertEqual(resp.data["count"], 1)
 
+    def test_region_is_derived_from_the_start_point(self):
+        self.authenticate()
+        resp = self.client.post(
+            "/api/routes/",
+            {"title": "Near Sevilla", "activity_type": "hiking", "gpx_file": gpx_upload()},
+            format="multipart",
+        )
+        self.assertEqual(resp.status_code, 201, resp.data)
+        # SAMPLE_GPX starts at 37.31, -5.89 (Sevilla province).
+        self.assertEqual(resp.data["region"], "andalucia")
+        # The region is never client-editable.
+        patched = self.client.patch(
+            f"/api/routes/{resp.data['id']}/", {"region": "galicia"}, format="json"
+        )
+        self.assertEqual(patched.data["region"], "andalucia")
+
+    def test_search_by_region_name_ignores_accents(self):
+        self.authenticate()
+        self.client.post(
+            "/api/routes/",
+            {"title": "Quiet trail", "activity_type": "hiking", "gpx_file": gpx_upload()},
+            format="multipart",
+        )
+        # The title and description never mention the region.
+        for query in ("Andalucía", "andalucia", "ANDALUCIA"):
+            resp = self.client.get("/api/routes/", {"search": query})
+            self.assertEqual(resp.data["count"], 1, query)
+        self.assertEqual(self.client.get("/api/routes/?search=Madrid").data["count"], 0)
+
     def test_condition_report_post_and_latest(self):
         self.authenticate()
         rid = self._create_route("Conditions")

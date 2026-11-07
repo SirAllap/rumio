@@ -12,6 +12,7 @@ import { RouteCard } from "@/components/RouteCard";
 import { Button, EmptyState, LoadingState } from "@/components/ui";
 import { createCollection, getUserRoutes, listMyCollections } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { t, useLang } from "@/lib/i18n";
 import { colors, radius, spacing } from "@/lib/theme";
 import type { Collection, RouteListItem } from "@/lib/types";
 
@@ -19,6 +20,7 @@ type Tab = "routes" | "lists" | "planned";
 
 export default function ProfileScreen() {
   const { user, loading, logout } = useAuth();
+  useLang();
   const router = useRouter();
   const [tab, setTab] = useState<Tab>("routes");
   const [routes, setRoutes] = useState<RouteListItem[]>([]);
@@ -86,7 +88,7 @@ export default function ProfileScreen() {
     return (
       <View style={styles.center}>
         <Text style={styles.gateText}>Log in to see your profile and routes.</Text>
-        <Button title="Log in" onPress={() => router.push("/login")} />
+        <Button title={t("p.login")} onPress={() => router.push("/login")} />
         <Pressable onPress={() => router.push("/register")}>
           <Text style={styles.link}>Create an account</Text>
         </Pressable>
@@ -95,9 +97,9 @@ export default function ProfileScreen() {
   }
 
   const tabs: ProfileTabItem<Tab>[] = [
-    { key: "routes", label: "Your Routes", count: user.routes_count },
-    { key: "lists", label: "Lists", count: collections.length },
-    { key: "planned", label: "Planned", count: 0 },
+    { key: "routes", label: t("p.yourRoutes"), count: user.routes_count },
+    { key: "lists", label: t("p.lists"), count: collections.length },
+    { key: "planned", label: t("p.planned"), count: 0 },
   ];
 
   return (
@@ -133,17 +135,20 @@ export default function ProfileScreen() {
             }
             rightSlot={
               <Pressable style={styles.editBtn} onPress={() => router.push("/settings")}>
-                <Text style={styles.editText}>Edit</Text>
+                <Text style={styles.editText}>{t("p.edit")}</Text>
               </Pressable>
             }
           />
           <View style={styles.section}>
             <View style={styles.quickActions}>
               <Pressable style={styles.quickBtn} onPress={() => router.push("/saved")}>
-                <Text style={styles.quickText}>Saved routes</Text>
+                <Text style={styles.quickText}>{t("p.saved")}</Text>
+              </Pressable>
+              <Pressable style={styles.quickBtn} onPress={() => router.push("/history")}>
+                <Text style={styles.quickText}>{t("hist.open")}</Text>
               </Pressable>
               <Pressable onPress={logout} accessibilityRole="button">
-                <Text style={styles.logoutText}>Log out</Text>
+                <Text style={styles.logoutText}>{t("p.logout")}</Text>
               </Pressable>
             </View>
             <ProfileStats username={user.username} />
@@ -158,16 +163,16 @@ export default function ProfileScreen() {
             {tab === "planned" && (
               <EmptyState
                 icon="map-outline"
-                title="Plan your first route"
-                subtitle="Create your personalized route safely"
-                action={{ label: "Plan Route", onPress: () => router.push("/planner") }}
+                title={t("p.planFirst")}
+                subtitle={t("p.planFirstSub")}
+                action={{ label: t("p.planRoute"), onPress: () => router.push("/planner") }}
               />
             )}
           </View>
         </>
       }
       ListEmptyComponent={
-        tab === "routes" ? <Text style={styles.empty}>No routes yet.</Text> : null
+        tab === "routes" ? <Text style={styles.empty}>{t("p.noRoutes")}</Text> : null
       }
     />
   );

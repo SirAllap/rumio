@@ -22,6 +22,9 @@ import { RouteCard } from "@/components/RouteCard";
 import { RoutesMap } from "@/components/RoutesMap";
 import { SponsoredRow } from "@/components/SponsoredRow";
 import { listRoutes } from "@/lib/api";
+import { geocodePlace } from "@/lib/geocode";
+import { t, useLang } from "@/lib/i18n";
+import { haversine } from "@/lib/gpx";
 import { listOfflineRoutes } from "@/lib/offline";
 import { colors, radius, spacing } from "@/lib/theme";
 import {
@@ -38,6 +41,7 @@ import {
 const AD_INTERVAL = 8;
 
 export default function ExploreScreen() {
+  useLang();
   const [routes, setRoutes] = useState<RouteListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -52,13 +56,45 @@ export default function ExploreScreen() {
   // slow earlier request can't clobber the results of a newer one.
   const reqId = useRef(0);
 
+  // When a text search finds nothing we try it as a place name ("Andalucía") and
+  // list the routes inside that area. Kept in a ref so "load more" keeps
+  // paging the same area query.
+  // The same mechanism widens "near me" when nothing is within 25 km, so the
+  // button never leaves an empty list/map.
+  const fallback = useRef<{ override: Partial<RouteFilters>; note: string } | null>(null);
+  const [areaNote, setAreaNote] = useState<string | null>(null);
+
   const [searchText, setSearchText] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
   // Applied filters (drive the query). Default sort matches the API default.
   const [filters, setFilters] = useState<RouteFilters>({ ordering: "recent" });
   const [mapView, setMapView] = useState(false);
   const [nearMe, setNearMe] = useState(false);
+  // Where the user is (when they've already allowed location), used to show how
+  // far each route is. Read silently: asking is left to the "near me" button.
+  const [myPos, setMyPos] = useState<{ latitude: number; longitude: number } | null>(null);
   const [locating, setLocating] = useState(false);
+
+  // Pick up the user's last known position if location is already allowed, so
+  // route cards can show a distance without asking for permission again.
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const { status } = await Location.getForegroundPermissionsAsync();
+        if (status !== "granted") return;
+        const last = await Location.getLastKnownPositionAsync();
+        if (active && last) {
+          setMyPos({ latitude: last.coords.latitude, longitude: last.coords.longitude });
+        }
+      } catch {
+        /* no position available: cards simply omit the distance */
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function toggleNearMe() {
     if (nearMe) {
@@ -75,14 +111,10 @@ export default function ExploreScreen() {
         await Location.requestForegroundPermissionsAsync();
       if (status !== "granted") {
         if (!canAskAgain) {
-          Alert.alert(
-            "Location is off",
-            "Enable location access for Rumio in Settings to find trails near you.",
-            [
-              { text: "Not now", style: "cancel" },
-              { text: "Open settings", onPress: () => Linking.openSettings() },
-            ],
-          );
+          Alert.alert(t("r.locOff"), t("x.locOffNear"), [
+            { text: t("r.notNow"), style: "cancel" },
+            { text: t("r.openSettings"), onPress: () => Linking.openSettings() },
+          ]);
         }
         return;
       }
@@ -90,13 +122,14 @@ export default function ExploreScreen() {
         accuracy: Location.Accuracy.Balanced,
       });
       setNearMe(true);
+      setMyPos({ latitude: loc.coords.latitude, longitude: loc.coords.longitude });
       setFilters((f) => ({
         ...f,
         near: `${loc.coords.longitude},${loc.coords.latitude}`,
         radius_km: 25,
       }));
     } catch {
-      Alert.alert("Location error", "Couldn't get your location. Try again.");
+      Alert.alert(t("x.locError"), t("x.locErrorBody"));
     } finally {
       setLocating(false);
     }
@@ -111,8 +144,46 @@ export default function ExploreScreen() {
         setError(false);
       } else setLoadingMore(true);
       try {
-        const data = await listRoutes({ ...filters, page: nextPage });
+        if (reset) {
+          fallback.current = null;
+          setAreaNote(null);
+        }
+        const fb = fallback.current;
+        let data = await listRoutes({ ...filters, ...(fb?.override ?? {}), page: nextPage });
         if (id !== reqId.current) return; // superseded by a newer query
+        if (reset && data.count === 0) {
+          let found: { override: Partial<RouteFilters>; note: string } | null = null;
+          let result = data;
+          if (filters.search && !filters.bbox) {
+            const place = await geocodePlace(filters.search);
+            if (id !== reqId.current) return;
+            if (place) {
+              const override = { search: undefined, bbox: place.bbox };
+              const inArea = await listRoutes({ ...filters, ...override, page: 1 });
+              if (id !== reqId.current) return;
+              if (inArea.count > 0) {
+                found = { override, note: `in ${place.label}` };
+                result = inArea;
+              }
+            }
+          } else if (filters.near) {
+            // Nothing within the default radius: widen until something shows up.
+            for (const radius_km of [100, 300, 1000]) {
+              const wider = await listRoutes({ ...filters, radius_km, page: 1 });
+              if (id !== reqId.current) return;
+              if (wider.count > 0) {
+                found = { override: { radius_km }, note: `within ${radius_km} km` };
+                result = wider;
+                break;
+              }
+            }
+          }
+          if (found) {
+            fallback.current = found;
+            setAreaNote(found.note);
+            data = result;
+          }
+        }
         setRoutes((prev) => (reset ? data.results : [...prev, ...data.results]));
         setHasNext(Boolean(data.next));
         setTotalCount(data.count);
@@ -150,9 +221,24 @@ export default function ExploreScreen() {
     run(1);
   }, [run]);
 
-  function applySearch() {
-    setFilters((f) => ({ ...f, search: searchText || undefined }));
+  function applySearch(text: string = searchText) {
+    const next = text.trim() || undefined;
+    // No-op when unchanged so we don't re-query (and re-render) needlessly.
+    setFilters((f) => (f.search === next ? f : { ...f, search: next }));
   }
+
+  // Apply the quick search as the user types (debounced). Clearing the box
+  // applies at once, so deleting the text always brings the full list back
+  // instead of leaving the previous (possibly empty) result on screen.
+  useEffect(() => {
+    if (!searchText.trim()) {
+      applySearch("");
+      return;
+    }
+    const t = setTimeout(() => applySearch(searchText), 400);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchText]);
 
   function setActivity(value: string) {
     setFilters((f) => ({
@@ -189,14 +275,28 @@ export default function ExploreScreen() {
   // Interleave banner ads into the route list (free users) without disturbing
   // the underlying route data shape.
   type Row = { type: "route"; route: RouteListItem } | { type: "ad"; key: string };
+  const distanceFromMe = useCallback(
+    (r: RouteListItem): number | null => {
+      const c = r.start_point?.coordinates;
+      if (!myPos || !c) return null;
+      return haversine(myPos, { latitude: c[1], longitude: c[0] }) / 1000;
+    },
+    [myPos],
+  );
   const rows: Row[] = useMemo(() => {
     const out: Row[] = [];
-    routes.forEach((r, i) => {
+    // With "near me" on, the nearest routes come first.
+    const ordered = nearMe && myPos
+      ? [...routes].sort(
+          (a, b) => (distanceFromMe(a) ?? Infinity) - (distanceFromMe(b) ?? Infinity),
+        )
+      : routes;
+    ordered.forEach((r, i) => {
       out.push({ type: "route", route: r });
       if ((i + 1) % AD_INTERVAL === 0) out.push({ type: "ad", key: `ad-${i}` });
     });
     return out;
-  }, [routes]);
+  }, [routes, nearMe, myPos, distanceFromMe]);
 
   const noFilters = advancedCount === 0 && !filters.search && !nearMe;
 
@@ -208,11 +308,11 @@ export default function ExploreScreen() {
             <Ionicons name="search" size={18} color={colors.textFaint} />
             <TextInput
               style={styles.search}
-              placeholder="Find trails"
+              placeholder={t("x.find")}
               placeholderTextColor={colors.textFaint}
               value={searchText}
               onChangeText={setSearchText}
-              onSubmitEditing={applySearch}
+              onSubmitEditing={() => applySearch()}
               returnKeyType="search"
             />
           </View>
@@ -220,7 +320,7 @@ export default function ExploreScreen() {
             style={[styles.filterBtn, advancedCount > 0 && styles.filterBtnActive]}
             onPress={() => setFiltersOpen(true)}
             accessibilityRole="button"
-            accessibilityLabel="Open filters"
+            accessibilityLabel={t("x.openFilters")}
           >
             <Ionicons
               name="options-outline"
@@ -241,7 +341,8 @@ export default function ExploreScreen() {
         <View style={styles.toolRow}>
           {totalCount != null && (
             <Text style={styles.count}>
-              {totalCount.toLocaleString()} trails
+              {t("x.trails", { n: totalCount.toLocaleString() })}
+              {areaNote ? ` ${areaNote}` : ""}
             </Text>
           )}
           <View style={styles.toolBtns}>
@@ -250,7 +351,7 @@ export default function ExploreScreen() {
               onPress={toggleNearMe}
               accessibilityRole="button"
               accessibilityState={{ selected: nearMe }}
-              accessibilityLabel="Trails near me"
+              accessibilityLabel={t("x.nearMe")}
             >
               {locating ? (
                 <ActivityIndicator size="small" color={colors.primary} />
@@ -266,7 +367,7 @@ export default function ExploreScreen() {
               style={styles.iconBtn}
               onPress={() => setMapView((m) => !m)}
               accessibilityRole="button"
-              accessibilityLabel={mapView ? "Show list view" : "Show map view"}
+              accessibilityLabel={mapView ? t("x.showList") : t("x.showMap")}
             >
               <Ionicons
                 name={mapView ? "list" : "map"}
@@ -318,7 +419,7 @@ export default function ExploreScreen() {
 
       {offlineMode && (
         <Text style={styles.offlineBanner}>
-          You&apos;re offline — showing your downloaded routes.
+          {t("x.offline")}
         </Text>
       )}
 
@@ -336,7 +437,7 @@ export default function ExploreScreen() {
             item.type === "ad" ? (
               <AdBanner />
             ) : (
-              <RouteCard route={item.route} />
+              <RouteCard route={item.route} distanceFromMeKm={distanceFromMe(item.route)} />
             )
           }
           contentContainerStyle={styles.list}
@@ -365,13 +466,13 @@ export default function ExploreScreen() {
           ListEmptyComponent={
             error ? (
               <View style={styles.emptyBox}>
-                <Text style={styles.empty}>Couldn&apos;t load routes.</Text>
+                <Text style={styles.empty}>{t("x.loadError")}</Text>
                 <Pressable style={styles.retry} onPress={() => run(1)}>
-                  <Text style={styles.retryText}>Retry</Text>
+                  <Text style={styles.retryText}>{t("x.retry")}</Text>
                 </Pressable>
               </View>
             ) : (
-              <Text style={styles.empty}>No routes match these filters.</Text>
+              <Text style={styles.empty}>{t("x.noMatch")}</Text>
             )
           }
         />
@@ -405,7 +506,7 @@ function buildPills(f: RouteFilters): Pill[] {
       clear: { difficulty: undefined },
     });
   if (f.route_type === "loop")
-    pills.push({ key: "loop", label: "Loops", clear: { route_type: undefined } });
+    pills.push({ key: "loop", label: t("x.loops"), clear: { route_type: undefined } });
   if (f.min_distance != null || f.max_distance != null)
     pills.push({
       key: "dist",
@@ -441,7 +542,7 @@ function buildPills(f: RouteFilters): Pill[] {
   if (f.following)
     pills.push({
       key: "following",
-      label: "Authors you follow",
+      label: t("x.following"),
       clear: { following: undefined },
     });
   if (f.month) {

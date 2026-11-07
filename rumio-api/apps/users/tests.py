@@ -914,3 +914,15 @@ class BootstrapAdminTests(TestCase):
         )
         created = User.objects.get(username="new")
         self.assertTrue(created.is_superuser and created.is_moderator)
+
+    def test_password_is_not_reset_on_an_existing_account(self):
+        # Regression: the env password used to overwrite the owner's own
+        # password on every boot, undoing any change they had made.
+        u = User.objects.create_user(username="dave2", email="d2@x.com", password="mine-123")
+        call_command(
+            "bootstrap_admin", username="dave2", password="from-the-env-var"
+        )
+        u.refresh_from_db()
+        self.assertTrue(u.is_superuser)
+        self.assertTrue(u.check_password("mine-123"))
+        self.assertFalse(u.check_password("from-the-env-var"))

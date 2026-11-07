@@ -32,6 +32,7 @@ from apps.social.serializers import (
 from core.gpx import build_gpx_track
 from core.kml import build_kml
 from core.push import send_push
+from core.regions import match_region
 from core.throttles import (
     CommentRateThrottle,
     CompletionRateThrottle,
@@ -127,9 +128,13 @@ class RouteViewSet(viewsets.ModelViewSet):
 
         search = params.get("search")
         if search:
-            qs = qs.filter(
-                Q(title__icontains=search) | Q(description__icontains=search)
-            )
+            text_match = Q(title__icontains=search) | Q(description__icontains=search)
+            # Typing a region name ("Andalucía", "madrid") also matches the
+            # routes that start inside that region, not just the title text.
+            region = match_region(search)
+            if region:
+                text_match |= Q(region=region)
+            qs = qs.filter(text_match)
 
         # Numeric range filters (ignored when not parseable).
         for param, lookup in (

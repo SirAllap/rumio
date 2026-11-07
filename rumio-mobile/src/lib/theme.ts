@@ -1,5 +1,7 @@
 import type { TextStyle, ViewStyle } from "react-native";
 
+import { darkFlag } from "./darkFlag";
+
 /**
  * Design tokens — the single source of truth for the app's look. Screens import
  * the semantic `colors`, plus `spacing`/`radius`/`typography`/`shadows`, instead
@@ -34,7 +36,7 @@ const palette = {
   thumb: "#f1f5f0",
 } as const;
 
-export const colors = {
+const lightColors = {
   primary: palette.green700,
   primaryStrong: palette.green600,
   primarySurface: palette.green100,
@@ -56,6 +58,32 @@ export const colors = {
   waypoint: palette.amber500,
   white: palette.white,
 } as const;
+
+// Dark equivalents of the semantic tokens, matching src/lib/darkColors.ts (which
+// remaps the hard-coded colours of every stylesheet when dark mode is on).
+const darkOverrides = {
+  text: "#ecf1ed",
+  textMuted: "#b3beb6",
+  textFaint: "#98a69c",
+  icon: "#7b8a7f",
+  border: "#2a322d",
+  borderStrong: "#394239",
+  bg: "#171c19",
+  surface: "#121614",
+  chipBg: "#1f2521",
+  thumb: "#1b221e",
+  primarySurface: "#143221",
+  primarySurfaceFaint: "#14261b",
+  primaryBorder: "#1f4a30",
+} as const;
+
+/** Brand green for text/icons/tints: lighter in dark mode so it stays readable. */
+export const brandText = darkFlag.dark ? "#4ade80" : "#15803d";
+
+/** Semantic colours for the active theme (chosen once, at startup). */
+export const colors: { readonly [K in keyof typeof lightColors]: string } = darkFlag.dark
+  ? { ...lightColors, ...darkOverrides }
+  : lightColors;
 
 export const spacing = {
   xs: 4,

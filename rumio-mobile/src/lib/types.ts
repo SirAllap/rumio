@@ -1,3 +1,4 @@
+import { getLanguage, localized, option } from "./i18n";
 import { Ionicons } from "@expo/vector-icons";
 
 export interface GeoPoint {
@@ -42,6 +43,8 @@ export interface RouteListItem {
   activity_type: string;
   difficulty: string;
   route_type: string;
+  /** Autonomous community slug, derived by the server ("" outside Spain). */
+  region?: string;
   tags: string[];
   distance_km: number;
   elevation_gain_m: number;
@@ -250,6 +253,7 @@ export interface RouteFilters {
   min_rating?: number;
   ordering?: string;
   near?: string; // "lng,lat"
+  bbox?: string; // "minLng,minLat,maxLng,maxLat"
   radius_km?: number;
   // Premium filters (Wikiloc-style): routes by authors you follow, and routes
   // recorded in given calendar months ("6" or "6,7,8").
@@ -265,27 +269,36 @@ export const ELEVATION_MAX_M = 2000;
 
 // "Time of year" month grid, in calendar order. `value` is the API `month` key.
 export const MONTHS: { value: number; label: string }[] = [
-  { value: 1, label: "Jan." },
-  { value: 2, label: "Feb." },
-  { value: 3, label: "Mar." },
-  { value: 4, label: "Apr." },
-  { value: 5, label: "May" },
-  { value: 6, label: "June" },
-  { value: 7, label: "July" },
-  { value: 8, label: "Aug." },
-  { value: 9, label: "Sept." },
-  { value: 10, label: "Oct." },
-  { value: 11, label: "Nov." },
-  { value: 12, label: "Dec." },
+  option(1, "Jan.", "ene."),
+  option(2, "Feb.", "feb."),
+  option(3, "Mar.", "mar."),
+  option(4, "Apr.", "abr."),
+  option(5, "May", "may."),
+  option(6, "June", "jun."),
+  option(7, "July", "jul."),
+  option(8, "Aug.", "ago."),
+  option(9, "Sept.", "sept."),
+  option(10, "Oct.", "oct."),
+  option(11, "Nov.", "nov."),
+  option(12, "Dec.", "dic."),
 ];
 
-export const ACTIVITY_LABELS: Record<string, string> = {
-  hiking: "Hiking",
-  cycling: "Cycling",
-  trail_running: "Trail running",
-  mountain_biking: "Mountain biking",
-  walking: "Walking",
-};
+export const ACTIVITY_LABELS: Record<string, string> = localized(
+  {
+    hiking: "Hiking",
+    cycling: "Cycling",
+    trail_running: "Trail running",
+    mountain_biking: "Mountain biking",
+    walking: "Walking",
+  },
+  {
+    hiking: "Senderismo",
+    cycling: "Ciclismo",
+    trail_running: "Trail running",
+    mountain_biking: "Bicicleta de montaña",
+    walking: "Caminar",
+  },
+);
 
 // Ionicons glyph for each activity, shared by the activity picker, record form,
 // and route cards so an activity always reads the same across the app.
@@ -300,62 +313,102 @@ export const ACTIVITY_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
 // Grouping used by the full-screen activity picker, mirroring how Wikiloc bins
 // activities ("On foot" vs "Bicycle"). Keys reference ACTIVITY_LABELS above.
 export const ACTIVITY_GROUPS: { title: string; keys: string[] }[] = [
-  { title: "On foot", keys: ["hiking", "walking", "trail_running"] },
-  { title: "Bicycle", keys: ["cycling", "mountain_biking"] },
+  {
+    get title() {
+      return getLanguage() === "es" ? "A pie" : "On foot";
+    },
+    keys: ["hiking", "walking", "trail_running"],
+  },
+  {
+    get title() {
+      return getLanguage() === "es" ? "En bicicleta" : "Bicycle";
+    },
+    keys: ["cycling", "mountain_biking"],
+  },
 ];
 
-export const CONDITION_LABELS: Record<string, string> = {
-  good: "Good / clear",
-  dry: "Dry",
-  muddy: "Muddy",
-  wet: "Wet",
-  snow: "Snow",
-  icy: "Icy",
-  overgrown: "Overgrown",
-  flooded: "Flooded",
-  closed: "Closed",
-};
+export const CONDITION_LABELS: Record<string, string> = localized(
+  {
+    good: "Good / clear",
+    dry: "Dry",
+    muddy: "Muddy",
+    wet: "Wet",
+    snow: "Snow",
+    icy: "Icy",
+    overgrown: "Overgrown",
+    flooded: "Flooded",
+    closed: "Closed",
+  },
+  {
+    good: "Bien / despejado",
+    dry: "Seco",
+    muddy: "Embarrado",
+    wet: "Mojado",
+    snow: "Nieve",
+    icy: "Hielo",
+    overgrown: "Con maleza",
+    flooded: "Inundado",
+    closed: "Cerrado",
+  },
+);
 
-export const ROUTE_TAGS: Record<string, string> = {
-  dog_friendly: "Dog-friendly",
-  kid_friendly: "Kid-friendly",
-  wheelchair: "Wheelchair-friendly",
-  paved: "Paved",
-  forest: "Forest",
-  waterfall: "Waterfall",
-  lake: "Lake",
-  river: "River",
-  coastal: "Coastal",
-  mountain: "Mountain",
-  scenic: "Scenic views",
-  wildlife: "Wildlife",
-  historic: "Historic",
-  camping: "Camping",
-  swimming: "Swimming",
-  no_shade: "No shade",
-};
+export const ROUTE_TAGS: Record<string, string> = localized(
+  {
+    dog_friendly: "Dog-friendly",
+    kid_friendly: "Kid-friendly",
+    wheelchair: "Wheelchair-friendly",
+    paved: "Paved",
+    forest: "Forest",
+    waterfall: "Waterfall",
+    lake: "Lake",
+    river: "River",
+    coastal: "Coastal",
+    mountain: "Mountain",
+    scenic: "Scenic views",
+    wildlife: "Wildlife",
+    historic: "Historic",
+    camping: "Camping",
+    swimming: "Swimming",
+    no_shade: "No shade",
+  },
+  {
+    dog_friendly: "Apto para perros",
+    kid_friendly: "Apto para niños",
+    wheelchair: "Accesible en silla de ruedas",
+    paved: "Asfaltado",
+    forest: "Bosque",
+    waterfall: "Cascada",
+    lake: "Lago",
+    river: "Río",
+    coastal: "Costero",
+    mountain: "Montaña",
+    scenic: "Vistas panorámicas",
+    wildlife: "Fauna",
+    historic: "Histórico",
+    camping: "Acampada",
+    swimming: "Baño",
+    no_shade: "Sin sombra",
+  },
+);
 
-export const ROUTE_TYPE_LABELS: Record<string, string> = {
-  loop: "Loop",
-  out_and_back: "Out & back",
-  point_to_point: "Point to point",
-};
+export const ROUTE_TYPE_LABELS: Record<string, string> = localized(
+  { loop: "Loop", out_and_back: "Out & back", point_to_point: "Point to point" },
+  { loop: "Circular", out_and_back: "Ida y vuelta", point_to_point: "Lineal" },
+);
 
 // Sort options, mirroring the web Explore page. The `value`s are the exact
 // `ordering` keys the API whitelists (apps/routes/views.py:_ORDERING).
 export const ROUTE_ORDERING: { value: string; label: string }[] = [
-  { value: "recent", label: "Newest" },
-  { value: "rating", label: "Top rated" },
-  { value: "popular", label: "Most liked" },
-  { value: "distance", label: "Shortest" },
-  { value: "-distance", label: "Longest" },
-  { value: "elevation", label: "Most elevation" },
-  { value: "oldest", label: "Oldest" },
+  option("recent", "Newest", "Más recientes"),
+  option("rating", "Top rated", "Mejor valoradas"),
+  option("popular", "Most liked", "Más gustadas"),
+  option("distance", "Shortest", "Más cortas"),
+  option("-distance", "Longest", "Más largas"),
+  option("elevation", "Most elevation", "Más desnivel"),
+  option("oldest", "Oldest", "Más antiguas"),
 ];
 
-export const DIFFICULTY_LABELS: Record<string, string> = {
-  easy: "Easy",
-  moderate: "Moderate",
-  hard: "Hard",
-  very_hard: "Very hard",
-};
+export const DIFFICULTY_LABELS: Record<string, string> = localized(
+  { easy: "Easy", moderate: "Moderate", hard: "Hard", very_hard: "Very hard" },
+  { easy: "Fácil", moderate: "Moderada", hard: "Difícil", very_hard: "Muy difícil" },
+);

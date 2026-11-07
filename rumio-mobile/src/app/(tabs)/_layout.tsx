@@ -3,19 +3,22 @@ import { Tabs } from "expo-router";
 
 import { HeaderBell } from "@/components/HeaderBell";
 import { HeaderMapButton } from "@/components/HeaderMapButton";
+import { t, useLang } from "@/lib/i18n";
+import { brandText } from "@/lib/theme";
 
 export default function TabsLayout() {
+  useLang();
   return (
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor: "#15803d",
-        headerTitleStyle: { color: "#15803d" },
+        tabBarActiveTintColor: brandText,
+        headerTitleStyle: { color: brandText },
       }}
     >
       <Tabs.Screen
         name="index"
         options={{
-          title: "Explore",
+          title: t("tab.explore"),
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="compass-outline" color={color} size={size} />
           ),
@@ -26,7 +29,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="feed"
         options={{
-          title: "Feed",
+          title: t("tab.feed"),
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="people-outline" color={color} size={size} />
           ),
@@ -35,7 +38,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="record"
         options={{
-          title: "Record",
+          title: t("tab.record"),
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="radio-button-on-outline" color={color} size={size} />
           ),
@@ -44,7 +47,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="challenges"
         options={{
-          title: "Challenges",
+          title: t("tab.challenges"),
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="trophy-outline" color={color} size={size} />
           ),
@@ -53,7 +56,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="profile"
         options={{
-          title: "Profile",
+          title: t("tab.profile"),
           // The profile renders its own green header band, so hide the native one.
           headerShown: false,
           tabBarIcon: ({ color, size }) => (

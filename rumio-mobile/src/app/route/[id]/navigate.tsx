@@ -3,11 +3,12 @@ import { useKeepAwake } from "expo-keep-awake";
 import * as Location from "expo-location";
 import { Redirect, Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Linking, StyleSheet, Text, View } from "react-native";
+import { Alert, Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import MapView, { Marker, Polyline, type Region } from "react-native-maps";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Button, LoadingState } from "@/components/ui";
+import { mapThemeProps } from "@/lib/mapStyle";
 import { getRoute, getWaypoints } from "@/lib/api";
 import { getOfflineRoute } from "@/lib/offline";
 import { formatDistance } from "@/lib/format";
@@ -19,9 +20,13 @@ import {
   nearestOnPath,
   nextAhead,
 } from "@/lib/gpx";
-import { notifySuccess, warn } from "@/lib/haptics";
+import { notifySuccess, tapLight, warn } from "@/lib/haptics";
 import { MAPS_ENABLED } from "@/lib/maps";
 import { usePremium } from "@/lib/premium";
+import { bearingToTarget, crossedRemainingKm, guidanceTarget, hintFor, relativeBearing } from "@/lib/guidance";
+import { t, useLang } from "@/lib/i18n";
+import { getPrefs } from "@/lib/prefs";
+import { speak, stopSpeaking } from "@/lib/voice";
 import { colors, radius, shadows, spacing } from "@/lib/theme";
 import { MapUnavailable } from "@/components/MapUnavailable";
 
@@ -55,6 +60,14 @@ export default function NavigateScreen() {
   const [remainingM, setRemainingM] = useState<number | null>(null);
   const [nextWp, setNextWp] = useState<WaypointAlong | null>(null);
   const [arrived, setArrived] = useState(false);
+  useLang();
+  // Spoken alerts are opt-in (off by default; vibration is always on).
+  const [voice, setVoice] = useState(() => getPrefs().voice);
+  const voiceRef = useRef(getPrefs().voice);
+  voiceRef.current = voice;
+  // Where to head next: degrees clockwise from the way the phone is facing.
+  const [relBearing, setRelBearing] = useState<number | null>(null);
+  const prevRemaining = useRef<number | null>(null);
 
   const sub = useRef<Location.LocationSubscription | null>(null);
   const wasOffRoute = useRef(false);
@@ -179,15 +192,40 @@ export default function NavigateScreen() {
 
           // Edge-triggered off-route alert (fires once on departure).
           const off = nearest.distanceM > OFF_ROUTE_THRESHOLD_M;
-          if (off && !wasOffRoute.current) warn();
-          if (!off && wasOffRoute.current) notifySuccess();
+          if (off && !wasOffRoute.current) {
+            warn();
+            if (voiceRef.current) speak(t("nav.say.off"));
+          }
+          if (!off && wasOffRoute.current) {
+            notifySuccess();
+            if (voiceRef.current) speak(t("nav.say.back"));
+          }
           wasOffRoute.current = off;
+
+          // Direction hint: where to go relative to where the phone is facing.
+          // The compass heading is only meaningful while moving.
+          const target = guidanceTarget(path, nearest, off);
+          const toTarget = bearingToTarget(here, target);
+          const h = loc.coords.heading;
+          const moving = (loc.coords.speed ?? 0) > 0.5 && h != null && h >= 0;
+          setRelBearing(relativeBearing(toTarget, moving ? (h as number) : 0));
+
+          // "N km left" once per whole kilometre.
+          const crossed = crossedRemainingKm(prevRemaining.current, remaining);
+          prevRemaining.current = remaining;
+          if (crossed != null && !hasArrived.current) {
+            tapLight();
+            if (voiceRef.current) {
+              speak(crossed === 1 ? t("nav.say.km1") : t("nav.say.kmN", { km: crossed }));
+            }
+          }
 
           // Edge-triggered arrival.
           if (remaining <= ARRIVAL_M && !hasArrived.current) {
             hasArrived.current = true;
             setArrived(true);
             notifySuccess();
+            if (voiceRef.current) speak(t("nav.say.arrived"));
           }
         },
         );
@@ -204,6 +242,8 @@ export default function NavigateScreen() {
       sub.current = null;
     };
   }, [coords.length]);
+
+  useEffect(() => () => stopSpeaking(), []);
 
   const region = useMemo<Region | undefined>(() => {
     if (coords.length === 0) return undefined;
@@ -259,6 +299,7 @@ export default function NavigateScreen() {
     <View style={styles.container}>
       <Stack.Screen options={{ headerShown: false }} />
       <MapView
+        {...mapThemeProps}
         style={StyleSheet.absoluteFill}
         initialRegion={region}
         showsUserLocation
@@ -292,36 +333,67 @@ export default function NavigateScreen() {
           />
           <Text style={styles.bannerText}>
             {denied
-              ? "Location is off — enable it to follow your position."
-              : `Off route — ${Math.round(offRouteM ?? 0)} m from the trail`}
+              ? t("nav.locationOff")
+              : t("nav.offRoute", { d: formatDistance((offRouteM ?? 0) / 1000) })}
           </Text>
         </View>
       )}
 
+      <Pressable
+        style={[styles.voiceBtn, { top: insets.top + 8 }]}
+        onPress={() => {
+          setVoice((v) => {
+            if (v) stopSpeaking();
+            return !v;
+          });
+        }}
+        accessibilityRole="button"
+        accessibilityLabel={voice ? t("nav.voiceOn") : t("nav.voiceOff")}
+      >
+        <Ionicons name={voice ? "volume-high" : "volume-mute"} size={20} color={colors.white} />
+      </Pressable>
+
       <View style={[styles.hud, { bottom: insets.bottom + 8 }]}>
         {arrived ? (
-          <Text style={styles.arrived}>You&apos;ve reached the end 🎉</Text>
+          <Text style={styles.arrived}>{t("nav.arrived")} 🎉</Text>
         ) : (
-          <View style={styles.metrics}>
-            <Metric
-              label="Remaining"
-              value={remainingM == null ? "—" : formatDistance(remainingM / 1000)}
-            />
-            <Metric
-              label="Off track"
-              value={offRouteM == null ? "—" : `${Math.round(offRouteM)} m`}
-            />
-          </View>
+          <>
+            {relBearing != null && (
+              <View style={styles.hintRow}>
+                <View style={styles.hintArrow}>
+                  <Ionicons
+                    name="arrow-up"
+                    size={26}
+                    color={colors.white}
+                    style={{ transform: [{ rotate: `${relBearing}deg` }] }}
+                  />
+                </View>
+                <Text style={styles.hintText}>
+                  {isOff ? t("nav.hint.off") : t(`nav.hint.${hintFor(relBearing)}`)}
+                </Text>
+              </View>
+            )}
+            <View style={styles.metrics}>
+              <Metric
+                label={t("nav.remaining")}
+                value={remainingM == null ? "—" : formatDistance(remainingM / 1000)}
+              />
+              <Metric
+                label={t("nav.offTrack")}
+                value={offRouteM == null ? "—" : formatDistance(offRouteM / 1000)}
+              />
+            </View>
+          </>
         )}
         {nextWp && !arrived && (
           <Text style={styles.next}>
-            <Ionicons name="flag" size={13} color={colors.waypoint} /> Next:{" "}
+            <Ionicons name="flag" size={13} color={colors.waypoint} /> {t("nav.next")}:{" "}
             {nextWp.name}
             {remainingM != null ? ` · ${formatDistance(distToNextKm)}` : ""}
           </Text>
         )}
         <Button
-          title="Exit navigation"
+          title={t("nav.exit")}
           variant="secondary"
           icon="close"
           onPress={() => router.back()}
@@ -341,6 +413,26 @@ function Metric({ label, value }: { label: string; value: string }) {
 }
 
 const styles = StyleSheet.create({
+  hintRow: { flexDirection: "row", alignItems: "center", gap: spacing.md, marginBottom: spacing.sm },
+  hintArrow: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: colors.primary,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  hintText: { fontSize: 18, fontWeight: "800", color: colors.text },
+  voiceBtn: {
+    position: "absolute",
+    right: 12,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: "rgba(17,24,39,0.85)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
   container: { flex: 1, backgroundColor: colors.surface },
   center: { flex: 1, alignItems: "center", justifyContent: "center", gap: spacing.lg, padding: spacing.xxl },
   muted: { color: colors.textMuted },

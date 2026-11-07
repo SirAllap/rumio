@@ -33,6 +33,7 @@ import {
   unlikeRoute,
   unsaveRoute,
 } from "@/lib/api";
+import { mapThemeProps } from "@/lib/mapStyle";
 import { useAuth } from "@/lib/auth";
 import { usePremium } from "@/lib/premium";
 import {
@@ -52,6 +53,8 @@ import { MAPS_ENABLED } from "@/lib/maps";
 import { AddToListModal } from "@/components/AddToListModal";
 import { ReportModal } from "@/components/ReportModal";
 import { ElevationProfile } from "@/components/ElevationProfile";
+import { routeMarkers } from "@/lib/activityStats";
+import { t as tr, useLang } from "@/lib/i18n";
 import { NearbyRoutes } from "@/components/NearbyRoutes";
 import { RoutePhotos } from "@/components/RoutePhotos";
 import { StarsDisplay, StarsInput } from "@/components/Stars";
@@ -64,7 +67,6 @@ import {
   CONDITION_LABELS,
   DIFFICULTY_LABELS,
   ROUTE_TAGS,
-  ROUTE_TYPE_LABELS,
   type Comment,
   type ConditionReport,
   type Review,
@@ -262,6 +264,12 @@ export default function RouteDetailScreen() {
     [route]
   );
 
+  useLang();
+  const markers = useMemo(
+    () => routeMarkers(coords, route?.route_type || undefined),
+    [coords, route?.route_type],
+  );
+
   const region = useMemo<Region | undefined>(() => {
     if (coords.length === 0) return undefined;
     // Single-pass min/max. Spreading a long track into Math.min/max(...arr)
@@ -290,7 +298,7 @@ export default function RouteDetailScreen() {
   if (!route) {
     return (
       <View style={styles.center}>
-        <Text>Route not found.</Text>
+        <Text>{tr("d.notFound")}</Text>
       </View>
     );
   }
@@ -328,9 +336,44 @@ export default function RouteDetailScreen() {
       />
       {region && !MAPS_ENABLED && <MapUnavailable style={styles.map} />}
       {region && MAPS_ENABLED && (
-        <MapView style={styles.map} initialRegion={region}>
+        <MapView style={styles.map} initialRegion={region} {...mapThemeProps}>
           <Polyline coordinates={coords} strokeColor="#15803d" strokeWidth={4} />
-          {coords.length > 0 && <Marker coordinate={coords[0]} title="Start" />}
+          {coords.length > 0 && (
+            <Marker
+              coordinate={coords[0]}
+              title={markers.separateFinish ? tr("map.start") : tr("map.startFinish")}
+              pinColor="#15803d"
+            />
+          )}
+          {markers.separateFinish && coords.length > 1 && (
+            <Marker
+              coordinate={coords[coords.length - 1]}
+              title={tr("map.finish")}
+              pinColor="#dc2626"
+            />
+          )}
+          {markers.kind === "out_and_back" && (
+            <Marker
+              coordinate={coords[markers.turnIndex]}
+              title={tr("map.turnAt", { km: markers.turnKm.toFixed(1) })}
+              pinColor="#f59e0b"
+            />
+          )}
+          {markers.arrows.map((a, i) => (
+            <Marker
+              key={`arrow-${i}`}
+              coordinate={{ latitude: a.latitude, longitude: a.longitude }}
+              rotation={a.bearing}
+              flat
+              anchor={{ x: 0.5, y: 0.5 }}
+              tracksViewChanges={false}
+              tappable={false}
+            >
+              <View style={styles.arrow}>
+                <Ionicons name="caret-up" size={16} color="#fff" />
+              </View>
+            </Marker>
+          ))}
           {waypoints
             .filter((w) => w.point?.coordinates?.length === 2)
             .map((w) => (
@@ -381,10 +424,26 @@ export default function RouteDetailScreen() {
             <StarsDisplay value={route.rating_avg} count={route.reviews_count} size={13} />
           )}
         </View>
-        {!!route.route_type && (
-          <Text style={styles.routeType}>
-            {ROUTE_TYPE_LABELS[route.route_type] ?? route.route_type}
-          </Text>
+        {markers.kind !== "" && (
+          <View style={styles.kindChip}>
+            <Ionicons
+              name={
+                markers.kind === "loop"
+                  ? "refresh"
+                  : markers.kind === "out_and_back"
+                    ? "swap-horizontal"
+                    : "arrow-forward"
+              }
+              size={14}
+              color="#0e5e2b"
+            />
+            <Text style={styles.kindChipText}>
+              {tr(`map.kind.${markers.kind}`)}
+              {markers.kind === "out_and_back"
+                ? ` · ${tr("map.turnAt", { km: markers.turnKm.toFixed(1) })}`
+                : ""}
+            </Text>
+          </View>
         )}
         {route.tags.length > 0 && (
           <View style={styles.tagRow}>
@@ -412,7 +471,7 @@ export default function RouteDetailScreen() {
 
         {coords.length > 1 && (
           <Button
-            title={premium ? "Follow this trail" : "Follow this trail (Premium)"}
+            title={premium ? tr("d.follow") : `${tr("d.follow")} (Premium)`}
             icon={premium ? "navigate" : "lock-closed"}
             size="lg"
             fullWidth
@@ -427,10 +486,10 @@ export default function RouteDetailScreen() {
           <Button
             title={
               offlineSaved
-                ? "Downloaded for offline"
+                ? tr("d.dlDone")
                 : premium
-                  ? "Download for offline"
-                  : "Download for offline (Premium)"
+                  ? tr("d.dlOffline")
+                  : `${tr("d.dlOffline")} (Premium)`
             }
             icon={
               offlineSaved
@@ -451,7 +510,7 @@ export default function RouteDetailScreen() {
             onPress={toggleLike}
             accessibilityRole="button"
             accessibilityState={{ selected: liked }}
-            accessibilityLabel={liked ? "Unlike this route" : "Like this route"}
+            accessibilityLabel={liked ? tr("d.unlike") : tr("d.like")}
           >
             <Ionicons
               name={liked ? "heart" : "heart-outline"}
@@ -493,19 +552,19 @@ export default function RouteDetailScreen() {
         </View>
 
         <View style={styles.statsRow}>
-          <Stat icon="navigate-outline" label="Distance" value={formatDistance(route.distance_km)} />
-          <Stat icon="trending-up-outline" label="Elevation" value={formatElevation(route.elevation_gain_m)} />
-          <Stat icon="time-outline" label="Duration" value={formatDuration(route.duration_min)} />
+          <Stat icon="navigate-outline" label={tr("d.distance")} value={formatDistance(route.distance_km)} />
+          <Stat icon="trending-up-outline" label={tr("d.elevation")} value={formatElevation(route.elevation_gain_m)} />
+          <Stat icon="time-outline" label={tr("d.duration")} value={formatDuration(route.duration_min)} />
           <Stat
             icon="speedometer-outline"
-            label="Difficulty"
+            label={tr("d.difficulty")}
             value={DIFFICULTY_LABELS[route.difficulty] ?? route.difficulty}
           />
         </View>
 
         {route.elevation_profile?.length > 1 && (
           <>
-            <Text style={styles.sectionTitle}>Elevation</Text>
+            <Text style={styles.sectionTitle}>{tr("d.elevation")}</Text>
             <ElevationProfile profile={route.elevation_profile} />
           </>
         )}
@@ -539,7 +598,7 @@ export default function RouteDetailScreen() {
             accessibilityLabel="Add to list"
           >
             <Ionicons name="list-outline" size={16} color="#15803d" />
-            <Text style={styles.exportText}>Add to list</Text>
+            <Text style={styles.exportText}>{tr("d.addToList")}</Text>
           </Pressable>
           <Pressable
             style={styles.exportBtn}
@@ -589,7 +648,7 @@ export default function RouteDetailScreen() {
         {waypoints.length > 0 && (
           <>
             <Text style={styles.sectionTitle}>
-              Waypoints ({waypoints.length})
+              {tr("d.waypoints", { n: waypoints.length })}
             </Text>
             {waypoints.map((w, i) => (
               <View key={w.id} style={styles.waypoint}>
@@ -616,7 +675,7 @@ export default function RouteDetailScreen() {
 
         <RoutePhotos routeId={Number(id)} />
 
-        <Text style={styles.sectionTitle}>Trail conditions</Text>
+        <Text style={styles.sectionTitle}>{tr("d.conditions")}</Text>
         {route.latest_condition && (
           <View style={styles.conditionBanner}>
             <Text style={styles.conditionStatus}>
@@ -655,7 +714,7 @@ export default function RouteDetailScreen() {
         <TripReports routeId={Number(id)} />
 
         <View style={styles.reviewHead}>
-          <Text style={styles.sectionTitle}>Reviews ({route.reviews_count})</Text>
+          <Text style={styles.sectionTitle}>{tr("d.reviews", { n: route.reviews_count })}</Text>
           <StarsDisplay value={route.rating_avg} count={route.reviews_count} />
         </View>
         <View style={styles.rateRow}>
@@ -674,11 +733,11 @@ export default function RouteDetailScreen() {
           </View>
         ))}
 
-        <Text style={styles.sectionTitle}>Comments ({comments.length})</Text>
+        <Text style={styles.sectionTitle}>{tr("d.comments", { n: comments.length })}</Text>
         <View style={styles.commentForm}>
           <TextInput
             style={styles.commentInput}
-            placeholder={user ? "Add a comment…" : "Log in to comment"}
+            placeholder={user ? tr("d.addComment") : tr("d.loginComment")}
             value={body}
             onChangeText={setBody}
             editable={!!user}
@@ -809,6 +868,28 @@ const styles = StyleSheet.create({
   },
   likeText: { fontWeight: "700", color: "#111827" },
   sectionTitle: { fontSize: 16, fontWeight: "700", color: "#111827", marginTop: 18 },
+  arrow: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: "#15803d",
+    borderWidth: 2,
+    borderColor: "#fff",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  kindChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    alignSelf: "flex-start",
+    backgroundColor: "#dcfce7",
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    marginTop: 6,
+  },
+  kindChipText: { color: "#0e5e2b", fontWeight: "700", fontSize: 12 },
   routeType: { fontSize: 13, color: "#15803d", fontWeight: "600", marginTop: 2 },
   tagRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 8 },
   conditionBanner: {

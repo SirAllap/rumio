@@ -186,7 +186,8 @@ MIN_ROUTE_DISTANCE_M = env.int("MIN_ROUTE_DISTANCE_M", default=100)
 
 # Fill in altitude (via an elevation API) for uploaded GPX files that have none.
 # Best-effort and time-bounded; turn off if the elevation API causes trouble.
-ELEVATION_LOOKUP_ON_UPLOAD = env.bool("ELEVATION_LOOKUP_ON_UPLOAD", default=True)
+# (Never during tests: they must not depend on a network service.)
+ELEVATION_LOOKUP_ON_UPLOAD = env.bool("ELEVATION_LOOKUP_ON_UPLOAD", default=True) and not TESTING
 
 # Launch promo: new users get premium free for PREMIUM_PROMO_MONTHS months.
 # Flip PREMIUM_PROMO_ENABLED off once real billing is live (existing promo users

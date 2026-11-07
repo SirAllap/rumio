@@ -36,6 +36,7 @@ from core import osm
 from core.difficulty import calculate_difficulty
 from core.geo import classify_route_type
 from core.gpx import build_gpx_track, parse_gpx
+from core.regions import region_for_point
 
 User = get_user_model()
 
@@ -251,6 +252,7 @@ class Command(BaseCommand):
                 parsed.elevation_gain_m, parsed.distance_km
             ),
             route_type=classify_route_type(list(parsed.path.coords)),
+            region=region_for_point(*parsed.path.coords[0]),
             tags=osm_route.tags,
             distance_km=parsed.distance_km,
             elevation_gain_m=parsed.elevation_gain_m,

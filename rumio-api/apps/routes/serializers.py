@@ -8,6 +8,7 @@ from core.difficulty import calculate_difficulty
 from core.elevation import lookup_elevations
 from core.geo import classify_route_type, metrics_from_coords
 from core.gpx import GPXParseError, build_gpx_track, parse_gpx
+from core.regions import region_for_point
 from core.thumbnail import render_track_thumbnail, validate_image_size
 
 from .models import ROUTE_TAGS, Route, RoutePhoto, Waypoint
@@ -92,6 +93,7 @@ class RouteListSerializer(serializers.ModelSerializer):
             "activity_type",
             "difficulty",
             "route_type",
+            "region",
             "tags",
             "distance_km",
             "elevation_gain_m",
@@ -107,6 +109,8 @@ class RouteListSerializer(serializers.ModelSerializer):
 
 class RouteDetailSerializer(serializers.ModelSerializer):
     user = serializers.ReadOnlyField(source="user.username")
+    # Derived from the start point on creation; never client-editable.
+    region = serializers.CharField(read_only=True)
     path = GeometryField(read_only=True)
     start_point = GeometryField(read_only=True)
     bbox = GeometryField(read_only=True)
@@ -150,6 +154,7 @@ class RouteDetailSerializer(serializers.ModelSerializer):
             "activity_type",
             "difficulty",
             "route_type",
+            "region",
             "tags",
             "distance_km",
             "elevation_gain_m",
@@ -332,6 +337,7 @@ class RouteCreateSerializer(serializers.ModelSerializer):
             user=self.context["request"].user,
             difficulty=calculate_difficulty(parsed.elevation_gain_m, parsed.distance_km),
             route_type=classify_route_type(coords),
+            region=region_for_point(*coords[0]),
             distance_km=parsed.distance_km,
             elevation_gain_m=parsed.elevation_gain_m,
             duration_min=parsed.duration_min,
@@ -365,6 +371,7 @@ class RouteCreateSerializer(serializers.ModelSerializer):
             user=self.context["request"].user,
             difficulty=difficulty,
             route_type=classify_route_type(coords),
+            region=region_for_point(*coords[0]),
             distance_km=m["distance_km"],
             elevation_gain_m=m["elevation_gain_m"],
             duration_min=m["duration_min"],

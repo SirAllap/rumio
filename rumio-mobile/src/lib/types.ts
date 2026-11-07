@@ -42,6 +42,8 @@ export interface RouteListItem {
   activity_type: string;
   difficulty: string;
   route_type: string;
+  /** Autonomous community slug, derived by the server ("" outside Spain). */
+  region?: string;
   tags: string[];
   distance_km: number;
   elevation_gain_m: number;

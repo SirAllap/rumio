@@ -23,6 +23,7 @@ import { RoutesMap } from "@/components/RoutesMap";
 import { SponsoredRow } from "@/components/SponsoredRow";
 import { listRoutes } from "@/lib/api";
 import { geocodePlace } from "@/lib/geocode";
+import { haversine } from "@/lib/gpx";
 import { listOfflineRoutes } from "@/lib/offline";
 import { colors, radius, spacing } from "@/lib/theme";
 import {
@@ -67,7 +68,31 @@ export default function ExploreScreen() {
   const [filters, setFilters] = useState<RouteFilters>({ ordering: "recent" });
   const [mapView, setMapView] = useState(false);
   const [nearMe, setNearMe] = useState(false);
+  // Where the user is (when they've already allowed location), used to show how
+  // far each route is. Read silently: asking is left to the "near me" button.
+  const [myPos, setMyPos] = useState<{ latitude: number; longitude: number } | null>(null);
   const [locating, setLocating] = useState(false);
+
+  // Pick up the user's last known position if location is already allowed, so
+  // route cards can show a distance without asking for permission again.
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const { status } = await Location.getForegroundPermissionsAsync();
+        if (status !== "granted") return;
+        const last = await Location.getLastKnownPositionAsync();
+        if (active && last) {
+          setMyPos({ latitude: last.coords.latitude, longitude: last.coords.longitude });
+        }
+      } catch {
+        /* no position available: cards simply omit the distance */
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function toggleNearMe() {
     if (nearMe) {
@@ -99,6 +124,7 @@ export default function ExploreScreen() {
         accuracy: Location.Accuracy.Balanced,
       });
       setNearMe(true);
+      setMyPos({ latitude: loc.coords.latitude, longitude: loc.coords.longitude });
       setFilters((f) => ({
         ...f,
         near: `${loc.coords.longitude},${loc.coords.latitude}`,
@@ -251,14 +277,28 @@ export default function ExploreScreen() {
   // Interleave banner ads into the route list (free users) without disturbing
   // the underlying route data shape.
   type Row = { type: "route"; route: RouteListItem } | { type: "ad"; key: string };
+  const distanceFromMe = useCallback(
+    (r: RouteListItem): number | null => {
+      const c = r.start_point?.coordinates;
+      if (!myPos || !c) return null;
+      return haversine(myPos, { latitude: c[1], longitude: c[0] }) / 1000;
+    },
+    [myPos],
+  );
   const rows: Row[] = useMemo(() => {
     const out: Row[] = [];
-    routes.forEach((r, i) => {
+    // With "near me" on, the nearest routes come first.
+    const ordered = nearMe && myPos
+      ? [...routes].sort(
+          (a, b) => (distanceFromMe(a) ?? Infinity) - (distanceFromMe(b) ?? Infinity),
+        )
+      : routes;
+    ordered.forEach((r, i) => {
       out.push({ type: "route", route: r });
       if ((i + 1) % AD_INTERVAL === 0) out.push({ type: "ad", key: `ad-${i}` });
     });
     return out;
-  }, [routes]);
+  }, [routes, nearMe, myPos, distanceFromMe]);
 
   const noFilters = advancedCount === 0 && !filters.search && !nearMe;
 
@@ -399,7 +439,7 @@ export default function ExploreScreen() {
             item.type === "ad" ? (
               <AdBanner />
             ) : (
-              <RouteCard route={item.route} />
+              <RouteCard route={item.route} distanceFromMeKm={distanceFromMe(item.route)} />
             )
           }
           contentContainerStyle={styles.list}

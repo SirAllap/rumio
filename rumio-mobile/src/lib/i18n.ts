@@ -88,6 +88,11 @@ const en = {
   "trim.title": "Trim the track",
   "trim.hint": "Drag the ends to cut off the start or the finish (e.g. the walk to the car).",
   "trim.reset": "Restore the full track",
+  "card.away": "{km} away",
+  "filter.type": "Route type",
+  "filter.type.loop": "Loop",
+  "filter.type.out_and_back": "Out and back",
+  "filter.type.point_to_point": "One way",
 } as const;
 
 export type Key = keyof typeof en;
@@ -167,6 +172,11 @@ const es: Record<Key, string> = {
   "trim.title": "Recortar el track",
   "trim.hint": "Arrastra los extremos para quitar el principio o el final (por ejemplo, el paseo hasta el coche).",
   "trim.reset": "Recuperar el track completo",
+  "card.away": "a {km}",
+  "filter.type": "Tipo de ruta",
+  "filter.type.loop": "Circular",
+  "filter.type.out_and_back": "Ida y vuelta",
+  "filter.type.point_to_point": "Lineal",
 };
 
 const dictionaries: Record<Lang, Record<Key, string>> = { es, en };

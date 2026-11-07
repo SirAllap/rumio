@@ -14,6 +14,7 @@ import {
 
 import { RangeSlider } from "@/components/RangeSlider";
 import { listRoutes } from "@/lib/api";
+import { t, useLang } from "@/lib/i18n";
 import { usePremium } from "@/lib/premium";
 import { colors, radius, spacing } from "@/lib/theme";
 import {
@@ -46,6 +47,7 @@ type Props = {
 export function FilterSheet({ visible, initial, onClose, onApply }: Props) {
   const router = useRouter();
   const isPremium = usePremium();
+  useLang();
   const [draft, setDraft] = useState<RouteFilters>(initial);
 
   // Reset the draft to the live filters each time the sheet opens. Done with
@@ -83,7 +85,7 @@ export function FilterSheet({ visible, initial, onClose, onApply }: Props) {
     });
   }
 
-  function toggleSingle(key: "activity_type" | "difficulty", value: string) {
+  function toggleSingle(key: "activity_type" | "difficulty" | "route_type", value: string) {
     patch({ [key]: draft[key] === value ? undefined : value } as Partial<RouteFilters>);
   }
   function toggleTag(slug: string) {
@@ -249,20 +251,27 @@ export function FilterSheet({ visible, initial, onClose, onApply }: Props) {
             </View>
           </Section>
 
-          {/* Only loops */}
-          <View style={styles.switchRow}>
-            <Text style={styles.switchLabel}>Only loops</Text>
-            <Switch
-              value={draft.route_type === "loop"}
-              onValueChange={(on) =>
-                patch({ route_type: on ? "loop" : undefined })
-              }
-              trackColor={{ true: colors.primaryBorder, false: colors.border }}
-              thumbColor={
-                draft.route_type === "loop" ? colors.primary : "#f4f3f4"
-              }
-            />
-          </View>
+          {/* Route type */}
+          <Section title={t("filter.type")}>
+            <View style={styles.wrap}>
+              {(["loop", "out_and_back", "point_to_point"] as const).map((k) => {
+                const active = draft.route_type === k;
+                return (
+                  <Pressable
+                    key={k}
+                    onPress={() => toggleSingle("route_type", k)}
+                    style={[styles.chip, active && styles.chipActive]}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                  >
+                    <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                      {t(`filter.type.${k}`)}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </Section>
 
           {/* Tags */}
           <Section title="Trail features">

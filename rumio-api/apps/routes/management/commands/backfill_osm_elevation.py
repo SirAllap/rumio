@@ -1,10 +1,11 @@
-"""Backfill elevation onto already-imported OpenStreetMap routes.
+"""Backfill elevation onto routes that were saved without any.
 
 The OSM import is best-effort about elevation: if the Open-Meteo elevation API
 is rate-limiting, routes are still imported but with a flat profile (so every
 route looks "easy" and the elevation chart is empty). Re-running the import
 won't fix those — it skips routes that already exist — so this command enriches
-them in place: it looks up elevation along each stored track, recomputes the
+them in place (and likewise routes uploaded from a GPX with no altitude): it
+looks up elevation along each stored track, recomputes the
 elevation gain, profile and difficulty, and saves.
 
 Targets only routes whose ``elevation_profile`` is still empty, so it never
@@ -16,7 +17,6 @@ run on each boot and spread the API load across cold starts until done.
 """
 from __future__ import annotations
 
-from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand
 
 from apps.routes.models import Route
@@ -24,13 +24,9 @@ from core import osm
 from core.difficulty import calculate_difficulty
 from core.gpx import build_gpx_track, parse_gpx
 
-from .import_osm_routes import IMPORT_USERNAME
-
-User = get_user_model()
-
 
 class Command(BaseCommand):
-    help = "Backfill elevation for OpenStreetMap routes imported without it."
+    help = "Backfill elevation for routes (OSM imports and GPX uploads) saved without it."
 
     def add_arguments(self, parser):
         parser.add_argument(
@@ -41,14 +37,9 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options):
-        owner = User.objects.filter(username=IMPORT_USERNAME).first()
-        if owner is None:
-            self.stdout.write("No OpenStreetMap account — nothing to backfill.")
-            return
-
-        pending = Route.objects.filter(user=owner, elevation_profile=[]).order_by(
-            "id"
-        )[: options["limit"]]
+        pending = Route.objects.filter(elevation_profile=[]).order_by("id")[
+            : options["limit"]
+        ]
         if not pending:
             self.stdout.write("No routes need elevation backfill.")
             return

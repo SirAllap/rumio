@@ -5,8 +5,9 @@ from rest_framework import serializers
 from rest_framework_gis.fields import GeometryField
 
 from core.difficulty import calculate_difficulty
+from core.elevation import lookup_elevations
 from core.geo import classify_route_type, metrics_from_coords
-from core.gpx import GPXParseError, parse_gpx
+from core.gpx import GPXParseError, build_gpx_track, parse_gpx
 from core.thumbnail import render_track_thumbnail, validate_image_size
 
 from .models import ROUTE_TAGS, Route, RoutePhoto, Waypoint
@@ -320,6 +321,13 @@ class RouteCreateSerializer(serializers.ModelSerializer):
         gpx_file.seek(0)
 
         coords = list(parsed.path.coords)
+        # Many exported GPX files carry no altitude, which leaves 0 m of climb and
+        # an empty profile. Fill it in from an elevation service, best-effort.
+        if not parsed.elevation_profile and settings.ELEVATION_LOOKUP_ON_UPLOAD:
+            elevations = lookup_elevations(coords)
+            if elevations is not None:
+                title = validated_data.get("title") or "Route"
+                parsed = parse_gpx(build_gpx_track(title, coords, elevations))
         route = Route.objects.create(
             user=self.context["request"].user,
             difficulty=calculate_difficulty(parsed.elevation_gain_m, parsed.distance_km),

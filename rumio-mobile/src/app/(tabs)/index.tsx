@@ -22,6 +22,7 @@ import { RouteCard } from "@/components/RouteCard";
 import { RoutesMap } from "@/components/RoutesMap";
 import { SponsoredRow } from "@/components/SponsoredRow";
 import { listRoutes } from "@/lib/api";
+import { geocodePlace, type Place } from "@/lib/geocode";
 import { listOfflineRoutes } from "@/lib/offline";
 import { colors, radius, spacing } from "@/lib/theme";
 import {
@@ -51,6 +52,12 @@ export default function ExploreScreen() {
   // Monotonic request id: lets us ignore responses from superseded queries so a
   // slow earlier request can't clobber the results of a newer one.
   const reqId = useRef(0);
+
+  // When a text search finds nothing we try it as a place name ("Andalucía") and
+  // list the routes inside that area. Kept in a ref so "load more" keeps
+  // paging the same area query.
+  const placeFallback = useRef<Place | null>(null);
+  const [placeLabel, setPlaceLabel] = useState<string | null>(null);
 
   const [searchText, setSearchText] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -111,8 +118,35 @@ export default function ExploreScreen() {
         setError(false);
       } else setLoadingMore(true);
       try {
-        const data = await listRoutes({ ...filters, page: nextPage });
+        if (reset) {
+          placeFallback.current = null;
+          setPlaceLabel(null);
+        }
+        const area = placeFallback.current;
+        let data = await listRoutes(
+          area
+            ? { ...filters, search: undefined, bbox: area.bbox, page: nextPage }
+            : { ...filters, page: nextPage },
+        );
         if (id !== reqId.current) return; // superseded by a newer query
+        if (reset && data.count === 0 && filters.search && !filters.bbox) {
+          const place = await geocodePlace(filters.search);
+          if (id !== reqId.current) return;
+          if (place) {
+            const inArea = await listRoutes({
+              ...filters,
+              search: undefined,
+              bbox: place.bbox,
+              page: 1,
+            });
+            if (id !== reqId.current) return;
+            if (inArea.count > 0) {
+              placeFallback.current = place;
+              setPlaceLabel(place.label);
+              data = inArea;
+            }
+          }
+        }
         setRoutes((prev) => (reset ? data.results : [...prev, ...data.results]));
         setHasNext(Boolean(data.next));
         setTotalCount(data.count);
@@ -150,9 +184,24 @@ export default function ExploreScreen() {
     run(1);
   }, [run]);
 
-  function applySearch() {
-    setFilters((f) => ({ ...f, search: searchText || undefined }));
+  function applySearch(text: string = searchText) {
+    const next = text.trim() || undefined;
+    // No-op when unchanged so we don't re-query (and re-render) needlessly.
+    setFilters((f) => (f.search === next ? f : { ...f, search: next }));
   }
+
+  // Apply the quick search as the user types (debounced). Clearing the box
+  // applies at once, so deleting the text always brings the full list back
+  // instead of leaving the previous (possibly empty) result on screen.
+  useEffect(() => {
+    if (!searchText.trim()) {
+      applySearch("");
+      return;
+    }
+    const t = setTimeout(() => applySearch(searchText), 400);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchText]);
 
   function setActivity(value: string) {
     setFilters((f) => ({
@@ -212,7 +261,7 @@ export default function ExploreScreen() {
               placeholderTextColor={colors.textFaint}
               value={searchText}
               onChangeText={setSearchText}
-              onSubmitEditing={applySearch}
+              onSubmitEditing={() => applySearch()}
               returnKeyType="search"
             />
           </View>
@@ -242,6 +291,7 @@ export default function ExploreScreen() {
           {totalCount != null && (
             <Text style={styles.count}>
               {totalCount.toLocaleString()} trails
+              {placeLabel ? ` in ${placeLabel}` : ""}
             </Text>
           )}
           <View style={styles.toolBtns}>

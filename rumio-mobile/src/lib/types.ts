@@ -250,6 +250,7 @@ export interface RouteFilters {
   min_rating?: number;
   ordering?: string;
   near?: string; // "lng,lat"
+  bbox?: string; // "minLng,minLat,maxLng,maxLat"
   radius_km?: number;
   // Premium filters (Wikiloc-style): routes by authors you follow, and routes
   // recorded in given calendar months ("6" or "6,7,8").

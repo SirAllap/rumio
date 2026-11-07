@@ -68,6 +68,12 @@ jobs:
       # Ensures the Android SDK + cmdline-tools are present and licenses are
       # accepted; Gradle/Expo auto-provision the pinned NDK from here.
       - uses: android-actions/setup-android@40fd30fb8d7440372e1316f5d1809ec01dcd3699 # v4.0.1
+        with:
+          # The default packages ("tools platform-tools") now fail with
+          # "Failed to find package 'tools'" (the legacy `tools` package no
+          # longer exists). Skip installing any; we only need cmdline-tools +
+          # accepted licenses, and Gradle provisions the rest.
+          packages: ""
 
       - run: npm ci
 

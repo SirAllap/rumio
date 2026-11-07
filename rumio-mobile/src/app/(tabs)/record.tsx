@@ -701,6 +701,9 @@ export default function RecordScreen() {
             <Pressable onPress={() => router.push("/planner")}>
               <Text style={styles.planLink}>Or plan a route on the map</Text>
             </Pressable>
+            <Pressable onPress={() => router.push("/import-gpx")}>
+              <Text style={styles.planLink}>Or import a GPX file</Text>
+            </Pressable>
           </>
         )}
 

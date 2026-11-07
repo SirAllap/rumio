@@ -39,6 +39,7 @@ export default function RootLayout() {
             options={{ title: "Notifications" }}
           />
           <Stack.Screen name="planner" options={{ title: "Plan a route" }} />
+          <Stack.Screen name="import-gpx" options={{ title: "Import GPX" }} />
           <Stack.Screen name="user/[username]" options={{ title: "Profile" }} />
           <Stack.Screen name="connections" options={{ title: "People" }} />
           <Stack.Screen name="login" options={{ headerShown: false }} />

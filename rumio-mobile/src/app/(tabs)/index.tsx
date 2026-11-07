@@ -22,7 +22,7 @@ import { RouteCard } from "@/components/RouteCard";
 import { RoutesMap } from "@/components/RoutesMap";
 import { SponsoredRow } from "@/components/SponsoredRow";
 import { listRoutes } from "@/lib/api";
-import { geocodePlace, type Place } from "@/lib/geocode";
+import { geocodePlace } from "@/lib/geocode";
 import { listOfflineRoutes } from "@/lib/offline";
 import { colors, radius, spacing } from "@/lib/theme";
 import {
@@ -56,8 +56,10 @@ export default function ExploreScreen() {
   // When a text search finds nothing we try it as a place name ("Andalucía") and
   // list the routes inside that area. Kept in a ref so "load more" keeps
   // paging the same area query.
-  const placeFallback = useRef<Place | null>(null);
-  const [placeLabel, setPlaceLabel] = useState<string | null>(null);
+  // The same mechanism widens "near me" when nothing is within 25 km, so the
+  // button never leaves an empty list/map.
+  const fallback = useRef<{ override: Partial<RouteFilters>; note: string } | null>(null);
+  const [areaNote, setAreaNote] = useState<string | null>(null);
 
   const [searchText, setSearchText] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -119,32 +121,43 @@ export default function ExploreScreen() {
       } else setLoadingMore(true);
       try {
         if (reset) {
-          placeFallback.current = null;
-          setPlaceLabel(null);
+          fallback.current = null;
+          setAreaNote(null);
         }
-        const area = placeFallback.current;
-        let data = await listRoutes(
-          area
-            ? { ...filters, search: undefined, bbox: area.bbox, page: nextPage }
-            : { ...filters, page: nextPage },
-        );
+        const fb = fallback.current;
+        let data = await listRoutes({ ...filters, ...(fb?.override ?? {}), page: nextPage });
         if (id !== reqId.current) return; // superseded by a newer query
-        if (reset && data.count === 0 && filters.search && !filters.bbox) {
-          const place = await geocodePlace(filters.search);
-          if (id !== reqId.current) return;
-          if (place) {
-            const inArea = await listRoutes({
-              ...filters,
-              search: undefined,
-              bbox: place.bbox,
-              page: 1,
-            });
+        if (reset && data.count === 0) {
+          let found: { override: Partial<RouteFilters>; note: string } | null = null;
+          let result = data;
+          if (filters.search && !filters.bbox) {
+            const place = await geocodePlace(filters.search);
             if (id !== reqId.current) return;
-            if (inArea.count > 0) {
-              placeFallback.current = place;
-              setPlaceLabel(place.label);
-              data = inArea;
+            if (place) {
+              const override = { search: undefined, bbox: place.bbox };
+              const inArea = await listRoutes({ ...filters, ...override, page: 1 });
+              if (id !== reqId.current) return;
+              if (inArea.count > 0) {
+                found = { override, note: `in ${place.label}` };
+                result = inArea;
+              }
             }
+          } else if (filters.near) {
+            // Nothing within the default radius: widen until something shows up.
+            for (const radius_km of [100, 300, 1000]) {
+              const wider = await listRoutes({ ...filters, radius_km, page: 1 });
+              if (id !== reqId.current) return;
+              if (wider.count > 0) {
+                found = { override: { radius_km }, note: `within ${radius_km} km` };
+                result = wider;
+                break;
+              }
+            }
+          }
+          if (found) {
+            fallback.current = found;
+            setAreaNote(found.note);
+            data = result;
           }
         }
         setRoutes((prev) => (reset ? data.results : [...prev, ...data.results]));
@@ -291,7 +304,7 @@ export default function ExploreScreen() {
           {totalCount != null && (
             <Text style={styles.count}>
               {totalCount.toLocaleString()} trails
-              {placeLabel ? ` in ${placeLabel}` : ""}
+              {areaNote ? ` ${areaNote}` : ""}
             </Text>
           )}
           <View style={styles.toolBtns}>

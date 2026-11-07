@@ -7,7 +7,7 @@ import {
 } from "expo-keep-awake";
 import * as Location from "expo-location";
 import { useRouter } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -42,6 +42,9 @@ import {
 } from "@/lib/drafts";
 import { formatClock, formatDistance, formatPace } from "@/lib/format";
 import { tapMedium } from "@/lib/haptics";
+import { RecordingSummary } from "@/components/RecordingSummary";
+import { computeActivityStats } from "@/lib/activityStats";
+import { t, useLang } from "@/lib/i18n";
 import { buildGpx, haversine, type TrackPoint } from "@/lib/gpx";
 import {
   choosePhoto,
@@ -98,6 +101,19 @@ export default function RecordScreen() {
   const [distanceM, setDistanceM] = useState(0);
   const [elevationM, setElevationM] = useState(0);
   const [elapsed, setElapsed] = useState(0); // seconds
+  useLang(); // re-render when the language changes
+  // Pause: while paused, fixes are dropped and the clock is frozen.
+  const [paused, setPaused] = useState(false);
+  const pausedRef = useRef(false);
+  // Moving time (stops excluded), a running km counter and the km toast.
+  const [movingS, setMovingS] = useState(0);
+  const movingRef = useRef(0);
+  const lastFixAt = useRef<number | null>(null);
+  const distRef = useRef(0);
+  const nextKm = useRef(1);
+  const lastKmElapsed = useRef(0);
+  const [kmAlert, setKmAlert] = useState<string | null>(null);
+  const kmAlertTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [coords, setCoords] = useState<Coord[]>([]);
   // When true, the map camera tracks the latest fix live. Turned off when the
   // user pans the map away, and back on via the follow toggle.
@@ -186,13 +202,22 @@ export default function RecordScreen() {
   // Ingest a batch of fixes (from foreground or background delivery) into the
   // live distance/elevation/track state.
   function ingestPoints(batch: TrackPoint[]) {
-    if (batch.length === 0) return;
+    if (batch.length === 0 || pausedRef.current) return;
     let addedDistance = 0;
     let addedElevation = 0;
+    let addedMoving = 0;
     const newCoords: Coord[] = [];
     for (const p of batch) {
       const c = { latitude: p.latitude, longitude: p.longitude };
-      if (lastCoord.current) addedDistance += haversine(lastCoord.current, c);
+      const segD = lastCoord.current ? haversine(lastCoord.current, c) : 0;
+      addedDistance += segD;
+      if (p.timestamp != null) {
+        if (lastFixAt.current != null && lastCoord.current) {
+          const dt = (p.timestamp - lastFixAt.current) / 1000;
+          if (dt > 0 && dt <= 60 && segD / dt >= 0.3) addedMoving += dt;
+        }
+        lastFixAt.current = p.timestamp;
+      }
       lastCoord.current = c;
       if (p.altitude != null) {
         if (lastAltitude.current != null) {
@@ -203,12 +228,72 @@ export default function RecordScreen() {
       }
       newCoords.push(c);
     }
-    if (addedDistance > 0) setDistanceM((d) => d + addedDistance);
+    if (addedMoving > 0) {
+      movingRef.current += addedMoving;
+      setMovingS(movingRef.current);
+    }
+    if (addedDistance > 0) {
+      distRef.current += addedDistance;
+      setDistanceM((d) => d + addedDistance);
+      checkKm();
+    }
     if (addedElevation > 0) setElevationM((e) => e + addedElevation);
     setCoords((prev) => [...prev, ...newCoords]);
     setPoints((prev) => [...prev, ...batch]);
     // Forward fixes to the live-share session (no-op when not sharing).
     liveTracker.current?.push(batch);
+  }
+
+  // Announce each completed kilometre with a short toast and a vibration.
+  function checkKm() {
+    while (distRef.current >= nextKm.current * 1000) {
+      const now =
+        baseElapsed.current +
+        (startedAt.current ? Math.floor((Date.now() - startedAt.current) / 1000) : 0);
+      const split = now - lastKmElapsed.current;
+      lastKmElapsed.current = now;
+      const km = nextKm.current;
+      nextKm.current += 1;
+      setKmAlert(`${t("rec.kmAlert", { km })} · ${formatClock(split)}`);
+      tapMedium();
+      if (kmAlertTimer.current) clearTimeout(kmAlertTimer.current);
+      kmAlertTimer.current = setTimeout(() => setKmAlert(null), 6000);
+    }
+  }
+
+  function resetLiveCounters() {
+    pausedRef.current = false;
+    setPaused(false);
+    movingRef.current = 0;
+    setMovingS(0);
+    lastFixAt.current = null;
+    distRef.current = 0;
+    nextKm.current = 1;
+    lastKmElapsed.current = 0;
+    setKmAlert(null);
+  }
+
+  function pause() {
+    if (!recording || pausedRef.current) return;
+    if (startedAt.current != null) {
+      baseElapsed.current += Math.floor((Date.now() - startedAt.current) / 1000);
+    }
+    startedAt.current = null;
+    pausedRef.current = true;
+    setPaused(true);
+    setElapsed(baseElapsed.current);
+    tapMedium();
+  }
+
+  function resume() {
+    if (!pausedRef.current) return;
+    pausedRef.current = false;
+    // Don't count the distance walked while paused: restart from the next fix.
+    lastCoord.current = null;
+    lastFixAt.current = null;
+    startedAt.current = Date.now();
+    setPaused(false);
+    tapMedium();
   }
 
   // Mirror live state into a ref so the mount-time AppState handler can read the
@@ -354,6 +439,7 @@ export default function RecordScreen() {
     setWaypoints([]);
     setRestored(false);
     clearDraft();
+    resetLiveCounters();
     lastCoord.current = null;
     lastAltitude.current = null;
     startedAt.current = Date.now();
@@ -412,6 +498,7 @@ export default function RecordScreen() {
   }
 
   function discard() {
+    resetLiveCounters();
     setPoints([]);
     setCoords([]);
     setDistanceM(0);
@@ -571,6 +658,41 @@ export default function RecordScreen() {
     }
   }
 
+  // --- Derived live values ---
+  const lastPt = points[points.length - 1];
+  const liveAltitude =
+    lastPt?.altitude != null ? `${Math.round(lastPt.altitude)} m` : "—";
+  const liveSpeed = (() => {
+    // Average over the last few fixes so a single noisy fix doesn't jump around.
+    const win = points.slice(-5);
+    if (win.length < 2) return "—";
+    const t0 = win[0].timestamp;
+    const t1 = win[win.length - 1].timestamp;
+    if (t0 == null || t1 == null || t1 <= t0) return "—";
+    let d = 0;
+    for (let i = 1; i < win.length; i++) d += haversine(win[i - 1], win[i]);
+    return `${((d / ((t1 - t0) / 1000)) * 3.6).toFixed(1)} km/h`;
+  })();
+  const toStart =
+    coords.length > 1
+      ? formatDistance(haversine(coords[0], coords[coords.length - 1]) / 1000)
+      : "—";
+
+  // --- Summary values (hooks must stay above the login gate) ---
+  const isStopped = !recording && points.length > 0;
+  const summary = useMemo(
+    () => (isStopped ? computeActivityStats(points) : null),
+    [isStopped, points],
+  );
+  // Frame the whole track on the map once the recording is stopped.
+  useEffect(() => {
+    if (!isStopped || coords.length < 2) return;
+    mapRef.current?.fitToCoordinates(coords, {
+      edgePadding: { top: 60, right: 40, bottom: 40, left: 40 },
+      animated: true,
+    });
+  }, [isStopped, coords]);
+
   if (!user) {
     return (
       <View style={styles.center}>
@@ -614,7 +736,30 @@ export default function RecordScreen() {
             }}
           >
             <Polyline coordinates={coords} strokeColor="#15803d" strokeWidth={4} />
-            {coords.length > 0 && <Marker coordinate={coords[coords.length - 1]} />}
+            {!stopped && coords.length > 0 && (
+              <Marker coordinate={coords[coords.length - 1]} />
+            )}
+            {stopped && coords.length > 1 && (
+              <Marker
+                coordinate={coords[0]}
+                title={t("map.start")}
+                pinColor="#15803d"
+              />
+            )}
+            {stopped && summary && coords.length > 1 && summary.kind === "out_and_back" && (
+              <Marker
+                coordinate={coords[summary.turnIndex]}
+                title={t("map.turnAt", { km: (summary.turnDistanceM / 1000).toFixed(1) })}
+                pinColor="#f59e0b"
+              />
+            )}
+            {stopped && coords.length > 1 && (
+              <Marker
+                coordinate={coords[coords.length - 1]}
+                title={t("map.finish")}
+                pinColor="#dc2626"
+              />
+            )}
             {waypointCoords.map((w, i) => (
               <Marker
                 key={`${w.latitude},${w.longitude},${i}`}
@@ -624,6 +769,12 @@ export default function RecordScreen() {
               />
             ))}
           </MapView>
+          {recording && kmAlert && (
+            <View style={styles.kmToast} pointerEvents="none">
+              <Ionicons name="flag" size={14} color="#fff" />
+              <Text style={styles.kmToastText}>{kmAlert}</Text>
+            </View>
+          )}
           {recording && (
             <Pressable
               style={styles.followBtn}
@@ -661,12 +812,28 @@ export default function RecordScreen() {
             </Text>
           </View>
         )}
+        {recording && paused && (
+          <View style={styles.pausedBanner}>
+            <Ionicons name="pause-circle" size={16} color="#b45309" />
+            <Text style={styles.pausedText}>{t("rec.paused")}</Text>
+          </View>
+        )}
         <View style={styles.metrics}>
-          <Metric label="Distance" value={formatDistance(distanceM / 1000)} />
-          <Metric label="Time" value={formatClock(elapsed)} />
-          <Metric label="Pace" value={formatPace(distanceM, elapsed)} />
-          <Metric label="Elev. gain" value={`${Math.round(elevationM)} m`} />
+          <Metric label={t("rec.distance")} value={formatDistance(distanceM / 1000)} />
+          <Metric label={t("rec.time")} value={formatClock(elapsed)} />
+          <Metric label={t("rec.moving")} value={formatClock(movingS)} />
         </View>
+        <View style={styles.metrics}>
+          <Metric label={t("rec.speed")} value={liveSpeed} />
+          <Metric label={t("rec.altitude")} value={liveAltitude} />
+          <Metric label={t("rec.gain")} value={`${Math.round(elevationM)} m`} />
+        </View>
+        {recording && (
+          <View style={styles.metrics}>
+            <Metric label={t("rec.toStart")} value={toStart} />
+            <Metric label={t("rec.pace")} value={formatPace(distanceM, movingS || elapsed)} />
+          </View>
+        )}
 
         {!recording && points.length === 0 && (
           <>
@@ -725,15 +892,28 @@ export default function RecordScreen() {
             >
               <Ionicons name="flag" size={18} color="#15803d" />
               <Text style={styles.waypointBtnText}>
-                Waypoint{waypoints.length > 0 ? ` (${waypoints.length})` : ""}
+                {t("rec.waypoint")}{waypoints.length > 0 ? ` (${waypoints.length})` : ""}
+              </Text>
+            </Pressable>
+            <Pressable
+              style={[styles.primaryBtn, styles.waypointBtn]}
+              onPress={paused ? resume : pause}
+              accessibilityRole="button"
+              accessibilityLabel={paused ? t("rec.resume") : t("rec.pause")}
+            >
+              <Ionicons name={paused ? "play" : "pause"} size={18} color="#15803d" />
+              <Text style={styles.waypointBtnText}>
+                {paused ? t("rec.resume") : t("rec.pause")}
               </Text>
             </Pressable>
             <Pressable style={[styles.primaryBtn, styles.stopBtn]} onPress={stop}>
               <Ionicons name="stop" size={18} color="#fff" />
-              <Text style={styles.primaryBtnText}>Stop</Text>
+              <Text style={styles.primaryBtnText}>{t("rec.stop")}</Text>
             </Pressable>
           </View>
         )}
+
+        {stopped && <RecordingSummary points={points} elapsedS={elapsed} />}
 
         {stopped && (
           <View style={styles.form}>
@@ -903,6 +1083,31 @@ const styles = StyleSheet.create({
   },
   restoredText: { flex: 1, color: "#15803d", fontSize: 13, fontWeight: "600" },
   metrics: { flexDirection: "row", justifyContent: "space-between" },
+  pausedBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    alignSelf: "center",
+    backgroundColor: "#fef3c7",
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+  },
+  pausedText: { color: "#b45309", fontWeight: "700", fontSize: 12 },
+  kmToast: {
+    position: "absolute",
+    top: 12,
+    left: 12,
+    right: 64,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "rgba(17,24,39,0.92)",
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  kmToastText: { color: "#fff", fontWeight: "700", fontSize: 13 },
   metric: { alignItems: "center", flex: 1 },
   metricLabel: { fontSize: 12, color: "#6b7280", textAlign: "center" },
   metricValue: { fontSize: 19, fontWeight: "800", color: "#111827", textAlign: "center" },

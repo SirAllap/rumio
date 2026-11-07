@@ -52,6 +52,8 @@ import { MAPS_ENABLED } from "@/lib/maps";
 import { AddToListModal } from "@/components/AddToListModal";
 import { ReportModal } from "@/components/ReportModal";
 import { ElevationProfile } from "@/components/ElevationProfile";
+import { routeMarkers } from "@/lib/activityStats";
+import { t as tr, useLang } from "@/lib/i18n";
 import { NearbyRoutes } from "@/components/NearbyRoutes";
 import { RoutePhotos } from "@/components/RoutePhotos";
 import { StarsDisplay, StarsInput } from "@/components/Stars";
@@ -64,7 +66,6 @@ import {
   CONDITION_LABELS,
   DIFFICULTY_LABELS,
   ROUTE_TAGS,
-  ROUTE_TYPE_LABELS,
   type Comment,
   type ConditionReport,
   type Review,
@@ -262,6 +263,12 @@ export default function RouteDetailScreen() {
     [route]
   );
 
+  useLang();
+  const markers = useMemo(
+    () => routeMarkers(coords, route?.route_type || undefined),
+    [coords, route?.route_type],
+  );
+
   const region = useMemo<Region | undefined>(() => {
     if (coords.length === 0) return undefined;
     // Single-pass min/max. Spreading a long track into Math.min/max(...arr)
@@ -330,7 +337,42 @@ export default function RouteDetailScreen() {
       {region && MAPS_ENABLED && (
         <MapView style={styles.map} initialRegion={region}>
           <Polyline coordinates={coords} strokeColor="#15803d" strokeWidth={4} />
-          {coords.length > 0 && <Marker coordinate={coords[0]} title="Start" />}
+          {coords.length > 0 && (
+            <Marker
+              coordinate={coords[0]}
+              title={markers.separateFinish ? tr("map.start") : tr("map.startFinish")}
+              pinColor="#15803d"
+            />
+          )}
+          {markers.separateFinish && coords.length > 1 && (
+            <Marker
+              coordinate={coords[coords.length - 1]}
+              title={tr("map.finish")}
+              pinColor="#dc2626"
+            />
+          )}
+          {markers.kind === "out_and_back" && (
+            <Marker
+              coordinate={coords[markers.turnIndex]}
+              title={tr("map.turnAt", { km: markers.turnKm.toFixed(1) })}
+              pinColor="#f59e0b"
+            />
+          )}
+          {markers.arrows.map((a, i) => (
+            <Marker
+              key={`arrow-${i}`}
+              coordinate={{ latitude: a.latitude, longitude: a.longitude }}
+              rotation={a.bearing}
+              flat
+              anchor={{ x: 0.5, y: 0.5 }}
+              tracksViewChanges={false}
+              tappable={false}
+            >
+              <View style={styles.arrow}>
+                <Ionicons name="caret-up" size={16} color="#fff" />
+              </View>
+            </Marker>
+          ))}
           {waypoints
             .filter((w) => w.point?.coordinates?.length === 2)
             .map((w) => (
@@ -381,10 +423,26 @@ export default function RouteDetailScreen() {
             <StarsDisplay value={route.rating_avg} count={route.reviews_count} size={13} />
           )}
         </View>
-        {!!route.route_type && (
-          <Text style={styles.routeType}>
-            {ROUTE_TYPE_LABELS[route.route_type] ?? route.route_type}
-          </Text>
+        {markers.kind !== "" && (
+          <View style={styles.kindChip}>
+            <Ionicons
+              name={
+                markers.kind === "loop"
+                  ? "refresh"
+                  : markers.kind === "out_and_back"
+                    ? "swap-horizontal"
+                    : "arrow-forward"
+              }
+              size={14}
+              color="#0e5e2b"
+            />
+            <Text style={styles.kindChipText}>
+              {tr(`map.kind.${markers.kind}`)}
+              {markers.kind === "out_and_back"
+                ? ` · ${tr("map.turnAt", { km: markers.turnKm.toFixed(1) })}`
+                : ""}
+            </Text>
+          </View>
         )}
         {route.tags.length > 0 && (
           <View style={styles.tagRow}>
@@ -809,6 +867,28 @@ const styles = StyleSheet.create({
   },
   likeText: { fontWeight: "700", color: "#111827" },
   sectionTitle: { fontSize: 16, fontWeight: "700", color: "#111827", marginTop: 18 },
+  arrow: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: "#15803d",
+    borderWidth: 2,
+    borderColor: "#fff",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  kindChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    alignSelf: "flex-start",
+    backgroundColor: "#dcfce7",
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    marginTop: 6,
+  },
+  kindChipText: { color: "#0e5e2b", fontWeight: "700", fontSize: 12 },
   routeType: { fontSize: 13, color: "#15803d", fontWeight: "600", marginTop: 2 },
   tagRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 8 },
   conditionBanner: {

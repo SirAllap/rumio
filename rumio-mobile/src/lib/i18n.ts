@@ -1,0 +1,142 @@
+/**
+ * Minimal translation layer: Spanish by default (falling back to English), no
+ * dependencies. Screens call `t("key")`; new strings are added to BOTH
+ * dictionaries below. `useLang()` re-renders the caller when the language
+ * changes (Settings), so a switch applies immediately.
+ */
+import { useSyncExternalStore } from "react";
+
+export type Lang = "es" | "en";
+
+const en = {
+  // Recording
+  "rec.distance": "Distance",
+  "rec.time": "Time",
+  "rec.moving": "Moving",
+  "rec.speed": "Speed",
+  "rec.altitude": "Altitude",
+  "rec.gain": "Elev. gain",
+  "rec.toStart": "To start",
+  "rec.pace": "Pace",
+  "rec.pause": "Pause",
+  "rec.resume": "Resume",
+  "rec.paused": "Paused",
+  "rec.stop": "Stop",
+  "rec.waypoint": "Waypoint",
+  "rec.kmAlert": "Kilometre {km}",
+  // Summary
+  "sum.title": "Route finished",
+  "sum.distance": "Distance",
+  "sum.time": "Total time",
+  "sum.moving": "Moving time",
+  "sum.avgSpeed": "Avg speed",
+  "sum.ascent": "Ascent",
+  "sum.descent": "Descent",
+  "sum.highest": "Highest point",
+  "sum.profile": "Elevation profile",
+  "sum.splits": "Splits per km",
+  "sum.turnAt": "turnaround at km {km}",
+  "sum.kind.loop": "Loop",
+  "sum.kind.out_and_back": "Out and back",
+  "sum.kind.point_to_point": "One way (different start and end)",
+  "sum.noAltitude": "No altitude data was recorded.",
+  // Route map
+  "map.start": "Start",
+  "map.finish": "Finish",
+  "map.startFinish": "Start and finish",
+  "map.turn": "Turnaround",
+  "map.turnAt": "Turnaround · km {km}",
+  "map.kind.loop": "Loop",
+  "map.kind.out_and_back": "Out and back",
+  "map.kind.point_to_point": "One way",
+  "map.outLegend": "Outbound (arrows)",
+  "map.backLegend": "Return",
+} as const;
+
+export type Key = keyof typeof en;
+
+const es: Record<Key, string> = {
+  "rec.distance": "Distancia",
+  "rec.time": "Tiempo",
+  "rec.moving": "En movimiento",
+  "rec.speed": "Velocidad",
+  "rec.altitude": "Altitud",
+  "rec.gain": "Desnivel +",
+  "rec.toStart": "Al inicio",
+  "rec.pace": "Ritmo",
+  "rec.pause": "Pausa",
+  "rec.resume": "Reanudar",
+  "rec.paused": "En pausa",
+  "rec.stop": "Terminar",
+  "rec.waypoint": "Marcar punto",
+  "rec.kmAlert": "Kilómetro {km}",
+  "sum.title": "Ruta terminada",
+  "sum.distance": "Distancia",
+  "sum.time": "Tiempo total",
+  "sum.moving": "En movimiento",
+  "sum.avgSpeed": "Vel. media",
+  "sum.ascent": "Subida",
+  "sum.descent": "Bajada",
+  "sum.highest": "Punto más alto",
+  "sum.profile": "Perfil de altura",
+  "sum.splits": "Parciales por km",
+  "sum.turnAt": "giro en el km {km}",
+  "sum.kind.loop": "Circular",
+  "sum.kind.out_and_back": "Ida y vuelta",
+  "sum.kind.point_to_point": "Lineal (inicio y final distintos)",
+  "sum.noAltitude": "No se grabó la altitud.",
+  "map.start": "Inicio",
+  "map.finish": "Final",
+  "map.startFinish": "Inicio y final",
+  "map.turn": "Giro",
+  "map.turnAt": "Giro · km {km}",
+  "map.kind.loop": "Circular",
+  "map.kind.out_and_back": "Ida y vuelta",
+  "map.kind.point_to_point": "Lineal",
+  "map.outLegend": "Ida (con flechas)",
+  "map.backLegend": "Vuelta",
+};
+
+const dictionaries: Record<Lang, Record<Key, string>> = { es, en };
+
+/** The device's language, restricted to the ones we ship. Spanish if unknown. */
+export function detectLanguage(): Lang {
+  try {
+    const loc = Intl.DateTimeFormat().resolvedOptions().locale ?? "";
+    return loc.toLowerCase().startsWith("en") ? "en" : "es";
+  } catch {
+    return "es";
+  }
+}
+
+let current: Lang = detectLanguage();
+const listeners = new Set<() => void>();
+
+export function getLanguage(): Lang {
+  return current;
+}
+
+export function setLanguage(lang: Lang): void {
+  if (lang === current) return;
+  current = lang;
+  listeners.forEach((l) => l());
+}
+
+function subscribe(cb: () => void): () => void {
+  listeners.add(cb);
+  return () => listeners.delete(cb);
+}
+
+/** Look up `key` in the current language (English as the fallback). */
+export function t(key: Key, vars?: Record<string, string | number>): string {
+  let s = dictionaries[current][key] ?? en[key] ?? key;
+  if (vars) {
+    for (const [k, v] of Object.entries(vars)) s = s.split(`{${k}}`).join(String(v));
+  }
+  return s;
+}
+
+/** Subscribes a component to language changes; returns the active language. */
+export function useLang(): Lang {
+  return useSyncExternalStore(subscribe, getLanguage, getLanguage);
+}

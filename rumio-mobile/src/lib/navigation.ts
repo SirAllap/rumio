@@ -1,0 +1,138 @@
+import { haversine, type LatLng, type NearestResult, nearestOnPath } from "./gpx";
+
+/** Which way the route is being followed: as drawn (fwd) or from the far end (rev). */
+export type Dir = "fwd" | "rev";
+
+/** Within this distance (m) of the track the session counts as started. */
+export const START_RADIUS_M = 100;
+/** Farther than this from the track (m) while following it means "off route". */
+export const OFF_ROUTE_M = 50;
+/** An end of the track this close (m) tells us which end the user began at. */
+export const END_SNAP_M = 150;
+/** Movement (m) along the track needed before the direction is re-evaluated. */
+export const DIRECTION_MIN_MOVE_M = 60;
+
+export function orient<T>(path: T[], dir: Dir): T[] {
+  return dir === "rev" ? path.slice().reverse() : path;
+}
+
+/** Best guess of the direction from the first fix on the track, or null if unclear. */
+export function directionFromPosition(alongM: number, totalM: number): Dir | null {
+  if (alongM <= END_SNAP_M) return "fwd";
+  if (totalM - alongM <= END_SNAP_M) return "rev";
+  return null;
+}
+
+/** Direction implied by moving along the track (absolute positions), or null if too little movement. */
+export function directionFromMotion(prevAlongM: number, alongM: number): Dir | null {
+  const d = alongM - prevAlongM;
+  if (Math.abs(d) < DIRECTION_MIN_MOVE_M) return null;
+  return d > 0 ? "fwd" : "rev";
+}
+
+/** True when the track returns (almost) to where it started: loop or out-and-back. */
+export function isRoundTrip(path: LatLng[], totalM: number): boolean {
+  if (path.length < 2 || totalM < 500) return false;
+  return haversine(path[0], path[path.length - 1]) <= 200;
+}
+
+/** The point of a round-trip farthest from the start, with its distance along the track. */
+export function turnaround(
+  path: LatLng[],
+  cum: number[],
+): { alongM: number; point: LatLng } | null {
+  if (path.length < 3) return null;
+  let best = 0;
+  let bestD = -1;
+  for (let i = 0; i < path.length; i++) {
+    const d = haversine(path[0], path[i]);
+    if (d > bestD) {
+      bestD = d;
+      best = i;
+    }
+  }
+  return { alongM: cum[best], point: path[best] };
+}
+
+/** Seconds left at `speedMs`, or null when there is no usable speed. */
+export function etaSeconds(remainingM: number, speedMs: number | null): number | null {
+  if (speedMs == null || speedMs < 0.3) return null;
+  return remainingM / speedMs;
+}
+
+/** Walking speed (m/s) assumed until enough real movement has been measured. */
+export const DEFAULT_SPEED_MS = 1.2;
+
+/**
+ * Blend of the default pace and the measured moving speed: trusts the
+ * measurement more as the distance covered grows (full trust after 1 km).
+ */
+export function blendedSpeed(movedM: number, movingSeconds: number): number {
+  if (movingSeconds < 30 || movedM < 30) return DEFAULT_SPEED_MS;
+  const measured = movedM / movingSeconds;
+  const w = Math.min(1, movedM / 1000);
+  return DEFAULT_SPEED_MS * (1 - w) + measured * w;
+}
+
+/** Sunset (UTC instant) for a place and day (NOAA approximation); null in polar day/night. */
+export function sunsetUtc(lat: number, lng: number, date: Date): Date | null {
+  const start = Date.UTC(date.getUTCFullYear(), 0, 0);
+  const dayOfYear = Math.floor((date.getTime() - start) / 86400000);
+  const g = ((2 * Math.PI) / 365) * (dayOfYear - 1);
+  const eq =
+    229.18 *
+    (0.000075 +
+      0.001868 * Math.cos(g) -
+      0.032077 * Math.sin(g) -
+      0.014615 * Math.cos(2 * g) -
+      0.040849 * Math.sin(2 * g));
+  const decl =
+    0.006918 -
+    0.399912 * Math.cos(g) +
+    0.070257 * Math.sin(g) -
+    0.006758 * Math.cos(2 * g) +
+    0.000907 * Math.sin(2 * g) -
+    0.002697 * Math.cos(3 * g) +
+    0.00148 * Math.sin(3 * g);
+  const rad = Math.PI / 180;
+  const cosHa =
+    Math.cos(90.833 * rad) / (Math.cos(lat * rad) * Math.cos(decl)) -
+    Math.tan(lat * rad) * Math.tan(decl);
+  if (cosHa > 1 || cosHa < -1) return null;
+  const ha = Math.acos(cosHa) / rad;
+  const minutes = 720 - 4 * (lng - ha) - eq;
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()) + minutes * 60000);
+}
+
+/** Compass heading (deg) at which the phone points; ignores unusable values. */
+export function usableHeading(h: number | null | undefined): number | null {
+  return h != null && Number.isFinite(h) && h >= 0 ? h : null;
+}
+
+/**
+ * Closest point of the track within a window of distance along it. Out-and-back
+ * tracks overlap themselves, so a plain global search can jump to the wrong leg;
+ * searching near the last known position keeps progress monotonic. Falls back to
+ * the global search when the window match is poor (user re-joined elsewhere).
+ */
+export function nearestInWindow(
+  p: LatLng,
+  path: LatLng[],
+  cum: number[],
+  centerM: number,
+  backM = 150,
+  aheadM = 500,
+): NearestResult {
+  const lo = centerM - backM;
+  const hi = centerM + aheadM;
+  let i0 = 0;
+  while (i0 < path.length - 1 && cum[i0 + 1] < lo) i0++;
+  let i1 = i0;
+  while (i1 < path.length - 1 && cum[i1] < hi) i1++;
+  const slice = path.slice(i0, i1 + 1);
+  if (slice.length >= 2) {
+    const r = nearestOnPath(p, slice);
+    if (r.distanceM <= OFF_ROUTE_M * 1.5) return { ...r, index: r.index + i0 };
+  }
+  return nearestOnPath(p, path);
+}

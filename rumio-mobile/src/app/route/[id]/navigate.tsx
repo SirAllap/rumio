@@ -2,89 +2,189 @@ import { Ionicons } from "@expo/vector-icons";
 import { useKeepAwake } from "expo-keep-awake";
 import * as Location from "expo-location";
 import { Redirect, Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Linking, Pressable, StyleSheet, Text, View } from "react-native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Alert, Linking, Pressable, Share, StyleSheet, Text, View } from "react-native";
 import MapView, { Marker, Polyline, type Region } from "react-native-maps";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Button, LoadingState } from "@/components/ui";
-import { mapThemeProps } from "@/lib/mapStyle";
-import { getRoute, getWaypoints } from "@/lib/api";
-import { getOfflineRoute } from "@/lib/offline";
-import { formatDistance } from "@/lib/format";
+import { MapUnavailable } from "@/components/MapUnavailable";
+import {
+  completeRoute,
+  getRoute,
+  getRoutePhotos,
+  getWaypoints,
+} from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import { formatClock, formatDistance, formatSpeed } from "@/lib/format";
 import {
   cumulativeDistances,
   distanceAlong,
-  distanceRemaining,
+  haversine,
   type LatLng,
   nearestOnPath,
   nextAhead,
 } from "@/lib/gpx";
+import {
+  bearingToTarget,
+  crossedRemainingKm,
+  guidanceTarget,
+  hintFor,
+  relativeBearing,
+} from "@/lib/guidance";
 import { notifySuccess, tapLight, warn } from "@/lib/haptics";
-import { MAPS_ENABLED } from "@/lib/maps";
-import { usePremium } from "@/lib/premium";
-import { bearingToTarget, crossedRemainingKm, guidanceTarget, hintFor, relativeBearing } from "@/lib/guidance";
 import { t, useLang } from "@/lib/i18n";
+import { MAPS_ENABLED } from "@/lib/maps";
+import { mapThemeProps } from "@/lib/mapStyle";
+import {
+  blendedSpeed,
+  type Dir,
+  directionFromMotion,
+  directionFromPosition,
+  etaSeconds,
+  isRoundTrip,
+  nearestInWindow,
+  OFF_ROUTE_M,
+  orient,
+  START_RADIUS_M,
+  sunsetUtc,
+  turnaround,
+  usableHeading,
+} from "@/lib/navigation";
+import { getOfflineRoute } from "@/lib/offline";
+import {
+  addPending,
+  flushPending,
+  listPending,
+} from "@/lib/pendingPhotos";
+import { explainPermission, PhotoPermissionError, takePhoto } from "@/lib/photos";
 import { getPrefs } from "@/lib/prefs";
-import { speak, stopSpeaking } from "@/lib/voice";
+import { usePremium } from "@/lib/premium";
 import { colors, radius, shadows, spacing } from "@/lib/theme";
-import { MapUnavailable } from "@/components/MapUnavailable";
+import { speak, stopSpeaking } from "@/lib/voice";
 
 // GPS fixes worse than this accuracy (m) are ignored, as in the recorder.
 const GPS_ACCURACY_LIMIT_M = 50;
-// How far off the polyline (m) counts as "off route".
-const OFF_ROUTE_THRESHOLD_M = 40;
 // Distance to the end (m) that counts as "arrived".
 const ARRIVAL_M = 25;
+// Seconds without moving before asking "is everything OK?".
+const STATIONARY_S = 10 * 60;
+// How far ahead (m) a photo/turnaround is announced.
+const PHOTO_HINT_M = 300;
+const TURN_HINT_M = 500;
 
 type WaypointAlong = { name: string; alongM: number };
+type PhotoAlong = { id: number; user: string; alongM: number };
+
+function clockTime(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${p(d.getHours())}:${p(d.getMinutes())}`;
+}
 
 export default function NavigateScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const routeId = Number(id);
   const router = useRouter();
   // Keep the screen on while following a trail; the foreground location watcher
   // (and HUD) stop updating once the device locks. Auto-deactivates on unmount.
   useKeepAwake();
   const insets = useSafeAreaInsets();
   const premium = usePremium();
+  const { user } = useAuth();
+  useLang();
 
+  const [routeName, setRouteName] = useState("");
   const [coords, setCoords] = useState<LatLng[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [denied, setDenied] = useState(false);
   const [waypointPins, setWaypointPins] = useState<
     { name: string; latitude: number; longitude: number }[]
   >([]);
-  const [waypointsAlong, setWaypointsAlong] = useState<WaypointAlong[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [denied, setDenied] = useState(false);
 
+  const [here, setHere] = useState<LatLng | null>(null);
+  const [started, setStarted] = useState(false);
+  const [dir, setDir] = useState<Dir>("fwd");
+  const [distToRouteM, setDistToRouteM] = useState<number | null>(null);
   const [offRouteM, setOffRouteM] = useState<number | null>(null);
-  const [remainingM, setRemainingM] = useState<number | null>(null);
+  const [alongM, setAlongM] = useState(0);
   const [nextWp, setNextWp] = useState<WaypointAlong | null>(null);
+  const [nextPhoto, setNextPhoto] = useState<{ user: string; distM: number } | null>(null);
   const [arrived, setArrived] = useState(false);
-  useLang();
+  const [relBearing, setRelBearing] = useState<number | null>(null);
+  const [speedMs, setSpeedMs] = useState<number | null>(null);
+  const [etaS, setEtaS] = useState<number | null>(null);
+  const [follow, setFollow] = useState(true);
+  const [stationary, setStationary] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [pendingCount, setPendingCount] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [doneMsg, setDoneMsg] = useState<string | null>(null);
+  const [elapsedS, setElapsedS] = useState(0);
+
   // Spoken alerts are opt-in (off by default; vibration is always on).
   const [voice, setVoice] = useState(() => getPrefs().voice);
   const voiceRef = useRef(getPrefs().voice);
   voiceRef.current = voice;
-  // Where to head next: degrees clockwise from the way the phone is facing.
-  const [relBearing, setRelBearing] = useState<number | null>(null);
-  const prevRemaining = useRef<number | null>(null);
+  const say = useCallback((msg: string) => {
+    if (voiceRef.current) speak(msg);
+  }, []);
 
+  const mapRef = useRef<MapView | null>(null);
   const sub = useRef<Location.LocationSubscription | null>(null);
-  const wasOffRoute = useRef(false);
-  const hasArrived = useRef(false);
-  // Recomputed when coords change; read inside the location callback.
-  const pathRef = useRef<LatLng[]>([]);
-  const cumRef = useRef<number[]>([]);
-  const wpRef = useRef<WaypointAlong[]>([]);
+  const followRef = useRef(true);
+  followRef.current = follow;
 
-  // Load the route geometry + waypoints, then start watching location.
+  // Both orientations of the track, so "reverse" is a cheap swap.
+  const fwdRef = useRef<{ path: LatLng[]; cum: number[] }>({ path: [], cum: [] });
+  const revRef = useRef<{ path: LatLng[]; cum: number[] }>({ path: [], cum: [] });
+  const wpFwdRef = useRef<WaypointAlong[]>([]);
+  const photosFwdRef = useRef<PhotoAlong[]>([]);
+  const dirRef = useRef<Dir>("fwd");
+  const manualDir = useRef(false);
+  const startedRef = useRef(false);
+  const alongRef = useRef(0);
+  const anchorRef = useRef(0);
+  const turnRef = useRef<{ alongM: number; point: LatLng } | null>(null);
+  const turnAnnounced = useRef(false);
+  const sunsetAnnounced = useRef(false);
+  const wasOff = useRef(false);
+  const hasArrived = useRef(false);
+  const prevRemaining = useRef<number | null>(null);
+  const lastFix = useRef<{ p: LatLng; t: number } | null>(null);
+  const movedM = useRef(0);
+  const movingS = useRef(0);
+  const lastMoveAt = useRef(Date.now());
+  const startedAt = useRef<number | null>(null);
+  const photoAnnounced = useRef(new Set<number>());
+  const fittedOnce = useRef(false);
+
+  const active = () => (dirRef.current === "rev" ? revRef.current : fwdRef.current);
+  const total = () => {
+    const c = fwdRef.current.cum;
+    return c[c.length - 1] ?? 0;
+  };
+
+  const flash = useCallback((msg: string, ms = 4000) => {
+    setNotice(msg);
+    setTimeout(() => setNotice((n) => (n === msg ? null : n)), ms);
+  }, []);
+
+  // Orientation-dependent data: turnaround and waypoint/photo positions.
+  const applyDirection = useCallback((d: Dir) => {
+    dirRef.current = d;
+    setDir(d);
+    const a = d === "rev" ? revRef.current : fwdRef.current;
+    turnRef.current = isRoundTrip(a.path, total()) ? turnaround(a.path, a.cum) : null;
+    turnAnnounced.current = false;
+  }, []);
+
+  // Load the route geometry, waypoints and community photos.
   useEffect(() => {
-    let active = true;
+    let alive = true;
     (async () => {
       try {
-        // Try the network, then fall back to the offline download so a
-        // premium user can actually FOLLOW a downloaded route with no signal —
-        // the whole point of offline maps.
+        // Network first, then the offline download so a route can be FOLLOWED
+        // with no signal — the whole point of offline maps.
         let route;
         let wps;
         try {
@@ -93,23 +193,27 @@ export default function NavigateScreen() {
         } catch {
           const cached = await getOfflineRoute(id);
           if (!cached) {
-            if (active) setCoords([]);
+            if (alive) setCoords([]);
             return;
           }
           route = cached.route;
           wps = cached.waypoints;
         }
-        if (!active) return;
+        if (!alive) return;
+        setRouteName(route.title ?? "");
         const path: LatLng[] = route.path.coordinates.map(([lng, lat]) => ({
           latitude: lat,
           longitude: lng,
         }));
         const cum = cumulativeDistances(path);
-        pathRef.current = path;
-        cumRef.current = cum;
+        fwdRef.current = { path, cum };
+        const rp = orient(path, "rev");
+        revRef.current = { path: rp, cum: cumulativeDistances(rp) };
+        applyDirection("fwd");
         setCoords(path);
 
-        if (!active) return;
+        const alongOf = (p: LatLng) =>
+          distanceAlong(path, nearestOnPath(p, path), cum);
         const pins = wps
           .filter((w) => w.point?.coordinates?.length === 2)
           .map((w) => ({
@@ -117,131 +221,281 @@ export default function NavigateScreen() {
             latitude: w.point.coordinates[1],
             longitude: w.point.coordinates[0],
           }));
-        const along: WaypointAlong[] = pins
-          .map((p) => ({
-            name: p.name,
-            alongM: distanceAlong(
-              path,
-              nearestOnPath({ latitude: p.latitude, longitude: p.longitude }, path),
-              cum,
-            ),
-          }))
+        wpFwdRef.current = pins
+          .map((p) => ({ name: p.name, alongM: alongOf(p) }))
           .sort((a, b) => a.alongM - b.alongM);
-        wpRef.current = along;
         setWaypointPins(pins);
-        setWaypointsAlong(along);
+
+        // Photos other hikers pinned on the route (best effort, may be offline).
+        getRoutePhotos(id)
+          .then((ph) => {
+            photosFwdRef.current = ph
+              .filter((p) => p.point?.coordinates?.length === 2)
+              .map((p) => ({
+                id: p.id,
+                user: p.user,
+                alongM: alongOf({
+                  latitude: p.point!.coordinates[1],
+                  longitude: p.point!.coordinates[0],
+                }),
+              }));
+          })
+          .catch(() => undefined);
+        listPending(routeId).then((l) => alive && setPendingCount(l.length));
       } catch {
-        if (active) setCoords([]);
+        if (alive) setCoords([]);
       } finally {
-        if (active) setLoading(false);
+        if (alive) setLoading(false);
       }
     })();
     return () => {
-      active = false;
+      alive = false;
     };
-  }, [id]);
+  }, [id, routeId, applyDirection]);
+
+  const startTracking = useCallback(
+    (here: LatLng, absAlong: number, nearestDist: number) => {
+      startedRef.current = true;
+      startedAt.current = Date.now();
+      const d = directionFromPosition(absAlong, total());
+      if (d && !manualDir.current) applyDirection(d);
+      const a = dirRef.current === "rev" ? total() - absAlong : absAlong;
+      alongRef.current = a;
+      anchorRef.current = a;
+      prevRemaining.current = null;
+      setStarted(true);
+      setOffRouteM(nearestDist);
+      notifySuccess();
+      say(t("nav.say.start"));
+      flash(t("nav.started"));
+      void here;
+    },
+    [applyDirection, flash, say],
+  );
+
+  const onFix = useCallback(
+    (loc: Location.LocationObject) => {
+      if (loc.coords.accuracy != null && loc.coords.accuracy > GPS_ACCURACY_LIMIT_M) return;
+      const p: LatLng = { latitude: loc.coords.latitude, longitude: loc.coords.longitude };
+      setHere(p);
+      const now = Date.now();
+      const spd = loc.coords.speed != null && loc.coords.speed >= 0 ? loc.coords.speed : null;
+      const h = usableHeading(loc.coords.heading);
+      const moving = (spd ?? 0) > 0.5;
+
+      // Movement bookkeeping for ETA and stillness detection.
+      const prev = lastFix.current;
+      if (prev) {
+        const d = haversine(prev.p, p);
+        const dt = (now - prev.t) / 1000;
+        if (moving && d > 1 && dt > 0 && dt < 30) {
+          movedM.current += d;
+          movingS.current += dt;
+        }
+      }
+      lastFix.current = { p, t: now };
+      if (moving) {
+        lastMoveAt.current = now;
+        setStationary(false);
+      }
+      setSpeedMs(spd);
+
+      const fwd = fwdRef.current;
+      if (fwd.path.length < 2) return;
+
+      // ---- Before starting: how far is the route? ----
+      if (!startedRef.current) {
+        const g = nearestOnPath(p, fwd.path);
+        setDistToRouteM(g.distanceM);
+        if (g.distanceM <= START_RADIUS_M) {
+          startTracking(p, distanceAlong(fwd.path, g, fwd.cum), g.distanceM);
+        } else {
+          if (!fittedOnce.current) {
+            fittedOnce.current = true;
+            mapRef.current?.fitToCoordinates([p, fwd.path[0]], {
+              edgePadding: { top: 140, bottom: 340, left: 60, right: 60 },
+              animated: true,
+            });
+          }
+          return;
+        }
+      }
+
+      // ---- Following the route ----
+      const a = active();
+      const near = nearestInWindow(p, a.path, a.cum, alongRef.current);
+      let along = distanceAlong(a.path, near, a.cum);
+
+      // The way the user actually walks decides the direction (unless they
+      // reversed it by hand): walking "backwards" flips A→B into B→A.
+      if (!manualDir.current) {
+        const moved = directionFromMotion(anchorRef.current, along);
+        if (moved === "rev") {
+          const next: Dir = dirRef.current === "fwd" ? "rev" : "fwd";
+          applyDirection(next);
+          along = total() - along;
+          anchorRef.current = along;
+          alongRef.current = along;
+          flash(t("nav.dir.auto") + " · " + t(next === "rev" ? "nav.dir.rev" : "nav.dir.fwd"));
+          return;
+        }
+        if (moved === "fwd") anchorRef.current = along;
+      }
+      alongRef.current = along;
+      const cur = active();
+      const remaining = Math.max(0, total() - along);
+      setAlongM(along);
+      setOffRouteM(near.distanceM);
+
+      const wps =
+        dirRef.current === "rev"
+          ? wpFwdRef.current.map((w) => ({ ...w, alongM: total() - w.alongM }))
+          : wpFwdRef.current;
+      setNextWp(nextAhead(wps, along));
+
+      // Edge-triggered off-route alert, only once the route has been joined.
+      const off = near.distanceM > OFF_ROUTE_M;
+      if (off && !wasOff.current) {
+        warn();
+        say(t("nav.say.off"));
+      }
+      if (!off && wasOff.current) {
+        notifySuccess();
+        say(t("nav.say.back"));
+      }
+      wasOff.current = off;
+
+      // Direction hint: where to go relative to where the phone is facing.
+      const toTarget = bearingToTarget(p, guidanceTarget(cur.path, near, off));
+      setRelBearing(relativeBearing(toTarget, moving && h != null ? h : 0));
+
+      // ETA from the real moving speed, blended with a walking default.
+      const eta = etaSeconds(remaining, blendedSpeed(movedM.current, movingS.current));
+      setEtaS(eta);
+      if (eta != null && !sunsetAnnounced.current) {
+        const sunset = sunsetUtc(p.latitude, p.longitude, new Date());
+        const arrival = new Date(now + eta * 1000);
+        if (sunset && arrival.getTime() > sunset.getTime() - 10 * 60000 && now < sunset.getTime()) {
+          sunsetAnnounced.current = true;
+          warn();
+          say(t("nav.say.sunset"));
+          flash(t("nav.sunset", { h: clockTime(sunset), eta: clockTime(arrival) }), 9000);
+        }
+      }
+
+      // Turnaround of an out-and-back / loop.
+      const turn = turnRef.current;
+      if (turn && !turnAnnounced.current && along >= turn.alongM - 20) {
+        turnAnnounced.current = true;
+        warn();
+        say(t("nav.say.turn"));
+      }
+
+      // Photos pinned ahead on the route.
+      const photos =
+        dirRef.current === "rev"
+          ? photosFwdRef.current.map((ph) => ({ ...ph, alongM: total() - ph.alongM }))
+          : photosFwdRef.current;
+      const ahead = photos
+        .filter((ph) => ph.alongM >= along && ph.alongM - along <= PHOTO_HINT_M)
+        .sort((x, y) => x.alongM - y.alongM)[0];
+      if (ahead) {
+        setNextPhoto({ user: ahead.user, distM: ahead.alongM - along });
+        if (!photoAnnounced.current.has(ahead.id)) {
+          photoAnnounced.current.add(ahead.id);
+          tapLight();
+        }
+      } else {
+        setNextPhoto(null);
+      }
+
+      // "N km left" once per whole kilometre.
+      const crossed = crossedRemainingKm(prevRemaining.current, remaining);
+      prevRemaining.current = remaining;
+      if (crossed != null && !hasArrived.current) {
+        tapLight();
+        say(crossed === 1 ? t("nav.say.km1") : t("nav.say.kmN", { km: crossed }));
+      }
+
+      // Edge-triggered arrival.
+      if (remaining <= ARRIVAL_M && !hasArrived.current) {
+        hasArrived.current = true;
+        setArrived(true);
+        notifySuccess();
+        say(t("nav.say.arrived"));
+      }
+
+      // Keep the map on the user (north-up when standing, heading-up when moving).
+      if (followRef.current) {
+        mapRef.current?.animateCamera(
+          {
+            center: p,
+            zoom: 17,
+            heading: moving && h != null ? h : 0,
+          },
+          { duration: 600 },
+        );
+      }
+    },
+    [applyDirection, flash, say, startTracking],
+  );
 
   // Start the GPS subscription once the path is known.
   useEffect(() => {
     if (coords.length === 0) return;
     let cancelled = false;
     (async () => {
-      const { status, canAskAgain } =
-        await Location.requestForegroundPermissionsAsync();
+      const { status, canAskAgain } = await Location.requestForegroundPermissionsAsync();
       if (status !== "granted") {
         if (!canAskAgain) {
-          Alert.alert(
-            "Location is off",
-            "Enable location access for Rumio in Settings to follow a trail.",
-            [
-              { text: "Not now", style: "cancel" },
-              { text: "Open settings", onPress: () => Linking.openSettings() },
-            ],
-          );
+          Alert.alert(t("nav.locationOff"), undefined, [
+            { text: t("nav.done.skip"), style: "cancel" },
+            { text: "Ajustes", onPress: () => Linking.openSettings() },
+          ]);
         }
         if (!cancelled) setDenied(true);
         return;
       }
-      let s: Location.LocationSubscription;
       try {
-        s = await Location.watchPositionAsync(
-        {
-          accuracy: Location.Accuracy.BestForNavigation,
-          distanceInterval: 5,
-          timeInterval: 2000,
-        },
-        (loc) => {
-          if (
-            loc.coords.accuracy != null &&
-            loc.coords.accuracy > GPS_ACCURACY_LIMIT_M
-          ) {
-            return;
-          }
-          const here = {
-            latitude: loc.coords.latitude,
-            longitude: loc.coords.longitude,
-          };
-          const path = pathRef.current;
-          const cum = cumRef.current;
-          const nearest = nearestOnPath(here, path);
-          const along = distanceAlong(path, nearest, cum);
-          const remaining = distanceRemaining(path, nearest, cum);
-          setOffRouteM(nearest.distanceM);
-          setRemainingM(remaining);
-          setNextWp(nextAhead(wpRef.current, along));
-
-          // Edge-triggered off-route alert (fires once on departure).
-          const off = nearest.distanceM > OFF_ROUTE_THRESHOLD_M;
-          if (off && !wasOffRoute.current) {
-            warn();
-            if (voiceRef.current) speak(t("nav.say.off"));
-          }
-          if (!off && wasOffRoute.current) {
-            notifySuccess();
-            if (voiceRef.current) speak(t("nav.say.back"));
-          }
-          wasOffRoute.current = off;
-
-          // Direction hint: where to go relative to where the phone is facing.
-          // The compass heading is only meaningful while moving.
-          const target = guidanceTarget(path, nearest, off);
-          const toTarget = bearingToTarget(here, target);
-          const h = loc.coords.heading;
-          const moving = (loc.coords.speed ?? 0) > 0.5 && h != null && h >= 0;
-          setRelBearing(relativeBearing(toTarget, moving ? (h as number) : 0));
-
-          // "N km left" once per whole kilometre.
-          const crossed = crossedRemainingKm(prevRemaining.current, remaining);
-          prevRemaining.current = remaining;
-          if (crossed != null && !hasArrived.current) {
-            tapLight();
-            if (voiceRef.current) {
-              speak(crossed === 1 ? t("nav.say.km1") : t("nav.say.kmN", { km: crossed }));
-            }
-          }
-
-          // Edge-triggered arrival.
-          if (remaining <= ARRIVAL_M && !hasArrived.current) {
-            hasArrived.current = true;
-            setArrived(true);
-            notifySuccess();
-            if (voiceRef.current) speak(t("nav.say.arrived"));
-          }
-        },
+        const s = await Location.watchPositionAsync(
+          {
+            accuracy: Location.Accuracy.BestForNavigation,
+            distanceInterval: 5,
+            timeInterval: 2000,
+          },
+          onFix,
         );
+        if (cancelled) s.remove();
+        else sub.current = s;
       } catch {
         if (!cancelled) setDenied(true);
-        return;
       }
-      if (cancelled) s.remove();
-      else sub.current = s;
     })();
     return () => {
       cancelled = true;
       sub.current?.remove();
       sub.current = null;
     };
-  }, [coords.length]);
+  }, [coords.length, onFix]);
+
+  // 1 Hz clock (elapsed time) + stillness check.
+  useEffect(() => {
+    const i = setInterval(() => {
+      if (startedRef.current && startedAt.current) {
+        setElapsedS(Math.floor((Date.now() - startedAt.current) / 1000));
+        if (
+          !hasArrived.current &&
+          (Date.now() - lastMoveAt.current) / 1000 > STATIONARY_S
+        ) {
+          setStationary((was) => {
+            if (!was) warn();
+            return true;
+          });
+        }
+      }
+    }, 1000);
+    return () => clearInterval(i);
+  }, []);
 
   useEffect(() => () => stopSpeaking(), []);
 
@@ -267,15 +521,102 @@ export default function NavigateScreen() {
     };
   }, [coords]);
 
-  // Turn-by-turn navigation is a premium feature. Guard the screen itself so a
-  // deep link can't bypass the gated entry button (server stays the backstop).
+  const reverse = () => {
+    manualDir.current = true;
+    const next: Dir = dirRef.current === "fwd" ? "rev" : "fwd";
+    const along = total() - alongRef.current;
+    applyDirection(next);
+    alongRef.current = along;
+    anchorRef.current = along;
+    setAlongM(along);
+    prevRemaining.current = null;
+    tapLight();
+  };
+
+  const recenter = () => {
+    setFollow(true);
+    if (here) {
+      mapRef.current?.animateCamera({ center: here, zoom: 17, heading: 0 }, { duration: 500 });
+    }
+  };
+
+  const showRoute = () => {
+    setFollow(false);
+    const pts = here ? [...coords, here] : coords;
+    mapRef.current?.fitToCoordinates(pts, {
+      edgePadding: { top: 120, bottom: 340, left: 50, right: 50 },
+      animated: true,
+    });
+  };
+
+  const howToGetThere = () => {
+    const s = coords[0];
+    if (!s) return;
+    void Linking.openURL(
+      `https://www.google.com/maps/dir/?api=1&destination=${s.latitude},${s.longitude}&travelmode=driving`,
+    ).catch(() => undefined);
+  };
+
+  const sharePosition = () => {
+    if (!here) return;
+    const url = `https://maps.google.com/?q=${here.latitude.toFixed(5)},${here.longitude.toFixed(5)}`;
+    void Share.share({ message: t("nav.share.text", { name: routeName || "Rumio", url }) });
+  };
+
+  const onPhoto = async () => {
+    if (!here || busy) return;
+    setBusy(true);
+    try {
+      const shot = await takePhoto();
+      if (!shot) return;
+      // Stored by distance along the route as drawn, whichever way it is followed.
+      const absAlong = dirRef.current === "rev" ? total() - alongRef.current : alongRef.current;
+      await addPending(routeId, shot, {
+        lat: here.latitude,
+        lng: here.longitude,
+        alongM: absAlong,
+      });
+      const n = (await listPending(routeId)).length;
+      setPendingCount(n);
+      tapLight();
+      flash(t("nav.photo.saved", { km: (alongRef.current / 1000).toFixed(1) }));
+    } catch (e) {
+      if (e instanceof PhotoPermissionError) explainPermission(e);
+      else flash(t("nav.photo.fail"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const markDone = async () => {
+    if (!user) {
+      setDoneMsg(t("nav.done.login"));
+      return;
+    }
+    setBusy(true);
+    try {
+      await completeRoute(routeId).catch(() => undefined); // already done is fine
+      const sent = await flushPending(routeId);
+      setPendingCount((await listPending(routeId)).length);
+      setDoneMsg(
+        sent > 0
+          ? `${t("nav.done.marked")} · ${t("nav.photo.uploaded", { n: sent })}`
+          : t("nav.done.marked"),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Navigation is free for everyone while all features are free; the guard stays
+  // so a future paywall also covers deep links (server remains the backstop).
   if (!premium) return <Redirect href="/premium" />;
   if (loading) return <LoadingState />;
   if (coords.length === 0) {
     return (
       <View style={styles.center}>
-        <Text style={styles.muted}>This route has no track to follow.</Text>
-        <Button title="Go back" variant="secondary" onPress={() => router.back()} />
+        <Text style={styles.muted}>{t("nav.noTrack")}</Text>
+        <Button title={t("nav.exit.short")} variant="secondary" onPress={() => router.back()} />
       </View>
     );
   }
@@ -283,31 +624,60 @@ export default function NavigateScreen() {
     return (
       <View style={styles.center}>
         <Stack.Screen options={{ title: "Navigate" }} />
-        <MapUnavailable message="Live trail navigation needs maps, which aren't available in this build." />
-        <Button title="Go back" variant="secondary" onPress={() => router.back()} />
+        <MapUnavailable message={t("nav.noMaps")} />
+        <Button title={t("nav.exit.short")} variant="secondary" onPress={() => router.back()} />
       </View>
     );
   }
 
-  const isOff = offRouteM != null && offRouteM > OFF_ROUTE_THRESHOLD_M;
-  // Distance to the next waypoint = its along-track position minus how far we've come.
-  const total = cumRef.current[cumRef.current.length - 1] ?? 0;
-  const currentAlong = remainingM == null ? 0 : total - remainingM;
-  const distToNextKm = nextWp ? Math.max(0, nextWp.alongM - currentAlong) / 1000 : 0;
+  const totalM = total();
+  const remainingM = Math.max(0, totalM - alongM);
+  const progress = totalM > 0 ? Math.min(1, alongM / totalM) : 0;
+  const isOff = started && offRouteM != null && offRouteM > OFF_ROUTE_M;
+  const turn = turnRef.current;
+  const phase: "out" | "back" | null = turn
+    ? alongM < turn.alongM - 5
+      ? "out"
+      : "back"
+    : null;
+  const turnDistM = turn && phase === "out" ? turn.alongM - alongM : null;
+  const distToNextM = nextWp ? Math.max(0, nextWp.alongM - alongM) : 0;
+  const arrival = etaS != null ? new Date(Date.now() + etaS * 1000) : null;
+  const dirLabel = t(dir === "rev" ? "nav.dir.rev" : "nav.dir.fwd");
+  const startDist = here ? haversine(here, coords[0]) : null;
+
+  let bannerText: string | null = null;
+  let bannerKind: "danger" | "info" | "warn" | "neutral" = "info";
+  if (denied) {
+    bannerText = t("nav.locationOff");
+    bannerKind = "neutral";
+  } else if (isOff) {
+    bannerText = t("nav.offRoute.d", { d: formatDistance((offRouteM ?? 0) / 1000) });
+    bannerKind = "danger";
+  } else if (stationary && started && !arrived) {
+    bannerText = t("nav.stationary");
+    bannerKind = "warn";
+  } else if (notice) {
+    bannerText = notice;
+    bannerKind = "info";
+  }
 
   return (
     <View style={styles.container}>
       <Stack.Screen options={{ headerShown: false }} />
       <MapView
+        ref={mapRef}
         {...mapThemeProps()}
         style={StyleSheet.absoluteFill}
         initialRegion={region}
         showsUserLocation
-        followsUserLocation
+        showsMyLocationButton={false}
+        toolbarEnabled={false}
+        onPanDrag={() => setFollow(false)}
       >
         <Polyline coordinates={coords} strokeColor={colors.mapTrack} strokeWidth={4} />
-        <Marker coordinate={coords[0]} title="Start" pinColor={colors.primary} />
-        <Marker coordinate={coords[coords.length - 1]} title="Finish" />
+        <Marker coordinate={coords[0]} title={t("map.start")} pinColor={colors.primary} />
+        <Marker coordinate={coords[coords.length - 1]} title={t("map.finish")} />
         {waypointPins.map((w, i) => (
           <Marker
             key={`${w.latitude},${w.longitude},${i}`}
@@ -318,49 +688,128 @@ export default function NavigateScreen() {
         ))}
       </MapView>
 
-      {(isOff || denied) && (
+      {bannerText && (
         <View
           style={[
             styles.banner,
             { top: insets.top + 8 },
-            denied && styles.bannerNeutral,
+            bannerKind === "danger" && { backgroundColor: colors.danger },
+            bannerKind === "warn" && { backgroundColor: "#b45309" },
+            bannerKind === "neutral" && { backgroundColor: colors.textMuted },
+            bannerKind === "info" && { backgroundColor: colors.primary },
           ]}
+          accessibilityLiveRegion="polite"
         >
           <Ionicons
-            name={denied ? "location-outline" : "warning"}
+            name={
+              bannerKind === "danger" || bannerKind === "warn"
+                ? "warning"
+                : bannerKind === "neutral"
+                  ? "location-outline"
+                  : "information-circle"
+            }
             size={16}
             color={colors.white}
           />
-          <Text style={styles.bannerText}>
-            {denied
-              ? t("nav.locationOff")
-              : t("nav.offRoute", { d: formatDistance((offRouteM ?? 0) / 1000) })}
-          </Text>
+          <Text style={styles.bannerText}>{bannerText}</Text>
         </View>
       )}
 
-      <Pressable
-        style={[styles.voiceBtn, { top: insets.top + 8 }]}
-        onPress={() => {
-          setVoice((v) => {
-            if (v) stopSpeaking();
-            return !v;
-          });
-        }}
-        accessibilityRole="button"
-        accessibilityLabel={voice ? t("nav.voiceOn") : t("nav.voiceOff")}
-      >
-        <Ionicons name={voice ? "volume-high" : "volume-mute"} size={20} color={colors.white} />
-      </Pressable>
+      {/* Side buttons, below the banner so they never overlap it. */}
+      <View style={[styles.side, { top: insets.top + 64 }]}>
+        <RoundBtn
+          icon={follow ? "navigate" : "navigate-outline"}
+          label={t("nav.recenter")}
+          onPress={recenter}
+        />
+        {started && (
+          <RoundBtn icon="share-social-outline" label={t("nav.share")} onPress={sharePosition} />
+        )}
+      </View>
 
       <View style={[styles.hud, { bottom: insets.bottom + 8 }]}>
-        {arrived ? (
-          <Text style={styles.arrived}>{t("nav.arrived")} 🎉</Text>
+        {!started ? (
+          <>
+            <Text style={styles.preTitle}>{t("nav.pre.title")}</Text>
+            <Text style={styles.preSub}>
+              {here == null
+                ? t("nav.pre.noGps")
+                : t("nav.pre.dist", { d: formatDistance((startDist ?? 0) / 1000) })}
+            </Text>
+            {distToRouteM != null && startDist != null && distToRouteM + 200 < startDist && (
+              <Text style={styles.muted}>
+                {t("nav.pre.near", { d: formatDistance(distToRouteM / 1000) })}
+              </Text>
+            )}
+            <Text style={styles.muted}>{t("nav.pre.auto", { m: `${START_RADIUS_M} m` })}</Text>
+            <Button
+              title={t("nav.pre.howTo")}
+              icon="car-outline"
+              onPress={howToGetThere}
+            />
+            <View style={styles.row}>
+              <Button
+                title={t("nav.pre.preview")}
+                variant="secondary"
+                icon="map-outline"
+                onPress={showRoute}
+                style={{ flex: 1 }}
+              />
+              <Button
+                title={t("nav.exit.short")}
+                variant="secondary"
+                icon="close"
+                onPress={() => router.back()}
+                style={{ flex: 1 }}
+              />
+            </View>
+          </>
+        ) : arrived ? (
+          <>
+            <Text style={styles.arrived}>{t("nav.arrived")} 🎉</Text>
+            <View style={styles.metrics}>
+              <Metric label={t("rec.time")} value={formatClock(elapsedS)} />
+              <Metric label={t("rec.distance")} value={formatDistance(totalM / 1000)} />
+              {pendingCount > 0 && (
+                <Metric label={t("nav.photo")} value={String(pendingCount)} />
+              )}
+            </View>
+            {doneMsg ? (
+              <Text style={styles.preSub}>{doneMsg}</Text>
+            ) : (
+              <Button
+                title={t("nav.done.mark")}
+                icon="checkmark-circle"
+                loading={busy}
+                onPress={markDone}
+              />
+            )}
+            <Button
+              title={t("nav.exit.short")}
+              variant="secondary"
+              icon="close"
+              onPress={() => router.back()}
+            />
+          </>
         ) : (
           <>
+            <View style={styles.headRow}>
+              <Pressable style={styles.dirChip} onPress={reverse} accessibilityRole="button">
+                <Ionicons name="swap-horizontal" size={14} color={colors.primary} />
+                <Text style={styles.dirText}>
+                  {dirLabel} · {t("nav.dir.reverse")}
+                </Text>
+              </Pressable>
+              {phase && (
+                <Text style={styles.phase}>
+                  {phase === "out" ? t("nav.phase.out") : t("nav.phase.back")}
+                </Text>
+              )}
+            </View>
+
             {relBearing != null && (
               <View style={styles.hintRow}>
-                <View style={styles.hintArrow}>
+                <View style={[styles.hintArrow, isOff && { backgroundColor: colors.danger }]}>
                   <Ionicons
                     name="arrow-up"
                     size={26}
@@ -373,33 +822,102 @@ export default function NavigateScreen() {
                 </Text>
               </View>
             )}
+
             <View style={styles.metrics}>
+              <Metric label={t("nav.left")} value={formatDistance(remainingM / 1000)} />
+              <Metric label={t("nav.eta")} value={arrival ? clockTime(arrival) : "—"} />
               <Metric
-                label={t("nav.remaining")}
-                value={remainingM == null ? "—" : formatDistance(remainingM / 1000)}
+                label={t("nav.speed")}
+                value={speedMs != null ? formatSpeed(speedMs * 3.6) : "—"}
               />
-              <Metric
-                label={t("nav.offTrack")}
-                value={offRouteM == null ? "—" : formatDistance(offRouteM / 1000)}
+            </View>
+
+            <View style={styles.bar} accessibilityRole="progressbar">
+              <View style={[styles.barFill, { width: `${Math.round(progress * 100)}%` }]} />
+              {turn && totalM > 0 && (
+                <View style={[styles.barTick, { left: `${(turn.alongM / totalM) * 100}%` }]} />
+              )}
+            </View>
+
+            {turnDistM != null && turnDistM <= TURN_HINT_M && (
+              <Text style={styles.next}>
+                <Ionicons name="return-down-back" size={13} color={colors.primary} />{" "}
+                {t("nav.turn.in", { d: formatDistance(turnDistM / 1000) })}
+              </Text>
+            )}
+            {nextPhoto && (
+              <Text style={styles.next}>
+                <Ionicons name="camera" size={13} color={colors.primary} />{" "}
+                {t("nav.photo.near", {
+                  d: formatDistance(nextPhoto.distM / 1000),
+                  user: nextPhoto.user,
+                })}
+              </Text>
+            )}
+            {nextWp && (
+              <Text style={styles.next}>
+                <Ionicons name="flag" size={13} color={colors.waypoint} /> {t("nav.next")}:{" "}
+                {nextWp.name} · {formatDistance(distToNextM / 1000)}
+              </Text>
+            )}
+            {pendingCount > 0 && (
+              <Text style={styles.muted}>{t("nav.photo.pending", { n: pendingCount })}</Text>
+            )}
+
+            <View style={styles.row}>
+              <Button
+                title={t("nav.photo")}
+                icon="camera"
+                onPress={onPhoto}
+                loading={busy}
+                style={{ flex: 1 }}
+              />
+              <Button
+                title={t("nav.voice")}
+                variant="secondary"
+                icon={voice ? "volume-high" : "volume-mute"}
+                onPress={() => {
+                  setVoice((v) => {
+                    if (v) stopSpeaking();
+                    return !v;
+                  });
+                }}
+                accessibilityLabel={voice ? t("nav.voiceOn") : t("nav.voiceOff")}
+                style={{ flex: 1 }}
+              />
+              <Button
+                title={t("nav.exit.short")}
+                variant="secondary"
+                icon="close"
+                onPress={() => router.back()}
+                style={{ flex: 1 }}
               />
             </View>
           </>
         )}
-        {nextWp && !arrived && (
-          <Text style={styles.next}>
-            <Ionicons name="flag" size={13} color={colors.waypoint} /> {t("nav.next")}:{" "}
-            {nextWp.name}
-            {remainingM != null ? ` · ${formatDistance(distToNextKm)}` : ""}
-          </Text>
-        )}
-        <Button
-          title={t("nav.exit")}
-          variant="secondary"
-          icon="close"
-          onPress={() => router.back()}
-        />
       </View>
     </View>
+  );
+}
+
+function RoundBtn({
+  icon,
+  label,
+  onPress,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      style={styles.roundBtn}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+    >
+      <Ionicons name={icon} size={20} color={colors.white} />
+    </Pressable>
   );
 }
 
@@ -413,7 +931,66 @@ function Metric({ label, value }: { label: string; value: string }) {
 }
 
 const styles = StyleSheet.create({
-  hintRow: { flexDirection: "row", alignItems: "center", gap: spacing.md, marginBottom: spacing.sm },
+  container: { flex: 1, backgroundColor: colors.surface },
+  center: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.lg,
+    padding: spacing.xxl,
+  },
+  muted: { color: colors.textMuted, fontSize: 13 },
+  banner: {
+    position: "absolute",
+    left: spacing.lg,
+    right: spacing.lg,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    borderRadius: radius.md,
+    ...shadows.card,
+  },
+  bannerText: { color: colors.white, fontWeight: "700", flex: 1 },
+  side: { position: "absolute", right: 12, gap: 10 },
+  roundBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: "rgba(17,24,39,0.85)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  hud: {
+    position: "absolute",
+    left: spacing.lg,
+    right: spacing.lg,
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.lg,
+    gap: spacing.md,
+    ...shadows.card,
+  },
+  row: { flexDirection: "row", gap: spacing.sm },
+  headRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  dirChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  dirText: { fontSize: 12, fontWeight: "700", color: colors.text },
+  phase: { fontSize: 12, fontWeight: "800", color: colors.primary },
+  preTitle: { fontSize: 18, fontWeight: "800", color: colors.text },
+  preSub: { fontSize: 15, color: colors.text },
+  hintRow: { flexDirection: "row", alignItems: "center", gap: spacing.md },
   hintArrow: {
     width: 44,
     height: 44,
@@ -422,53 +999,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  hintText: { fontSize: 18, fontWeight: "800", color: colors.text },
-  voiceBtn: {
-    position: "absolute",
-    right: 12,
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: "rgba(17,24,39,0.85)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  container: { flex: 1, backgroundColor: colors.surface },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: spacing.lg, padding: spacing.xxl },
-  muted: { color: colors.textMuted },
-  banner: {
-    position: "absolute",
-    // `top` is applied at runtime from safe-area insets.
-    left: spacing.lg,
-    right: spacing.lg,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-    backgroundColor: colors.danger,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    borderRadius: radius.md,
-    ...shadows.card,
-  },
-  bannerNeutral: { backgroundColor: colors.textMuted },
-  bannerText: { color: colors.white, fontWeight: "700", flex: 1 },
-  hud: {
-    position: "absolute",
-    // `bottom` is applied at runtime from safe-area insets.
-    left: spacing.lg,
-    right: spacing.lg,
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: spacing.lg,
-    gap: spacing.lg,
-    ...shadows.card,
-  },
+  hintText: { fontSize: 18, fontWeight: "800", color: colors.text, flex: 1 },
   metrics: { flexDirection: "row", justifyContent: "space-around" },
   metric: { alignItems: "center" },
   metricLabel: { fontSize: 12, color: colors.textMuted },
   metricValue: { fontSize: 22, fontWeight: "800", color: colors.text },
+  bar: { height: 6, borderRadius: 3, backgroundColor: colors.border, overflow: "hidden" },
+  barFill: { height: 6, backgroundColor: colors.primary },
+  barTick: { position: "absolute", top: 0, width: 2, height: 6, backgroundColor: colors.text },
   next: { color: colors.text, fontWeight: "600" },
   arrived: { fontSize: 18, fontWeight: "800", color: colors.primary, textAlign: "center" },
 });

@@ -36,7 +36,7 @@ import {
   PhotoPermissionError,
 } from "@/lib/photos";
 import { API_URL, WEB_URL } from "@/lib/config";
-import { t, useLang } from "@/lib/i18n";
+import { t, useLang, detectedLocale } from "@/lib/i18n";
 import { themeDiagnostics } from "@/lib/darkMode";
 import { useDark } from "@/lib/darkFlag";
 import { isAdminUser } from "@/lib/premium";
@@ -290,6 +290,7 @@ export default function SettingsScreen() {
           })}
         </Text>
         <Text style={styles.label}>{t("set.language")}</Text>
+        <Text style={styles.diag}>{t("set.detected", { loc: detectedLocale() || "?" })}</Text>
         <Chips
           value={prefs.language}
           onChange={(v) => choose({ language: v })}

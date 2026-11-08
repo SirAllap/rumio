@@ -37,7 +37,7 @@ async function fromLibrary(): Promise<PickedPhoto | null> {
   return toPicked(result);
 }
 
-async function fromCamera(): Promise<PickedPhoto | null> {
+export async function takePhoto(): Promise<PickedPhoto | null> {
   const perm = await ImagePicker.requestCameraPermissionsAsync();
   if (!perm.granted) throw new PhotoPermissionError("camera");
   const result = await ImagePicker.launchCameraAsync({ quality: 0.8 });
@@ -58,7 +58,7 @@ export function choosePhoto(): Promise<PickedPhoto | null> {
           cancelButtonIndex: 2,
         },
         (index) => {
-          if (index === 0) fromCamera().then(resolve, reject);
+          if (index === 0) takePhoto().then(resolve, reject);
           else if (index === 1) fromLibrary().then(resolve, reject);
           else resolve(null);
         },
@@ -68,7 +68,7 @@ export function choosePhoto(): Promise<PickedPhoto | null> {
   // Android / web: a simple alert with the same choices.
   return new Promise((resolve, reject) => {
     Alert.alert("Add a photo", undefined, [
-      { text: "Take photo", onPress: () => fromCamera().then(resolve, reject) },
+      { text: "Take photo", onPress: () => takePhoto().then(resolve, reject) },
       {
         text: "Choose from library",
         onPress: () => fromLibrary().then(resolve, reject),

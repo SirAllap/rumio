@@ -13,7 +13,11 @@ export function formatDistance(km: number): string {
     const mi = km / KM_PER_MI;
     return mi < 0.1 ? `${Math.round(km * 1000 * FT_PER_M)} ft` : `${mi.toFixed(2)} mi`;
   }
-  return km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(2)} km`;
+  if (km < 1) return `${Math.round(km * 1000)} m`;
+  // Fewer decimals as the number grows: "59 km", "12.4 km", "5.69 km".
+  if (km >= 100) return `${Math.round(km)} km`;
+  if (km >= 10) return `${km.toFixed(1).replace(/\.0$/, "")} km`;
+  return `${km.toFixed(2)} km`;
 }
 
 /** Elevation in whole metres (or feet when the user prefers imperial). */

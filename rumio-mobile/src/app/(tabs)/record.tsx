@@ -685,6 +685,13 @@ export default function RecordScreen() {
     () => (isStopped ? computeActivityStats(effectivePoints) : null),
     [isStopped, effectivePoints],
   );
+  // Length of the whole recording measured the same way trimPoints measures it
+  // (fix to fix). The live counter skips distance covered while paused, so it
+  // can be shorter and must not be used for the crop slider.
+  const trackM = useMemo(
+    () => (isStopped ? computeActivityStats(points).distanceM : 0),
+    [isStopped, points],
+  );
   // Frame the whole track on the map once the recording is stopped.
   useEffect(() => {
     if (!isStopped || coords.length < 2) return;
@@ -718,7 +725,7 @@ export default function RecordScreen() {
       {MAPS_ENABLED ? (
         <>
           <MapView
-            {...mapThemeProps}
+            {...mapThemeProps()}
             ref={mapRef}
             style={styles.map}
             showsUserLocation
@@ -917,21 +924,21 @@ export default function RecordScreen() {
 
         {stopped && <RecordingSummary points={effectivePoints} elapsedS={elapsed} />}
 
-        {stopped && distanceM > 2 * MIN_ROUTE_DISTANCE_M && (
+        {stopped && trackM > 2 * MIN_ROUTE_DISTANCE_M && (
           <View style={styles.trimCard}>
             <Text style={styles.trimTitle}>{t("trim.title")}</Text>
             <Text style={styles.trimHint}>{t("trim.hint")}</Text>
             <RangeSlider
               min={0}
-              max={Math.round(distanceM)}
+              max={Math.round(trackM)}
               step={10}
               lower={trim ? trim[0] : 0}
-              upper={trim ? trim[1] : Math.round(distanceM)}
+              upper={trim ? trim[1] : Math.round(trackM)}
               formatValue={(v) => formatDistance(v / 1000)}
               onChange={(lo, up) => {
                 // Always keep at least the minimum route length.
                 if (up - lo < MIN_ROUTE_DISTANCE_M) return;
-                setTrim(lo <= 0 && up >= Math.round(distanceM) ? null : [lo, up]);
+                setTrim(lo <= 0 && up >= Math.round(trackM) ? null : [lo, up]);
               }}
             />
             {trim && (

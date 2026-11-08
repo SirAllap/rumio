@@ -18,6 +18,11 @@ import { useAuth } from "./auth";
  */
 export const ALL_FEATURES_FREE = true;
 
+/** Staff, superusers and moderators: they never need (or see) a Premium upsell. */
+export function isAdminUser(user: { is_superuser?: boolean; can_moderate?: boolean } | null | undefined): boolean {
+  return Boolean(user?.is_superuser || user?.can_moderate);
+}
+
 let devOverride = false;
 const listeners = new Set<() => void>();
 
@@ -57,5 +62,15 @@ export function usePremium(): boolean {
       listeners.delete(listener);
     };
   }, []);
-  return ALL_FEATURES_FREE || Boolean(user?.is_premium) || (__DEV__ && override);
+  return ALL_FEATURES_FREE || isAdminUser(user) || Boolean(user?.is_premium) || (__DEV__ && override);
+}
+
+/**
+ * Whether to show "get Premium" prompts. Never while everything is free, and
+ * never to admins or people who already have it.
+ */
+export function useShowUpsell(): boolean {
+  const { user } = useAuth();
+  if (ALL_FEATURES_FREE) return false;
+  return !user?.is_premium && !isAdminUser(user);
 }

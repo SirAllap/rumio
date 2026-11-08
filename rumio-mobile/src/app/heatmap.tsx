@@ -114,7 +114,7 @@ export default function HeatmapScreen() {
 
   return (
     <View style={styles.container}>
-      <MapView style={styles.map} initialRegion={region} {...mapThemeProps}>
+      <MapView style={styles.map} initialRegion={region} {...mapThemeProps()}>
         {Platform.OS === "android" && weighted.length > 0 ? (
           <Heatmap
             points={weighted}

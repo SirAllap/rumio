@@ -78,12 +78,26 @@ const darkOverrides = {
 } as const;
 
 /** Brand green for text/icons/tints: lighter in dark mode so it stays readable. */
-export const brandText = darkFlag.dark ? "#4ade80" : "#15803d";
+export function getBrandText(): string {
+  return darkFlag.dark ? "#4ade80" : "#15803d";
+}
 
-/** Semantic colours for the active theme (chosen once, at startup). */
-export const colors: { readonly [K in keyof typeof lightColors]: string } = darkFlag.dark
-  ? { ...lightColors, ...darkOverrides }
-  : lightColors;
+/**
+ * Semantic colours for the active theme. Each key is a getter, so reading
+ * `colors.text` at render time follows the current theme. While modules are
+ * still loading (`darkFlag.ready` false) it returns the light originals: styles
+ * created then are remapped for dark by the StyleSheet layer (lib/darkMode.ts).
+ */
+export const colors = {} as { readonly [K in keyof typeof lightColors]: string };
+for (const key of Object.keys(lightColors) as (keyof typeof lightColors)[]) {
+  Object.defineProperty(colors, key, {
+    enumerable: true,
+    get: () =>
+      darkFlag.dark && darkFlag.ready && key in darkOverrides
+        ? darkOverrides[key as keyof typeof darkOverrides]
+        : lightColors[key],
+  });
+}
 
 export const spacing = {
   xs: 4,

@@ -71,7 +71,7 @@ export default function PlannerScreen() {
     <View style={styles.container}>
       {MAPS_ENABLED ? (
         <MapView
-          {...mapThemeProps}
+          {...mapThemeProps()}
           style={styles.map}
           onPress={addPoint}
           initialRegion={{

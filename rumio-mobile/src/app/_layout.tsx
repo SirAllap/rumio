@@ -1,34 +1,50 @@
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useEffect } from "react";
+import { Fragment, useEffect } from "react";
+import { useColorScheme } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { initAds } from "@/lib/ads";
 import { AuthProvider } from "@/lib/auth";
-import { darkFlag } from "@/lib/darkFlag";
+import { getThemePref } from "@/lib/darkMode";
+import { darkFlag, setDark, useDark } from "@/lib/darkFlag";
 import { loadPrefs } from "@/lib/prefs";
-import { brandText } from "@/lib/theme";
+import { getBrandText } from "@/lib/theme";
 import { usePushNavigation } from "@/lib/push";
 
 // Navigation chrome (headers, tab bar, screen background) follows the same
-// dark palette as the stylesheets remapped in lib/darkMode.ts.
-const navTheme = darkFlag.dark
-  ? {
-      ...DarkTheme,
-      colors: {
-        ...DarkTheme.colors,
-        primary: brandText,
-        background: "#121614",
-        card: "#121614",
-        text: "#ecf1ed",
-        border: "#2a322d",
-      },
-    }
-  : DefaultTheme;
+// dark palette as the stylesheets remapped in lib/darkMode.ts. Built per render
+// so it tracks the live theme.
+function buildNavTheme() {
+  return darkFlag.dark
+    ? {
+        ...DarkTheme,
+        colors: {
+          ...DarkTheme.colors,
+          primary: getBrandText(),
+          background: "#121614",
+          card: "#121614",
+          text: "#ecf1ed",
+          border: "#2a322d",
+        },
+      }
+    : DefaultTheme;
+}
 
 export default function RootLayout() {
+  // All modules are loaded by now: from here on the semantic colours can follow
+  // the live theme (see lib/theme.ts).
+  darkFlag.ready = true;
+  const dark = useDark();
+  // The hook value is reliable once mounted: use it to follow the phone's theme
+  // when the preference is "automatic" (in addition to the startup reading).
+  const system = useColorScheme();
+  useEffect(() => {
+    if (getThemePref() === "auto" && system) setDark(system === "dark");
+  }, [system]);
+
   // Open the route carried by a tapped push (both warm and cold start).
   usePushNavigation();
 
@@ -47,9 +63,10 @@ export default function RootLayout() {
       <SafeAreaProvider>
       <ErrorBoundary>
       <AuthProvider>
-        <StatusBar style={darkFlag.dark ? "light" : "dark"} />
-        <ThemeProvider value={navTheme}>
-        <Stack screenOptions={{ headerTintColor: brandText }}>
+        <StatusBar style={dark ? "light" : "dark"} />
+        <Fragment key={dark ? "dark" : "light"}>
+        <ThemeProvider value={buildNavTheme()}>
+        <Stack screenOptions={{ headerTintColor: getBrandText() }}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="route/[id]" options={{ title: "Route" }} />
           <Stack.Screen name="route/[id]/edit" options={{ title: "Edit route" }} />
@@ -84,6 +101,7 @@ export default function RootLayout() {
           />
         </Stack>
         </ThemeProvider>
+        </Fragment>
       </AuthProvider>
       </ErrorBoundary>
       </SafeAreaProvider>

@@ -52,6 +52,7 @@ import { MapUnavailable } from "@/components/MapUnavailable";
 import { MAPS_ENABLED } from "@/lib/maps";
 import { AddToListModal } from "@/components/AddToListModal";
 import { ReportModal } from "@/components/ReportModal";
+import { ArrowMarker } from "@/components/ArrowMarker";
 import { ElevationProfile } from "@/components/ElevationProfile";
 import { routeMarkers } from "@/lib/activityStats";
 import { t as tr, useLang } from "@/lib/i18n";
@@ -336,7 +337,7 @@ export default function RouteDetailScreen() {
       />
       {region && !MAPS_ENABLED && <MapUnavailable style={styles.map} />}
       {region && MAPS_ENABLED && (
-        <MapView style={styles.map} initialRegion={region} {...mapThemeProps}>
+        <MapView style={styles.map} initialRegion={region} {...mapThemeProps()}>
           <Polyline coordinates={coords} strokeColor="#15803d" strokeWidth={4} />
           {coords.length > 0 && (
             <Marker
@@ -360,19 +361,12 @@ export default function RouteDetailScreen() {
             />
           )}
           {markers.arrows.map((a, i) => (
-            <Marker
+            <ArrowMarker
               key={`arrow-${i}`}
-              coordinate={{ latitude: a.latitude, longitude: a.longitude }}
-              rotation={a.bearing}
-              flat
-              anchor={{ x: 0.5, y: 0.5 }}
-              tracksViewChanges={false}
-              tappable={false}
-            >
-              <View style={styles.arrow}>
-                <Ionicons name="caret-up" size={16} color="#fff" />
-              </View>
-            </Marker>
+              latitude={a.latitude}
+              longitude={a.longitude}
+              bearing={a.bearing}
+            />
           ))}
           {waypoints
             .filter((w) => w.point?.coordinates?.length === 2)
@@ -868,16 +862,6 @@ const styles = StyleSheet.create({
   },
   likeText: { fontWeight: "700", color: "#111827" },
   sectionTitle: { fontSize: 16, fontWeight: "700", color: "#111827", marginTop: 18 },
-  arrow: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: "#15803d",
-    borderWidth: 2,
-    borderColor: "#fff",
-    alignItems: "center",
-    justifyContent: "center",
-  },
   kindChip: {
     flexDirection: "row",
     alignItems: "center",

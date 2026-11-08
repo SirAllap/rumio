@@ -1,5 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { File, Paths } from "expo-file-system";
+import Constants from "expo-constants";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import { useState } from "react";
@@ -34,9 +35,11 @@ import {
   photoFormData,
   PhotoPermissionError,
 } from "@/lib/photos";
-import { WEB_URL } from "@/lib/config";
+import { API_URL, WEB_URL } from "@/lib/config";
 import { t, useLang } from "@/lib/i18n";
-import { getThemePref, setThemePref, type ThemePref } from "@/lib/darkMode";
+import { themeDiagnostics } from "@/lib/darkMode";
+import { useDark } from "@/lib/darkFlag";
+import { isAdminUser } from "@/lib/premium";
 import { getPrefs, updatePrefs } from "@/lib/prefs";
 import { getDevPremium, setDevPremium } from "@/lib/premium";
 
@@ -47,12 +50,14 @@ export default function SettingsScreen() {
   useLang();
   const [prefs, setPrefsState] = useState(getPrefs());
   const choose = (patch: Partial<typeof prefs>) => setPrefsState(updatePrefs(patch));
-  const [theme, setThemeState] = useState<ThemePref>(getThemePref());
+  useDark();
   const [name, setName] = useState(user?.name ?? "");
   const [bio, setBio] = useState(user?.bio ?? "");
   const [oldPw, setOldPw] = useState("");
   const [newPw, setNewPw] = useState("");
   const [busy, setBusy] = useState(false);
+  const [openProfile, setOpenProfile] = useState(false);
+  const [openPw, setOpenPw] = useState(false);
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [resending, setResending] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -165,189 +170,198 @@ export default function SettingsScreen() {
     }
   }
 
+  const diag = themeDiagnostics();
+  const admin = isAdminUser(user);
+
+  function confirmLogout() {
+    Alert.alert(t("set.logoutConfirm"), undefined, [
+      { text: t("r.cancel"), style: "cancel" },
+      {
+        text: t("set.logout"),
+        style: "destructive",
+        onPress: async () => {
+          await logout();
+          router.replace("/login");
+        },
+      },
+    ]);
+  }
+
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       {user.email_verified === false && (
         <View style={styles.banner}>
-          <Text style={styles.bannerTitle}>Verify your email</Text>
-          <Text style={styles.bannerBody}>
-            Verifying keeps your account recoverable if you forget your password.
-          </Text>
-          <Pressable
-            style={styles.bannerBtn}
-            onPress={resendVerify}
-            disabled={resending}
-          >
+          <Text style={styles.bannerTitle}>{t("set.verifyTitle")}</Text>
+          <Text style={styles.bannerBody}>{t("set.verifyBody")}</Text>
+          <Pressable style={styles.bannerBtn} onPress={resendVerify} disabled={resending}>
             <Text style={styles.bannerBtnText}>
-              {resending ? "Sending…" : "Resend verification email"}
+              {resending ? t("set.sending") : t("set.verifyBtn")}
             </Text>
           </Pressable>
         </View>
       )}
-      <Text style={styles.section}>{t("set.language")}</Text>
-      <View style={styles.chipRow}>
-        {([
-          ["auto", t("set.langAuto")],
-          ["es", "Español"],
-          ["en", "English"],
-        ] as const).map(([value, label]) => (
-          <Pressable
-            key={value}
-            onPress={() => choose({ language: value })}
-            style={[styles.chip, prefs.language === value && styles.chipActive]}
-            accessibilityRole="button"
-            accessibilityState={{ selected: prefs.language === value }}
-          >
-            <Text style={[styles.chipText, prefs.language === value && styles.chipTextActive]}>
-              {label}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
 
-      <Text style={[styles.section, { marginTop: 18 }]}>{t("set.theme")}</Text>
-      <View style={styles.chipRow}>
-        {([
-          ["auto", t("set.themeAuto")],
-          ["light", t("set.themeLight")],
-          ["dark", t("set.themeDark")],
-        ] as const).map(([value, label]) => (
+      <Block title={t("set.account")}>
+        <View style={styles.avatarRow}>
+          <View style={styles.avatar}>
+            {user.avatar ? (
+              <Image source={{ uri: user.avatar }} style={styles.avatarImg} contentFit="cover" />
+            ) : (
+              <Text style={styles.avatarText}>
+                {(user.name || user.username).charAt(0).toUpperCase()}
+              </Text>
+            )}
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.userName}>{user.name || user.username}</Text>
+            <Text style={styles.userSub}>@{user.username}</Text>
+          </View>
           <Pressable
-            key={value}
-            onPress={() => {
-              setThemePref(value);
-              setThemeState(value);
-            }}
-            style={[styles.chip, theme === value && styles.chipActive]}
+            style={styles.changePhoto}
+            onPress={changeAvatar}
+            disabled={avatarBusy}
             accessibilityRole="button"
-            accessibilityState={{ selected: theme === value }}
+            accessibilityLabel={t("set.changePhoto")}
           >
-            <Text style={[styles.chipText, theme === value && styles.chipTextActive]}>
-              {label}
-            </Text>
+            {avatarBusy ? (
+              <ActivityIndicator size="small" color="#15803d" />
+            ) : (
+              <Text style={styles.changePhotoText}>{t("set.changePhoto")}</Text>
+            )}
           </Pressable>
-        ))}
-      </View>
-      <Text style={styles.toggleHint}>{t("set.themeHint")}</Text>
-
-      <Text style={[styles.section, { marginTop: 18 }]}>{t("set.units")}</Text>
-      <View style={styles.chipRow}>
-        {([
-          ["metric", t("set.metric")],
-          ["imperial", t("set.imperial")],
-        ] as const).map(([value, label]) => (
-          <Pressable
-            key={value}
-            onPress={() => choose({ units: value })}
-            style={[styles.chip, prefs.units === value && styles.chipActive]}
-            accessibilityRole="button"
-            accessibilityState={{ selected: prefs.units === value }}
-          >
-            <Text style={[styles.chipText, prefs.units === value && styles.chipTextActive]}>
-              {label}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
-
-      <View style={[styles.toggleRow, { marginTop: 14 }]}>
-        <View style={styles.toggleText}>
-          <Text style={styles.toggleLabel}>{t("set.voice")}</Text>
-          <Text style={styles.toggleHint}>{t("set.voiceHint")}</Text>
         </View>
-        <Switch
-          value={prefs.voice}
-          onValueChange={(v) => choose({ voice: v })}
-          trackColor={{ true: "#15803d" }}
+
+        <LinkRow
+          label={t("set.editProfile")}
+          icon={openProfile ? "chevron-up" : "chevron-down"}
+          onPress={() => setOpenProfile((v) => !v)}
         />
-      </View>
+        {openProfile && (
+          <View style={styles.form}>
+            <Text style={styles.label}>{t("set.name")}</Text>
+            <TextInput style={styles.input} value={name} onChangeText={setName} />
+            <Text style={styles.label}>{t("set.bio")}</Text>
+            <TextInput
+              style={[styles.input, styles.multiline]}
+              value={bio}
+              onChangeText={setBio}
+              multiline
+            />
+            <Pressable style={styles.btn} onPress={saveProfile} disabled={busy}>
+              <Text style={styles.btnText}>{t("set.saveProfile")}</Text>
+            </Pressable>
+          </View>
+        )}
 
-      <Text style={[styles.section, { marginTop: 22 }]}>Profile</Text>
-      <View style={styles.avatarRow}>
-        <View style={styles.avatar}>
-          {user.avatar ? (
-            <Image source={{ uri: user.avatar }} style={styles.avatarImg} contentFit="cover" />
-          ) : (
-            <Text style={styles.avatarText}>
-              {(user.name || user.username).charAt(0).toUpperCase()}
-            </Text>
-          )}
+        <LinkRow
+          label={t("set.changePw")}
+          icon={openPw ? "chevron-up" : "chevron-down"}
+          onPress={() => setOpenPw((v) => !v)}
+        />
+        {openPw && (
+          <View style={styles.form}>
+            <Text style={styles.label}>{t("set.currentPw")}</Text>
+            <TextInput style={styles.input} value={oldPw} onChangeText={setOldPw} secureTextEntry />
+            <Text style={styles.label}>{t("set.newPw")}</Text>
+            <TextInput style={styles.input} value={newPw} onChangeText={setNewPw} secureTextEntry />
+            <Pressable style={styles.btn} onPress={savePassword} disabled={busy}>
+              <Text style={styles.btnText}>{t("set.changePw")}</Text>
+            </Pressable>
+          </View>
+        )}
+      </Block>
+
+      <Block title={t("set.appearance")}>
+        <Text style={styles.label}>{t("set.theme")}</Text>
+        <Chips
+          value={prefs.theme}
+          onChange={(v) => choose({ theme: v })}
+          options={[
+            ["auto", t("set.themeAuto")],
+            ["light", t("set.themeLight")],
+            ["dark", t("set.themeDark")],
+          ]}
+        />
+        <Text style={styles.diag}>
+          {t("set.diag", {
+            system: diag.system,
+            dark: diag.dark ? t("set.dark") : t("set.light"),
+            pref: diag.pref,
+          })}
+        </Text>
+        <Text style={styles.label}>{t("set.language")}</Text>
+        <Chips
+          value={prefs.language}
+          onChange={(v) => choose({ language: v })}
+          options={[
+            ["auto", t("set.langAuto")],
+            ["es", "Español"],
+            ["en", "English"],
+          ]}
+        />
+        <Text style={styles.label}>{t("set.units")}</Text>
+        <Chips
+          value={prefs.units}
+          onChange={(v) => choose({ units: v })}
+          options={[
+            ["metric", t("set.metric")],
+            ["imperial", t("set.imperial")],
+          ]}
+        />
+      </Block>
+
+      <Block title={t("set.navAlerts")}>
+        <View style={styles.toggleRow}>
+          <View style={styles.toggleText}>
+            <Text style={styles.toggleLabel}>{t("set.voice")}</Text>
+            <Text style={styles.toggleHint}>{t("set.voiceHint")}</Text>
+          </View>
+          <Switch
+            value={prefs.voice}
+            onValueChange={(v) => choose({ voice: v })}
+            trackColor={{ true: "#15803d" }}
+          />
         </View>
-        <Pressable
-          style={styles.changePhoto}
-          onPress={changeAvatar}
-          disabled={avatarBusy}
-          accessibilityRole="button"
-          accessibilityLabel="Change profile photo"
-        >
-          {avatarBusy ? (
-            <ActivityIndicator size="small" color="#15803d" />
-          ) : (
-            <Text style={styles.changePhotoText}>Change photo</Text>
-          )}
-        </Pressable>
-      </View>
-      <Text style={styles.label}>Name</Text>
-      <TextInput style={styles.input} value={name} onChangeText={setName} />
-      <Text style={styles.label}>Bio</Text>
-      <TextInput
-        style={[styles.input, styles.multiline]}
-        value={bio}
-        onChangeText={setBio}
-        multiline
-      />
-      <Pressable style={styles.btn} onPress={saveProfile} disabled={busy}>
-        <Text style={styles.btnText}>Save profile</Text>
+        <Text style={styles.toggleHint}>{t("set.vibration")}</Text>
+      </Block>
+
+      <Block title={t("set.data")}>
+        <LinkRow label={t("set.downloads")} icon="chevron-forward" onPress={() => router.push("/offline")} />
+        <LinkRow
+          label={exporting ? t("set.exporting") : t("set.export")}
+          icon="download-outline"
+          onPress={downloadData}
+          disabled={exporting}
+        />
+      </Block>
+
+      <Block title={t("set.help")}>
+        <LinkRow label={t("set.privacy")} icon="open-outline" onPress={() => Linking.openURL(`${WEB_URL}/privacy`)} />
+        <LinkRow label={t("set.terms")} icon="open-outline" onPress={() => Linking.openURL(`${WEB_URL}/terms`)} />
+        <View style={styles.linkRow}>
+          <Text style={styles.linkRowText}>{t("set.version")}</Text>
+          <Text style={styles.toggleHint}>{Constants.expoConfig?.version ?? "1.0.0"}</Text>
+        </View>
+      </Block>
+
+      {admin && (
+        <Block title={t("set.admin")}>
+          <LinkRow label={t("set.moderation")} icon="open-outline" onPress={() => Linking.openURL(`${WEB_URL}/moderation`)} />
+          <LinkRow label={t("set.adminPanel")} icon="open-outline" onPress={() => Linking.openURL(`${API_URL}/admin/`)} />
+        </Block>
+      )}
+
+      <Pressable style={styles.logoutBtn} onPress={confirmLogout} accessibilityRole="button">
+        <Ionicons name="log-out-outline" size={18} color="#15803d" />
+        <Text style={styles.logoutText}>{t("set.logout")}</Text>
       </Pressable>
 
-      <Text style={[styles.section, { marginTop: 28 }]}>Change password</Text>
-      <Text style={styles.label}>Current password</Text>
-      <TextInput style={styles.input} value={oldPw} onChangeText={setOldPw} secureTextEntry />
-      <Text style={styles.label}>New password</Text>
-      <TextInput style={styles.input} value={newPw} onChangeText={setNewPw} secureTextEntry />
-      <Pressable style={styles.btn} onPress={savePassword} disabled={busy}>
-        <Text style={styles.btnText}>Change password</Text>
-      </Pressable>
-
-      <Text style={[styles.section, { marginTop: 28 }]}>Offline</Text>
-      <Pressable style={styles.linkRow} onPress={() => router.push("/offline")}>
-        <Text style={styles.linkRowText}>Downloaded routes</Text>
-        <Ionicons name="chevron-forward" size={18} color="#9ca3af" />
-      </Pressable>
-
-      <Text style={[styles.section, { marginTop: 28 }]}>Legal</Text>
-      <Pressable
-        style={styles.linkRow}
-        onPress={() => Linking.openURL(`${WEB_URL}/privacy`)}
-      >
-        <Text style={styles.linkRowText}>Privacy Policy</Text>
-        <Ionicons name="open-outline" size={18} color="#9ca3af" />
-      </Pressable>
-      <Pressable
-        style={styles.linkRow}
-        onPress={() => Linking.openURL(`${WEB_URL}/terms`)}
-      >
-        <Text style={styles.linkRowText}>Terms of Service</Text>
-        <Ionicons name="open-outline" size={18} color="#9ca3af" />
-      </Pressable>
-
-      <Text style={[styles.section, { marginTop: 28 }]}>Account</Text>
-      <Pressable style={styles.linkRow} onPress={downloadData} disabled={exporting}>
-        <Text style={styles.linkRowText}>
-          {exporting ? "Preparing…" : "Download my data"}
-        </Text>
-        <Ionicons name="download-outline" size={18} color="#9ca3af" />
-      </Pressable>
-      <Pressable style={styles.linkRow} onPress={confirmDelete}>
-        <Text style={[styles.linkRowText, { color: "#dc2626" }]}>
-          Delete account
-        </Text>
-        <Ionicons name="trash-outline" size={18} color="#dc2626" />
-      </Pressable>
+      <Block title={t("set.danger")} danger>
+        <LinkRow label={t("set.deleteAccount")} icon="trash-outline" onPress={confirmDelete} danger />
+      </Block>
 
       {__DEV__ && (
-        <>
-          <Text style={[styles.section, { marginTop: 28 }]}>Developer</Text>
+        <Block title="Developer">
           <View style={styles.toggleRow}>
             <View style={styles.toggleText}>
               <Text style={styles.toggleLabel}>Premium preview</Text>
@@ -368,19 +382,118 @@ export default function SettingsScreen() {
           <Text style={styles.toggleHint}>
             Account premium: {user.is_premium ? "yes" : "no"}
           </Text>
-        </>
+        </Block>
       )}
 
       <Pressable onPress={() => router.back()} style={styles.back}>
-        <Text style={styles.backText}>Done</Text>
+        <Text style={styles.backText}>{t("set.done")}</Text>
       </Pressable>
     </ScrollView>
   );
 }
 
+/** A titled card that groups related settings. */
+function Block({
+  title,
+  danger,
+  children,
+}: {
+  title: string;
+  danger?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <View style={[styles.block, danger && styles.blockDanger]}>
+      <Text style={[styles.blockTitle, danger && styles.blockTitleDanger]}>{title}</Text>
+      {children}
+    </View>
+  );
+}
+
+function LinkRow({
+  label,
+  icon,
+  onPress,
+  disabled,
+  danger,
+}: {
+  label: string;
+  icon: React.ComponentProps<typeof Ionicons>["name"];
+  onPress: () => void;
+  disabled?: boolean;
+  danger?: boolean;
+}) {
+  return (
+    <Pressable style={styles.linkRow} onPress={onPress} disabled={disabled} accessibilityRole="button">
+      <Text style={[styles.linkRowText, danger && { color: "#dc2626" }]}>{label}</Text>
+      <Ionicons name={icon} size={18} color={danger ? "#dc2626" : "#9ca3af"} />
+    </Pressable>
+  );
+}
+
+function Chips<V extends string>({
+  value,
+  onChange,
+  options,
+}: {
+  value: V;
+  onChange: (v: V) => void;
+  options: readonly (readonly [V, string])[];
+}) {
+  return (
+    <View style={styles.chipRow}>
+      {options.map(([v, label]) => (
+        <Pressable
+          key={v}
+          onPress={() => onChange(v)}
+          style={[styles.chip, value === v && styles.chipActive]}
+          accessibilityRole="button"
+          accessibilityState={{ selected: value === v }}
+        >
+          <Text style={[styles.chipText, value === v && styles.chipTextActive]}>{label}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#fff" },
-  content: { padding: 16 },
+  container: { flex: 1, backgroundColor: "#f9fafb" },
+  content: { padding: 16, gap: 14, paddingBottom: 32 },
+  block: {
+    backgroundColor: "#fff",
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "#e5e7eb",
+    padding: 14,
+    gap: 6,
+  },
+  blockDanger: { borderColor: "#fecaca" },
+  blockTitle: {
+    fontSize: 12,
+    fontWeight: "800",
+    color: "#6b7280",
+    textTransform: "uppercase",
+    letterSpacing: 0.8,
+    marginBottom: 4,
+  },
+  blockTitleDanger: { color: "#dc2626" },
+  form: { paddingBottom: 8, gap: 2 },
+  userName: { fontSize: 16, fontWeight: "800", color: "#111827" },
+  userSub: { fontSize: 13, color: "#6b7280" },
+  diag: { fontSize: 11, color: "#6b7280", marginTop: 4 },
+  logoutBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    borderWidth: 1.5,
+    borderColor: "#15803d",
+    borderRadius: 12,
+    paddingVertical: 13,
+    backgroundColor: "#fff",
+  },
+  logoutText: { color: "#15803d", fontWeight: "800", fontSize: 15 },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
   section: { fontSize: 18, fontWeight: "800", color: "#111827", marginBottom: 8 },
   avatarRow: { flexDirection: "row", alignItems: "center", gap: 16, marginBottom: 6 },

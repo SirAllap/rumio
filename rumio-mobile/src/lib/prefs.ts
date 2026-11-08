@@ -1,5 +1,6 @@
 import { File, Paths } from "expo-file-system";
 
+import { applyThemePref, type ThemePref } from "./darkMode";
 import { detectLanguage, setLanguage, type Lang } from "./i18n";
 import { setUnits, type Units } from "./units";
 
@@ -12,11 +13,13 @@ export interface Prefs {
   /** "auto" follows the phone's language. */
   language: Lang | "auto";
   units: Units;
+  /** Colour theme; "auto" follows the phone. */
+  theme: ThemePref;
   /** Spoken alerts while following a route (off by default). */
   voice: boolean;
 }
 
-const DEFAULTS: Prefs = { language: "auto", units: "metric", voice: false };
+const DEFAULTS: Prefs = { language: "auto", units: "metric", theme: "auto", voice: false };
 const FILE_NAME = "rumio-prefs.json";
 const prefsFile = () => new File(Paths.document, FILE_NAME);
 
@@ -29,6 +32,7 @@ export function getPrefs(): Prefs {
 function apply(p: Prefs): void {
   setLanguage(p.language === "auto" ? detectLanguage() : p.language);
   setUnits(p.units);
+  applyThemePref(p.theme);
 }
 
 /** Read the saved preferences and apply them. Call once at app start. */
@@ -40,6 +44,7 @@ export async function loadPrefs(): Promise<Prefs> {
       current = {
         language: raw.language === "es" || raw.language === "en" ? raw.language : "auto",
         units: raw.units === "imperial" ? "imperial" : "metric",
+        theme: raw.theme === "light" || raw.theme === "dark" ? raw.theme : "auto",
         voice: raw.voice === true,
       };
     }

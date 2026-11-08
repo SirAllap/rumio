@@ -21,6 +21,9 @@ export interface User {
   bio: string;
   created_at: string;
   is_premium?: boolean;
+  /** Only returned for your own account. */
+  is_superuser?: boolean;
+  can_moderate?: boolean;
   routes_count: number;
   followers_count: number;
   following_count: number;

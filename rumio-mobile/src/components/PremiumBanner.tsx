@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
-import { usePremium } from "@/lib/premium";
+import { useShowUpsell } from "@/lib/premium";
 import { colors, radius, spacing } from "@/lib/theme";
 
 /**
@@ -12,8 +12,8 @@ import { colors, radius, spacing } from "@/lib/theme";
  */
 export function PremiumBanner() {
   const router = useRouter();
-  const isPremium = usePremium();
-  if (isPremium) return null;
+  const showUpsell = useShowUpsell();
+  if (!showUpsell) return null;
   return (
     <Pressable
       style={styles.banner}

@@ -4,15 +4,15 @@ import { Tabs } from "expo-router";
 import { HeaderBell } from "@/components/HeaderBell";
 import { HeaderMapButton } from "@/components/HeaderMapButton";
 import { t, useLang } from "@/lib/i18n";
-import { brandText } from "@/lib/theme";
+import { getBrandText } from "@/lib/theme";
 
 export default function TabsLayout() {
   useLang();
   return (
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor: brandText,
-        headerTitleStyle: { color: brandText },
+        tabBarActiveTintColor: getBrandText(),
+        headerTitleStyle: { color: getBrandText() },
       }}
     >
       <Tabs.Screen
@@ -67,6 +67,9 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="premium"
         options={{
+          // Not a tab: Premium is reached from a card in Profile, and is hidden
+          // for admins and while everything is free.
+          href: null,
           title: "Premium",
           // The screen renders its own "Get Rumio Premium" hero.
           headerShown: false,

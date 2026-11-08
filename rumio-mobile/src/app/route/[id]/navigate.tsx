@@ -299,7 +299,7 @@ export default function NavigateScreen() {
     <View style={styles.container}>
       <Stack.Screen options={{ headerShown: false }} />
       <MapView
-        {...mapThemeProps}
+        {...mapThemeProps()}
         style={StyleSheet.absoluteFill}
         initialRegion={region}
         showsUserLocation

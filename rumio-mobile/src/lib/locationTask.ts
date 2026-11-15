@@ -1,6 +1,7 @@
 import * as Location from "expo-location";
 import * as TaskManager from "expo-task-manager";
 
+import { appendBgPoints, hasActiveNavSync } from "./activeNav";
 import type { TrackPoint } from "./gpx";
 
 // Background location task name. Registered with TaskManager at module load so
@@ -41,6 +42,9 @@ function emit(points: TrackPoint[]) {
   } else {
     // No subscriber right now — hold the points until one attaches.
     buffer.push(...points);
+    // While a route is being followed, also write them to disk: if the app was
+    // closed, the in-memory buffer dies with it but the walk must not.
+    if (hasActiveNavSync()) appendBgPoints(points);
   }
 }
 

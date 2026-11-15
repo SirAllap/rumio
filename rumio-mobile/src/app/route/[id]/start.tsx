@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Button, LoadingState } from "@/components/ui";
 import { classifyKind } from "@/lib/activityStats";
+import { type ActiveNav, clearActiveNav, loadActiveNav } from "@/lib/activeNav";
 import { endpointName } from "@/lib/endpoints";
 import { getRoute, getWaypoints } from "@/lib/api";
 import { formatDistance, formatDuration, formatElevation } from "@/lib/format";
@@ -46,6 +47,10 @@ export default function StartRouteScreen() {
   const [roundTrip, setRoundTrip] = useState(false);
   const [waypoints, setWaypoints] = useState<Waypoint[]>([]);
   const dirTouched = useRef(false);
+  const [inProgress, setInProgress] = useState<ActiveNav | null>(null);
+  useEffect(() => {
+    void loadActiveNav().then((s) => setInProgress(s && String(s.routeId) === String(id) ? s : null));
+  }, [id]);
 
   useEffect(() => {
     let alive = true;
@@ -151,6 +156,8 @@ export default function StartRouteScreen() {
   };
 
   const start = () => {
+    // Starting afresh replaces a walk left in progress on this route.
+    if (inProgress) clearActiveNav();
     updatePrefs({ voice, recordWhileFollowing: record });
     updatePrefs({ pace });
     const rt = roundTrip && info?.kind === "point_to_point" ? "&rt=1" : "";
@@ -173,6 +180,25 @@ export default function StartRouteScreen() {
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <Stack.Screen options={{ title: t("prep.title") }} />
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 110 }]}>
+        {inProgress && (
+          <View style={[styles.card, styles.warn]}>
+            <Ionicons name="play-circle" size={24} color="#b45309" />
+            <View style={{ flex: 1, gap: 8 }}>
+              <Text style={styles.cardTitle}>{tx("Route in progress", "Ruta en curso")}</Text>
+              <Text style={styles.cardSub}>
+                {tx(
+                  `${formatDistance(inProgress.movedM / 1000)} walked · started at ${new Date(inProgress.startedAt).toTimeString().slice(0, 5)}`,
+                  `${formatDistance(inProgress.movedM / 1000)} recorridos · empezaste a las ${new Date(inProgress.startedAt).toTimeString().slice(0, 5)}`,
+                )}
+              </Text>
+              <Button
+                title={tx("Continue it", "Continuarla")}
+                icon="play"
+                onPress={() => router.replace(`/route/${id}/navigate`)}
+              />
+            </View>
+          </View>
+        )}
         <Text style={styles.title}>{route.title}</Text>
         <Text style={styles.muted}>
           {[formatDistance(info.dist), kindLabel, `+${formatElevation(info.up)}`, `−${formatElevation(info.down)}`]

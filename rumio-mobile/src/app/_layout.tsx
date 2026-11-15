@@ -1,6 +1,7 @@
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { Fragment, useEffect } from "react";
+import { Alert } from "react-native";
 import { useColorScheme } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -11,7 +12,8 @@ import { AuthProvider } from "@/lib/auth";
 import { getThemePref } from "@/lib/darkMode";
 import { darkFlag, setDark, useDark } from "@/lib/darkFlag";
 import { loadPrefs } from "@/lib/prefs";
-import { t, useLang } from "@/lib/i18n";
+import { clearActiveNav, loadActiveNav } from "@/lib/activeNav";
+import { t, tx, useLang } from "@/lib/i18n";
 import { getBrandText } from "@/lib/theme";
 import { usePushNavigation } from "@/lib/push";
 
@@ -54,6 +56,32 @@ export default function RootLayout() {
   useEffect(() => {
     initAds();
   }, []);
+
+  // A route was being followed when the app closed: offer to carry on.
+  const router = useRouter();
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void loadActiveNav().then((ses) => {
+        if (!ses) return;
+        Alert.alert(
+          tx("Route in progress", "Tienes una ruta en curso"),
+          tx(
+            `“${ses.title || "Route"}” — continue where you left off? Time and distance are kept.`,
+            `«${ses.title || "Ruta"}»: ¿continuar donde lo dejaste? Se conservan el tiempo y la distancia.`,
+          ),
+          [
+            { text: tx("Discard", "Descartar"), style: "destructive", onPress: () => clearActiveNav() },
+            { text: tx("Later", "Más tarde"), style: "cancel" },
+            {
+              text: tx("Continue", "Continuar"),
+              onPress: () => router.push(`/route/${ses.routeId}/navigate`),
+            },
+          ],
+        );
+      });
+    }, 1200);
+    return () => clearTimeout(timer);
+  }, [router]);
 
   // Apply the saved language/units as soon as the app starts.
   useEffect(() => {

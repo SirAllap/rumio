@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
-import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useMemo, useState } from "react";
+import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -35,6 +35,7 @@ import {
 } from "@/lib/api";
 import { mapThemeProps } from "@/lib/mapStyle";
 import { useAuth } from "@/lib/auth";
+import { flushPending, listPending } from "@/lib/pendingPhotos";
 import { usePremium } from "@/lib/premium";
 import {
   getOfflineRoute,
@@ -102,6 +103,40 @@ export default function RouteDetailScreen() {
   const [conditions, setConditions] = useState<ConditionReport[]>([]);
   const [waypoints, setWaypoints] = useState<Waypoint[]>([]);
   const [offlineSaved, setOfflineSaved] = useState(false);
+  // Photos taken while following this route that aren't uploaded yet.
+  const [pendingPhotos, setPendingPhotos] = useState(0);
+  const [uploadingPhotos, setUploadingPhotos] = useState(false);
+  useFocusEffect(
+    useCallback(() => {
+      void listPending(Number(id)).then((l) => setPendingPhotos(l.length));
+    }, [id]),
+  );
+  const uploadPendingPhotos = async () => {
+    if (!user) {
+      router.push("/login");
+      return;
+    }
+    setUploadingPhotos(true);
+    try {
+      // Photos can be added by people who did the route: mark it as done first.
+      await completeRoute(Number(id)).catch(() => undefined);
+      setCompleted(true);
+      const sent = await flushPending(Number(id));
+      const left = (await listPending(Number(id))).length;
+      setPendingPhotos(left);
+      Alert.alert(
+        tx("Photos", "Fotos"),
+        left === 0
+          ? tx(`${sent} photo(s) uploaded.`, `${sent} foto(s) subidas.`)
+          : tx(
+              `${sent} uploaded, ${left} still waiting (no signal?). Try again later.`,
+              `${sent} subidas y ${left} pendientes (¿sin cobertura?). Prueba más tarde.`,
+            ),
+      );
+    } finally {
+      setUploadingPhotos(false);
+    }
+  };
   const [reportVisible, setReportVisible] = useState(false);
 
   useEffect(() => {
@@ -512,6 +547,20 @@ export default function RouteDetailScreen() {
                 `https://www.google.com/maps/dir/?api=1&destination=${st.latitude},${st.longitude}`,
               ).catch(() => undefined);
             }}
+            style={{ marginTop: 8 }}
+          />
+        )}
+
+        {pendingPhotos > 0 && (
+          <Button
+            title={tx(
+              `Upload ${pendingPhotos} photo(s) from your walk`,
+              `Subir ${pendingPhotos} foto(s) de tu ruta`,
+            )}
+            icon="cloud-upload-outline"
+            fullWidth
+            loading={uploadingPhotos}
+            onPress={uploadPendingPhotos}
             style={{ marginTop: 8 }}
           />
         )}

@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import * as Location from "expo-location";
 import * as Notifications from "expo-notifications";
-import { Redirect, Stack, useLocalSearchParams, useRouter } from "expo-router";
+import { Redirect, Stack, useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
@@ -78,6 +78,13 @@ import {
   stopBackgroundUpdates,
   subscribeToLocations,
 } from "@/lib/locationTask";
+import {
+  type ActiveNav,
+  clearActiveNav,
+  drainBgPoints,
+  loadActiveNav,
+  saveActiveNav,
+} from "@/lib/activeNav";
 import { getOfflineRoute } from "@/lib/offline";
 import {
   addPending,
@@ -170,7 +177,17 @@ export default function NavigateScreen() {
   const trackRef = useRef<LatLng[]>([]);
   const deviationsRef = useRef(0);
   // Out and back on a one-way route: leg 1 = outbound, leg 2 = return.
-  const roundTrip = rt === "1";
+  // Out and back: set from "Before you go", by "turn around here", or restored.
+  const [roundTrip, setRoundTrip] = useState(rt === "1");
+  const roundTripRef = useRef(rt === "1");
+  roundTripRef.current = roundTrip;
+  // Planned moving minutes of the first leg (for the arrival estimate on the way back).
+  const leg1DoneMin = useRef(0);
+  const allowLeave = useRef(false);
+  const compassRef = useRef<number | null>(null);
+  const targetBearingRef = useRef<number | null>(null);
+  const lastCamRef = useRef<{ t: number; h: number }>({ t: 0, h: 0 });
+  const restoredRef = useRef(false);
   const legRef = useRef<1 | 2>(1);
   const [leg, setLeg] = useState<1 | 2>(1);
   const [upLeftM, setUpLeftM] = useState<number | null>(null);
@@ -524,7 +541,10 @@ export default function NavigateScreen() {
 
       // Direction hint: where to go relative to where the phone is facing.
       const toTarget = bearingToTarget(p, guidanceTarget(cur.path, near, off));
-      setRelBearing(relativeBearing(toTarget, moving && h != null ? h : 0));
+      targetBearingRef.current = toTarget;
+      // Prefer the phone's compass (works standing still); else the direction of travel.
+      const facing = compassRef.current ?? (moving && h != null ? h : 0);
+      setRelBearing(relativeBearing(toTarget, facing));
 
       // ETA: plan for what's left (distance, climbs, descents, your pace),
       // adjusted to how the walk is really going (stops included).
@@ -536,7 +556,7 @@ export default function NavigateScreen() {
         const plan = splitPlan(prof, along / 1000, totKm, pace);
         let remMov = plan.remainingMovingMin;
         let upLeft = plan.upLeftM;
-        if (roundTrip && legRef.current === 1) {
+        if (roundTripRef.current && legRef.current === 1) {
           // The way back: same distance, climbs and descents swapped.
           const all = climbTotals(prof);
           remMov += movingMinutes(totKm, all.downM, all.upM, pace);
@@ -547,13 +567,12 @@ export default function NavigateScreen() {
             ? (now - startedAt.current - pausedMs.current) / 60000
             : 0;
         const doneKm = movedM.current / 1000;
-        const doneMov = roundTrip && legRef.current === 2
-          ? movingMinutes(totKm, climbTotals(prof).downM, climbTotals(prof).upM, pace) + plan.doneMovingMin
-          : plan.doneMovingMin;
+        const doneMov =
+          legRef.current === 2 ? leg1DoneMin.current + plan.doneMovingMin : plan.doneMovingMin;
         eta = remainingMinutes(remMov, doneMov, elapsedMin, doneKm) * 60;
         setUpLeftM(upLeft);
       } else {
-        const legLeft = remaining + (roundTrip && legRef.current === 1 ? total() : 0);
+        const legLeft = remaining + (roundTripRef.current && legRef.current === 1 ? total() : 0);
         eta = etaSeconds(legLeft, blendedSpeed(movedM.current, movingS.current));
       }
       setEtaS(eta);
@@ -611,8 +630,14 @@ export default function NavigateScreen() {
         !hasArrived.current &&
         movedM.current >= Math.min(300, total() * 0.3)
       ) {
-        if (roundTrip && legRef.current === 1) {
+        if (roundTripRef.current && legRef.current === 1) {
           // Halfway: turn around and follow the same route back.
+          {
+            const pf = profileRef.current;
+            const pr = dirRef.current === "rev" && pf.length > 1 ? reverseProfile(pf) : pf;
+            leg1DoneMin.current =
+              pr.length > 1 ? splitPlan(pr, total() / 1000, total() / 1000, pace).doneMovingMin : 0;
+          }
           legRef.current = 2;
           setLeg(2);
           manualDir.current = true;
@@ -644,14 +669,224 @@ export default function NavigateScreen() {
           {
             center: p,
             zoom: 17,
-            heading: prefs.rotateMap && moving && h != null ? h : 0,
+            heading: prefs.rotateMap ? (compassRef.current ?? (moving && h != null ? h : 0)) : 0,
           },
           { duration: 600 },
         );
       }
     },
-    [applyDirection, flash, say, notifyAway, startTracking, OFF_ROUTE_M, START_RADIUS_M, prefs, pace, roundTrip],
+    [applyDirection, flash, say, notifyAway, startTracking, OFF_ROUTE_M, START_RADIUS_M, prefs, pace],
   );
+
+  // ---- Keep the walk across app restarts -------------------------------------
+  const snapshot = (): ActiveNav => ({
+    routeId,
+    title: routeName,
+    savedAt: Date.now(),
+    startedAt: startedAt.current ?? Date.now(),
+    pausedMs: pausedMs.current + (pausedSince.current ? Date.now() - pausedSince.current : 0),
+    movedM: movedM.current,
+    movingS: movingS.current,
+    deviations: deviationsRef.current,
+    dir: dirRef.current,
+    manualDir: manualDir.current,
+    leg: legRef.current,
+    roundTrip: roundTripRef.current,
+    alongM: alongRef.current,
+    leg1DoneMin: leg1DoneMin.current,
+    track: trackRef.current.map((p) => [p.latitude, p.longitude] as [number, number]),
+  });
+  const snapshotRef = useRef(snapshot);
+  snapshotRef.current = snapshot;
+  const saveNow = useCallback(() => {
+    if (startedRef.current && !hasArrived.current) saveActiveNav(snapshotRef.current());
+  }, []);
+  useEffect(() => {
+    const i = setInterval(saveNow, 10000);
+    const appSub = AppState.addEventListener("change", (st) => {
+      if (st !== "active") saveNow();
+    });
+    return () => {
+      clearInterval(i);
+      appSub.remove();
+    };
+  }, [saveNow]);
+
+  const restoreSession = async () => {
+    if (restoredRef.current) return;
+    const ses = await loadActiveNav();
+    if (!ses || ses.routeId !== routeId) return;
+    restoredRef.current = true;
+    startedRef.current = true;
+    startedAt.current = ses.startedAt;
+    pausedMs.current = ses.pausedMs;
+    movedM.current = ses.movedM;
+    movingS.current = ses.movingS;
+    deviationsRef.current = ses.deviations;
+    setDeviations(ses.deviations);
+    manualDir.current = ses.manualDir;
+    applyDirection(ses.dir);
+    legRef.current = ses.leg;
+    setLeg(ses.leg);
+    roundTripRef.current = ses.roundTrip;
+    setRoundTrip(ses.roundTrip);
+    leg1DoneMin.current = ses.leg1DoneMin;
+    alongRef.current = ses.alongM;
+    anchorRef.current = ses.alongM;
+    setAlongM(ses.alongM);
+    trackRef.current = ses.track.map(([la, lo]) => ({ latitude: la, longitude: lo }));
+    // Fixes the background service saved while the app was closed.
+    let last = trackRef.current[trackRef.current.length - 1];
+    let lastT: number | null = null;
+    for (const pt of drainBgPoints()) {
+      const p = { latitude: pt.latitude, longitude: pt.longitude };
+      if (last) {
+        const d = haversine(last, p);
+        if (d < 500) {
+          movedM.current += d;
+          if (pt.timestamp && lastT && pt.timestamp > lastT && pt.timestamp - lastT < 30000 && d > 1) {
+            movingS.current += (pt.timestamp - lastT) / 1000;
+          }
+        }
+      }
+      if (!last || haversine(last, p) >= 8) trackRef.current.push(p);
+      last = p;
+      lastT = pt.timestamp ?? null;
+    }
+    setTrack(trackRef.current.slice());
+    setWalkedM(movedM.current);
+    setMovingSecs(movingS.current);
+    lastMoveAt.current = Date.now();
+    setStarted(true);
+    flash(tx("Route recovered — carrying on where you left off", "Ruta recuperada: seguimos donde lo dejaste"), 6000);
+  };
+
+  // Turn around right here: follow the same way back to where you started.
+  const turnHere = () => {
+    Alert.alert(
+      tx("Turn around here?", "¿Dar la vuelta aquí?"),
+      tx(
+        "I'll guide you back the same way to where you started. Distance, time and climb are recalculated.",
+        "Te guío de vuelta por el mismo camino hasta donde empezaste. Se recalculan distancia, tiempo y desnivel.",
+      ),
+      [
+        { text: tx("Cancel", "Cancelar"), style: "cancel" },
+        {
+          text: tx("Turn around", "Dar la vuelta"),
+          onPress: () => {
+            const pf = profileRef.current;
+            const pr = dirRef.current === "rev" && pf.length > 1 ? reverseProfile(pf) : pf;
+            leg1DoneMin.current =
+              pr.length > 1 ? splitPlan(pr, alongRef.current / 1000, total() / 1000, pace).doneMovingMin : 0;
+            legRef.current = 2;
+            setLeg(2);
+            roundTripRef.current = true;
+            setRoundTrip(true);
+            manualDir.current = true;
+            const next: Dir = dirRef.current === "fwd" ? "rev" : "fwd";
+            const along = total() - alongRef.current;
+            applyDirection(next);
+            alongRef.current = along;
+            anchorRef.current = along;
+            setAlongM(along);
+            prevRemaining.current = null;
+            notifySuccess();
+            const msg = tx("Way back: guiding you to the start", "Vuelta: te guío hasta el inicio");
+            flash(msg, 6000);
+            say(msg);
+            saveNow();
+          },
+        },
+      ],
+    );
+  };
+
+  const finishNowConfirmed = () => {
+    hasArrived.current = true;
+    setTrack(trackRef.current.slice());
+    setFinished(true);
+  };
+  const finishNow = () => {
+    Alert.alert(
+      tx("Finish the route?", "¿Terminar la ruta?"),
+      tx(
+        "You'll see the summary, can mark it as done and your photos will be uploaded.",
+        "Verás el resumen, podrás marcarla como hecha y se subirán tus fotos.",
+      ),
+      [
+        { text: tx("Keep going", "Seguir"), style: "cancel" },
+        { text: tx("Finish", "Terminar"), onPress: finishNowConfirmed },
+      ],
+    );
+  };
+
+  // Leaving the screen (back button / gesture) mid-route never loses the walk.
+  const navigation = useNavigation();
+  useEffect(
+    () =>
+      navigation.addListener("beforeRemove", (e) => {
+        if (allowLeave.current || !startedRef.current) return;
+        if (hasArrived.current) {
+          clearActiveNav();
+          return;
+        }
+        e.preventDefault();
+        Alert.alert(
+          tx("The route is still running", "La ruta sigue en marcha"),
+          tx(
+            "If you leave, it stays saved and you can continue it later from the app.",
+            "Si sales, se queda guardada y podrás continuarla luego desde la app.",
+          ),
+          [
+            { text: tx("Keep going", "Seguir con la ruta"), style: "cancel" },
+            { text: tx("Finish now", "Terminar ahora"), onPress: finishNowConfirmed },
+            {
+              text: tx("Leave (saved)", "Salir (se guarda)"),
+              onPress: () => {
+                saveNow();
+                allowLeave.current = true;
+                navigation.dispatch(e.data.action);
+              },
+            },
+          ],
+        );
+      }),
+    [navigation, saveNow],
+  );
+
+  // Phone compass: the map turns and the arrow points the way you face, even
+  // standing still.
+  useEffect(() => {
+    let sub: Location.LocationSubscription | null = null;
+    let alive = true;
+    // No compass on web; and a failed compass must never disturb GPS updates.
+    if (Platform.OS === "web") return;
+    Location.watchHeadingAsync((hd) => {
+      const v = hd.trueHeading != null && hd.trueHeading >= 0 ? hd.trueHeading : hd.magHeading;
+      if (v == null || v < 0) return;
+      compassRef.current = v;
+      const tb = targetBearingRef.current;
+      if (tb != null) {
+        const nb = relativeBearing(tb, v);
+        setRelBearing((prev) => (prev == null || Math.abs(nb - prev) >= 4 ? nb : prev));
+      }
+      const now = Date.now();
+      const dh = Math.abs(((v - lastCamRef.current.h + 540) % 360) - 180);
+      if (followRef.current && prefs.rotateMap && now - lastCamRef.current.t > 700 && dh >= 8) {
+        lastCamRef.current = { t: now, h: v };
+        mapRef.current?.animateCamera({ heading: v }, { duration: 300 });
+      }
+    })
+      .then((s) => {
+        if (!alive) s.remove();
+        else sub = s;
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+      sub?.remove();
+    };
+  }, [prefs.rotateMap]);
 
   const onFixRef = useRef(onFix);
   onFixRef.current = onFix;
@@ -672,6 +907,7 @@ export default function NavigateScreen() {
     if (coords.length === 0) return;
     let cancelled = false;
     (async () => {
+      await restoreSession();
       const { status, canAskAgain } = await Location.requestForegroundPermissionsAsync();
       if (status !== "granted") {
         if (!canAskAgain) {
@@ -835,7 +1071,10 @@ export default function NavigateScreen() {
   const recenter = () => {
     setFollow(true);
     if (here) {
-      mapRef.current?.animateCamera({ center: here, zoom: 17, heading: 0 }, { duration: 500 });
+      mapRef.current?.animateCamera(
+        { center: here, zoom: 17, heading: prefs.rotateMap ? (compassRef.current ?? 0) : 0 },
+        { duration: 500 },
+      );
     }
   };
 
@@ -941,24 +1180,11 @@ export default function NavigateScreen() {
     ]);
   };
 
-  // Leaving mid-route offers the summary instead of throwing the walk away.
-  const exit = () => {
-    if (!startedRef.current || finished || movedM.current < 200) {
-      router.back();
-      return;
-    }
-    Alert.alert(t("nav.end.title"), t("nav.end.body"), [
-      { text: t("nav.end.keep"), style: "cancel" },
-      { text: t("nav.end.discard"), style: "destructive", onPress: () => router.back() },
-      {
-        text: t("nav.end.finish"),
-        onPress: () => {
-          hasArrived.current = true;
-          setTrack(trackRef.current.slice());
-          setFinished(true);
-        },
-      },
-    ]);
+  // Leave from the summary: the walk is over, nothing left to resume.
+  const leaveDone = () => {
+    clearActiveNav();
+    allowLeave.current = true;
+    router.back();
   };
 
   const conditionNote = () => {
@@ -984,6 +1210,7 @@ export default function NavigateScreen() {
       const sent = await flushPending(routeId);
       setPendingCount((await listPending(routeId)).length);
       notifySuccess();
+      clearActiveNav();
       setDoneMsg(
         sent > 0
           ? `${t("nav.done.marked")} · ${t("nav.photo.uploaded", { n: sent })}`
@@ -1198,6 +1425,17 @@ export default function NavigateScreen() {
               }
               onPress={() => void shareLive()}
             />
+            <MenuItem
+              icon={voice ? "volume-high" : "volume-mute"}
+              label={voice ? tx("Voice alerts: on", "Avisos por voz: activados") : tx("Voice alerts: off", "Avisos por voz: desactivados")}
+              onPress={() => {
+                setMenuOpen(false);
+                setVoice((v) => {
+                  if (v) stopSpeaking();
+                  return !v;
+                });
+              }}
+            />
             <MenuItem icon="call" label={t("nav.sos.menu")} onPress={emergency} danger />
           </View>
         </>
@@ -1316,7 +1554,7 @@ export default function NavigateScreen() {
                 title={t("nav.exit.short")}
                 variant="secondary"
                 icon="close"
-                onPress={() => router.back()}
+                onPress={leaveDone}
                 style={{ flex: 1 }}
               />
             </View>
@@ -1324,12 +1562,20 @@ export default function NavigateScreen() {
         ) : (
           <>
             <View style={styles.headRow}>
-              <Pressable style={styles.dirChip} onPress={reverse} accessibilityRole="button">
-                <Ionicons name="swap-horizontal" size={14} color={colors.primary} />
-                <Text style={styles.dirText}>
-                  {dirLabel} · {t("nav.dir.reverse")}
-                </Text>
-              </Pressable>
+              {leg === 1 && walkedM < 300 ? (
+                // Early on only: "I started from the other end". Later, use "Turn back".
+                <Pressable style={styles.dirChip} onPress={reverse} accessibilityRole="button">
+                  <Ionicons name="swap-horizontal" size={14} color={colors.primary} />
+                  <Text style={styles.dirText}>
+                    {dirLabel} · {t("nav.dir.reverse")}
+                  </Text>
+                </Pressable>
+              ) : (
+                <View style={styles.dirChip}>
+                  <Ionicons name={leg === 2 ? "return-down-back" : "arrow-forward"} size={14} color={colors.primary} />
+                  <Text style={styles.dirText}>{leg === 2 ? tx("Way back", "De vuelta") : dirLabel}</Text>
+                </View>
+              )}
               <Text style={styles.phase}>
                 {phase ? (phase === "out" ? t("nav.phase.out") : t("nav.phase.back")) + " · " : ""}
                 {formatClock(elapsedS)}
@@ -1431,23 +1677,18 @@ export default function NavigateScreen() {
                 style={{ flex: 1 }}
               />
               <Button
-                title={t("nav.voice")}
+                title={leg === 2 ? tx("Back ✓", "Volviendo ✓") : tx("Turn back", "Dar la vuelta")}
                 variant="secondary"
-                icon={voice ? "volume-high" : "volume-mute"}
-                onPress={() => {
-                  setVoice((v) => {
-                    if (v) stopSpeaking();
-                    return !v;
-                  });
-                }}
-                accessibilityLabel={voice ? t("nav.voiceOn") : t("nav.voiceOff")}
+                icon="return-down-back"
+                onPress={turnHere}
+                disabled={leg === 2}
                 style={{ flex: 1 }}
               />
               <Button
-                title={t("nav.exit.short")}
+                title={tx("Finish", "Terminar")}
                 variant="secondary"
-                icon="stop"
-                onPress={exit}
+                icon="flag"
+                onPress={finishNow}
                 style={{ flex: 1 }}
               />
             </View>

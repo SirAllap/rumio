@@ -6,7 +6,10 @@ import {
   directionFromPosition,
   etaSeconds,
   isRoundTrip,
+  latestDeparture,
   nearestInWindow,
+  nextClimb,
+  reverseProfile,
   orient,
   sunsetUtc,
   turnaround,
@@ -61,5 +64,23 @@ describe("navigation", () => {
     expect(r.index).toBeGreaterThanOrEqual(5);
     // A global search would pick the outbound leg instead.
     expect(nearestInWindow(p, oab, cum, cum[2]).index).toBeLessThanOrEqual(2);
+  });
+  it("finds the next sustained climb ahead", () => {
+    const prof: [number, number][] = [
+      [0, 100], [0.5, 105], [1, 98], [1.5, 140], [2, 180], [2.5, 175], [3, 150], [3.5, 160],
+    ];
+    const c = nextClimb(prof, 0.2)!;
+    expect(c.gainM).toBe(82);
+    expect(c.inKm).toBeCloseTo(0.8, 5);
+    expect(c.lengthKm).toBeCloseTo(1, 5);
+    expect(Math.round(c.gradePct)).toBe(8);
+    // Past the top only a small 10 m rise remains: no climb.
+    expect(nextClimb(prof, 2.6)).toBeNull();
+  });
+  it("reverses a profile and computes the latest departure", () => {
+    expect(reverseProfile([[0, 1], [2, 5]])).toEqual([[0, 5], [2, 1]]);
+    const s = new Date(Date.UTC(2026, 10, 15, 17, 0));
+    expect(latestDeparture(s, 120)!.toISOString()).toBe("2026-11-15T14:45:00.000Z");
+    expect(latestDeparture(null, 120)).toBeNull();
   });
 });

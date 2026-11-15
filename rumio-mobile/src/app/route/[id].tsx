@@ -470,7 +470,7 @@ export default function RouteDetailScreen() {
             size="lg"
             fullWidth
             onPress={() =>
-              router.push(premium ? `/route/${id}/navigate` : "/premium")
+              router.push(premium ? `/route/${id}/start` : "/premium")
             }
             style={styles.followCta}
           />

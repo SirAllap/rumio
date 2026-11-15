@@ -17,9 +17,32 @@ export interface Prefs {
   theme: ThemePref;
   /** Spoken alerts while following a route (off by default). */
   voice: boolean;
+  /** Distance from the track (m) that triggers the off-route alert. */
+  offRouteM: 30 | 50 | 100;
+  /** Following starts by itself within this distance (m) of the track. */
+  startRadiusM: 50 | 100 | 200;
+  /** Warn when the estimated arrival is after sunset. */
+  sunsetAlert: boolean;
+  /** Ask "is everything OK?" after 10 minutes without moving. */
+  stillAlert: boolean;
+  /** Rotate the map to the walking direction while moving. */
+  rotateMap: boolean;
+  /** Record your own track while following, for the end-of-route comparison. */
+  recordWhileFollowing: boolean;
 }
 
-const DEFAULTS: Prefs = { language: "auto", units: "metric", theme: "auto", voice: false };
+const DEFAULTS: Prefs = {
+  language: "auto",
+  units: "metric",
+  theme: "auto",
+  voice: false,
+  offRouteM: 50,
+  startRadiusM: 100,
+  sunsetAlert: true,
+  stillAlert: true,
+  rotateMap: true,
+  recordWhileFollowing: true,
+};
 const FILE_NAME = "rumio-prefs.json";
 const prefsFile = () => new File(Paths.document, FILE_NAME);
 
@@ -46,6 +69,12 @@ export async function loadPrefs(): Promise<Prefs> {
         units: raw.units === "imperial" ? "imperial" : "metric",
         theme: raw.theme === "light" || raw.theme === "dark" ? raw.theme : "auto",
         voice: raw.voice === true,
+        offRouteM: raw.offRouteM === 30 || raw.offRouteM === 100 ? raw.offRouteM : 50,
+        startRadiusM: raw.startRadiusM === 50 || raw.startRadiusM === 200 ? raw.startRadiusM : 100,
+        sunsetAlert: raw.sunsetAlert !== false,
+        stillAlert: raw.stillAlert !== false,
+        rotateMap: raw.rotateMap !== false,
+        recordWhileFollowing: raw.recordWhileFollowing !== false,
       };
     }
   } catch {

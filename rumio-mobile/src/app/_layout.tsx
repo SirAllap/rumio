@@ -72,6 +72,7 @@ export default function RootLayout() {
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="route/[id]" options={{ title: t("hdr.route") }} />
           <Stack.Screen name="route/[id]/edit" options={{ title: t("hdr.edit") }} />
+          <Stack.Screen name="route/[id]/start" options={{ title: t("hdr.prepare") }} />
           <Stack.Screen name="route/[id]/navigate" options={{ headerShown: false }} />
           <Stack.Screen name="collection/[id]" options={{ title: t("hdr.list") }} />
           <Stack.Screen name="settings" options={{ title: t("hdr.settings") }} />

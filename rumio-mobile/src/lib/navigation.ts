@@ -136,3 +136,78 @@ export function nearestInWindow(
   }
   return nearestOnPath(p, path);
 }
+
+export interface Climb {
+  /** Distance from your position to the start of the climb (km). */
+  inKm: number;
+  /** Length of the climb (km). */
+  lengthKm: number;
+  /** Height gained (m). */
+  gainM: number;
+  /** Average grade (%). */
+  gradePct: number;
+}
+
+/**
+ * The next sustained climb ahead of `atKm` on an elevation profile
+ * ([km, m] pairs). A climb ends when the trail drops `dropM` below its top;
+ * climbs smaller than `minGainM` are ignored. Null when nothing is ahead.
+ */
+export function nextClimb(
+  profile: [number, number][],
+  atKm: number,
+  minGainM = 30,
+  dropM = 10,
+): Climb | null {
+  let i = profile.findIndex((p) => p[0] >= atKm);
+  if (i < 0) return null;
+  while (i < profile.length - 1) {
+    // Walk down to a local low.
+    while (i < profile.length - 1 && profile[i + 1][1] <= profile[i][1]) i++;
+    const lo = i;
+    let top = i;
+    let j = i;
+    while (j < profile.length - 1) {
+      j++;
+      if (profile[j][1] > profile[top][1]) top = j;
+      else if (profile[top][1] - profile[j][1] >= dropM) break;
+    }
+    const gain = profile[top][1] - profile[lo][1];
+    const length = profile[top][0] - profile[lo][0];
+    if (gain >= minGainM && length > 0) {
+      return {
+        inKm: Math.max(0, profile[lo][0] - atKm),
+        lengthKm: length,
+        gainM: gain,
+        gradePct: (gain / (length * 1000)) * 100,
+      };
+    }
+    if (top <= i) i++;
+    else i = top;
+  }
+  return null;
+}
+
+/** Reverse an elevation profile so it reads from the other end. */
+export function reverseProfile(profile: [number, number][]): [number, number][] {
+  const total = profile[profile.length - 1]?.[0] ?? 0;
+  return profile
+    .slice()
+    .reverse()
+    .map(([km, m]) => [total - km, m] as [number, number]);
+}
+
+/** Latest departure (local Date) to arrive `marginMin` before sunset; null when unknown. */
+export function latestDeparture(
+  sunset: Date | null,
+  durationMin: number,
+  marginMin = 15,
+): Date | null {
+  if (!sunset || !(durationMin > 0)) return null;
+  return new Date(sunset.getTime() - (durationMin + marginMin) * 60000);
+}
+
+/** Walking time (min) by Naismith's rule: 4.5 km/h plus 1 h per 600 m climbed. */
+export function estimateMinutes(distanceKm: number, gainM: number): number {
+  return Math.round((distanceKm / 4.5) * 60 + (gainM / 600) * 60);
+}

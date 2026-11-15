@@ -323,6 +323,47 @@ export default function SettingsScreen() {
             trackColor={{ true: "#15803d" }}
           />
         </View>
+        <Text style={styles.label}>{t("set.offRoute")}</Text>
+        <Chips
+          value={String(prefs.offRouteM) as "30" | "50" | "100"}
+          onChange={(v) => choose({ offRouteM: Number(v) as 30 | 50 | 100 })}
+          options={[
+            ["30", "30 m"],
+            ["50", "50 m"],
+            ["100", "100 m"],
+          ]}
+        />
+        <Text style={styles.label}>{t("set.startRadius")}</Text>
+        <Chips
+          value={String(prefs.startRadiusM) as "50" | "100" | "200"}
+          onChange={(v) => choose({ startRadiusM: Number(v) as 50 | 100 | 200 })}
+          options={[
+            ["50", "50 m"],
+            ["100", "100 m"],
+            ["200", "200 m"],
+          ]}
+        />
+        <Toggle
+          label={t("set.sunsetAlert")}
+          value={prefs.sunsetAlert}
+          onChange={(v) => choose({ sunsetAlert: v })}
+        />
+        <Toggle
+          label={t("set.stillAlert")}
+          value={prefs.stillAlert}
+          onChange={(v) => choose({ stillAlert: v })}
+        />
+        <Toggle
+          label={t("set.rotateMap")}
+          value={prefs.rotateMap}
+          onChange={(v) => choose({ rotateMap: v })}
+        />
+        <Toggle
+          label={t("set.recordFollow")}
+          hint={t("set.recordFollowHint")}
+          value={prefs.recordWhileFollowing}
+          onChange={(v) => choose({ recordWhileFollowing: v })}
+        />
         <Text style={styles.toggleHint}>{t("set.vibration")}</Text>
       </Block>
 
@@ -429,6 +470,28 @@ function LinkRow({
       <Text style={[styles.linkRowText, danger && { color: "#dc2626" }]}>{label}</Text>
       <Ionicons name={icon} size={18} color={danger ? "#dc2626" : "#9ca3af"} />
     </Pressable>
+  );
+}
+
+function Toggle({
+  label,
+  hint,
+  value,
+  onChange,
+}: {
+  label: string;
+  hint?: string;
+  value: boolean;
+  onChange: (v: boolean) => void;
+}) {
+  return (
+    <View style={styles.toggleRow}>
+      <View style={styles.toggleText}>
+        <Text style={styles.toggleLabel}>{label}</Text>
+        {hint ? <Text style={styles.toggleHint}>{hint}</Text> : null}
+      </View>
+      <Switch value={value} onValueChange={onChange} trackColor={{ true: "#15803d" }} />
+    </View>
   );
 }
 

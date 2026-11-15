@@ -3,7 +3,17 @@ import { useKeepAwake } from "expo-keep-awake";
 import * as Location from "expo-location";
 import { Redirect, Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Linking, Pressable, Share, StyleSheet, Text, View } from "react-native";
+import {
+  Alert,
+  Linking,
+  Pressable,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 import MapView, { Marker, Polyline, type Region } from "react-native-maps";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -41,12 +51,14 @@ import {
   type Dir,
   directionFromMotion,
   directionFromPosition,
+  END_SNAP_M,
+  estimateMinutes,
   etaSeconds,
   isRoundTrip,
   nearestInWindow,
-  OFF_ROUTE_M,
+  nextClimb,
   orient,
-  START_RADIUS_M,
+  reverseProfile,
   sunsetUtc,
   turnaround,
   usableHeading,
@@ -82,7 +94,7 @@ function clockTime(d: Date): string {
 }
 
 export default function NavigateScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, dir: dirParam } = useLocalSearchParams<{ id: string; dir?: string }>();
   const routeId = Number(id);
   const router = useRouter();
   // Keep the screen on while following a trail; the foreground location watcher
@@ -120,6 +132,28 @@ export default function NavigateScreen() {
   const [busy, setBusy] = useState(false);
   const [doneMsg, setDoneMsg] = useState<string | null>(null);
   const [elapsedS, setElapsedS] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [gpsWeakM, setGpsWeakM] = useState<number | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [finished, setFinished] = useState(false);
+  const [profile, setProfile] = useState<[number, number][]>([]);
+  const [plannedMin, setPlannedMin] = useState(0);
+  const [track, setTrack] = useState<LatLng[]>([]);
+  const [condition, setCondition] = useState<"bad" | "ok" | "great" | null>(null);
+  const [note, setNote] = useState("");
+  const [deviations, setDeviations] = useState(0);
+  const [walkedM, setWalkedM] = useState(0);
+  const [movingSecs, setMovingSecs] = useState(0);
+  // Navigation preferences (thresholds, alerts) read once per session.
+  const prefs = useRef(getPrefs()).current;
+  const OFF_ROUTE_M = prefs.offRouteM;
+  const START_RADIUS_M = prefs.startRadiusM;
+  const pausedRef = useRef(false);
+  pausedRef.current = paused;
+  const pausedMs = useRef(0);
+  const pausedSince = useRef<number | null>(null);
+  const trackRef = useRef<LatLng[]>([]);
+  const deviationsRef = useRef(0);
 
   // Spoken alerts are opt-in (off by default; vibration is always on).
   const [voice, setVoice] = useState(() => getPrefs().voice);
@@ -209,8 +243,19 @@ export default function NavigateScreen() {
         fwdRef.current = { path, cum };
         const rp = orient(path, "rev");
         revRef.current = { path: rp, cum: cumulativeDistances(rp) };
-        applyDirection("fwd");
+        if (dirParam === "rev" || dirParam === "fwd") {
+          manualDir.current = true;
+          applyDirection(dirParam);
+        } else {
+          applyDirection("fwd");
+        }
         setCoords(path);
+        setProfile(route.elevation_profile ?? []);
+        setPlannedMin(
+          route.duration_min > 0
+            ? route.duration_min
+            : estimateMinutes(route.distance_km, route.elevation_gain_m),
+        );
 
         const alongOf = (p: LatLng) =>
           distanceAlong(path, nearestOnPath(p, path), cum);
@@ -251,7 +296,7 @@ export default function NavigateScreen() {
     return () => {
       alive = false;
     };
-  }, [id, routeId, applyDirection]);
+  }, [id, routeId, applyDirection, dirParam]);
 
   const startTracking = useCallback(
     (here: LatLng, absAlong: number, nearestDist: number) => {
@@ -259,7 +304,10 @@ export default function NavigateScreen() {
       startedAt.current = Date.now();
       const d = directionFromPosition(absAlong, total());
       if (d && !manualDir.current) applyDirection(d);
-      const a = dirRef.current === "rev" ? total() - absAlong : absAlong;
+      let a = dirRef.current === "rev" ? total() - absAlong : absAlong;
+      // On a loop the start and the end are the same place: always begin at 0.
+      const cur = dirRef.current === "rev" ? revRef.current : fwdRef.current;
+      if (isRoundTrip(cur.path, total()) && a > total() - END_SNAP_M) a = 0;
       alongRef.current = a;
       anchorRef.current = a;
       prevRemaining.current = null;
@@ -275,9 +323,19 @@ export default function NavigateScreen() {
 
   const onFix = useCallback(
     (loc: Location.LocationObject) => {
-      if (loc.coords.accuracy != null && loc.coords.accuracy > GPS_ACCURACY_LIMIT_M) return;
+      if (loc.coords.accuracy != null && loc.coords.accuracy > GPS_ACCURACY_LIMIT_M) {
+        // Tell the user instead of silently ignoring the fix.
+        setGpsWeakM(Math.round(loc.coords.accuracy));
+        return;
+      }
+      setGpsWeakM(null);
       const p: LatLng = { latitude: loc.coords.latitude, longitude: loc.coords.longitude };
       setHere(p);
+      // Paused or finished: show the position, nothing else.
+      if (pausedRef.current || hasArrived.current) {
+        lastFix.current = { p, t: Date.now() };
+        return;
+      }
       const now = Date.now();
       const spd = loc.coords.speed != null && loc.coords.speed >= 0 ? loc.coords.speed : null;
       const h = usableHeading(loc.coords.heading);
@@ -291,12 +349,24 @@ export default function NavigateScreen() {
         if (moving && d > 1 && dt > 0 && dt < 30) {
           movedM.current += d;
           movingS.current += dt;
+          if (startedRef.current) {
+            setWalkedM(movedM.current);
+            setMovingSecs(movingS.current);
+          }
         }
       }
       lastFix.current = { p, t: now };
       if (moving) {
         lastMoveAt.current = now;
         setStationary(false);
+      }
+      // Your own track, for the end-of-route comparison.
+      if (startedRef.current && prefs.recordWhileFollowing) {
+        const last = trackRef.current[trackRef.current.length - 1];
+        if (!last || haversine(last, p) >= 8) {
+          trackRef.current.push(p);
+          if (trackRef.current.length % 5 === 0) setTrack(trackRef.current.slice());
+        }
       }
       setSpeedMs(spd);
 
@@ -312,7 +382,7 @@ export default function NavigateScreen() {
         } else {
           if (!fittedOnce.current) {
             fittedOnce.current = true;
-            mapRef.current?.fitToCoordinates([p, fwd.path[0]], {
+            mapRef.current?.fitToCoordinates([p, active().path[0]], {
               edgePadding: { top: 140, bottom: 340, left: 60, right: 60 },
               animated: true,
             });
@@ -358,6 +428,8 @@ export default function NavigateScreen() {
       if (off && !wasOff.current) {
         warn();
         say(t("nav.say.off"));
+        deviationsRef.current += 1;
+        setDeviations(deviationsRef.current);
       }
       if (!off && wasOff.current) {
         notifySuccess();
@@ -372,7 +444,7 @@ export default function NavigateScreen() {
       // ETA from the real moving speed, blended with a walking default.
       const eta = etaSeconds(remaining, blendedSpeed(movedM.current, movingS.current));
       setEtaS(eta);
-      if (eta != null && !sunsetAnnounced.current) {
+      if (eta != null && prefs.sunsetAlert && !sunsetAnnounced.current) {
         const sunset = sunsetUtc(p.latitude, p.longitude, new Date());
         const arrival = new Date(now + eta * 1000);
         if (sunset && arrival.getTime() > sunset.getTime() - 10 * 60000 && now < sunset.getTime()) {
@@ -418,9 +490,16 @@ export default function NavigateScreen() {
       }
 
       // Edge-triggered arrival.
-      if (remaining <= ARRIVAL_M && !hasArrived.current) {
+      // Arrival needs real progress, so joining near the end never "finishes" at once.
+      if (
+        remaining <= ARRIVAL_M &&
+        !hasArrived.current &&
+        movedM.current >= Math.min(300, total() * 0.3)
+      ) {
         hasArrived.current = true;
         setArrived(true);
+        setFinished(true);
+        setTrack(trackRef.current.slice());
         notifySuccess();
         say(t("nav.say.arrived"));
       }
@@ -431,13 +510,13 @@ export default function NavigateScreen() {
           {
             center: p,
             zoom: 17,
-            heading: moving && h != null ? h : 0,
+            heading: prefs.rotateMap && moving && h != null ? h : 0,
           },
           { duration: 600 },
         );
       }
     },
-    [applyDirection, flash, say, startTracking],
+    [applyDirection, flash, say, startTracking, OFF_ROUTE_M, START_RADIUS_M, prefs],
   );
 
   // Start the GPS subscription once the path is known.
@@ -481,10 +560,14 @@ export default function NavigateScreen() {
   // 1 Hz clock (elapsed time) + stillness check.
   useEffect(() => {
     const i = setInterval(() => {
-      if (startedRef.current && startedAt.current) {
-        setElapsedS(Math.floor((Date.now() - startedAt.current) / 1000));
+      if (startedRef.current && startedAt.current && !hasArrived.current) {
+        const pausedNow = pausedSince.current ? Date.now() - pausedSince.current : 0;
+        setElapsedS(
+          Math.floor((Date.now() - startedAt.current - pausedMs.current - pausedNow) / 1000),
+        );
         if (
-          !hasArrived.current &&
+          prefs.stillAlert &&
+          !pausedRef.current &&
           (Date.now() - lastMoveAt.current) / 1000 > STATIONARY_S
         ) {
           setStationary((was) => {
@@ -495,7 +578,7 @@ export default function NavigateScreen() {
       }
     }, 1000);
     return () => clearInterval(i);
-  }, []);
+  }, [prefs]);
 
   useEffect(() => () => stopSpeaking(), []);
 
@@ -550,7 +633,7 @@ export default function NavigateScreen() {
   };
 
   const howToGetThere = () => {
-    const s = coords[0];
+    const s = active().path[0];
     if (!s) return;
     void Linking.openURL(
       `https://www.google.com/maps/dir/?api=1&destination=${s.latitude},${s.longitude}&travelmode=driving`,
@@ -588,6 +671,65 @@ export default function NavigateScreen() {
     }
   };
 
+  const togglePause = () => {
+    setMenuOpen(false);
+    if (pausedRef.current) {
+      if (pausedSince.current) pausedMs.current += Date.now() - pausedSince.current;
+      pausedSince.current = null;
+      lastMoveAt.current = Date.now();
+      setPaused(false);
+      flash(t("nav.resumed"));
+    } else {
+      pausedSince.current = Date.now();
+      setPaused(true);
+    }
+    tapLight();
+  };
+
+  const emergency = () => {
+    setMenuOpen(false);
+    const where = here
+      ? `${here.latitude.toFixed(5)}, ${here.longitude.toFixed(5)}`
+      : t("nav.pre.noGps");
+    Alert.alert(t("nav.sos.title"), t("nav.sos.body", { where }), [
+      { text: t("nav.done.skip"), style: "cancel" },
+      { text: t("nav.sos.share"), onPress: sharePosition },
+      { text: t("nav.sos.call"), style: "destructive", onPress: () => void Linking.openURL("tel:112") },
+    ]);
+  };
+
+  // Leaving mid-route offers the summary instead of throwing the walk away.
+  const exit = () => {
+    if (!startedRef.current || finished || movedM.current < 200) {
+      router.back();
+      return;
+    }
+    Alert.alert(t("nav.end.title"), t("nav.end.body"), [
+      { text: t("nav.end.keep"), style: "cancel" },
+      { text: t("nav.end.discard"), style: "destructive", onPress: () => router.back() },
+      {
+        text: t("nav.end.finish"),
+        onPress: () => {
+          hasArrived.current = true;
+          setTrack(trackRef.current.slice());
+          setFinished(true);
+        },
+      },
+    ]);
+  };
+
+  const conditionNote = () => {
+    const c =
+      condition === "bad"
+        ? t("nav.cond.bad")
+        : condition === "ok"
+          ? t("nav.cond.ok")
+          : condition === "great"
+            ? t("nav.cond.great")
+            : "";
+    return [c ? `${t("nav.cond.label")}: ${c}.` : "", note.trim()].filter(Boolean).join(" ");
+  };
+
   const markDone = async () => {
     if (!user) {
       setDoneMsg(t("nav.done.login"));
@@ -595,9 +737,10 @@ export default function NavigateScreen() {
     }
     setBusy(true);
     try {
-      await completeRoute(routeId).catch(() => undefined); // already done is fine
+      await completeRoute(routeId, conditionNote()).catch(() => undefined); // already done is fine
       const sent = await flushPending(routeId);
       setPendingCount((await listPending(routeId)).length);
+      notifySuccess();
       setDoneMsg(
         sent > 0
           ? `${t("nav.done.marked")} · ${t("nav.photo.uploaded", { n: sent })}`
@@ -606,6 +749,18 @@ export default function NavigateScreen() {
     } finally {
       setBusy(false);
     }
+  };
+
+  const shareSummary = () => {
+    const avg = movingSecs > 0 ? formatSpeed((walkedM / movingSecs) * 3.6) : "—";
+    void Share.share({
+      message: t("nav.sum.share", {
+        name: routeName || "Rumio",
+        d: formatDistance((walkedM || alongM) / 1000),
+        time: formatClock(elapsedS),
+        avg,
+      }),
+    });
   };
 
   // Navigation is free for everyone while all features are free; the guard stays
@@ -633,7 +788,7 @@ export default function NavigateScreen() {
   const totalM = total();
   const remainingM = Math.max(0, totalM - alongM);
   const progress = totalM > 0 ? Math.min(1, alongM / totalM) : 0;
-  const isOff = started && offRouteM != null && offRouteM > OFF_ROUTE_M;
+  const isOff = started && !finished && offRouteM != null && offRouteM > OFF_ROUTE_M;
   const turn = turnRef.current;
   const phase: "out" | "back" | null = turn
     ? alongM < turn.alongM - 5
@@ -644,7 +799,11 @@ export default function NavigateScreen() {
   const distToNextM = nextWp ? Math.max(0, nextWp.alongM - alongM) : 0;
   const arrival = etaS != null ? new Date(Date.now() + etaS * 1000) : null;
   const dirLabel = t(dir === "rev" ? "nav.dir.rev" : "nav.dir.fwd");
-  const startDist = here ? haversine(here, coords[0]) : null;
+  const startPt = dir === "rev" ? coords[coords.length - 1] : coords[0];
+  const startDist = here ? haversine(here, startPt) : null;
+  // Elevation profile in the direction being followed, with your position.
+  const prof = dir === "rev" && profile.length > 1 ? reverseProfile(profile) : profile;
+  const climb = prof.length > 1 ? nextClimb(prof, alongM / 1000) : null;
 
   let bannerText: string | null = null;
   let bannerKind: "danger" | "info" | "warn" | "neutral" = "info";
@@ -654,13 +813,23 @@ export default function NavigateScreen() {
   } else if (isOff) {
     bannerText = t("nav.offRoute.d", { d: formatDistance((offRouteM ?? 0) / 1000) });
     bannerKind = "danger";
-  } else if (stationary && started && !arrived) {
+  } else if (paused) {
+    bannerText = t("nav.paused");
+    bannerKind = "neutral";
+  } else if (gpsWeakM != null) {
+    bannerText = t("nav.gpsWeak", { m: gpsWeakM });
+    bannerKind = "warn";
+  } else if (stationary && started && !finished) {
     bannerText = t("nav.stationary");
     bannerKind = "warn";
   } else if (notice) {
     bannerText = notice;
     bannerKind = "info";
   }
+
+  const stoppedS = Math.max(0, elapsedS - Math.round(movingSecs));
+  const avgKmh = movingSecs > 0 ? (walkedM / movingSecs) * 3.6 : null;
+  const vsPlan = plannedMin > 0 && elapsedS > 0 ? Math.round(elapsedS / 60 - plannedMin) : null;
 
   return (
     <View style={styles.container}>
@@ -672,12 +841,24 @@ export default function NavigateScreen() {
         initialRegion={region}
         showsUserLocation
         showsMyLocationButton={false}
+        showsCompass={false}
         toolbarEnabled={false}
         onPanDrag={() => setFollow(false)}
       >
-        <Polyline coordinates={coords} strokeColor={colors.mapTrack} strokeWidth={4} />
-        <Marker coordinate={coords[0]} title={t("map.start")} pinColor={colors.primary} />
-        <Marker coordinate={coords[coords.length - 1]} title={t("map.finish")} />
+        <Polyline coordinates={coords} strokeColor={colors.mapTrack} strokeWidth={5} />
+        {track.length > 1 && (
+          <Polyline coordinates={track} strokeColor="#f59e0b" strokeWidth={3} />
+        )}
+        <Marker
+          coordinate={coords[0]}
+          title={dir === "rev" ? t("map.finish") : t("map.start")}
+          pinColor={dir === "rev" ? undefined : colors.primary}
+        />
+        <Marker
+          coordinate={coords[coords.length - 1]}
+          title={dir === "rev" ? t("map.start") : t("map.finish")}
+          pinColor={dir === "rev" ? colors.primary : undefined}
+        />
         {waypointPins.map((w, i) => (
           <Marker
             key={`${w.latitude},${w.longitude},${i}`}
@@ -695,7 +876,7 @@ export default function NavigateScreen() {
             { top: insets.top + 8 },
             bannerKind === "danger" && { backgroundColor: colors.danger },
             bannerKind === "warn" && { backgroundColor: "#b45309" },
-            bannerKind === "neutral" && { backgroundColor: colors.textMuted },
+            bannerKind === "neutral" && { backgroundColor: "#374151" },
             bannerKind === "info" && { backgroundColor: colors.primary },
           ]}
           accessibilityLiveRegion="polite"
@@ -704,14 +885,21 @@ export default function NavigateScreen() {
             name={
               bannerKind === "danger" || bannerKind === "warn"
                 ? "warning"
-                : bannerKind === "neutral"
-                  ? "location-outline"
-                  : "information-circle"
+                : paused
+                  ? "pause"
+                  : bannerKind === "neutral"
+                    ? "location-outline"
+                    : "information-circle"
             }
             size={16}
             color={colors.white}
           />
           <Text style={styles.bannerText}>{bannerText}</Text>
+          {paused && (
+            <Pressable onPress={togglePause} style={styles.bannerAction} accessibilityRole="button">
+              <Text style={styles.bannerActionText}>{t("nav.resume")}</Text>
+            </Pressable>
+          )}
         </View>
       )}
 
@@ -722,12 +910,42 @@ export default function NavigateScreen() {
           label={t("nav.recenter")}
           onPress={recenter}
         />
-        {started && (
-          <RoundBtn icon="share-social-outline" label={t("nav.share")} onPress={sharePosition} />
+        {started && !finished && (
+          <RoundBtn
+            icon="ellipsis-horizontal"
+            label={t("nav.menu")}
+            onPress={() => setMenuOpen((o) => !o)}
+          />
         )}
       </View>
 
-      <View style={[styles.hud, { bottom: insets.bottom + 8 }]}>
+      {menuOpen && (
+        <>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setMenuOpen(false)} />
+          <View style={[styles.menu, { top: insets.top + 64 }]}>
+            <MenuItem icon={paused ? "play" : "pause"} label={paused ? t("nav.resume") : t("nav.pause")} onPress={togglePause} />
+            <MenuItem
+              icon="share-social-outline"
+              label={t("nav.share")}
+              onPress={() => {
+                setMenuOpen(false);
+                sharePosition();
+              }}
+            />
+            <MenuItem
+              icon="options-outline"
+              label={t("nav.menu.settings")}
+              onPress={() => {
+                setMenuOpen(false);
+                router.push("/settings");
+              }}
+            />
+            <MenuItem icon="call" label={t("nav.sos.menu")} onPress={emergency} danger />
+          </View>
+        </>
+      )}
+
+      <View style={[styles.hud, { bottom: insets.bottom + 8 }, finished && styles.hudTall]}>
         {!started ? (
           <>
             <Text style={styles.preTitle}>{t("nav.pre.title")}</Text>
@@ -742,11 +960,7 @@ export default function NavigateScreen() {
               </Text>
             )}
             <Text style={styles.muted}>{t("nav.pre.auto", { m: `${START_RADIUS_M} m` })}</Text>
-            <Button
-              title={t("nav.pre.howTo")}
-              icon="car-outline"
-              onPress={howToGetThere}
-            />
+            <Button title={t("nav.pre.howTo")} icon="car-outline" onPress={howToGetThere} />
             <View style={styles.row}>
               <Button
                 title={t("nav.pre.preview")}
@@ -764,33 +978,91 @@ export default function NavigateScreen() {
               />
             </View>
           </>
-        ) : arrived ? (
-          <>
-            <Text style={styles.arrived}>{t("nav.arrived")} 🎉</Text>
-            <View style={styles.metrics}>
+        ) : finished ? (
+          <ScrollView contentContainerStyle={{ gap: spacing.md }} keyboardShouldPersistTaps="handled">
+            <Text style={styles.arrived}>
+              {arrived ? `${t("nav.arrived")} 🎉` : t("nav.sum.title")}
+            </Text>
+            <View style={styles.grid}>
               <Metric label={t("rec.time")} value={formatClock(elapsedS)} />
-              <Metric label={t("rec.distance")} value={formatDistance(totalM / 1000)} />
-              {pendingCount > 0 && (
-                <Metric label={t("nav.photo")} value={String(pendingCount)} />
-              )}
+              <Metric label={t("rec.moving")} value={formatClock(movingSecs)} />
+              <Metric label={t("nav.sum.stopped")} value={formatClock(stoppedS)} />
+              <Metric label={t("rec.distance")} value={formatDistance((walkedM || alongM) / 1000)} />
+              <Metric label={t("nav.sum.avg")} value={avgKmh != null ? formatSpeed(avgKmh) : "—"} />
+              <Metric label={t("nav.sum.devs")} value={String(deviations)} />
             </View>
-            {doneMsg ? (
-              <Text style={styles.preSub}>{doneMsg}</Text>
-            ) : (
-              <Button
-                title={t("nav.done.mark")}
-                icon="checkmark-circle"
-                loading={busy}
-                onPress={markDone}
-              />
+            {vsPlan != null && (
+              <Text style={[styles.preSub, { color: vsPlan <= 0 ? colors.primary : "#b45309" }]}>
+                {vsPlan <= 0
+                  ? t("nav.sum.faster", { m: Math.abs(vsPlan) })
+                  : t("nav.sum.slower", { m: vsPlan })}
+              </Text>
             )}
-            <Button
-              title={t("nav.exit.short")}
-              variant="secondary"
-              icon="close"
-              onPress={() => router.back()}
-            />
-          </>
+            {track.length > 1 && (
+              <View style={styles.legend}>
+                <View style={[styles.legendLine, { backgroundColor: colors.mapTrack }]} />
+                <Text style={styles.muted}>{t("nav.sum.route")}</Text>
+                <View style={[styles.legendLine, { backgroundColor: "#f59e0b" }]} />
+                <Text style={styles.muted}>{t("nav.sum.yours")}</Text>
+              </View>
+            )}
+
+            {doneMsg ? (
+              <Text style={[styles.preSub, { fontWeight: "700" }]}>✓ {doneMsg}</Text>
+            ) : (
+              <>
+                <Text style={styles.label}>{t("nav.cond.question")}</Text>
+                <View style={styles.row}>
+                  {(["bad", "ok", "great"] as const).map((c) => (
+                    <Pressable
+                      key={c}
+                      onPress={() => setCondition(c)}
+                      style={[styles.condChip, condition === c && styles.condOn]}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: condition === c }}
+                    >
+                      <Text style={[styles.condText, condition === c && styles.condTextOn]}>
+                        {t(`nav.cond.${c}`)}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+                <TextInput
+                  value={note}
+                  onChangeText={setNote}
+                  placeholder={t("nav.sum.notePh")}
+                  placeholderTextColor={colors.textFaint}
+                  style={styles.input}
+                  multiline
+                />
+                {pendingCount > 0 && (
+                  <Text style={styles.muted}>{t("nav.photo.pending", { n: pendingCount })}</Text>
+                )}
+                <Button
+                  title={pendingCount > 0 ? t("nav.done.mark") : t("nav.done.markOnly")}
+                  icon="checkmark-circle"
+                  loading={busy}
+                  onPress={markDone}
+                />
+              </>
+            )}
+            <View style={styles.row}>
+              <Button
+                title={t("nav.sum.shareBtn")}
+                variant="secondary"
+                icon="share-social-outline"
+                onPress={shareSummary}
+                style={{ flex: 1 }}
+              />
+              <Button
+                title={t("nav.exit.short")}
+                variant="secondary"
+                icon="close"
+                onPress={() => router.back()}
+                style={{ flex: 1 }}
+              />
+            </View>
+          </ScrollView>
         ) : (
           <>
             <View style={styles.headRow}>
@@ -800,11 +1072,10 @@ export default function NavigateScreen() {
                   {dirLabel} · {t("nav.dir.reverse")}
                 </Text>
               </Pressable>
-              {phase && (
-                <Text style={styles.phase}>
-                  {phase === "out" ? t("nav.phase.out") : t("nav.phase.back")}
-                </Text>
-              )}
+              <Text style={styles.phase}>
+                {phase ? (phase === "out" ? t("nav.phase.out") : t("nav.phase.back")) + " · " : ""}
+                {formatClock(elapsedS)}
+              </Text>
             </View>
 
             {relBearing != null && (
@@ -832,12 +1103,33 @@ export default function NavigateScreen() {
               />
             </View>
 
-            <View style={styles.bar} accessibilityRole="progressbar">
-              <View style={[styles.barFill, { width: `${Math.round(progress * 100)}%` }]} />
-              {turn && totalM > 0 && (
-                <View style={[styles.barTick, { left: `${(turn.alongM / totalM) * 100}%` }]} />
-              )}
-            </View>
+            {prof.length > 1 ? (
+              <LiveProfile profile={prof} atKm={alongM / 1000} />
+            ) : (
+              <View style={styles.bar} accessibilityRole="progressbar">
+                <View style={[styles.barFill, { width: `${Math.round(progress * 100)}%` }]} />
+                {turn && totalM > 0 && (
+                  <View style={[styles.barTick, { left: `${(turn.alongM / totalM) * 100}%` }]} />
+                )}
+              </View>
+            )}
+            {climb && climb.inKm < 3 && (
+              <Text style={styles.next}>
+                <Ionicons name="trending-up" size={13} color={colors.primary} />{" "}
+                {climb.inKm < 0.05
+                  ? t("nav.climb.now", {
+                      m: Math.round(climb.gainM),
+                      d: formatDistance(climb.lengthKm),
+                      g: Math.round(climb.gradePct),
+                    })
+                  : t("nav.climb.in", {
+                      in: formatDistance(climb.inKm),
+                      m: Math.round(climb.gainM),
+                      d: formatDistance(climb.lengthKm),
+                      g: Math.round(climb.gradePct),
+                    })}
+              </Text>
+            )}
 
             {turnDistM != null && turnDistM <= TURN_HINT_M && (
               <Text style={styles.next}>
@@ -866,7 +1158,7 @@ export default function NavigateScreen() {
 
             <View style={styles.row}>
               <Button
-                title={t("nav.photo")}
+                title={pendingCount > 0 ? `${t("nav.photo")} (${pendingCount})` : t("nav.photo")}
                 icon="camera"
                 onPress={onPhoto}
                 loading={busy}
@@ -888,8 +1180,8 @@ export default function NavigateScreen() {
               <Button
                 title={t("nav.exit.short")}
                 variant="secondary"
-                icon="close"
-                onPress={() => router.back()}
+                icon="stop"
+                onPress={exit}
                 style={{ flex: 1 }}
               />
             </View>
@@ -897,6 +1189,72 @@ export default function NavigateScreen() {
         )}
       </View>
     </View>
+  );
+}
+
+const PROFILE_BARS = 48;
+
+/** Elevation profile drawn with Views: walked part in green, your position marked. */
+function LiveProfile({ profile, atKm }: { profile: [number, number][]; atKm: number }) {
+  const bars = useMemo(() => {
+    const els = profile.map((p) => p[1]);
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (const e of els) {
+      if (e < lo) lo = e;
+      if (e > hi) hi = e;
+    }
+    const span = hi - lo || 1;
+    const totalKm = profile[profile.length - 1][0] || 1;
+    const out: { h: number; km: number }[] = [];
+    let j = 0;
+    for (let i = 0; i < PROFILE_BARS; i++) {
+      const km = (i / (PROFILE_BARS - 1)) * totalKm;
+      while (j < profile.length - 1 && profile[j + 1][0] < km) j++;
+      out.push({ h: 0.12 + 0.88 * ((profile[j][1] - lo) / span), km });
+    }
+    return out;
+  }, [profile]);
+  return (
+    <View style={styles.profile} accessibilityLabel="Perfil de altura">
+      {bars.map((b, i) => (
+        <View
+          key={i}
+          style={[
+            styles.profileBar,
+            { height: `${Math.round(b.h * 100)}%` },
+            b.km <= atKm ? styles.profileDone : null,
+          ]}
+        />
+      ))}
+      <View
+        style={[
+          styles.profileMe,
+          {
+            left: `${Math.min(100, (atKm / (profile[profile.length - 1][0] || 1)) * 100)}%`,
+          },
+        ]}
+      />
+    </View>
+  );
+}
+
+function MenuItem({
+  icon,
+  label,
+  onPress,
+  danger,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  onPress: () => void;
+  danger?: boolean;
+}) {
+  return (
+    <Pressable style={styles.menuItem} onPress={onPress} accessibilityRole="button">
+      <Ionicons name={icon} size={18} color={danger ? colors.danger : colors.text} />
+      <Text style={[styles.menuText, danger && { color: colors.danger }]}>{label}</Text>
+    </Pressable>
   );
 }
 
@@ -923,7 +1281,7 @@ function RoundBtn({
 
 function Metric({ label, value }: { label: string; value: string }) {
   return (
-    <View style={styles.metric}>
+    <View style={[styles.metric, { minWidth: "33%" }]}>
       <Text style={styles.metricLabel}>{label}</Text>
       <Text style={styles.metricValue}>{value}</Text>
     </View>
@@ -1009,4 +1367,62 @@ const styles = StyleSheet.create({
   barTick: { position: "absolute", top: 0, width: 2, height: 6, backgroundColor: colors.text },
   next: { color: colors.text, fontWeight: "600" },
   arrived: { fontSize: 18, fontWeight: "800", color: colors.primary, textAlign: "center" },
+  hudTall: { maxHeight: "70%" },
+  bannerAction: { backgroundColor: "rgba(255,255,255,0.2)", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4 },
+  bannerActionText: { color: colors.white, fontWeight: "800", fontSize: 12 },
+  menu: {
+    position: "absolute",
+    right: 62,
+    minWidth: 220,
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    overflow: "hidden",
+    ...shadows.card,
+  },
+  menuItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 13,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+  },
+  menuText: { fontSize: 15, fontWeight: "600", color: colors.text },
+  grid: { flexDirection: "row", flexWrap: "wrap", rowGap: spacing.md },
+  legend: { flexDirection: "row", alignItems: "center", gap: 6 },
+  legendLine: { width: 16, height: 4, borderRadius: 2 },
+  label: { fontSize: 13, fontWeight: "700", color: colors.text },
+  condChip: {
+    flex: 1,
+    alignItems: "center",
+    paddingVertical: 8,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  condOn: { backgroundColor: colors.primary, borderColor: colors.primary },
+  condText: { fontWeight: "700", color: colors.text },
+  condTextOn: { color: colors.white },
+  input: {
+    minHeight: 60,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    padding: spacing.md,
+    color: colors.text,
+    textAlignVertical: "top",
+  },
+  profile: {
+    height: 44,
+    flexDirection: "row",
+    alignItems: "flex-end",
+    gap: 1,
+    position: "relative",
+  },
+  profileBar: { flex: 1, backgroundColor: colors.border, borderTopLeftRadius: 2, borderTopRightRadius: 2 },
+  profileDone: { backgroundColor: colors.primary },
+  profileMe: { position: "absolute", top: 0, bottom: 0, width: 2, marginLeft: -1, backgroundColor: "#2563eb" },
 });

@@ -1,67 +1,109 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
+import Svg, { Defs, Line, LinearGradient, Path, Stop, Text as SvgText } from "react-native-svg";
 
-import { formatElevation } from "@/lib/format";
+import { formatDistance, formatElevation } from "@/lib/format";
+import { tx } from "@/lib/i18n";
+import { climbTotals } from "@/lib/navigation";
+import { colors } from "@/lib/theme";
 
-const BARS = 40;
-const CHART_HEIGHT = 90;
+const H = 150;
+const PAD_L = 40;
+const PAD_R = 8;
+const PAD_T = 10;
+const PAD_B = 22;
 
 /**
- * Lightweight elevation profile drawn with plain Views (no SVG/chart deps).
- * `profile` is the API's `elevation_profile`: [distance_km, elevation_m] pairs.
+ * Elevation profile as an area chart with axes (km along, metres up) — like
+ * the web's chart. `profile` is the API's `elevation_profile`: [km, m] pairs.
  */
-export function ElevationProfile({ profile }: { profile: [number, number][] }) {
-  const { bars, min, max } = useMemo(() => {
-    const elevations = profile.map((p) => p[1]).filter((n) => Number.isFinite(n));
-    if (elevations.length < 2) return { bars: [] as number[], min: 0, max: 0 };
-
-    const lo = Math.min(...elevations);
-    const hi = Math.max(...elevations);
-    const span = hi - lo || 1;
-
-    // Downsample to a fixed number of bars so the chart stays readable
-    // regardless of how many points the track has.
-    const step = elevations.length / BARS;
-    const sampled: number[] = [];
-    for (let i = 0; i < BARS; i++) {
-      const v = elevations[Math.floor(i * step)];
-      sampled.push((v - lo) / span);
+export function ElevationProfile({ profile, atKm }: { profile: [number, number][]; atKm?: number }) {
+  const [w, setW] = useState(0);
+  const data = useMemo(() => {
+    const pts = profile.filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1]));
+    if (pts.length < 2) return null;
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (const [, e] of pts) {
+      lo = Math.min(lo, e);
+      hi = Math.max(hi, e);
     }
-    return { bars: sampled, min: lo, max: hi };
+    // Round the axis to tidy steps and keep flat routes from looking steep.
+    const span = Math.max(hi - lo, 40);
+    const step = span > 600 ? 200 : span > 250 ? 100 : span > 100 ? 50 : 20;
+    const yMin = Math.floor(lo / step) * step;
+    const yMax = Math.ceil((lo + span) / step) * step;
+    const totalKm = pts[pts.length - 1][0] || 1;
+    const climb = climbTotals(pts);
+    return { pts, lo, hi, yMin, yMax, step, totalKm, climb };
   }, [profile]);
 
-  if (bars.length === 0) return null;
+  if (!data) return null;
+  const { pts, lo, hi, yMin, yMax, step, totalKm, climb } = data;
+  const iw = Math.max(1, w - PAD_L - PAD_R);
+  const ih = H - PAD_T - PAD_B;
+  const x = (km: number) => PAD_L + (km / totalKm) * iw;
+  const y = (m: number) => PAD_T + (1 - (m - yMin) / (yMax - yMin || 1)) * ih;
+  // Downsample for drawing speed on long tracks.
+  const every = Math.max(1, Math.floor(pts.length / 300));
+  const drawn = pts.filter((_, i) => i % every === 0 || i === pts.length - 1);
+  const line = drawn.map(([km, m], i) => `${i ? "L" : "M"}${x(km).toFixed(1)},${y(m).toFixed(1)}`).join(" ");
+  const area = `${line} L${x(totalKm).toFixed(1)},${PAD_T + ih} L${PAD_L},${PAD_T + ih} Z`;
+  const yTicks: number[] = [];
+  for (let v = yMin; v <= yMax; v += step) yTicks.push(v);
+  const xTicks = [0, totalKm / 2, totalKm];
 
   return (
-    <View style={styles.wrap}>
-      <View style={styles.chart} accessibilityLabel="Elevation profile">
-        {bars.map((h, i) => (
-          <View
-            key={i}
-            style={[styles.bar, { height: Math.max(2, h * CHART_HEIGHT) }]}
-          />
-        ))}
+    <View>
+      <View style={styles.legend}>
+        <Text style={styles.legendText}>↗ +{formatElevation(climb.upM)}</Text>
+        <Text style={styles.legendText}>↘ −{formatElevation(climb.downM)}</Text>
+        <Text style={styles.legendText}>
+          {tx("max", "máx")} {formatElevation(hi)} · {tx("min", "mín")} {formatElevation(lo)}
+        </Text>
       </View>
-      <View style={styles.axis}>
-        <Text style={styles.axisText}>{formatElevation(min)}</Text>
-        <Text style={styles.axisText}>{formatElevation(max)}</Text>
+      <View onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ height: H }} accessibilityLabel={tx("Elevation profile", "Perfil de altura")}>
+        {w > 0 && (
+          <Svg width={w} height={H}>
+            <Defs>
+              <LinearGradient id="elev" x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0" stopColor="#16a34a" stopOpacity={0.45} />
+                <Stop offset="1" stopColor="#16a34a" stopOpacity={0.05} />
+              </LinearGradient>
+            </Defs>
+            {yTicks.map((v) => (
+              <Line key={`g${v}`} x1={PAD_L} x2={PAD_L + iw} y1={y(v)} y2={y(v)} stroke={colors.border} strokeWidth={1} />
+            ))}
+            <Path d={area} fill="url(#elev)" />
+            <Path d={line} fill="none" stroke="#15803d" strokeWidth={2.5} strokeLinejoin="round" />
+            {atKm != null && atKm >= 0 && atKm <= totalKm && (
+              <Line x1={x(atKm)} x2={x(atKm)} y1={PAD_T} y2={PAD_T + ih} stroke="#2563eb" strokeWidth={2} />
+            )}
+            {yTicks.map((v) => (
+              <SvgText key={`y${v}`} x={PAD_L - 6} y={y(v) + 4} fontSize={10} fill={colors.textMuted} textAnchor="end">
+                {formatElevation(v)}
+              </SvgText>
+            ))}
+            {xTicks.map((km, i) => (
+              <SvgText
+                key={`x${i}`}
+                x={x(km)}
+                y={H - 6}
+                fontSize={10}
+                fill={colors.textMuted}
+                textAnchor={i === 0 ? "start" : i === 2 ? "end" : "middle"}
+              >
+                {formatDistance(km)}
+              </SvgText>
+            ))}
+          </Svg>
+        )}
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { marginTop: 8 },
-  chart: {
-    flexDirection: "row",
-    alignItems: "flex-end",
-    height: CHART_HEIGHT,
-    gap: 2,
-    backgroundColor: "#f0fdf4",
-    borderRadius: 8,
-    padding: 6,
-  },
-  bar: { flex: 1, backgroundColor: "#15803d", borderRadius: 1 },
-  axis: { flexDirection: "row", justifyContent: "space-between", marginTop: 4 },
-  axisText: { fontSize: 11, color: "#6b7280" },
+  legend: { flexDirection: "row", flexWrap: "wrap", gap: 12, marginBottom: 6 },
+  legendText: { fontSize: 12, fontWeight: "700", color: colors.textMuted },
 });

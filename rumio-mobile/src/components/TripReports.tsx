@@ -87,7 +87,7 @@ export function TripReports({ routeId }: { routeId: number }) {
         <View style={styles.form}>
           <TextInput
             style={styles.input}
-            placeholder="Share how it went…"
+            placeholder={tx("Share how it went…", "Cuenta qué tal fue…")}
             value={note}
             onChangeText={setNote}
             multiline
@@ -160,7 +160,7 @@ export function TripReports({ routeId }: { routeId: number }) {
 }
 
 const styles = StyleSheet.create({
-  title: { fontSize: 16, fontWeight: "700", color: "#111827", marginTop: 18 },
+  title: { fontSize: 12, fontWeight: "800", color: "#6b7280", letterSpacing: 0.8, textTransform: "uppercase", marginTop: 18 },
   form: { flexDirection: "row", gap: 8, marginTop: 8, alignItems: "flex-start" },
   input: {
     flex: 1,

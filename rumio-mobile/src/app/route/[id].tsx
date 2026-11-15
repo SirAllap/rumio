@@ -63,6 +63,7 @@ import { AddToListModal } from "@/components/AddToListModal";
 import { ReportModal } from "@/components/ReportModal";
 import { ArrowMarker } from "@/components/ArrowMarker";
 import { ElevationProfile } from "@/components/ElevationProfile";
+import { climbTotals } from "@/lib/navigation";
 import { routeMarkers } from "@/lib/activityStats";
 import { t as tr, useLang, tx } from "@/lib/i18n";
 import { NearbyRoutes } from "@/components/NearbyRoutes";
@@ -76,6 +77,7 @@ import {
   ACTIVITY_LABELS,
   CONDITION_LABELS,
   DIFFICULTY_LABELS,
+  ROUTE_TYPE_LABELS,
   ROUTE_TAGS,
   type Comment,
   type ConditionReport,
@@ -367,6 +369,18 @@ export default function RouteDetailScreen() {
     () => routeMarkers(coords, route?.route_type || undefined),
     [coords, route?.route_type],
   );
+  const facts = useMemo(() => {
+    const prof = route?.elevation_profile ?? [];
+    if (prof.length < 2) return { up: route?.elevation_gain_m ?? 0, down: 0, max: null as number | null, min: null as number | null };
+    const c = climbTotals(prof);
+    let max = -Infinity;
+    let min = Infinity;
+    for (const [, e] of prof) {
+      max = Math.max(max, e);
+      min = Math.min(min, e);
+    }
+    return { up: c.upM, down: c.downM, max, min };
+  }, [route]);
 
   const region = useMemo<Region | undefined>(() => {
     if (coords.length === 0) return undefined;
@@ -701,20 +715,27 @@ export default function RouteDetailScreen() {
           </Pressable>
         </View>
 
-        <View style={styles.statsRow}>
-          <Stat icon="navigate-outline" label={tr("d.distance")} value={formatDistance(route.distance_km)} />
-          <Stat icon="trending-up-outline" label={tr("d.elevation")} value={formatElevation(route.elevation_gain_m)} />
-          <Stat icon="time-outline" label={tr("d.duration")} value={formatRouteTime(route)} />
-          <Stat
-            icon="speedometer-outline"
-            label={tr("d.difficulty")}
-            value={DIFFICULTY_LABELS[route.difficulty] ?? route.difficulty}
-          />
+        {/* Route facts, like the web's "Trail stats" card. */}
+        <View style={styles.factsCard}>
+          <Text style={styles.factsTitle}>{tx("ROUTE FACTS", "DATOS DE LA RUTA")}</Text>
+          <View style={styles.factsGrid}>
+            <Fact label={tr("d.distance")} value={formatDistance(route.distance_km)} />
+            <Fact label={tx("Time", "Tiempo")} value={formatRouteTime(route)} />
+            <Fact label={tx("Climb", "Desnivel +")} value={`+${formatElevation(facts.up)}`} />
+            <Fact label={tx("Descent", "Desnivel −")} value={`−${formatElevation(facts.down)}`} />
+            {facts.max != null && <Fact label={tx("Highest point", "Altitud máx.")} value={formatElevation(facts.max)} />}
+            {facts.min != null && <Fact label={tx("Lowest point", "Altitud mín.")} value={formatElevation(facts.min)} />}
+            <Fact label={tr("d.difficulty")} value={DIFFICULTY_LABELS[route.difficulty] ?? route.difficulty ?? "—"} />
+            <Fact
+              label={tx("Type", "Tipo")}
+              value={ROUTE_TYPE_LABELS[route.route_type] ?? (route.route_type || "—")}
+            />
+          </View>
         </View>
 
         {route.elevation_profile?.length > 1 && (
           <>
-            <Text style={styles.sectionTitle}>{tr("d.elevation")}</Text>
+            <Text style={styles.sectionTitle}>{tx("ELEVATION PROFILE", "PERFIL DE ALTURA")}</Text>
             <ElevationProfile profile={route.elevation_profile} />
           </>
         )}
@@ -931,6 +952,15 @@ export default function RouteDetailScreen() {
   );
 }
 
+function Fact({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.fact}>
+      <Text style={styles.factLabel}>{label}</Text>
+      <Text style={styles.factValue}>{value}</Text>
+    </View>
+  );
+}
+
 function Stat({
   icon,
   label,
@@ -979,6 +1009,19 @@ const styles = StyleSheet.create({
   difficultyPillText: { fontSize: 12, fontWeight: "700" },
   author: { color: "#6b7280" },
   statsRow: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 10 },
+  factsCard: {
+    marginTop: 16,
+    padding: 16,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "#e5e7eb",
+    backgroundColor: "#fff",
+  },
+  factsTitle: { fontSize: 12, fontWeight: "800", color: "#6b7280", letterSpacing: 0.8, marginBottom: 10 },
+  factsGrid: { flexDirection: "row", flexWrap: "wrap", rowGap: 14 },
+  fact: { width: "50%" },
+  factLabel: { fontSize: 12, color: "#6b7280" },
+  factValue: { fontSize: 19, fontWeight: "800", color: "#111827", marginTop: 2 },
   stat: {
     flexGrow: 1,
     minWidth: "45%",
@@ -990,7 +1033,7 @@ const styles = StyleSheet.create({
   statLabel: { fontSize: 12, color: "#6b7280", marginTop: 2 },
   statValue: { fontSize: 16, fontWeight: "700", color: "#111827" },
   description: { marginTop: 12, fontSize: 14, lineHeight: 20, color: "#374151" },
-  exportRow: { flexDirection: "row", gap: 10, marginTop: 14 },
+  exportRow: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 14 },
   exportBtn: {
     flexDirection: "row",
     alignItems: "center",
@@ -1017,7 +1060,15 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   likeText: { fontWeight: "700", color: "#111827" },
-  sectionTitle: { fontSize: 16, fontWeight: "700", color: "#111827", marginTop: 18 },
+  sectionTitle: {
+    fontSize: 12,
+    fontWeight: "800",
+    color: "#6b7280",
+    letterSpacing: 0.8,
+    textTransform: "uppercase",
+    marginTop: 22,
+    marginBottom: 8,
+  },
   kindChip: {
     flexDirection: "row",
     alignItems: "center",

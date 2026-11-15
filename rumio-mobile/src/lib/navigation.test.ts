@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   blendedSpeed,
   climbTotals,
+  recommendDirection,
   remainingMinutes,
   routeTimes,
   directionFromMotion,
@@ -113,5 +114,11 @@ describe("navigation", () => {
     expect(remainingMinutes(60, 10, 30, 0.5)).toBeCloseTo(72, 5);
     // Going twice as slow as planned over 3 km: remaining doubles.
     expect(remainingMinutes(60, 30, 60, 3)).toBeCloseTo(120, 5);
+  });
+  it("recommends climbing on the way out, or the easier way for one-way walks", () => {
+    const up: [number, number][] = [[0, 280], [1, 320], [2, 380], [3, 440], [4, 460]];
+    expect(recommendDirection(up, true)?.dir).toBe("fwd");
+    expect(recommendDirection(up, false)?.dir).toBe("rev");
+    expect(recommendDirection([[0, 100], [1, 110], [2, 100]], true)).toBeNull();
   });
 });

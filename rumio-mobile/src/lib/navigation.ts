@@ -315,3 +315,23 @@ export function splitPlan(
     downLeftM: left.downM,
   };
 }
+
+/**
+ * Which way to walk a one-way route, and why. Out and back: climb on the way
+ * out (fresh legs) and descend on the way back. One way only: the direction
+ * with less climbing. Null when the difference is too small to matter.
+ */
+export function recommendDirection(
+  profile: [number, number][],
+  roundTrip: boolean,
+): { dir: Dir; reason: "climb_first" | "less_climb"; upFwd: number; upRev: number } | null {
+  if (profile.length < 2) return null;
+  const fwd = climbTotals(profile);
+  const upFwd = fwd.upM;
+  const upRev = fwd.downM; // walking it backwards, descents become climbs
+  if (Math.abs(upFwd - upRev) < 40) return null;
+  if (roundTrip) {
+    return { dir: upFwd > upRev ? "fwd" : "rev", reason: "climb_first", upFwd, upRev };
+  }
+  return { dir: upFwd < upRev ? "fwd" : "rev", reason: "less_climb", upFwd, upRev };
+}

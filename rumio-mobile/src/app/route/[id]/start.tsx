@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -10,7 +10,7 @@ import { endpointName } from "@/lib/endpoints";
 import { getRoute, getWaypoints } from "@/lib/api";
 import { formatDistance, formatDuration, formatElevation } from "@/lib/format";
 import { t, tx, useLang } from "@/lib/i18n";
-import { climbTotals, latestDeparture, type Pace, routeTimes, sunsetUtc } from "@/lib/navigation";
+import { climbTotals, latestDeparture, type Pace, recommendDirection, routeTimes, sunsetUtc } from "@/lib/navigation";
 import { getOfflineRoute, isRouteOffline, saveRouteOffline } from "@/lib/offline";
 import { getPrefs, updatePrefs } from "@/lib/prefs";
 import { colors, radius, spacing } from "@/lib/theme";
@@ -45,6 +45,7 @@ export default function StartRouteScreen() {
   const [pace, setPace] = useState<Pace>(getPrefs().pace);
   const [roundTrip, setRoundTrip] = useState(false);
   const [waypoints, setWaypoints] = useState<Waypoint[]>([]);
+  const dirTouched = useRef(false);
 
   useEffect(() => {
     let alive = true;
@@ -97,6 +98,15 @@ export default function StartRouteScreen() {
     return { kind, minutes, moving: times.movingMin, dist, up, down, sunset, latest, enoughLight, finishAt };
   }, [route, pace, roundTrip]);
 
+  // Preselect the recommended direction until the user picks one.
+  const recDir =
+    route && info?.kind === "point_to_point"
+      ? recommendDirection(route.elevation_profile ?? [], roundTrip)?.dir
+      : undefined;
+  useEffect(() => {
+    if (recDir && !dirTouched.current) setDir(recDir);
+  }, [recDir]);
+
   if (failed) {
     return (
       <View style={styles.center}>
@@ -124,6 +134,11 @@ export default function StartRouteScreen() {
           rev: tx("The other way round", "En sentido contrario"),
         };
 
+  const rec =
+    info.kind === "point_to_point" ? recommendDirection(route.elevation_profile ?? [], roundTrip) : null;
+  const recName = rec ? (rec.dir === "fwd" ? nameA : nameB) : null;
+  const lowName = rec ? (rec.upFwd > rec.upRev ? nameA : nameB) : null;
+
   const downloadNow = async () => {
     setSaving(true);
     try {
@@ -139,7 +154,10 @@ export default function StartRouteScreen() {
     updatePrefs({ voice, recordWhileFollowing: record });
     updatePrefs({ pace });
     const rt = roundTrip && info?.kind === "point_to_point" ? "&rt=1" : "";
-    router.replace(`/route/${id}/navigate?dir=${dir}${rt}`);
+    // Only a direction the user picked is fixed; otherwise navigation detects
+    // which end they actually start from.
+    const q = dirTouched.current ? `dir=${dir}` : "auto=1";
+    router.replace(`/route/${id}/navigate?${q}${rt}`);
   };
 
   const kindLabel =
@@ -254,7 +272,10 @@ export default function StartRouteScreen() {
           {(["fwd", "rev"] as const).map((d) => (
             <Pressable
               key={d}
-              onPress={() => setDir(d)}
+              onPress={() => {
+                dirTouched.current = true;
+                setDir(d);
+              }}
               style={[styles.segItem, dir === d && styles.segOn]}
               accessibilityRole="button"
               accessibilityState={{ selected: dir === d }}
@@ -262,9 +283,27 @@ export default function StartRouteScreen() {
               <Text style={[styles.segText, dir === d && styles.segTextOn]}>
                 {d === "fwd" ? dirLabels.fwd : dirLabels.rev}
               </Text>
+              {rec?.dir === d && (
+                <Text style={[styles.recBadge, dir === d && styles.segTextOn]}>
+                  ★ {tx("Recommended", "Recomendado")}
+                </Text>
+              )}
             </Pressable>
           ))}
         </View>
+        {rec && (
+          <Text style={styles.recText}>
+            {rec.reason === "climb_first"
+              ? tx(
+                  `Start${lowName ? ` at ${lowName}` : " at the low end"}: you climb about ${rec.upFwd > rec.upRev ? rec.upFwd : rec.upRev} m on the way out, fresh, and come back downhill.`,
+                  `Empieza${lowName ? ` en ${lowName}` : " por el extremo bajo"}: subes unos ${rec.upFwd > rec.upRev ? rec.upFwd : rec.upRev} m a la ida, con las piernas frescas, y vuelves cuesta abajo.`,
+                )
+              : tx(
+                  `${recName ? `From ${recName}` : "This way"} you climb ${Math.min(rec.upFwd, rec.upRev)} m instead of ${Math.max(rec.upFwd, rec.upRev)} m — easier if a car waits at the other end.`,
+                  `${recName ? `Desde ${recName}` : "En este sentido"} subes ${Math.min(rec.upFwd, rec.upRev)} m en vez de ${Math.max(rec.upFwd, rec.upRev)} m: más cómodo si tienes un coche esperando en el otro extremo.`,
+                )}
+          </Text>
+        )}
         <Text style={styles.hint}>{t("prep.dir.hint")}</Text>
 
         <Text style={styles.section}>{tx("Your pace", "Tu ritmo")}</Text>
@@ -360,6 +399,8 @@ const styles = StyleSheet.create({
   },
   segOn: { backgroundColor: colors.primary },
   segText: { fontWeight: "700", color: colors.text, textAlign: "center" },
+  recBadge: { fontSize: 11, fontWeight: "800", color: colors.primary, marginTop: 2 },
+  recText: { fontSize: 13, color: colors.text, fontWeight: "600" },
   segTextOn: { color: colors.white },
   hint: { fontSize: 12, color: colors.textMuted },
   list: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, backgroundColor: colors.surface, overflow: "hidden" },

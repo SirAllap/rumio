@@ -2,11 +2,14 @@ import { Ionicons } from "@expo/vector-icons";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import * as Location from "expo-location";
 import * as Notifications from "expo-notifications";
-import { Redirect, Stack, useLocalSearchParams, useRouter } from "expo-router";
+import { Redirect, Stack, useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   AppState,
+  Image,
+  Keyboard,
+  Modal,
   Linking,
   Platform,
   Pressable,
@@ -17,19 +20,21 @@ import {
   TextInput,
   View,
 } from "react-native";
-import MapView, { Marker, Polyline, type Region } from "react-native-maps";
+import MapView, { LocalTile, Marker, Polyline, type Region } from "react-native-maps";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Button, LoadingState } from "@/components/ui";
 import { MapUnavailable } from "@/components/MapUnavailable";
 import {
   completeRoute,
+  createRoute,
+  createWaypoint,
   getRoute,
   getRoutePhotos,
   getWaypoints,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { formatClock, formatDistance, formatSpeed } from "@/lib/format";
+import { formatClock, formatDistance, formatDuration, formatSpeed } from "@/lib/format";
 import {
   cumulativeDistances,
   distanceAlong,
@@ -78,11 +83,31 @@ import {
   stopBackgroundUpdates,
   subscribeToLocations,
 } from "@/lib/locationTask";
-import { getOfflineRoute } from "@/lib/offline";
+import * as Battery from "expo-battery";
+import * as Sharing from "expo-sharing";
+import { captureRef } from "react-native-view-shot";
+import { File as FsFile, Paths } from "expo-file-system";
+import { buildRichGpx, POI_KINDS, safeFileName } from "@/lib/gpxExport";
+import { endpointName } from "@/lib/endpoints";
+import { sendReport } from "@/lib/pendingReports";
+import { hasOfflineTiles, localTileTemplate, OFFLINE_MAPS_ENABLED } from "@/lib/offlineTiles";
+import { CONDITION_LABELS } from "@/lib/types";
+import {
+  type ActiveNav,
+  clearActiveNav,
+  type MyPoi,
+  drainBgPoints,
+  loadActiveNav,
+  saveActiveNav,
+} from "@/lib/activeNav";
+import { getOfflineRoute, saveRouteOffline } from "@/lib/offline";
 import {
   addPending,
   flushPending,
   listPending,
+  markRouteReady,
+  type PendingPhoto,
+  removePending,
 } from "@/lib/pendingPhotos";
 import { explainPermission, PhotoPermissionError, takePhoto } from "@/lib/photos";
 import { getPrefs } from "@/lib/prefs";
@@ -140,6 +165,8 @@ export default function NavigateScreen() {
   const [relBearing, setRelBearing] = useState<number | null>(null);
   const [speedMs, setSpeedMs] = useState<number | null>(null);
   const [etaS, setEtaS] = useState<number | null>(null);
+  // Time left to the end of the current leg only (etaS includes the way back).
+  const [legEtaS, setLegEtaS] = useState<number | null>(null);
   const [follow, setFollow] = useState(true);
   const [stationary, setStationary] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -167,10 +194,46 @@ export default function NavigateScreen() {
   pausedRef.current = paused;
   const pausedMs = useRef(0);
   const pausedSince = useRef<number | null>(null);
-  const trackRef = useRef<LatLng[]>([]);
+  const trackRef = useRef<(LatLng & { ele?: number | null; t?: number | null })[]>([]);
+  // Points of interest you add on the way, and where you took photos.
+  const myPoisRef = useRef<MyPoi[]>([]);
+  const [myPois, setMyPois] = useState<MyPoi[]>([]);
+  const photoSpotsRef = useRef<{ latitude: number; longitude: number; t: number; km: number }[]>([]);
+  const [poiOpen, setPoiOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportStatus, setReportStatus] = useState("muddy");
+  const [reportNote, setReportNote] = useState("");
+  const [poiKind, setPoiKind] = useState<string>("water");
+  const [poiName, setPoiName] = useState("");
+  const [poiNote, setPoiNote] = useState("");
+  const [exporting, setExporting] = useState(false);
+  const cardRef = useRef<View | null>(null);
+  const [uploadProgress, setUploadProgress] = useState<{ d: number; tot: number } | null>(null);
+  // Pending photos of this route, for the review in the summary.
+  const [reviewPhotos, setReviewPhotos] = useState<PendingPhoto[]>([]);
+  // Keyboard height: the summary panel moves up so you see what you type.
+  const [kbH, setKbH] = useState(0);
+  useEffect(() => {
+    const show = Keyboard.addListener("keyboardDidShow", (e) => setKbH(e.endCoordinates.height));
+    const hide = Keyboard.addListener("keyboardDidHide", () => setKbH(0));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
   const deviationsRef = useRef(0);
   // Out and back on a one-way route: leg 1 = outbound, leg 2 = return.
-  const roundTrip = rt === "1";
+  // Out and back: set from "Before you go", by "turn around here", or restored.
+  const [roundTrip, setRoundTrip] = useState(rt === "1");
+  const roundTripRef = useRef(rt === "1");
+  roundTripRef.current = roundTrip;
+  // Planned moving minutes of the first leg (for the arrival estimate on the way back).
+  const leg1DoneMin = useRef(0);
+  const allowLeave = useRef(false);
+  const compassRef = useRef<number | null>(null);
+  const targetBearingRef = useRef<number | null>(null);
+  const lastCamRef = useRef<{ t: number; h: number }>({ t: 0, h: 0 });
+  const restoredRef = useRef(false);
   const legRef = useRef<1 | 2>(1);
   const [leg, setLeg] = useState<1 | 2>(1);
   const [upLeftM, setUpLeftM] = useState<number | null>(null);
@@ -180,6 +243,8 @@ export default function NavigateScreen() {
   const tracker = useRef<LiveTracker | null>(null);
   const [liveUrl, setLiveUrl] = useState<string | null>(null);
   const pace = prefs.pace as Pace;
+  // Battery watch: warn once at 20 % and once at 10 % (GPS keeps working).
+  const batteryWarned = useRef(100);
   // Keep the screen on only without background mode; with it, the screen can
   // turn off and alerts still arrive (saves a lot of battery).
   useEffect(() => {
@@ -266,19 +331,24 @@ export default function NavigateScreen() {
       try {
         // Network first, then the offline download so a route can be FOLLOWED
         // with no signal — the whole point of offline maps.
+        // Offline first: a downloaded route opens instantly (only GPS is
+        // needed to follow it); the network is used only when there's no copy.
         let route;
         let wps;
-        try {
-          route = await getRoute(id);
-          wps = await getWaypoints(id).catch(() => []);
-        } catch {
-          const cached = await getOfflineRoute(id);
-          if (!cached) {
+        const cached = await getOfflineRoute(id);
+        if (cached) {
+          route = cached.route;
+          wps = cached.waypoints;
+        } else {
+          try {
+            route = await getRoute(id, 10000);
+            wps = await getWaypoints(id, 8000).catch(() => []);
+            // Keep a copy so next time (or without signal) it opens at once.
+            void saveRouteOffline(route, wps);
+          } catch {
             if (alive) setCoords([]);
             return;
           }
-          route = cached.route;
-          wps = cached.waypoints;
         }
         if (!alive) return;
         setRouteName(route.title ?? "");
@@ -433,7 +503,7 @@ export default function NavigateScreen() {
       if (startedRef.current && prefs.recordWhileFollowing) {
         const last = trackRef.current[trackRef.current.length - 1];
         if (!last || haversine(last, p) >= 8) {
-          trackRef.current.push(p);
+          trackRef.current.push({ ...p, ele: loc.coords.altitude ?? null, t: now });
           if (trackRef.current.length % 5 === 0) setTrack(trackRef.current.slice());
         }
       }
@@ -524,7 +594,10 @@ export default function NavigateScreen() {
 
       // Direction hint: where to go relative to where the phone is facing.
       const toTarget = bearingToTarget(p, guidanceTarget(cur.path, near, off));
-      setRelBearing(relativeBearing(toTarget, moving && h != null ? h : 0));
+      targetBearingRef.current = toTarget;
+      // Prefer the phone's compass (works standing still); else the direction of travel.
+      const facing = compassRef.current ?? (moving && h != null ? h : 0);
+      setRelBearing(relativeBearing(toTarget, facing));
 
       // ETA: plan for what's left (distance, climbs, descents, your pace),
       // adjusted to how the walk is really going (stops included).
@@ -536,7 +609,7 @@ export default function NavigateScreen() {
         const plan = splitPlan(prof, along / 1000, totKm, pace);
         let remMov = plan.remainingMovingMin;
         let upLeft = plan.upLeftM;
-        if (roundTrip && legRef.current === 1) {
+        if (roundTripRef.current && legRef.current === 1) {
           // The way back: same distance, climbs and descents swapped.
           const all = climbTotals(prof);
           remMov += movingMinutes(totKm, all.downM, all.upM, pace);
@@ -547,14 +620,16 @@ export default function NavigateScreen() {
             ? (now - startedAt.current - pausedMs.current) / 60000
             : 0;
         const doneKm = movedM.current / 1000;
-        const doneMov = roundTrip && legRef.current === 2
-          ? movingMinutes(totKm, climbTotals(prof).downM, climbTotals(prof).upM, pace) + plan.doneMovingMin
-          : plan.doneMovingMin;
+        const doneMov =
+          legRef.current === 2 ? leg1DoneMin.current + plan.doneMovingMin : plan.doneMovingMin;
         eta = remainingMinutes(remMov, doneMov, elapsedMin, doneKm) * 60;
+        setLegEtaS(remainingMinutes(plan.remainingMovingMin, doneMov, elapsedMin, doneKm) * 60);
         setUpLeftM(upLeft);
       } else {
-        const legLeft = remaining + (roundTrip && legRef.current === 1 ? total() : 0);
-        eta = etaSeconds(legLeft, blendedSpeed(movedM.current, movingS.current));
+        const sp = blendedSpeed(movedM.current, movingS.current);
+        const legLeft = remaining + (roundTripRef.current && legRef.current === 1 ? total() : 0);
+        eta = etaSeconds(legLeft, sp);
+        setLegEtaS(etaSeconds(remaining, sp));
       }
       setEtaS(eta);
       if (eta != null && prefs.sunsetAlert && !sunsetAnnounced.current) {
@@ -611,8 +686,14 @@ export default function NavigateScreen() {
         !hasArrived.current &&
         movedM.current >= Math.min(300, total() * 0.3)
       ) {
-        if (roundTrip && legRef.current === 1) {
+        if (roundTripRef.current && legRef.current === 1) {
           // Halfway: turn around and follow the same route back.
+          {
+            const pf = profileRef.current;
+            const pr = dirRef.current === "rev" && pf.length > 1 ? reverseProfile(pf) : pf;
+            leg1DoneMin.current =
+              pr.length > 1 ? splitPlan(pr, total() / 1000, total() / 1000, pace).doneMovingMin : 0;
+          }
           legRef.current = 2;
           setLeg(2);
           manualDir.current = true;
@@ -644,14 +725,257 @@ export default function NavigateScreen() {
           {
             center: p,
             zoom: 17,
-            heading: prefs.rotateMap && moving && h != null ? h : 0,
+            heading: prefs.rotateMap ? (compassRef.current ?? (moving && h != null ? h : 0)) : 0,
           },
           { duration: 600 },
         );
       }
     },
-    [applyDirection, flash, say, notifyAway, startTracking, OFF_ROUTE_M, START_RADIUS_M, prefs, pace, roundTrip],
+    [applyDirection, flash, say, notifyAway, startTracking, OFF_ROUTE_M, START_RADIUS_M, prefs, pace],
   );
+
+  // ---- Keep the walk across app restarts -------------------------------------
+  const snapshot = (): ActiveNav => ({
+    routeId,
+    title: routeName,
+    savedAt: Date.now(),
+    startedAt: startedAt.current ?? Date.now(),
+    pausedMs: pausedMs.current + (pausedSince.current ? Date.now() - pausedSince.current : 0),
+    movedM: movedM.current,
+    movingS: movingS.current,
+    deviations: deviationsRef.current,
+    dir: dirRef.current,
+    manualDir: manualDir.current,
+    leg: legRef.current,
+    roundTrip: roundTripRef.current,
+    alongM: alongRef.current,
+    leg1DoneMin: leg1DoneMin.current,
+    track: trackRef.current.map((p) => [p.latitude, p.longitude, p.ele ?? null, p.t ?? null]),
+    myPois: myPoisRef.current,
+    photoSpots: photoSpotsRef.current,
+  });
+  const snapshotRef = useRef(snapshot);
+  snapshotRef.current = snapshot;
+  const saveNow = useCallback(() => {
+    if (startedRef.current && !hasArrived.current) saveActiveNav(snapshotRef.current());
+  }, []);
+  useEffect(() => {
+    const i = setInterval(saveNow, 10000);
+    const appSub = AppState.addEventListener("change", (st) => {
+      if (st !== "active") saveNow();
+    });
+    return () => {
+      clearInterval(i);
+      appSub.remove();
+    };
+  }, [saveNow]);
+
+  const restoreSession = async () => {
+    if (restoredRef.current) return;
+    const ses = await loadActiveNav();
+    if (!ses || ses.routeId !== routeId) return;
+    restoredRef.current = true;
+    startedRef.current = true;
+    startedAt.current = ses.startedAt;
+    pausedMs.current = ses.pausedMs;
+    movedM.current = ses.movedM;
+    movingS.current = ses.movingS;
+    deviationsRef.current = ses.deviations;
+    setDeviations(ses.deviations);
+    manualDir.current = ses.manualDir;
+    applyDirection(ses.dir);
+    legRef.current = ses.leg;
+    setLeg(ses.leg);
+    roundTripRef.current = ses.roundTrip;
+    setRoundTrip(ses.roundTrip);
+    leg1DoneMin.current = ses.leg1DoneMin;
+    alongRef.current = ses.alongM;
+    anchorRef.current = ses.alongM;
+    setAlongM(ses.alongM);
+    trackRef.current = ses.track.map(([la, lo, el, tt]) => ({
+      latitude: la as number,
+      longitude: lo as number,
+      ele: el ?? null,
+      t: tt ?? null,
+    }));
+    myPoisRef.current = ses.myPois ?? [];
+    setMyPois(myPoisRef.current);
+    photoSpotsRef.current = ses.photoSpots ?? [];
+    // Fixes the background service saved while the app was closed.
+    let last = trackRef.current[trackRef.current.length - 1];
+    let lastT: number | null = null;
+    for (const pt of drainBgPoints()) {
+      const p = { latitude: pt.latitude, longitude: pt.longitude };
+      if (last) {
+        const d = haversine(last, p);
+        if (d < 500) {
+          movedM.current += d;
+          if (pt.timestamp && lastT && pt.timestamp > lastT && pt.timestamp - lastT < 30000 && d > 1) {
+            movingS.current += (pt.timestamp - lastT) / 1000;
+          }
+        }
+      }
+      if (!last || haversine(last, p) >= 8)
+        trackRef.current.push({ ...p, ele: pt.altitude ?? null, t: pt.timestamp ?? null });
+      last = p;
+      lastT = pt.timestamp ?? null;
+    }
+    setTrack(trackRef.current.slice());
+    setWalkedM(movedM.current);
+    setMovingSecs(movingS.current);
+    lastMoveAt.current = Date.now();
+    setStarted(true);
+    flash(tx("Route recovered — carrying on where you left off", "Ruta recuperada: seguimos donde lo dejaste"), 6000);
+  };
+
+  // Turn around right here: follow the same way back to where you started.
+  const turnHere = () => {
+    Alert.alert(
+      tx("Turn around here?", "¿Dar la vuelta aquí?"),
+      tx(
+        "I'll guide you back the same way to where you started. Distance, time and climb are recalculated.",
+        "Te guío de vuelta por el mismo camino hasta donde empezaste. Se recalculan distancia, tiempo y desnivel.",
+      ),
+      [
+        { text: tx("Cancel", "Cancelar"), style: "cancel" },
+        {
+          text: tx("Turn around", "Dar la vuelta"),
+          onPress: () => {
+            const pf = profileRef.current;
+            const pr = dirRef.current === "rev" && pf.length > 1 ? reverseProfile(pf) : pf;
+            leg1DoneMin.current =
+              pr.length > 1 ? splitPlan(pr, alongRef.current / 1000, total() / 1000, pace).doneMovingMin : 0;
+            legRef.current = 2;
+            setLeg(2);
+            roundTripRef.current = true;
+            setRoundTrip(true);
+            manualDir.current = true;
+            const next: Dir = dirRef.current === "fwd" ? "rev" : "fwd";
+            const along = total() - alongRef.current;
+            applyDirection(next);
+            alongRef.current = along;
+            anchorRef.current = along;
+            setAlongM(along);
+            prevRemaining.current = null;
+            notifySuccess();
+            const msg = tx("Way back: guiding you to the start", "Vuelta: te guío hasta el inicio");
+            flash(msg, 6000);
+            say(msg);
+            saveNow();
+          },
+        },
+      ],
+    );
+  };
+
+  const finishNowConfirmed = () => {
+    hasArrived.current = true;
+    setTrack(trackRef.current.slice());
+    setFinished(true);
+  };
+  // When the summary shows: list this walk's photos for review, and mark them
+  // ready so they upload on their own later even if you leave without tapping.
+  useEffect(() => {
+    if (!finished) return;
+    void markRouteReady(routeId);
+    void listPending(routeId).then(setReviewPhotos);
+  }, [finished, routeId]);
+  const dropPhoto = (ph: PendingPhoto) => {
+    Alert.alert(tx("Remove this photo?", "¿Quitar esta foto?"), tx("It won't be uploaded.", "No se subirá."), [
+      { text: tx("Cancel", "Cancelar"), style: "cancel" },
+      {
+        text: tx("Remove", "Quitar"),
+        style: "destructive",
+        onPress: async () => {
+          await removePending(ph);
+          const l = await listPending(routeId);
+          setReviewPhotos(l);
+          setPendingCount(l.length);
+        },
+      },
+    ]);
+  };
+  const finishNow = () => {
+    Alert.alert(
+      tx("Finish the route?", "¿Terminar la ruta?"),
+      tx(
+        "You'll see the summary, can mark it as done and your photos will be uploaded.",
+        "Verás el resumen, podrás marcarla como hecha y se subirán tus fotos.",
+      ),
+      [
+        { text: tx("Keep going", "Seguir"), style: "cancel" },
+        { text: tx("Finish", "Terminar"), onPress: finishNowConfirmed },
+      ],
+    );
+  };
+
+  // Leaving the screen (back button / gesture) mid-route never loses the walk.
+  const navigation = useNavigation();
+  useEffect(
+    () =>
+      navigation.addListener("beforeRemove", (e) => {
+        if (allowLeave.current || !startedRef.current) return;
+        if (hasArrived.current) {
+          clearActiveNav();
+          return;
+        }
+        e.preventDefault();
+        Alert.alert(
+          tx("The route is still running", "La ruta sigue en marcha"),
+          tx(
+            "If you leave, it stays saved and you can continue it later from the app.",
+            "Si sales, se queda guardada y podrás continuarla luego desde la app.",
+          ),
+          [
+            { text: tx("Keep going", "Seguir con la ruta"), style: "cancel" },
+            { text: tx("Finish now", "Terminar ahora"), onPress: finishNowConfirmed },
+            {
+              text: tx("Leave (saved)", "Salir (se guarda)"),
+              onPress: () => {
+                saveNow();
+                allowLeave.current = true;
+                navigation.dispatch(e.data.action);
+              },
+            },
+          ],
+        );
+      }),
+    [navigation, saveNow],
+  );
+
+  // Phone compass: the map turns and the arrow points the way you face, even
+  // standing still.
+  useEffect(() => {
+    let sub: Location.LocationSubscription | null = null;
+    let alive = true;
+    // No compass on web; and a failed compass must never disturb GPS updates.
+    if (Platform.OS === "web") return;
+    Location.watchHeadingAsync((hd) => {
+      const v = hd.trueHeading != null && hd.trueHeading >= 0 ? hd.trueHeading : hd.magHeading;
+      if (v == null || v < 0) return;
+      compassRef.current = v;
+      const tb = targetBearingRef.current;
+      if (tb != null) {
+        const nb = relativeBearing(tb, v);
+        setRelBearing((prev) => (prev == null || Math.abs(nb - prev) >= 4 ? nb : prev));
+      }
+      const now = Date.now();
+      const dh = Math.abs(((v - lastCamRef.current.h + 540) % 360) - 180);
+      if (followRef.current && prefs.rotateMap && now - lastCamRef.current.t > 700 && dh >= 8) {
+        lastCamRef.current = { t: now, h: v };
+        mapRef.current?.animateCamera({ heading: v }, { duration: 300 });
+      }
+    })
+      .then((s) => {
+        if (!alive) s.remove();
+        else sub = s;
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+      sub?.remove();
+    };
+  }, [prefs.rotateMap]);
 
   const onFixRef = useRef(onFix);
   onFixRef.current = onFix;
@@ -672,6 +996,7 @@ export default function NavigateScreen() {
     if (coords.length === 0) return;
     let cancelled = false;
     (async () => {
+      await restoreSession();
       const { status, canAskAgain } = await Location.requestForegroundPermissionsAsync();
       if (status !== "granted") {
         if (!canAskAgain) {
@@ -835,7 +1160,10 @@ export default function NavigateScreen() {
   const recenter = () => {
     setFollow(true);
     if (here) {
-      mapRef.current?.animateCamera({ center: here, zoom: 17, heading: 0 }, { duration: 500 });
+      mapRef.current?.animateCamera(
+        { center: here, zoom: 17, heading: prefs.rotateMap ? (compassRef.current ?? 0) : 0 },
+        { duration: 500 },
+      );
     }
   };
 
@@ -870,11 +1198,17 @@ export default function NavigateScreen() {
       if (!shot) return;
       // Stored by distance along the route as drawn, whichever way it is followed.
       const absAlong = dirRef.current === "rev" ? total() - alongRef.current : alongRef.current;
+      photoSpotsRef.current.push({
+        latitude: here.latitude,
+        longitude: here.longitude,
+        t: Date.now(),
+        km: Math.round(alongRef.current / 100) / 10,
+      });
       await addPending(routeId, shot, {
         lat: here.latitude,
         lng: here.longitude,
         alongM: absAlong,
-      });
+      }, routeName);
       const n = (await listPending(routeId)).length;
       setPendingCount(n);
       tapLight();
@@ -941,24 +1275,220 @@ export default function NavigateScreen() {
     ]);
   };
 
-  // Leaving mid-route offers the summary instead of throwing the walk away.
-  const exit = () => {
-    if (!startedRef.current || finished || movedM.current < 200) {
-      router.back();
+  // ---- Your own points of interest -----------------------------------------
+  const openPoi = () => {
+    setMenuOpen(false);
+    setPoiKind("water");
+    setPoiName("");
+    setPoiNote("");
+    setPoiOpen(true);
+  };
+  const savePoi = () => {
+    if (!here) {
+      flash(t("nav.pre.noGps"));
       return;
     }
-    Alert.alert(t("nav.end.title"), t("nav.end.body"), [
-      { text: t("nav.end.keep"), style: "cancel" },
-      { text: t("nav.end.discard"), style: "destructive", onPress: () => router.back() },
-      {
-        text: t("nav.end.finish"),
-        onPress: () => {
-          hasArrived.current = true;
-          setTrack(trackRef.current.slice());
-          setFinished(true);
+    const kind = POI_KINDS.find((k) => k.key === poiKind) ?? POI_KINDS[0];
+    const poi: MyPoi = {
+      latitude: here.latitude,
+      longitude: here.longitude,
+      kind: kind.key,
+      name: poiName.trim() || tx(kind.en, kind.es),
+      note: poiNote.trim(),
+      t: Date.now(),
+    };
+    myPoisRef.current = [...myPoisRef.current, poi];
+    setMyPois(myPoisRef.current);
+    setPoiOpen(false);
+    tapLight();
+    flash(tx(`Point saved: ${poi.name}`, `Punto guardado: ${poi.name}`));
+    saveNow();
+  };
+
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+    const check = async () => {
+      if (!startedRef.current || hasArrived.current) return;
+      const lvl = await Battery.getBatteryLevelAsync().catch(() => -1);
+      if (lvl < 0) return;
+      const pct = Math.round(lvl * 100);
+      for (const th of [20, 10]) {
+        if (pct <= th && batteryWarned.current > th) {
+          batteryWarned.current = th;
+          warn();
+          const msg = tx(
+            `Battery at ${pct}% — lower the screen brightness; guidance keeps working with the screen off.`,
+            `Batería al ${pct} %: baja el brillo. El guiado sigue funcionando con la pantalla apagada.`,
+          );
+          flash(msg, 9000);
+          say(tx(`Battery at ${pct} percent`, `Batería al ${pct} por ciento`));
+          notifyAway(msg);
+        }
+      }
+    };
+    void check();
+    const i = setInterval(() => void check(), 120000);
+    return () => clearInterval(i);
+  }, [flash, say, notifyAway]);
+
+  // A picture of the walk to share (WhatsApp, Instagram…).
+  const shareCard = async () => {
+    try {
+      const uri = await captureRef(cardRef, { format: "png", quality: 0.95, result: "tmpfile" });
+      if (await Sharing.isAvailableAsync()) {
+        await Sharing.shareAsync(uri, { mimeType: "image/png", dialogTitle: tx("Share your walk", "Comparte tu ruta") });
+      }
+    } catch {
+      shareSummary(); // fall back to text
+    }
+  };
+
+  // ---- Trail condition report (mud, closed, flooded…) -------------------------
+  const sendCondition = async () => {
+    const where = here
+      ? tx(
+          `at km ${(alongRef.current / 1000).toFixed(1)} (${here.latitude.toFixed(5)}, ${here.longitude.toFixed(5)})`,
+          `en el km ${(alongRef.current / 1000).toFixed(1)} (${here.latitude.toFixed(5)}, ${here.longitude.toFixed(5)})`,
+        )
+      : "";
+    const note = [reportNote.trim(), where].filter(Boolean).join(" — ");
+    setReportOpen(false);
+    const ok = await sendReport(routeId, reportStatus, note);
+    tapLight();
+    flash(
+      ok
+        ? tx("Thanks! Report sent.", "¡Gracias! Aviso enviado.")
+        : tx("No signal: the report will be sent later.", "Sin cobertura: el aviso se enviará más tarde."),
+    );
+    // Keep it in your GPX too.
+    if (here) {
+      myPoisRef.current = [
+        ...myPoisRef.current,
+        {
+          latitude: here.latitude,
+          longitude: here.longitude,
+          kind: "danger",
+          name: CONDITION_LABELS[reportStatus] ?? reportStatus,
+          note: reportNote.trim(),
+          t: Date.now(),
         },
-      },
-    ]);
+      ];
+      setMyPois(myPoisRef.current);
+    }
+  };
+
+  // ---- Your walk as a rich GPX ------------------------------------------------
+  const buildMyGpx = () => {
+    const sym = (k: string) => POI_KINDS.find((x) => x.key === k)?.sym ?? "Waypoint";
+    const name = tx(`My walk · ${routeName || "Rumio"}`, `Mi ruta · ${routeName || "Rumio"}`);
+    const km = (walkedM || alongM) / 1000;
+    const desc = tx(
+      `Recorded with Rumio: ${km.toFixed(1)} km in ${formatClock(elapsedS)}, ${deviations} detour(s).`,
+      `Grabada con Rumio: ${km.toFixed(1)} km en ${formatClock(elapsedS)}, ${deviations} desvío(s).`,
+    );
+    return buildRichGpx({
+      name,
+      desc,
+      track: trackRef.current,
+      waypoints: [
+        ...waypointPins.map((w) => ({ latitude: w.latitude, longitude: w.longitude, name: w.name })),
+        ...myPoisRef.current.map((p) => ({
+          latitude: p.latitude,
+          longitude: p.longitude,
+          name: p.name,
+          desc: p.note,
+          sym: sym(p.kind),
+          t: p.t,
+        })),
+        ...photoSpotsRef.current.map((ph, i) => ({
+          latitude: ph.latitude,
+          longitude: ph.longitude,
+          name: tx(`Photo ${i + 1} · km ${ph.km}`, `Foto ${i + 1} · km ${ph.km}`),
+          sym: "Photo",
+          t: ph.t,
+        })),
+      ],
+    });
+  };
+
+  const exportGpx = async () => {
+    if (trackRef.current.length < 2) {
+      flash(tx("Nothing recorded yet", "Aún no hay recorrido grabado"));
+      return;
+    }
+    setExporting(true);
+    try {
+      const f = new FsFile(Paths.cache, `${safeFileName(routeName || "rumio")}-${Date.now()}.gpx`);
+      f.create({ overwrite: true });
+      f.write(buildMyGpx());
+      if (await Sharing.isAvailableAsync()) {
+        await Sharing.shareAsync(f.uri, {
+          mimeType: "application/gpx+xml",
+          dialogTitle: tx("Share your GPX", "Compartir tu GPX"),
+          UTI: "com.topografix.gpx",
+        });
+      } else {
+        flash(tx("Sharing isn't available on this device", "Compartir no está disponible en este dispositivo"));
+      }
+    } catch {
+      flash(tx("Couldn't create the GPX", "No se pudo crear el GPX"));
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  // Save your real walk as a (private) route of your own, with its points.
+  const saveMyTrack = async () => {
+    if (!user) {
+      setDoneMsg(t("nav.done.login"));
+      return;
+    }
+    if (trackRef.current.length < 2) return;
+    setExporting(true);
+    try {
+      const f = new FsFile(Paths.cache, `mi-ruta-${Date.now()}.gpx`);
+      f.create({ overwrite: true });
+      f.write(buildMyGpx());
+      const title = tx(`My walk · ${routeName || "Rumio"}`, `Mi ruta · ${routeName || "Rumio"}`).slice(0, 200);
+      const created = await createRoute(() => {
+        const form = new FormData();
+        form.append("gpx_file", f as unknown as Blob, "mi-ruta.gpx");
+        form.append("title", title);
+        form.append("activity_type", "hiking");
+        form.append("is_public", "false");
+        return form;
+      });
+      notifySuccess();
+      Alert.alert(
+        tx("Saved", "Guardada"),
+        tx(
+          "Your walk is now in your routes (private), with your points and photo spots.",
+          "Tu recorrido ya está en tus rutas (privado), con tus puntos y los sitios de tus fotos.",
+        ),
+        [
+          { text: "OK", style: "cancel" },
+          {
+            text: tx("Open it", "Abrirla"),
+            onPress: () => {
+              allowLeave.current = true;
+              clearActiveNav();
+              router.replace(`/route/${created.id}`);
+            },
+          },
+        ],
+      );
+    } catch {
+      flash(tx("Couldn't save it (no signal?). Try again later.", "No se pudo guardar (¿sin cobertura?). Inténtalo más tarde."));
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  // Leave from the summary: the walk is over, nothing left to resume.
+  const leaveDone = () => {
+    clearActiveNav();
+    allowLeave.current = true;
+    router.back();
   };
 
   const conditionNote = () => {
@@ -979,15 +1509,37 @@ export default function NavigateScreen() {
       return;
     }
     setBusy(true);
+    // From now on the photos may also go up on their own when there's signal,
+    // even if the app is closed before this finishes.
+    await markRouteReady(routeId);
     try {
       await completeRoute(routeId, conditionNote()).catch(() => undefined); // already done is fine
-      const sent = await flushPending(routeId);
-      setPendingCount((await listPending(routeId)).length);
+      const sent = await flushPending(routeId, (d, tot) => setUploadProgress(tot ? { d, tot } : null));
+      setUploadProgress(null);
+      for (const p of myPoisRef.current) {
+        await createWaypoint(routeId, {
+          name: p.name.slice(0, 200),
+          description: p.note,
+          point: [p.longitude, p.latitude],
+        }).catch(() => undefined); // only the route's owner can add them
+      }
+      const left = (await listPending(routeId)).length;
+      setPendingCount(left);
       notifySuccess();
+      clearActiveNav();
       setDoneMsg(
-        sent > 0
-          ? `${t("nav.done.marked")} · ${t("nav.photo.uploaded", { n: sent })}`
-          : t("nav.done.marked"),
+        [
+          t("nav.done.marked"),
+          sent > 0 ? t("nav.photo.uploaded", { n: sent }) : "",
+          left > 0
+            ? tx(
+                `${left} photo(s) will upload on their own when there's signal — they stay safe on your phone (Profile → Pending photos).`,
+                `${left} foto(s) se subirán solas cuando haya conexión; quedan a salvo en el móvil (Perfil → Fotos pendientes).`,
+              )
+            : "",
+        ]
+          .filter(Boolean)
+          .join(" · "),
       );
     } finally {
       setBusy(false);
@@ -1050,6 +1602,16 @@ export default function NavigateScreen() {
   const dirLabel = t(dir === "rev" ? "nav.dir.rev" : "nav.dir.fwd");
   const startPt = dir === "rev" ? coords[coords.length - 1] : coords[0];
   const startDist = here ? haversine(here, startPt) : null;
+  // Where the current leg ends, by name when the route has a point there.
+  const wpForNames = waypointPins.map((w) => ({
+    name: w.name,
+    point: { coordinates: [w.longitude, w.latitude] as [number, number] },
+  }));
+  const endA = endpointName(wpForNames, coords[0]);
+  const endB = endpointName(wpForNames, coords[coords.length - 1]);
+  const legDest = (dir === "rev" ? endA : endB) ?? (leg === 2 ? tx("the start", "el inicio") : tx("the end", "el final"));
+  const fmtMin = (sec: number | null) => (sec == null ? "—" : `≈ ${formatDuration(Math.max(1, Math.round(sec / 60)))}`);
+  const avgKmh = movingSecs > 60 && walkedM > 150 ? (walkedM / movingSecs) * 3.6 : null;
   // Elevation profile in the direction being followed, with your position.
   const prof = dir === "rev" && profile.length > 1 ? reverseProfile(profile) : profile;
   const climb = prof.length > 1 ? nextClimb(prof, alongM / 1000) : null;
@@ -1077,7 +1639,7 @@ export default function NavigateScreen() {
   }
 
   const stoppedS = Math.max(0, elapsedS - Math.round(movingSecs));
-  const avgKmh = movingSecs > 0 ? (walkedM / movingSecs) * 3.6 : null;
+  const avgSum = movingSecs > 0 ? (walkedM / movingSecs) * 3.6 : null;
   const vsPlan = plannedMin > 0 && elapsedS > 0 ? Math.round(elapsedS / 60 - plannedMin) : null;
 
   return (
@@ -1094,6 +1656,10 @@ export default function NavigateScreen() {
         toolbarEnabled={false}
         onPanDrag={() => setFollow(false)}
       >
+        {/* Downloaded topographic map: works with no signal at all. */}
+        {OFFLINE_MAPS_ENABLED && hasOfflineTiles(id) ? (
+          <LocalTile pathTemplate={localTileTemplate()} tileSize={256} zIndex={-1} />
+        ) : null}
         <Polyline coordinates={coords} strokeColor={colors.mapTrack} strokeWidth={5} />
         {track.length > 1 && (
           <Polyline coordinates={track} strokeColor="#f59e0b" strokeWidth={3} />
@@ -1108,6 +1674,15 @@ export default function NavigateScreen() {
           title={dir === "rev" ? t("map.start") : t("map.finish")}
           pinColor={dir === "rev" ? colors.primary : undefined}
         />
+        {myPois.map((pp, i) => (
+          <Marker
+            key={`my-${pp.t}-${i}`}
+            coordinate={{ latitude: pp.latitude, longitude: pp.longitude }}
+            title={pp.name}
+            description={pp.note}
+            pinColor="violet"
+          />
+        ))}
         {waypointPins.map((w, i) => (
           <Marker
             key={`${w.latitude},${w.longitude},${i}`}
@@ -1189,6 +1764,16 @@ export default function NavigateScreen() {
                 router.push("/settings");
               }}
             />
+            <MenuItem icon="add-circle-outline" label={tx("Add a point here", "Añadir un punto aquí")} onPress={openPoi} />
+            <MenuItem
+              icon="alert-circle-outline"
+              label={tx("Report trail condition", "Avisar del estado del camino")}
+              onPress={() => {
+                setMenuOpen(false);
+                setReportNote("");
+                setReportOpen(true);
+              }}
+            />
             <MenuItem
               icon="radio-outline"
               label={
@@ -1198,12 +1783,118 @@ export default function NavigateScreen() {
               }
               onPress={() => void shareLive()}
             />
+            <MenuItem
+              icon={voice ? "volume-high" : "volume-mute"}
+              label={voice ? tx("Voice alerts: on", "Avisos por voz: activados") : tx("Voice alerts: off", "Avisos por voz: desactivados")}
+              onPress={() => {
+                setMenuOpen(false);
+                setVoice((v) => {
+                  if (v) stopSpeaking();
+                  return !v;
+                });
+              }}
+            />
             <MenuItem icon="call" label={t("nav.sos.menu")} onPress={emergency} danger />
           </View>
         </>
       )}
 
-      <View style={[styles.hud, { bottom: insets.bottom + 8 }, finished && styles.hudTall]}>
+      <Modal visible={reportOpen} transparent animationType="slide" onRequestClose={() => setReportOpen(false)}>
+        <Pressable style={styles.modalBack} onPress={() => setReportOpen(false)} />
+        <View style={[styles.sheet, { paddingBottom: insets.bottom + 16, marginBottom: kbH }]}>
+          <Text style={styles.preTitle}>{tx("How is the trail here?", "¿Cómo está el camino aquí?")}</Text>
+          <View style={styles.kindWrap}>
+            {Object.entries(CONDITION_LABELS).map(([k, label]) => (
+              <Pressable
+                key={k}
+                onPress={() => setReportStatus(k)}
+                style={[styles.kindChip, reportStatus === k && styles.condOn]}
+                accessibilityRole="button"
+                accessibilityState={{ selected: reportStatus === k }}
+              >
+                <Text style={[styles.condText, reportStatus === k && styles.condTextOn]}>{label}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <TextInput
+            value={reportNote}
+            onChangeText={setReportNote}
+            placeholder={tx("Details: fallen tree, river crossing, fence…", "Detalles: árbol caído, vado, valla…")}
+            placeholderTextColor={colors.textFaint}
+            style={styles.input}
+            multiline
+          />
+          <Text style={styles.muted}>
+            {tx(
+              "Other hikers see it on the route page, with where you are now.",
+              "Lo verán otros senderistas en la ficha de la ruta, con el punto donde estás.",
+            )}
+          </Text>
+          <View style={styles.row}>
+            <Button title={tx("Cancel", "Cancelar")} variant="secondary" onPress={() => setReportOpen(false)} style={{ flex: 1 }} />
+            <Button title={tx("Send", "Enviar")} icon="send" onPress={() => void sendCondition()} style={{ flex: 1 }} />
+          </View>
+        </View>
+      </Modal>
+
+      <Modal visible={poiOpen} transparent animationType="slide" onRequestClose={() => setPoiOpen(false)}>
+        <Pressable style={styles.modalBack} onPress={() => setPoiOpen(false)} />
+        <View style={[styles.sheet, { paddingBottom: insets.bottom + 16, marginBottom: kbH }]}>
+          <Text style={styles.preTitle}>{tx("Add a point here", "Añadir un punto aquí")}</Text>
+          <View style={styles.kindWrap}>
+            {POI_KINDS.map((k) => (
+              <Pressable
+                key={k.key}
+                onPress={() => setPoiKind(k.key)}
+                style={[styles.kindChip, poiKind === k.key && styles.condOn]}
+                accessibilityRole="button"
+                accessibilityState={{ selected: poiKind === k.key }}
+              >
+                <Ionicons
+                  name={k.icon as keyof typeof Ionicons.glyphMap}
+                  size={16}
+                  color={poiKind === k.key ? colors.white : colors.text}
+                />
+                <Text style={[styles.condText, poiKind === k.key && styles.condTextOn]}>{tx(k.en, k.es)}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <TextInput
+            value={poiName}
+            onChangeText={setPoiName}
+            placeholder={tx("Name (optional)", "Nombre (opcional)")}
+            placeholderTextColor={colors.textFaint}
+            style={styles.input}
+          />
+          <TextInput
+            value={poiNote}
+            onChangeText={setPoiNote}
+            placeholder={tx("Note: e.g. drinkable water, slippery stones…", "Nota: p. ej. agua potable, piedras resbaladizas…")}
+            placeholderTextColor={colors.textFaint}
+            style={styles.input}
+            multiline
+          />
+          <Text style={styles.muted}>
+            {tx(
+              "Saved at your current position. It goes into your GPX and, if the route is yours, onto the route.",
+              "Se guarda en tu posición actual. Irá en tu GPX y, si la ruta es tuya, en la propia ruta.",
+            )}
+          </Text>
+          <View style={styles.row}>
+            <Button title={tx("Cancel", "Cancelar")} variant="secondary" onPress={() => setPoiOpen(false)} style={{ flex: 1 }} />
+            <Button title={tx("Save point", "Guardar punto")} icon="checkmark" onPress={savePoi} style={{ flex: 1 }} />
+          </View>
+        </View>
+      </Modal>
+
+      <View
+        style={[
+          styles.hud,
+          { bottom: (kbH > 0 ? kbH : insets.bottom) + 8 },
+          finished && styles.hudTall,
+          kbH > 0 && { maxHeight: "55%" },
+        ]}
+      >
         {!started ? (
           <>
             <Text style={styles.preTitle}>{t("nav.pre.title")}</Text>
@@ -1246,7 +1937,7 @@ export default function NavigateScreen() {
               <Metric label={t("rec.moving")} value={formatClock(movingSecs)} />
               <Metric label={t("nav.sum.stopped")} value={formatClock(stoppedS)} />
               <Metric label={t("rec.distance")} value={formatDistance((walkedM || alongM) / 1000)} />
-              <Metric label={t("nav.sum.avg")} value={avgKmh != null ? formatSpeed(avgKmh) : "—"} />
+              <Metric label={t("nav.sum.avg")} value={avgSum != null ? formatSpeed(avgSum) : "—"} />
               <Metric label={t("nav.sum.devs")} value={String(deviations)} />
             </View>
             {vsPlan != null && (
@@ -1293,17 +1984,123 @@ export default function NavigateScreen() {
                   style={styles.input}
                   multiline
                 />
-                {pendingCount > 0 && (
-                  <Text style={styles.muted}>{t("nav.photo.pending", { n: pendingCount })}</Text>
+                {reviewPhotos.length > 0 && (
+                  <>
+                    <Text style={styles.label}>
+                      {tx(
+                        `Your photos (${reviewPhotos.length}) — tap ✕ to leave one out`,
+                        `Tus fotos (${reviewPhotos.length}): toca ✕ para no subir alguna`,
+                      )}
+                    </Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                      {reviewPhotos.map((ph) => (
+                        <View key={ph.takenAt} style={styles.thumbWrap}>
+                          <Image source={{ uri: ph.uri }} style={styles.thumb} />
+                          <Text style={styles.thumbKm}>km {(ph.alongM / 1000).toFixed(1)}</Text>
+                          <Pressable
+                            style={styles.thumbX}
+                            onPress={() => dropPhoto(ph)}
+                            accessibilityRole="button"
+                            accessibilityLabel={tx("Remove photo", "Quitar foto")}
+                          >
+                            <Ionicons name="close" size={14} color={colors.white} />
+                          </Pressable>
+                        </View>
+                      ))}
+                    </ScrollView>
+                  </>
+                )}
+                {uploadProgress && (
+                  <View style={{ gap: 4 }}>
+                    <Text style={styles.label}>
+                      {tx(
+                        `Uploading photo ${Math.min(uploadProgress.d + 1, uploadProgress.tot)} of ${uploadProgress.tot}…`,
+                        `Subiendo foto ${Math.min(uploadProgress.d + 1, uploadProgress.tot)} de ${uploadProgress.tot}…`,
+                      )}
+                    </Text>
+                    <View style={styles.bar}>
+                      <View
+                        style={[styles.barFill, { width: `${Math.round((uploadProgress.d / uploadProgress.tot) * 100)}%` }]}
+                      />
+                    </View>
+                    <Text style={styles.muted}>
+                      {tx(
+                        "You can leave: the rest upload on their own.",
+                        "Puedes salir: las que falten se suben solas.",
+                      )}
+                    </Text>
+                  </View>
                 )}
                 <Button
                   title={pendingCount > 0 ? t("nav.done.mark") : t("nav.done.markOnly")}
                   icon="checkmark-circle"
-                  loading={busy}
+                  loading={busy && !uploadProgress}
+                  disabled={busy}
                   onPress={markDone}
                 />
               </>
             )}
+            {/* Shareable card */}
+            <View ref={cardRef} collapsable={false} style={styles.shareCard}>
+              <Text style={styles.shareBrand}>RUMIO · {new Date().toLocaleDateString()}</Text>
+              <Text style={styles.shareTitle} numberOfLines={2}>
+                {routeName || "Rumio"}
+              </Text>
+              <Text style={styles.shareBig}>{formatDistance((walkedM || alongM) / 1000)}</Text>
+              <View style={styles.shareRow}>
+                <Text style={styles.shareStat}>⏱ {formatClock(elapsedS)}</Text>
+                {avgSum != null && <Text style={styles.shareStat}>⚡ {formatSpeed(avgSum)}</Text>}
+                {prof.length > 1 && <Text style={styles.shareStat}>⛰ +{climbTotals(prof).upM} m</Text>}
+                {photoSpotsRef.current.length > 0 && (
+                  <Text style={styles.shareStat}>📷 {photoSpotsRef.current.length}</Text>
+                )}
+              </View>
+              {prof.length > 1 && (
+                <View style={styles.shareProfile}>
+                  {prof
+                    .filter((_, i) => i % Math.max(1, Math.floor(prof.length / 40)) === 0)
+                    .map(([, e], i, arr) => {
+                      const lo = Math.min(...arr.map((x) => x[1]));
+                      const hi = Math.max(...arr.map((x) => x[1]));
+                      return (
+                        <View
+                          key={i}
+                          style={[styles.shareBar, { height: `${Math.round(15 + ((e - lo) / (hi - lo || 1)) * 85)}%` }]}
+                        />
+                      );
+                    })}
+                </View>
+              )}
+            </View>
+            <Button
+              title={tx("Share as image", "Compartir como imagen")}
+              icon="image-outline"
+              onPress={() => void shareCard()}
+            />
+            <View style={styles.row}>
+              <Button
+                title={tx("Export GPX", "Exportar GPX")}
+                variant="secondary"
+                icon="download-outline"
+                loading={exporting}
+                onPress={() => void exportGpx()}
+                style={{ flex: 1 }}
+              />
+              <Button
+                title={tx("Save to my routes", "Guardar en mis rutas")}
+                variant="secondary"
+                icon="bookmark-outline"
+                loading={exporting}
+                onPress={() => void saveMyTrack()}
+                style={{ flex: 1 }}
+              />
+            </View>
+            <Text style={styles.muted}>
+              {tx(
+                `GPX with your track, ${waypointPins.length + myPois.length} point(s) of interest and ${photoSpotsRef.current.length} photo spot(s) — ready to share.`,
+                `GPX con tu recorrido, ${waypointPins.length + myPois.length} punto(s) de interés y ${photoSpotsRef.current.length} sitio(s) de fotos, listo para compartir.`,
+              )}
+            </Text>
             <View style={styles.row}>
               <Button
                 title={t("nav.sum.shareBtn")}
@@ -1316,7 +2113,7 @@ export default function NavigateScreen() {
                 title={t("nav.exit.short")}
                 variant="secondary"
                 icon="close"
-                onPress={() => router.back()}
+                onPress={leaveDone}
                 style={{ flex: 1 }}
               />
             </View>
@@ -1324,16 +2121,23 @@ export default function NavigateScreen() {
         ) : (
           <>
             <View style={styles.headRow}>
-              <Pressable style={styles.dirChip} onPress={reverse} accessibilityRole="button">
-                <Ionicons name="swap-horizontal" size={14} color={colors.primary} />
-                <Text style={styles.dirText}>
-                  {dirLabel} · {t("nav.dir.reverse")}
-                </Text>
-              </Pressable>
+              {leg === 1 && walkedM < 300 ? (
+                // Early on only: "I started from the other end". Later, use "Turn back".
+                <Pressable style={styles.dirChip} onPress={reverse} accessibilityRole="button">
+                  <Ionicons name="swap-horizontal" size={14} color={colors.primary} />
+                  <Text style={styles.dirText}>
+                    {dirLabel} · {t("nav.dir.reverse")}
+                  </Text>
+                </Pressable>
+              ) : (
+                <View style={styles.dirChip}>
+                  <Ionicons name={leg === 2 ? "return-down-back" : "arrow-forward"} size={14} color={colors.primary} />
+                  <Text style={styles.dirText}>{leg === 2 ? tx("Way back", "De vuelta") : dirLabel}</Text>
+                </View>
+              )}
               <Text style={styles.phase}>
                 {phase ? (phase === "out" ? t("nav.phase.out") : t("nav.phase.back")) + " · " : ""}
                 {formatClock(elapsedS)}
-                {upLeftM != null && speedMs != null ? ` · ${formatSpeed(speedMs * 3.6)}` : ""}
                 {bgMode ? " · 🔒" : ""}
               </Text>
             </View>
@@ -1354,18 +2158,40 @@ export default function NavigateScreen() {
               </View>
             )}
 
-            <View style={styles.metrics}>
-              <Metric label={t("nav.left")} value={formatDistance(remainingAllM / 1000)} />
-              <Metric label={t("nav.eta")} value={arrival ? clockTime(arrival) : "—"} />
-              {upLeftM != null ? (
-                <Metric label={tx("Climb left", "Subida restante")} value={`+${Math.round(upLeftM)} m`} />
-              ) : (
-                <Metric
-                  label={t("nav.speed")}
-                  value={speedMs != null ? formatSpeed(speedMs * 3.6) : "—"}
-                />
+            {/* What's left, always saying "to where" — no surprise jumps. */}
+            <View style={styles.leftBox}>
+              <Text style={styles.leftLabel}>
+                {tx(`To ${legDest}`, `Hasta ${legDest}`)}
+              </Text>
+              <Text style={styles.leftValue}>
+                {formatDistance(remainingM / 1000)} · {fmtMin(legEtaS)}
+              </Text>
+              {roundTrip && leg === 1 && (
+                <Text style={styles.leftSub}>
+                  {tx(
+                    `With the way back: ${formatDistance(remainingAllM / 1000)} · ${fmtMin(etaS)}`,
+                    `Con la vuelta: ${formatDistance(remainingAllM / 1000)} · ${fmtMin(etaS)}`,
+                  )}
+                </Text>
               )}
             </View>
+            <View style={styles.metrics}>
+              <Metric
+                label={roundTrip && leg === 1 ? tx("Back at", "Llegada final") : t("nav.eta")}
+                value={arrival ? clockTime(arrival) : "—"}
+              />
+              <Metric label={tx("Avg speed", "Vel. media")} value={avgKmh != null ? formatSpeed(avgKmh) : "—"} />
+              <Metric
+                label={tx("Climb left", "Subida restante")}
+                value={upLeftM != null ? `+${Math.round(upLeftM)} m` : "—"}
+              />
+            </View>
+            <Text style={styles.doneLine}>
+              {tx(
+                `Done: ${formatDistance(walkedM / 1000)} in ${formatClock(elapsedS)}`,
+                `Hecho: ${formatDistance(walkedM / 1000)} en ${formatClock(elapsedS)}`,
+              )}
+            </Text>
 
             {prof.length > 1 ? (
               <LiveProfile profile={prof} atKm={alongM / 1000} />
@@ -1431,23 +2257,18 @@ export default function NavigateScreen() {
                 style={{ flex: 1 }}
               />
               <Button
-                title={t("nav.voice")}
+                title={leg === 2 ? tx("Back ✓", "Volviendo ✓") : tx("Turn back", "Dar la vuelta")}
                 variant="secondary"
-                icon={voice ? "volume-high" : "volume-mute"}
-                onPress={() => {
-                  setVoice((v) => {
-                    if (v) stopSpeaking();
-                    return !v;
-                  });
-                }}
-                accessibilityLabel={voice ? t("nav.voiceOn") : t("nav.voiceOff")}
+                icon="return-down-back"
+                onPress={turnHere}
+                disabled={leg === 2}
                 style={{ flex: 1 }}
               />
               <Button
-                title={t("nav.exit.short")}
+                title={tx("Finish", "Terminar")}
                 variant="secondary"
-                icon="stop"
-                onPress={exit}
+                icon="flag"
+                onPress={finishNow}
                 style={{ flex: 1 }}
               />
             </View>
@@ -1634,6 +2455,61 @@ const styles = StyleSheet.create({
   next: { color: colors.text, fontWeight: "600" },
   arrived: { fontSize: 18, fontWeight: "800", color: colors.primary, textAlign: "center" },
   hudTall: { maxHeight: "70%" },
+  shareCard: { backgroundColor: "#15803d", borderRadius: radius.lg, padding: spacing.lg, gap: 6 },
+  shareBrand: { color: "rgba(255,255,255,0.8)", fontSize: 11, fontWeight: "800", letterSpacing: 1 },
+  shareTitle: { color: "#fff", fontSize: 17, fontWeight: "800" },
+  shareBig: { color: "#fff", fontSize: 34, fontWeight: "900" },
+  shareRow: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
+  shareStat: { color: "#fff", fontSize: 13, fontWeight: "700" },
+  shareProfile: { height: 40, flexDirection: "row", alignItems: "flex-end", gap: 1, marginTop: 4 },
+  shareBar: { flex: 1, backgroundColor: "rgba(255,255,255,0.75)", borderTopLeftRadius: 2, borderTopRightRadius: 2 },
+  thumbWrap: { width: 72, height: 72, borderRadius: 8, overflow: "hidden" },
+  thumb: { width: 72, height: 72 },
+  thumbKm: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    fontSize: 10,
+    color: "#fff",
+    backgroundColor: "rgba(0,0,0,0.45)",
+    textAlign: "center",
+  },
+  thumbX: {
+    position: "absolute",
+    top: 3,
+    right: 3,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: "rgba(0,0,0,0.6)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  leftBox: { gap: 2 },
+  leftLabel: { fontSize: 12, color: colors.textMuted, fontWeight: "600" },
+  leftValue: { fontSize: 24, fontWeight: "800", color: colors.text },
+  leftSub: { fontSize: 13, color: colors.textMuted, fontWeight: "600" },
+  doneLine: { fontSize: 12, color: colors.textMuted },
+  modalBack: { flex: 1, backgroundColor: "rgba(0,0,0,0.35)" },
+  sheet: {
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: radius.lg,
+    borderTopRightRadius: radius.lg,
+    padding: spacing.lg,
+    gap: spacing.md,
+  },
+  kindWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  kindChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
   bannerAction: { backgroundColor: "rgba(255,255,255,0.2)", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4 },
   bannerActionText: { color: colors.white, fontWeight: "800", fontSize: 12 },
   menu: {

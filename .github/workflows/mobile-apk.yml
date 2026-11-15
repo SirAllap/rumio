@@ -45,6 +45,9 @@ jobs:
       # GOOGLE_MAPS_API_KEY repo secret (or variable) to enable maps; without it
       # the app still runs and map screens show a graceful placeholder.
       EXPO_PUBLIC_GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY || vars.GOOGLE_MAPS_API_KEY || '' }}
+      # Free Thunderforest key (thunderforest.com → Hobby plan) for offline
+      # topographic maps; without it the feature stays off.
+      EXPO_PUBLIC_THUNDERFOREST_KEY: ${{ secrets.THUNDERFOREST_KEY || vars.THUNDERFOREST_KEY || '' }}
     steps:
       # Every `uses:` is pinned to the action's 40-char commit SHA (tags are
       # mutable). This workflow has contents:write and reads

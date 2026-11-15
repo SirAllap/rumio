@@ -165,9 +165,9 @@ export default function UserProfileScreen() {
 
   const isSelf = me?.username === profile.username;
   const tabs: ProfileTabItem<Tab>[] = [
-    { key: "routes", label: "Routes", count: profile.routes_count },
-    { key: "completed", label: "Completed" },
-    { key: "lists", label: "Lists" },
+    { key: "routes", label: tx("Routes", "Rutas"), count: profile.routes_count },
+    { key: "completed", label: tx("Completed", "Hechas") },
+    { key: "lists", label: tx("Lists", "Listas") },
   ];
 
   return (
@@ -236,7 +236,7 @@ export default function UserProfileScreen() {
                   }
                 >
                   <Text style={[styles.followText, following && styles.followingText]}>
-                    {following ? "Following" : "Follow"}
+                    {following ? tx("Following", "Siguiendo") : tx("Follow", "Seguir")}
                   </Text>
                 </Pressable>
               ) : undefined

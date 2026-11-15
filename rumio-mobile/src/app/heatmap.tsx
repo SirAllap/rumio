@@ -15,6 +15,7 @@ import { getHeatmap } from "@/lib/api";
 import { MAPS_ENABLED } from "@/lib/maps";
 import { MapUnavailable } from "@/components/MapUnavailable";
 import type { HeatPoint } from "@/lib/types";
+import { tx } from "@/lib/i18n";
 
 // Fallback view centre when there are no points yet (central Spain).
 const DEFAULT_REGION: Region = {
@@ -142,8 +143,8 @@ export default function HeatmapScreen() {
         <Ionicons name="flame" size={16} color="#dc2626" />
         <Text style={styles.legendText}>
           {points.length === 0
-            ? "No public routes to map yet."
-            : "Popular trailheads across the community"}
+            ? tx("No public routes to map yet.", "Aún no hay rutas públicas en el mapa.")
+            : tx("Popular trailheads across the community", "Inicios de ruta más populares de la comunidad")}
         </Text>
       </View>
     </View>

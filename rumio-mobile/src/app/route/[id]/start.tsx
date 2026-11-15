@@ -1,19 +1,21 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Button, LoadingState } from "@/components/ui";
 import { classifyKind } from "@/lib/activityStats";
+import { type ActiveNav, clearActiveNav, loadActiveNav } from "@/lib/activeNav";
+import { endpointName } from "@/lib/endpoints";
 import { getRoute, getWaypoints } from "@/lib/api";
 import { formatDistance, formatDuration, formatElevation } from "@/lib/format";
 import { t, tx, useLang } from "@/lib/i18n";
-import { climbTotals, latestDeparture, type Pace, routeTimes, sunsetUtc } from "@/lib/navigation";
+import { climbTotals, latestDeparture, type Pace, recommendDirection, routeTimes, sunsetUtc } from "@/lib/navigation";
 import { getOfflineRoute, isRouteOffline, saveRouteOffline } from "@/lib/offline";
 import { getPrefs, updatePrefs } from "@/lib/prefs";
 import { colors, radius, spacing } from "@/lib/theme";
-import type { RouteDetail } from "@/lib/types";
+import type { RouteDetail, Waypoint } from "@/lib/types";
 import { type CurrentWeather, getRainOutlook, getWeather, weatherDescription, weatherIcon } from "@/lib/weather";
 
 function hhmm(d: Date): string {
@@ -43,15 +45,40 @@ export default function StartRouteScreen() {
   const [record, setRecord] = useState(getPrefs().recordWhileFollowing);
   const [pace, setPace] = useState<Pace>(getPrefs().pace);
   const [roundTrip, setRoundTrip] = useState(false);
+  const [waypoints, setWaypoints] = useState<Waypoint[]>([]);
+  const dirTouched = useRef(false);
+  const [inProgress, setInProgress] = useState<ActiveNav | null>(null);
+  useEffect(() => {
+    void loadActiveNav().then((s) => setInProgress(s && String(s.routeId) === String(id) ? s : null));
+  }, [id]);
 
   useEffect(() => {
     let alive = true;
-    getRoute(id)
-      .catch(async () => (await getOfflineRoute(id))?.route ?? Promise.reject())
+    // Offline first: show the downloaded copy at once, then refresh it.
+    (async () => {
+      const cached = await getOfflineRoute(id);
+      if (cached) return cached.route;
+      const r = await getRoute(id, 10000);
+      // Routes you start following are kept on the phone automatically.
+      getWaypoints(id, 8000)
+        .then((w) => saveRouteOffline(r, w))
+        .then(() => alive && setOffline(isRouteOffline(id)))
+        .catch(() => undefined);
+      return r;
+    })()
       .then((r) => {
         if (!alive) return;
         setRoute(r);
         const [lng, lat] = r.path.coordinates[0] ?? [];
+        void (async () => {
+          const cached = await getOfflineRoute(id);
+          if (cached) {
+            if (alive) setWaypoints(cached.waypoints);
+            return;
+          }
+          const w = await getWaypoints(id, 8000).catch(() => []);
+          if (alive) setWaypoints(w);
+        })();
         if (lat != null) {
           getWeather(lat, lng).then((w) => alive && setWeather(w));
           // Rain over the next hours of walking (6 h covers most day hikes).
@@ -89,6 +116,15 @@ export default function StartRouteScreen() {
     return { kind, minutes, moving: times.movingMin, dist, up, down, sunset, latest, enoughLight, finishAt };
   }, [route, pace, roundTrip]);
 
+  // Preselect the recommended direction until the user picks one.
+  const recDir =
+    route && info?.kind === "point_to_point"
+      ? recommendDirection(route.elevation_profile ?? [], roundTrip)?.dir
+      : undefined;
+  useEffect(() => {
+    if (recDir && !dirTouched.current) setDir(recDir);
+  }, [recDir]);
+
   if (failed) {
     return (
       <View style={styles.center}>
@@ -98,6 +134,28 @@ export default function StartRouteScreen() {
     );
   }
   if (!route || !info) return <LoadingState />;
+
+  // Name each end after a nearby point of interest ("From Ecomuseo del Agua"),
+  // so the choice is obvious; A/B when the route has none there.
+  const pts = route.path.coordinates;
+  const toLL = (c?: [number, number]) => (c ? { latitude: c[1], longitude: c[0] } : undefined);
+  const nameA = endpointName(waypoints, toLL(pts[0]));
+  const nameB = endpointName(waypoints, toLL(pts[pts.length - 1]));
+  const dirLabels =
+    info.kind === "point_to_point"
+      ? {
+          fwd: nameA ? tx(`From ${nameA}`, `Desde ${nameA}`) : t("prep.dir.fwd"),
+          rev: nameB ? tx(`From ${nameB}`, `Desde ${nameB}`) : t("prep.dir.rev"),
+        }
+      : {
+          fwd: tx("As drawn", "En el sentido del trazado"),
+          rev: tx("The other way round", "En sentido contrario"),
+        };
+
+  const rec =
+    info.kind === "point_to_point" ? recommendDirection(route.elevation_profile ?? [], roundTrip) : null;
+  const recName = rec ? (rec.dir === "fwd" ? nameA : nameB) : null;
+  const lowName = rec ? (rec.upFwd > rec.upRev ? nameA : nameB) : null;
 
   const downloadNow = async () => {
     setSaving(true);
@@ -111,10 +169,15 @@ export default function StartRouteScreen() {
   };
 
   const start = () => {
+    // Starting afresh replaces a walk left in progress on this route.
+    if (inProgress) clearActiveNav();
     updatePrefs({ voice, recordWhileFollowing: record });
     updatePrefs({ pace });
     const rt = roundTrip && info?.kind === "point_to_point" ? "&rt=1" : "";
-    router.replace(`/route/${id}/navigate?dir=${dir}${rt}`);
+    // Only a direction the user picked is fixed; otherwise navigation detects
+    // which end they actually start from.
+    const q = dirTouched.current ? `dir=${dir}` : "auto=1";
+    router.replace(`/route/${id}/navigate?${q}${rt}`);
   };
 
   const kindLabel =
@@ -130,6 +193,25 @@ export default function StartRouteScreen() {
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <Stack.Screen options={{ title: t("prep.title") }} />
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 110 }]}>
+        {inProgress && (
+          <View style={[styles.card, styles.warn]}>
+            <Ionicons name="play-circle" size={24} color="#b45309" />
+            <View style={{ flex: 1, gap: 8 }}>
+              <Text style={styles.cardTitle}>{tx("Route in progress", "Ruta en curso")}</Text>
+              <Text style={styles.cardSub}>
+                {tx(
+                  `${formatDistance(inProgress.movedM / 1000)} walked · started at ${new Date(inProgress.startedAt).toTimeString().slice(0, 5)}`,
+                  `${formatDistance(inProgress.movedM / 1000)} recorridos · empezaste a las ${new Date(inProgress.startedAt).toTimeString().slice(0, 5)}`,
+                )}
+              </Text>
+              <Button
+                title={tx("Continue it", "Continuarla")}
+                icon="play"
+                onPress={() => router.replace(`/route/${id}/navigate`)}
+              />
+            </View>
+          </View>
+        )}
         <Text style={styles.title}>{route.title}</Text>
         <Text style={styles.muted}>
           {[formatDistance(info.dist), kindLabel, `+${formatElevation(info.up)}`, `−${formatElevation(info.down)}`]
@@ -229,17 +311,38 @@ export default function StartRouteScreen() {
           {(["fwd", "rev"] as const).map((d) => (
             <Pressable
               key={d}
-              onPress={() => setDir(d)}
+              onPress={() => {
+                dirTouched.current = true;
+                setDir(d);
+              }}
               style={[styles.segItem, dir === d && styles.segOn]}
               accessibilityRole="button"
               accessibilityState={{ selected: dir === d }}
             >
               <Text style={[styles.segText, dir === d && styles.segTextOn]}>
-                {d === "fwd" ? t("prep.dir.fwd") : t("prep.dir.rev")}
+                {d === "fwd" ? dirLabels.fwd : dirLabels.rev}
               </Text>
+              {rec?.dir === d && (
+                <Text style={[styles.recBadge, dir === d && styles.segTextOn]}>
+                  ★ {tx("Recommended", "Recomendado")}
+                </Text>
+              )}
             </Pressable>
           ))}
         </View>
+        {rec && (
+          <Text style={styles.recText}>
+            {rec.reason === "climb_first"
+              ? tx(
+                  `Start${lowName ? ` at ${lowName}` : " at the low end"}: you climb about ${rec.upFwd > rec.upRev ? rec.upFwd : rec.upRev} m on the way out, fresh, and come back downhill.`,
+                  `Empieza${lowName ? ` en ${lowName}` : " por el extremo bajo"}: subes unos ${rec.upFwd > rec.upRev ? rec.upFwd : rec.upRev} m a la ida, con las piernas frescas, y vuelves cuesta abajo.`,
+                )
+              : tx(
+                  `${recName ? `From ${recName}` : "This way"} you climb ${Math.min(rec.upFwd, rec.upRev)} m instead of ${Math.max(rec.upFwd, rec.upRev)} m — easier if a car waits at the other end.`,
+                  `${recName ? `Desde ${recName}` : "En este sentido"} subes ${Math.min(rec.upFwd, rec.upRev)} m en vez de ${Math.max(rec.upFwd, rec.upRev)} m: más cómodo si tienes un coche esperando en el otro extremo.`,
+                )}
+          </Text>
+        )}
         <Text style={styles.hint}>{t("prep.dir.hint")}</Text>
 
         <Text style={styles.section}>{tx("Your pace", "Tu ritmo")}</Text>
@@ -325,9 +428,18 @@ const styles = StyleSheet.create({
   cardSub: { fontSize: 13, color: colors.textMuted, marginTop: 2 },
   section: { fontSize: 13, fontWeight: "800", color: colors.textMuted, textTransform: "uppercase", marginTop: spacing.md },
   seg: { flexDirection: "row", borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, overflow: "hidden" },
-  segItem: { flex: 1, paddingVertical: 10, alignItems: "center", backgroundColor: colors.surface },
+  segItem: {
+    flex: 1,
+    paddingVertical: 10,
+    paddingHorizontal: 6,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.surface,
+  },
   segOn: { backgroundColor: colors.primary },
-  segText: { fontWeight: "700", color: colors.text },
+  segText: { fontWeight: "700", color: colors.text, textAlign: "center" },
+  recBadge: { fontSize: 11, fontWeight: "800", color: colors.primary, marginTop: 2 },
+  recText: { fontSize: 13, color: colors.text, fontWeight: "600" },
   segTextOn: { color: colors.white },
   hint: { fontSize: 12, color: colors.textMuted },
   list: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, backgroundColor: colors.surface, overflow: "hidden" },

@@ -15,6 +15,7 @@ import { RouteCard } from "@/components/RouteCard";
 import { deleteCollection, getCollection } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type { CollectionDetail } from "@/lib/types";
+import { tx } from "@/lib/i18n";
 
 export default function CollectionScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -35,7 +36,7 @@ export default function CollectionScreen() {
     Alert.alert("Delete list", `Delete "${collection.name}"?`, [
       { text: "Cancel", style: "cancel" },
       {
-        text: "Delete",
+        text: tx("Delete", "Borrar"),
         style: "destructive",
         onPress: async () => {
           try {
@@ -71,9 +72,9 @@ export default function CollectionScreen() {
         ListHeaderComponent={
           <View style={styles.header}>
             <Text style={styles.meta}>
-              by @{collection.owner} · {collection.route_count}{" "}
-              {collection.route_count === 1 ? "route" : "routes"}
-              {collection.is_public ? "" : " · Private"}
+              {tx("by", "de")} @{collection.owner} · {collection.route_count}{" "}
+              {collection.route_count === 1 ? tx("route", "ruta") : tx("routes", "rutas")}
+              {collection.is_public ? "" : tx(" · Private", " · Privada")}
             </Text>
             {collection.description ? (
               <Text style={styles.desc}>{collection.description}</Text>
@@ -87,7 +88,7 @@ export default function CollectionScreen() {
           </View>
         }
         ListEmptyComponent={
-          <Text style={styles.empty}>No routes in this list yet.</Text>
+          <Text style={styles.empty}>{tx("No routes in this list yet.", "Aún no hay rutas en esta lista.")}</Text>
         }
       />
     </>

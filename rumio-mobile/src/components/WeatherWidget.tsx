@@ -41,7 +41,7 @@ export function WeatherWidget({
     <View style={styles.card}>
       <View style={styles.header}>
         <Ionicons name="cloud-outline" size={15} color="#15803d" />
-        <Text style={styles.headerText}>Weather at the start</Text>
+        <Text style={styles.headerText}>{tx("Weather at the start", "Tiempo en el inicio")}</Text>
       </View>
       {loading ? (
         <ActivityIndicator style={styles.body} color="#15803d" />

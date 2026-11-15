@@ -6,4 +6,4 @@ const Box = React.forwardRef((p, ref) => {
   return React.createElement(View, { style: [{ backgroundColor: "#dfe8dc", minHeight: 120 }, p.style] }, p.children);
 });
 const Nothing = () => null;
-module.exports = { __esModule: true, default: Box, Marker: Nothing, Polyline: Nothing, Callout: Nothing, Circle: Nothing, Heatmap: Nothing };
+module.exports = { __esModule: true, default: Box, Marker: Nothing, Polyline: Nothing, Callout: Nothing, Circle: Nothing, Heatmap: Nothing, LocalTile: Nothing, UrlTile: Nothing };

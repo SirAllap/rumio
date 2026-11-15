@@ -1,6 +1,7 @@
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { Fragment, useEffect } from "react";
+import { Alert, AppState } from "react-native";
 import { useColorScheme } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -11,7 +12,10 @@ import { AuthProvider } from "@/lib/auth";
 import { getThemePref } from "@/lib/darkMode";
 import { darkFlag, setDark, useDark } from "@/lib/darkFlag";
 import { loadPrefs } from "@/lib/prefs";
-import { t, useLang } from "@/lib/i18n";
+import { clearActiveNav, loadActiveNav } from "@/lib/activeNav";
+import { syncReadyPhotos } from "@/lib/pendingPhotos";
+import { flushReports } from "@/lib/pendingReports";
+import { t, tx, useLang } from "@/lib/i18n";
 import { getBrandText } from "@/lib/theme";
 import { usePushNavigation } from "@/lib/push";
 
@@ -38,7 +42,7 @@ export default function RootLayout() {
   // All modules are loaded by now: from here on the semantic colours can follow
   // the live theme (see lib/theme.ts).
   darkFlag.ready = true;
-  useLang();
+  const lang = useLang();
   const dark = useDark();
   // The hook value is reliable once mounted: use it to follow the phone's theme
   // when the preference is "automatic" (in addition to the startup reading).
@@ -55,6 +59,49 @@ export default function RootLayout() {
     initAds();
   }, []);
 
+  // A route was being followed when the app closed: offer to carry on.
+  const router = useRouter();
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void loadActiveNav().then((ses) => {
+        if (!ses) return;
+        Alert.alert(
+          tx("Route in progress", "Tienes una ruta en curso"),
+          tx(
+            `“${ses.title || "Route"}” — continue where you left off? Time and distance are kept.`,
+            `«${ses.title || "Ruta"}»: ¿continuar donde lo dejaste? Se conservan el tiempo y la distancia.`,
+          ),
+          [
+            { text: tx("Discard", "Descartar"), style: "destructive", onPress: () => clearActiveNav() },
+            { text: tx("Later", "Más tarde"), style: "cancel" },
+            {
+              text: tx("Continue", "Continuar"),
+              onPress: () => router.push(`/route/${ses.routeId}/navigate`),
+            },
+          ],
+        );
+      });
+    }, 1200);
+    return () => clearTimeout(timer);
+  }, [router]);
+
+  // Photos of finished walks go up on their own whenever the app opens or comes
+  // back to the foreground with signal (failures just stay queued).
+  useEffect(() => {
+    const sync = () => {
+      void syncReadyPhotos().catch(() => undefined);
+      void flushReports().catch(() => undefined);
+    };
+    const t0 = setTimeout(sync, 3000);
+    const sub = AppState.addEventListener("change", (st) => {
+      if (st === "active") sync();
+    });
+    return () => {
+      clearTimeout(t0);
+      sub.remove();
+    };
+  }, []);
+
   // Apply the saved language/units as soon as the app starts.
   useEffect(() => {
     void loadPrefs();
@@ -66,7 +113,10 @@ export default function RootLayout() {
       <ErrorBoundary>
       <AuthProvider>
         <StatusBar style={dark ? "light" : "dark"} />
-        <Fragment key={dark ? "dark" : "light"}>
+        {/* Re-created when the theme or the language changes, so every screen
+            (including memoised parts) re-renders in the new look/language. The
+            navigation state is kept by the container, so you stay where you were. */}
+        <Fragment key={`${dark ? "dark" : "light"}-${lang}`}>
         <ThemeProvider value={buildNavTheme()}>
         <Stack screenOptions={{ headerTintColor: getBrandText() }}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
@@ -86,6 +136,7 @@ export default function RootLayout() {
           <Stack.Screen name="planner" options={{ title: t("hdr.planner") }} />
           <Stack.Screen name="import-gpx" options={{ title: t("hdr.import") }} />
           <Stack.Screen name="history" options={{ title: t("hdr.history") }} />
+          <Stack.Screen name="pending-photos" options={{ title: tx("Pending photos", "Fotos pendientes") }} />
           <Stack.Screen name="user/[username]" options={{ title: t("hdr.profile") }} />
           <Stack.Screen name="connections" options={{ title: t("hdr.people") }} />
           <Stack.Screen name="login" options={{ headerShown: false }} />

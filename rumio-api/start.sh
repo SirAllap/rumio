@@ -15,6 +15,7 @@ if [ -n "${BOOTSTRAP_ADMIN_USERNAME:-}${BOOTSTRAP_ADMIN_EMAIL:-}" ]; then
     ${BOOTSTRAP_ADMIN_USERNAME:+--username "$BOOTSTRAP_ADMIN_USERNAME"} \
     ${BOOTSTRAP_ADMIN_EMAIL:+--email "$BOOTSTRAP_ADMIN_EMAIL"} \
     ${BOOTSTRAP_ADMIN_PASSWORD:+--password "$BOOTSTRAP_ADMIN_PASSWORD"} \
+    $( [ "${BOOTSTRAP_ADMIN_RESET_PASSWORD:-false}" = "true" ] && echo --reset-password ) \
     || echo "bootstrap_admin skipped"
 fi
 

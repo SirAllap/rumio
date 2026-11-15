@@ -28,7 +28,14 @@ class Command(BaseCommand):
         parser.add_argument(
             "--password",
             default=None,
-            help="Only used to CREATE the account if it doesn't exist yet.",
+            help="Only used to CREATE the account if it doesn't exist yet "
+            "(or with --reset-password).",
+        )
+        parser.add_argument(
+            "--reset-password",
+            action="store_true",
+            help="Also set --password on an EXISTING account (forgotten password, "
+            "no email configured). Remove the env var once you've logged in.",
         )
 
     def handle(self, *args, **options):
@@ -58,9 +65,16 @@ class Command(BaseCommand):
             )
             self.stdout.write(f"Created account {user.username!r}.")
 
-        # The password is ONLY used to create a missing account (see --password).
-        # Resetting an existing account's password on every boot would silently
-        # undo the owner's own password changes.
+        elif options["reset_password"] and password:
+            # Explicit, opt-in reset (BOOTSTRAP_ADMIN_RESET_PASSWORD=true). Without
+            # the flag the password is ONLY used to create a missing account:
+            # resetting on every boot would undo the owner's own password changes.
+            user.set_password(password)
+            self.stdout.write(self.style.WARNING(
+                f"Password reset for {user.username!r}. Remove "
+                "BOOTSTRAP_ADMIN_RESET_PASSWORD and BOOTSTRAP_ADMIN_PASSWORD now."
+            ))
+
         user.is_staff = True
         user.is_superuser = True
         user.is_moderator = True

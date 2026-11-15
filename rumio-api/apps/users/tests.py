@@ -926,3 +926,12 @@ class BootstrapAdminTests(TestCase):
         self.assertTrue(u.is_superuser)
         self.assertTrue(u.check_password("mine-123"))
         self.assertFalse(u.check_password("from-the-env-var"))
+
+    def test_explicit_reset_sets_the_password_on_an_existing_account(self):
+        u = User.objects.create_user(username="dave3", email="d3@x.com", password="forgotten")
+        call_command(
+            "bootstrap_admin", username="dave3", password="new-pass-123", reset_password=True
+        )
+        u.refresh_from_db()
+        self.assertTrue(u.check_password("new-pass-123"))
+        self.assertTrue(u.is_superuser)

@@ -302,6 +302,9 @@ export default function NavigateScreen() {
     (here: LatLng, absAlong: number, nearestDist: number) => {
       startedRef.current = true;
       startedAt.current = Date.now();
+      movedM.current = 0;
+      movingS.current = 0;
+      lastMoveAt.current = Date.now();
       const d = directionFromPosition(absAlong, total());
       if (d && !manualDir.current) applyDirection(d);
       let a = dirRef.current === "rev" ? total() - absAlong : absAlong;
@@ -350,7 +353,10 @@ export default function NavigateScreen() {
       const moving = (spd ?? 0) > 0.5;
 
       // Movement bookkeeping for ETA and stillness detection.
-      if (prev && moving && stepM > 1 && stepS > 0 && stepS < 30) {
+      // Only walking after the start counts, and GPS jumps (>500 m or faster
+      // than any walker) are ignored.
+      const plausible = stepM < 500 && (derivedSpd ?? 0) < 60;
+      if (startedRef.current && prev && moving && plausible && stepM > 1 && stepS > 0 && stepS < 30) {
         movedM.current += stepM;
         movingS.current += stepS;
         if (startedRef.current) {

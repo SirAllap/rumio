@@ -34,6 +34,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import sys
 import time
 import urllib.parse
@@ -133,7 +134,35 @@ def stitch(full: dict):
     return rel.get("tags", {}), pts, bridges
 
 
+CACHE = os.path.join(os.path.expanduser("~"), ".cache", "rumio-route-gpx-elev.json")
+
+
 def elevations(pts):
+    # Cache by rounded coordinate: re-running for the same trail costs nothing
+    # (Open-Meteo rate-limits quickly).
+    try:
+        cache = json.load(open(CACHE))
+    except Exception:
+        cache = {}
+    key = lambda p: f"{p[1]:.5f},{p[0]:.5f}"
+    missing = [p for p in pts if key(p) not in cache]
+    for i in range(0, len(missing), 100):
+        b = missing[i : i + 100]
+        url = "https://api.open-meteo.com/v1/elevation?" + urllib.parse.urlencode(
+            {"latitude": ",".join(f"{p[1]:.6f}" for p in b), "longitude": ",".join(f"{p[0]:.6f}" for p in b)}
+        )
+        for p, e in zip(b, get_json(url)["elevation"]):
+            cache[key(p)] = e
+        time.sleep(1.5)  # be gentle with the free API
+    try:
+        os.makedirs(os.path.dirname(CACHE), exist_ok=True)
+        json.dump(cache, open(CACHE, "w"))
+    except Exception:
+        pass
+    return [cache[key(p)] for p in pts]
+
+
+def _elevations_uncached(pts):
     out = []
     for i in range(0, len(pts), 100):
         b = pts[i : i + 100]
@@ -183,10 +212,33 @@ def nearby_pois(pts, radius):
         if t.get("information") == "route_marker":
             continue  # waymarks: too many, not useful as alerts
         p = (e["lon"], e["lat"])
-        if min(hav(p, q) for q in pts) <= radius:
-            name = t.get("name") or label
-            found.append((p, name, label))
-    return found
+        if min(hav(p, q) for q in pts) > radius:
+            continue
+        if t.get("tourism") == "information":
+            if not t.get("name"):
+                continue  # unnamed guideposts add noise, not information
+            if t.get("information") in ("board", "map"):
+                found.append((p, f"Panel: {t['name'].rstrip('.')}", "Panel informativo"))
+                continue
+        name = t.get("name") or label
+        found.append((p, name, label))
+    # Merge duplicates: same name (case/accents/punctuation-insensitive) within
+    # 200 m, or the same kind of thing within 40 m.
+    def norm(x: str) -> str:
+        import unicodedata
+
+        x = unicodedata.normalize("NFD", x.lower())
+        return "".join(c for c in x if c.isalnum())
+
+    out = []
+    for p, name, label in found:
+        if any(
+            (norm(name) == norm(n2) and hav(p, p2) < 200) or (label == l2 and hav(p, p2) < 40)
+            for p2, n2, l2 in out
+        ):
+            continue
+        out.append((p, name, label))
+    return out
 
 
 def main():

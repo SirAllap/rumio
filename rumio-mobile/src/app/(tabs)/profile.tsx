@@ -13,6 +13,7 @@ import { RouteCard } from "@/components/RouteCard";
 import { Button, EmptyState, LoadingState } from "@/components/ui";
 import { createCollection, getUserRoutes, listMyCollections } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { listAllPending } from "@/lib/pendingPhotos";
 import { t, useLang, tx } from "@/lib/i18n";
 import { colors, radius, spacing } from "@/lib/theme";
 import type { Collection, RouteListItem } from "@/lib/types";
@@ -21,6 +22,12 @@ type Tab = "routes" | "lists" | "planned";
 
 export default function ProfileScreen() {
   const { user, loading } = useAuth();
+  const [pendingPhotos, setPendingPhotos] = useState(0);
+  useFocusEffect(
+    useCallback(() => {
+      void listAllPending().then((l) => setPendingPhotos(l.length));
+    }, []),
+  );
   useLang();
   const router = useRouter();
   const [tab, setTab] = useState<Tab>("routes");
@@ -141,6 +148,18 @@ export default function ProfileScreen() {
             }
           />
           <View style={styles.section}>
+            {pendingPhotos > 0 && (
+              <Pressable style={styles.pendingBanner} onPress={() => router.push("/pending-photos")} accessibilityRole="button">
+                <Ionicons name="images" size={20} color="#92400e" />
+                <Text style={styles.pendingText}>
+                  {tx(
+                    `${pendingPhotos} photo(s) waiting to upload — see them`,
+                    `${pendingPhotos} foto(s) pendientes de subir: verlas`,
+                  )}
+                </Text>
+                <Ionicons name="chevron-forward" size={18} color="#92400e" />
+              </Pressable>
+            )}
             <View style={styles.quickActions}>
               {SHORTCUTS.map((sc) => (
                 <Pressable
@@ -226,6 +245,16 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     backgroundColor: colors.surface,
   },
+  pendingBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginTop: spacing.lg,
+    padding: spacing.md,
+    borderRadius: radius.md,
+    backgroundColor: "#fef3c7",
+  },
+  pendingText: { flex: 1, color: "#92400e", fontWeight: "700" },
   quickText: { color: colors.text, fontWeight: "600", fontSize: 12 },
   logoutText: { color: colors.danger, fontWeight: "600" },
   editBtn: {

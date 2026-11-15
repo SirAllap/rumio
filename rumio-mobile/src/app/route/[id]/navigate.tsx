@@ -7,6 +7,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   AppState,
+  Image,
+  Keyboard,
   Modal,
   Linking,
   Platform,
@@ -32,7 +34,7 @@ import {
   getWaypoints,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { formatClock, formatDistance, formatSpeed } from "@/lib/format";
+import { formatClock, formatDistance, formatDuration, formatSpeed } from "@/lib/format";
 import {
   cumulativeDistances,
   distanceAlong,
@@ -84,6 +86,7 @@ import {
 import * as Sharing from "expo-sharing";
 import { File as FsFile, Paths } from "expo-file-system";
 import { buildRichGpx, POI_KINDS, safeFileName } from "@/lib/gpxExport";
+import { endpointName } from "@/lib/endpoints";
 import {
   type ActiveNav,
   clearActiveNav,
@@ -97,6 +100,9 @@ import {
   addPending,
   flushPending,
   listPending,
+  markRouteReady,
+  type PendingPhoto,
+  removePending,
 } from "@/lib/pendingPhotos";
 import { explainPermission, PhotoPermissionError, takePhoto } from "@/lib/photos";
 import { getPrefs } from "@/lib/prefs";
@@ -154,6 +160,8 @@ export default function NavigateScreen() {
   const [relBearing, setRelBearing] = useState<number | null>(null);
   const [speedMs, setSpeedMs] = useState<number | null>(null);
   const [etaS, setEtaS] = useState<number | null>(null);
+  // Time left to the end of the current leg only (etaS includes the way back).
+  const [legEtaS, setLegEtaS] = useState<number | null>(null);
   const [follow, setFollow] = useState(true);
   const [stationary, setStationary] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -191,6 +199,19 @@ export default function NavigateScreen() {
   const [poiName, setPoiName] = useState("");
   const [poiNote, setPoiNote] = useState("");
   const [exporting, setExporting] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<{ d: number; tot: number } | null>(null);
+  // Pending photos of this route, for the review in the summary.
+  const [reviewPhotos, setReviewPhotos] = useState<PendingPhoto[]>([]);
+  // Keyboard height: the summary panel moves up so you see what you type.
+  const [kbH, setKbH] = useState(0);
+  useEffect(() => {
+    const show = Keyboard.addListener("keyboardDidShow", (e) => setKbH(e.endCoordinates.height));
+    const hide = Keyboard.addListener("keyboardDidHide", () => setKbH(0));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
   const deviationsRef = useRef(0);
   // Out and back on a one-way route: leg 1 = outbound, leg 2 = return.
   // Out and back: set from "Before you go", by "turn around here", or restored.
@@ -591,10 +612,13 @@ export default function NavigateScreen() {
         const doneMov =
           legRef.current === 2 ? leg1DoneMin.current + plan.doneMovingMin : plan.doneMovingMin;
         eta = remainingMinutes(remMov, doneMov, elapsedMin, doneKm) * 60;
+        setLegEtaS(remainingMinutes(plan.remainingMovingMin, doneMov, elapsedMin, doneKm) * 60);
         setUpLeftM(upLeft);
       } else {
+        const sp = blendedSpeed(movedM.current, movingS.current);
         const legLeft = remaining + (roundTripRef.current && legRef.current === 1 ? total() : 0);
-        eta = etaSeconds(legLeft, blendedSpeed(movedM.current, movingS.current));
+        eta = etaSeconds(legLeft, sp);
+        setLegEtaS(etaSeconds(remaining, sp));
       }
       setEtaS(eta);
       if (eta != null && prefs.sunsetAlert && !sunsetAnnounced.current) {
@@ -837,6 +861,28 @@ export default function NavigateScreen() {
     hasArrived.current = true;
     setTrack(trackRef.current.slice());
     setFinished(true);
+  };
+  // When the summary shows: list this walk's photos for review, and mark them
+  // ready so they upload on their own later even if you leave without tapping.
+  useEffect(() => {
+    if (!finished) return;
+    void markRouteReady(routeId);
+    void listPending(routeId).then(setReviewPhotos);
+  }, [finished, routeId]);
+  const dropPhoto = (ph: PendingPhoto) => {
+    Alert.alert(tx("Remove this photo?", "¿Quitar esta foto?"), tx("It won't be uploaded.", "No se subirá."), [
+      { text: tx("Cancel", "Cancelar"), style: "cancel" },
+      {
+        text: tx("Remove", "Quitar"),
+        style: "destructive",
+        onPress: async () => {
+          await removePending(ph);
+          const l = await listPending(routeId);
+          setReviewPhotos(l);
+          setPendingCount(l.length);
+        },
+      },
+    ]);
   };
   const finishNow = () => {
     Alert.alert(
@@ -1151,7 +1197,7 @@ export default function NavigateScreen() {
         lat: here.latitude,
         lng: here.longitude,
         alongM: absAlong,
-      });
+      }, routeName);
       const n = (await listPending(routeId)).length;
       setPendingCount(n);
       tapLight();
@@ -1380,9 +1426,13 @@ export default function NavigateScreen() {
       return;
     }
     setBusy(true);
+    // From now on the photos may also go up on their own when there's signal,
+    // even if the app is closed before this finishes.
+    await markRouteReady(routeId);
     try {
       await completeRoute(routeId, conditionNote()).catch(() => undefined); // already done is fine
-      const sent = await flushPending(routeId);
+      const sent = await flushPending(routeId, (d, tot) => setUploadProgress(tot ? { d, tot } : null));
+      setUploadProgress(null);
       for (const p of myPoisRef.current) {
         await createWaypoint(routeId, {
           name: p.name.slice(0, 200),
@@ -1390,13 +1440,23 @@ export default function NavigateScreen() {
           point: [p.longitude, p.latitude],
         }).catch(() => undefined); // only the route's owner can add them
       }
-      setPendingCount((await listPending(routeId)).length);
+      const left = (await listPending(routeId)).length;
+      setPendingCount(left);
       notifySuccess();
       clearActiveNav();
       setDoneMsg(
-        sent > 0
-          ? `${t("nav.done.marked")} · ${t("nav.photo.uploaded", { n: sent })}`
-          : t("nav.done.marked"),
+        [
+          t("nav.done.marked"),
+          sent > 0 ? t("nav.photo.uploaded", { n: sent }) : "",
+          left > 0
+            ? tx(
+                `${left} photo(s) will upload on their own when there's signal — they stay safe on your phone (Profile → Pending photos).`,
+                `${left} foto(s) se subirán solas cuando haya conexión; quedan a salvo en el móvil (Perfil → Fotos pendientes).`,
+              )
+            : "",
+        ]
+          .filter(Boolean)
+          .join(" · "),
       );
     } finally {
       setBusy(false);
@@ -1459,6 +1519,16 @@ export default function NavigateScreen() {
   const dirLabel = t(dir === "rev" ? "nav.dir.rev" : "nav.dir.fwd");
   const startPt = dir === "rev" ? coords[coords.length - 1] : coords[0];
   const startDist = here ? haversine(here, startPt) : null;
+  // Where the current leg ends, by name when the route has a point there.
+  const wpForNames = waypointPins.map((w) => ({
+    name: w.name,
+    point: { coordinates: [w.longitude, w.latitude] as [number, number] },
+  }));
+  const endA = endpointName(wpForNames, coords[0]);
+  const endB = endpointName(wpForNames, coords[coords.length - 1]);
+  const legDest = (dir === "rev" ? endA : endB) ?? (leg === 2 ? tx("the start", "el inicio") : tx("the end", "el final"));
+  const fmtMin = (sec: number | null) => (sec == null ? "—" : `≈ ${formatDuration(Math.max(1, Math.round(sec / 60)))}`);
+  const avgKmh = movingSecs > 60 && walkedM > 150 ? (walkedM / movingSecs) * 3.6 : null;
   // Elevation profile in the direction being followed, with your position.
   const prof = dir === "rev" && profile.length > 1 ? reverseProfile(profile) : profile;
   const climb = prof.length > 1 ? nextClimb(prof, alongM / 1000) : null;
@@ -1486,7 +1556,7 @@ export default function NavigateScreen() {
   }
 
   const stoppedS = Math.max(0, elapsedS - Math.round(movingSecs));
-  const avgKmh = movingSecs > 0 ? (walkedM / movingSecs) * 3.6 : null;
+  const avgSum = movingSecs > 0 ? (walkedM / movingSecs) * 3.6 : null;
   const vsPlan = plannedMin > 0 && elapsedS > 0 ? Math.round(elapsedS / 60 - plannedMin) : null;
 
   return (
@@ -1635,7 +1705,7 @@ export default function NavigateScreen() {
 
       <Modal visible={poiOpen} transparent animationType="slide" onRequestClose={() => setPoiOpen(false)}>
         <Pressable style={styles.modalBack} onPress={() => setPoiOpen(false)} />
-        <View style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]}>
+        <View style={[styles.sheet, { paddingBottom: insets.bottom + 16, marginBottom: kbH }]}>
           <Text style={styles.preTitle}>{tx("Add a point here", "Añadir un punto aquí")}</Text>
           <View style={styles.kindWrap}>
             {POI_KINDS.map((k) => (
@@ -1683,7 +1753,14 @@ export default function NavigateScreen() {
         </View>
       </Modal>
 
-      <View style={[styles.hud, { bottom: insets.bottom + 8 }, finished && styles.hudTall]}>
+      <View
+        style={[
+          styles.hud,
+          { bottom: (kbH > 0 ? kbH : insets.bottom) + 8 },
+          finished && styles.hudTall,
+          kbH > 0 && { maxHeight: "55%" },
+        ]}
+      >
         {!started ? (
           <>
             <Text style={styles.preTitle}>{t("nav.pre.title")}</Text>
@@ -1726,7 +1803,7 @@ export default function NavigateScreen() {
               <Metric label={t("rec.moving")} value={formatClock(movingSecs)} />
               <Metric label={t("nav.sum.stopped")} value={formatClock(stoppedS)} />
               <Metric label={t("rec.distance")} value={formatDistance((walkedM || alongM) / 1000)} />
-              <Metric label={t("nav.sum.avg")} value={avgKmh != null ? formatSpeed(avgKmh) : "—"} />
+              <Metric label={t("nav.sum.avg")} value={avgSum != null ? formatSpeed(avgSum) : "—"} />
               <Metric label={t("nav.sum.devs")} value={String(deviations)} />
             </View>
             {vsPlan != null && (
@@ -1773,13 +1850,58 @@ export default function NavigateScreen() {
                   style={styles.input}
                   multiline
                 />
-                {pendingCount > 0 && (
-                  <Text style={styles.muted}>{t("nav.photo.pending", { n: pendingCount })}</Text>
+                {reviewPhotos.length > 0 && (
+                  <>
+                    <Text style={styles.label}>
+                      {tx(
+                        `Your photos (${reviewPhotos.length}) — tap ✕ to leave one out`,
+                        `Tus fotos (${reviewPhotos.length}): toca ✕ para no subir alguna`,
+                      )}
+                    </Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                      {reviewPhotos.map((ph) => (
+                        <View key={ph.takenAt} style={styles.thumbWrap}>
+                          <Image source={{ uri: ph.uri }} style={styles.thumb} />
+                          <Text style={styles.thumbKm}>km {(ph.alongM / 1000).toFixed(1)}</Text>
+                          <Pressable
+                            style={styles.thumbX}
+                            onPress={() => dropPhoto(ph)}
+                            accessibilityRole="button"
+                            accessibilityLabel={tx("Remove photo", "Quitar foto")}
+                          >
+                            <Ionicons name="close" size={14} color={colors.white} />
+                          </Pressable>
+                        </View>
+                      ))}
+                    </ScrollView>
+                  </>
+                )}
+                {uploadProgress && (
+                  <View style={{ gap: 4 }}>
+                    <Text style={styles.label}>
+                      {tx(
+                        `Uploading photo ${Math.min(uploadProgress.d + 1, uploadProgress.tot)} of ${uploadProgress.tot}…`,
+                        `Subiendo foto ${Math.min(uploadProgress.d + 1, uploadProgress.tot)} de ${uploadProgress.tot}…`,
+                      )}
+                    </Text>
+                    <View style={styles.bar}>
+                      <View
+                        style={[styles.barFill, { width: `${Math.round((uploadProgress.d / uploadProgress.tot) * 100)}%` }]}
+                      />
+                    </View>
+                    <Text style={styles.muted}>
+                      {tx(
+                        "You can leave: the rest upload on their own.",
+                        "Puedes salir: las que falten se suben solas.",
+                      )}
+                    </Text>
+                  </View>
                 )}
                 <Button
                   title={pendingCount > 0 ? t("nav.done.mark") : t("nav.done.markOnly")}
                   icon="checkmark-circle"
-                  loading={busy}
+                  loading={busy && !uploadProgress}
+                  disabled={busy}
                   onPress={markDone}
                 />
               </>
@@ -1845,7 +1967,6 @@ export default function NavigateScreen() {
               <Text style={styles.phase}>
                 {phase ? (phase === "out" ? t("nav.phase.out") : t("nav.phase.back")) + " · " : ""}
                 {formatClock(elapsedS)}
-                {upLeftM != null && speedMs != null ? ` · ${formatSpeed(speedMs * 3.6)}` : ""}
                 {bgMode ? " · 🔒" : ""}
               </Text>
             </View>
@@ -1866,18 +1987,40 @@ export default function NavigateScreen() {
               </View>
             )}
 
-            <View style={styles.metrics}>
-              <Metric label={t("nav.left")} value={formatDistance(remainingAllM / 1000)} />
-              <Metric label={t("nav.eta")} value={arrival ? clockTime(arrival) : "—"} />
-              {upLeftM != null ? (
-                <Metric label={tx("Climb left", "Subida restante")} value={`+${Math.round(upLeftM)} m`} />
-              ) : (
-                <Metric
-                  label={t("nav.speed")}
-                  value={speedMs != null ? formatSpeed(speedMs * 3.6) : "—"}
-                />
+            {/* What's left, always saying "to where" — no surprise jumps. */}
+            <View style={styles.leftBox}>
+              <Text style={styles.leftLabel}>
+                {tx(`To ${legDest}`, `Hasta ${legDest}`)}
+              </Text>
+              <Text style={styles.leftValue}>
+                {formatDistance(remainingM / 1000)} · {fmtMin(legEtaS)}
+              </Text>
+              {roundTrip && leg === 1 && (
+                <Text style={styles.leftSub}>
+                  {tx(
+                    `With the way back: ${formatDistance(remainingAllM / 1000)} · ${fmtMin(etaS)}`,
+                    `Con la vuelta: ${formatDistance(remainingAllM / 1000)} · ${fmtMin(etaS)}`,
+                  )}
+                </Text>
               )}
             </View>
+            <View style={styles.metrics}>
+              <Metric
+                label={roundTrip && leg === 1 ? tx("Back at", "Llegada final") : t("nav.eta")}
+                value={arrival ? clockTime(arrival) : "—"}
+              />
+              <Metric label={tx("Avg speed", "Vel. media")} value={avgKmh != null ? formatSpeed(avgKmh) : "—"} />
+              <Metric
+                label={tx("Climb left", "Subida restante")}
+                value={upLeftM != null ? `+${Math.round(upLeftM)} m` : "—"}
+              />
+            </View>
+            <Text style={styles.doneLine}>
+              {tx(
+                `Done: ${formatDistance(walkedM / 1000)} in ${formatClock(elapsedS)}`,
+                `Hecho: ${formatDistance(walkedM / 1000)} en ${formatClock(elapsedS)}`,
+              )}
+            </Text>
 
             {prof.length > 1 ? (
               <LiveProfile profile={prof} atKm={alongM / 1000} />
@@ -2141,6 +2284,34 @@ const styles = StyleSheet.create({
   next: { color: colors.text, fontWeight: "600" },
   arrived: { fontSize: 18, fontWeight: "800", color: colors.primary, textAlign: "center" },
   hudTall: { maxHeight: "70%" },
+  thumbWrap: { width: 72, height: 72, borderRadius: 8, overflow: "hidden" },
+  thumb: { width: 72, height: 72 },
+  thumbKm: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    fontSize: 10,
+    color: "#fff",
+    backgroundColor: "rgba(0,0,0,0.45)",
+    textAlign: "center",
+  },
+  thumbX: {
+    position: "absolute",
+    top: 3,
+    right: 3,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: "rgba(0,0,0,0.6)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  leftBox: { gap: 2 },
+  leftLabel: { fontSize: 12, color: colors.textMuted, fontWeight: "600" },
+  leftValue: { fontSize: 24, fontWeight: "800", color: colors.text },
+  leftSub: { fontSize: 13, color: colors.textMuted, fontWeight: "600" },
+  doneLine: { fontSize: 12, color: colors.textMuted },
   modalBack: { flex: 1, backgroundColor: "rgba(0,0,0,0.35)" },
   sheet: {
     backgroundColor: colors.surface,

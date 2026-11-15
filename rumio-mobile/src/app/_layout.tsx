@@ -1,7 +1,7 @@
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { Fragment, useEffect } from "react";
-import { Alert } from "react-native";
+import { Alert, AppState } from "react-native";
 import { useColorScheme } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -13,6 +13,7 @@ import { getThemePref } from "@/lib/darkMode";
 import { darkFlag, setDark, useDark } from "@/lib/darkFlag";
 import { loadPrefs } from "@/lib/prefs";
 import { clearActiveNav, loadActiveNav } from "@/lib/activeNav";
+import { syncReadyPhotos } from "@/lib/pendingPhotos";
 import { t, tx, useLang } from "@/lib/i18n";
 import { getBrandText } from "@/lib/theme";
 import { usePushNavigation } from "@/lib/push";
@@ -83,6 +84,19 @@ export default function RootLayout() {
     return () => clearTimeout(timer);
   }, [router]);
 
+  // Photos of finished walks go up on their own whenever the app opens or comes
+  // back to the foreground with signal (failures just stay queued).
+  useEffect(() => {
+    const t0 = setTimeout(() => void syncReadyPhotos().catch(() => undefined), 3000);
+    const sub = AppState.addEventListener("change", (st) => {
+      if (st === "active") void syncReadyPhotos().catch(() => undefined);
+    });
+    return () => {
+      clearTimeout(t0);
+      sub.remove();
+    };
+  }, []);
+
   // Apply the saved language/units as soon as the app starts.
   useEffect(() => {
     void loadPrefs();
@@ -117,6 +131,7 @@ export default function RootLayout() {
           <Stack.Screen name="planner" options={{ title: t("hdr.planner") }} />
           <Stack.Screen name="import-gpx" options={{ title: t("hdr.import") }} />
           <Stack.Screen name="history" options={{ title: t("hdr.history") }} />
+          <Stack.Screen name="pending-photos" options={{ title: tx("Pending photos", "Fotos pendientes") }} />
           <Stack.Screen name="user/[username]" options={{ title: t("hdr.profile") }} />
           <Stack.Screen name="connections" options={{ title: t("hdr.people") }} />
           <Stack.Screen name="login" options={{ headerShown: false }} />

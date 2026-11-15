@@ -20,6 +20,7 @@ import {
   errorMessage,
   getComments,
   completeRoute,
+  getRoutePhotos,
   getConditions,
   getReviews,
   getRoute,
@@ -35,7 +36,7 @@ import {
 } from "@/lib/api";
 import { mapThemeProps } from "@/lib/mapStyle";
 import { useAuth } from "@/lib/auth";
-import { flushPending, listPending } from "@/lib/pendingPhotos";
+import { listPending, markRouteReady, uploadRoutePhotos } from "@/lib/pendingPhotos";
 import { usePremium } from "@/lib/premium";
 import {
   getOfflineRoute,
@@ -105,6 +106,43 @@ export default function RouteDetailScreen() {
   const [offlineSaved, setOfflineSaved] = useState(false);
   // Photos taken while following this route that aren't uploaded yet.
   const [pendingPhotos, setPendingPhotos] = useState(0);
+  const [photoPins, setPhotoPins] = useState<
+    { key: string; lat: number; lng: number; title: string; desc: string; pending: boolean }[]
+  >([]);
+  const [photoProgress, setPhotoProgress] = useState<{ d: number; tot: number } | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      let alive = true;
+      void (async () => {
+        const mine = await listPending(Number(id));
+        const pins = mine.map((p) => ({
+          key: `p-${p.takenAt}`,
+          lat: p.lat,
+          lng: p.lng,
+          title: tx("Your photo (not uploaded yet)", "Tu foto (aún sin subir)"),
+          desc: `km ${(p.alongM / 1000).toFixed(1)}`,
+          pending: true,
+        }));
+        const remote = await getRoutePhotos(id).catch(() => []);
+        for (const r of remote) {
+          const c = r.point?.coordinates;
+          if (!c) continue;
+          pins.push({
+            key: `r-${r.id}`,
+            lat: c[1],
+            lng: c[0],
+            title: tx(`Photo by @${r.user}`, `Foto de @${r.user}`),
+            desc: new Date(r.created_at).toLocaleDateString(),
+            pending: false,
+          });
+        }
+        if (alive) setPhotoPins(pins);
+      })();
+      return () => {
+        alive = false;
+      };
+    }, [id]),
+  );
   const [uploadingPhotos, setUploadingPhotos] = useState(false);
   useFocusEffect(
     useCallback(() => {
@@ -119,9 +157,9 @@ export default function RouteDetailScreen() {
     setUploadingPhotos(true);
     try {
       // Photos can be added by people who did the route: mark it as done first.
-      await completeRoute(Number(id)).catch(() => undefined);
+      await markRouteReady(Number(id));
+      const sent = await uploadRoutePhotos(Number(id), (d, tot) => setPhotoProgress({ d, tot }));
       setCompleted(true);
-      const sent = await flushPending(Number(id));
       const left = (await listPending(Number(id))).length;
       setPendingPhotos(left);
       Alert.alert(
@@ -135,6 +173,7 @@ export default function RouteDetailScreen() {
       );
     } finally {
       setUploadingPhotos(false);
+      setPhotoProgress(null);
     }
   };
   const [reportVisible, setReportVisible] = useState(false);
@@ -424,6 +463,16 @@ export default function RouteDetailScreen() {
                 pinColor="#f59e0b"
               />
             ))}
+          {/* Where each photo was taken (community uploads + your pending ones). */}
+          {photoPins.map((ph) => (
+            <Marker
+              key={ph.key}
+              coordinate={{ latitude: ph.lat, longitude: ph.lng }}
+              title={ph.title}
+              description={ph.desc}
+              pinColor={ph.pending ? "orange" : "azure"}
+            />
+          ))}
         </MapView>
       )}
       <View style={styles.content}>
@@ -560,13 +609,18 @@ export default function RouteDetailScreen() {
 
         {pendingPhotos > 0 && (
           <Button
-            title={tx(
-              `Upload ${pendingPhotos} photo(s) from your walk`,
-              `Subir ${pendingPhotos} foto(s) de tu ruta`,
-            )}
+            title={
+              photoProgress
+                ? tx(
+                    `Uploading ${Math.min(photoProgress.d + 1, photoProgress.tot)} of ${photoProgress.tot}…`,
+                    `Subiendo ${Math.min(photoProgress.d + 1, photoProgress.tot)} de ${photoProgress.tot}…`,
+                  )
+                : tx(`Upload ${pendingPhotos} photo(s) from your walk`, `Subir ${pendingPhotos} foto(s) de tu ruta`)
+            }
             icon="cloud-upload-outline"
             fullWidth
-            loading={uploadingPhotos}
+            loading={uploadingPhotos && !photoProgress}
+            disabled={uploadingPhotos}
             onPress={uploadPendingPhotos}
             style={{ marginTop: 8 }}
           />

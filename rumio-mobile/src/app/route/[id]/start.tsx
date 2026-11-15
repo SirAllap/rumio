@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Button, LoadingState } from "@/components/ui";
 import { classifyKind } from "@/lib/activityStats";
+import { endpointName } from "@/lib/endpoints";
 import { getRoute, getWaypoints } from "@/lib/api";
 import { formatDistance, formatDuration, formatElevation } from "@/lib/format";
 import { t, tx, useLang } from "@/lib/i18n";
@@ -13,7 +14,7 @@ import { climbTotals, latestDeparture, type Pace, routeTimes, sunsetUtc } from "
 import { getOfflineRoute, isRouteOffline, saveRouteOffline } from "@/lib/offline";
 import { getPrefs, updatePrefs } from "@/lib/prefs";
 import { colors, radius, spacing } from "@/lib/theme";
-import type { RouteDetail } from "@/lib/types";
+import type { RouteDetail, Waypoint } from "@/lib/types";
 import { type CurrentWeather, getRainOutlook, getWeather, weatherDescription, weatherIcon } from "@/lib/weather";
 
 function hhmm(d: Date): string {
@@ -43,6 +44,7 @@ export default function StartRouteScreen() {
   const [record, setRecord] = useState(getPrefs().recordWhileFollowing);
   const [pace, setPace] = useState<Pace>(getPrefs().pace);
   const [roundTrip, setRoundTrip] = useState(false);
+  const [waypoints, setWaypoints] = useState<Waypoint[]>([]);
 
   useEffect(() => {
     let alive = true;
@@ -52,6 +54,12 @@ export default function StartRouteScreen() {
         if (!alive) return;
         setRoute(r);
         const [lng, lat] = r.path.coordinates[0] ?? [];
+        getWaypoints(id)
+          .then((w) => alive && setWaypoints(w))
+          .catch(async () => {
+            const cached = await getOfflineRoute(id);
+            if (alive && cached) setWaypoints(cached.waypoints);
+          });
         if (lat != null) {
           getWeather(lat, lng).then((w) => alive && setWeather(w));
           // Rain over the next hours of walking (6 h covers most day hikes).
@@ -98,6 +106,23 @@ export default function StartRouteScreen() {
     );
   }
   if (!route || !info) return <LoadingState />;
+
+  // Name each end after a nearby point of interest ("From Ecomuseo del Agua"),
+  // so the choice is obvious; A/B when the route has none there.
+  const pts = route.path.coordinates;
+  const toLL = (c?: [number, number]) => (c ? { latitude: c[1], longitude: c[0] } : undefined);
+  const nameA = endpointName(waypoints, toLL(pts[0]));
+  const nameB = endpointName(waypoints, toLL(pts[pts.length - 1]));
+  const dirLabels =
+    info.kind === "point_to_point"
+      ? {
+          fwd: nameA ? tx(`From ${nameA}`, `Desde ${nameA}`) : t("prep.dir.fwd"),
+          rev: nameB ? tx(`From ${nameB}`, `Desde ${nameB}`) : t("prep.dir.rev"),
+        }
+      : {
+          fwd: tx("As drawn", "En el sentido del trazado"),
+          rev: tx("The other way round", "En sentido contrario"),
+        };
 
   const downloadNow = async () => {
     setSaving(true);
@@ -235,7 +260,7 @@ export default function StartRouteScreen() {
               accessibilityState={{ selected: dir === d }}
             >
               <Text style={[styles.segText, dir === d && styles.segTextOn]}>
-                {d === "fwd" ? t("prep.dir.fwd") : t("prep.dir.rev")}
+                {d === "fwd" ? dirLabels.fwd : dirLabels.rev}
               </Text>
             </Pressable>
           ))}
@@ -325,9 +350,16 @@ const styles = StyleSheet.create({
   cardSub: { fontSize: 13, color: colors.textMuted, marginTop: 2 },
   section: { fontSize: 13, fontWeight: "800", color: colors.textMuted, textTransform: "uppercase", marginTop: spacing.md },
   seg: { flexDirection: "row", borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, overflow: "hidden" },
-  segItem: { flex: 1, paddingVertical: 10, alignItems: "center", backgroundColor: colors.surface },
+  segItem: {
+    flex: 1,
+    paddingVertical: 10,
+    paddingHorizontal: 6,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.surface,
+  },
   segOn: { backgroundColor: colors.primary },
-  segText: { fontWeight: "700", color: colors.text },
+  segText: { fontWeight: "700", color: colors.text, textAlign: "center" },
   segTextOn: { color: colors.white },
   hint: { fontSize: 12, color: colors.textMuted },
   list: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, backgroundColor: colors.surface, overflow: "hidden" },

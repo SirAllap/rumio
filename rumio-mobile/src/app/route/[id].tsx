@@ -435,7 +435,9 @@ export default function RouteDetailScreen() {
               {tr(`map.kind.${markers.kind}`)}
               {markers.kind === "out_and_back"
                 ? ` · ${tr("map.turnAt", { km: markers.turnKm.toFixed(1) })}`
-                : ""}
+                : markers.kind === "point_to_point"
+                  ? tx(" · both directions · out and back optional", " · en los dos sentidos · ida y vuelta opcional")
+                  : ""}
             </Text>
           </View>
         )}

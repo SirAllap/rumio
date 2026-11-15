@@ -304,8 +304,8 @@ function qs(filters: RouteFilters = {}): string {
 export const listRoutes = (filters?: RouteFilters) =>
   apiFetch<Paginated<RouteListItem>>(`/api/routes/${qs(filters)}`);
 
-export const getRoute = (id: number | string) =>
-  apiFetch<RouteDetail>(`/api/routes/${id}/`);
+export const getRoute = (id: number | string, timeoutMs?: number) =>
+  apiFetch<RouteDetail>(`/api/routes/${id}/`, timeoutMs ? { timeoutMs } : {});
 
 // Accepts a factory so the body is rebuilt per attempt (a FormData file stream
 // can be consumed by the first request; the 401-retry must send a fresh one).
@@ -707,8 +707,8 @@ export const getFeed = (page = 1) =>
 // Weighted, grid-snapped [lat, lng, weight] points of public-route starts.
 export const getHeatmap = () => apiFetch<HeatPoint[]>(`/api/routes/heatmap/`);
 
-export const getWaypoints = (id: number | string) =>
-  apiFetch<Waypoint[]>(`/api/routes/${id}/waypoints/`);
+export const getWaypoints = (id: number | string, timeoutMs?: number) =>
+  apiFetch<Waypoint[]>(`/api/routes/${id}/waypoints/`, timeoutMs ? { timeoutMs } : {});
 
 // Add a waypoint to a route the caller owns. `point` is [lng, lat].
 export const createWaypoint = (

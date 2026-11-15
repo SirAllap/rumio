@@ -40,7 +40,7 @@ export default function RootLayout() {
   // All modules are loaded by now: from here on the semantic colours can follow
   // the live theme (see lib/theme.ts).
   darkFlag.ready = true;
-  useLang();
+  const lang = useLang();
   const dark = useDark();
   // The hook value is reliable once mounted: use it to follow the phone's theme
   // when the preference is "automatic" (in addition to the startup reading).
@@ -94,7 +94,10 @@ export default function RootLayout() {
       <ErrorBoundary>
       <AuthProvider>
         <StatusBar style={dark ? "light" : "dark"} />
-        <Fragment key={dark ? "dark" : "light"}>
+        {/* Re-created when the theme or the language changes, so every screen
+            (including memoised parts) re-renders in the new look/language. The
+            navigation state is kept by the container, so you stay where you were. */}
+        <Fragment key={`${dark ? "dark" : "light"}-${lang}`}>
         <ThemeProvider value={buildNavTheme()}>
         <Stack screenOptions={{ headerTintColor: getBrandText() }}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />

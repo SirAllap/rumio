@@ -66,7 +66,7 @@ export function RoutePhotos({ routeId }: { routeId: number }) {
   return (
     <View>
       <View style={styles.head}>
-        <Text style={styles.title}>Photos ({photos.length})</Text>
+        <Text style={styles.title}>{tx("Photos", "Fotos")} ({photos.length})</Text>
         <Pressable
           style={[styles.addBtn, uploading && styles.off]}
           onPress={addPhoto}
@@ -98,7 +98,7 @@ export function RoutePhotos({ routeId }: { routeId: number }) {
           {photos.map((p) => (
             <View key={p.id} style={styles.item}>
               <Image source={{ uri: p.photo }} style={styles.photo} contentFit="cover" />
-              <Text style={styles.by}>by {p.user}</Text>
+              <Text style={styles.by}>{tx("by", "de")} {p.user}</Text>
             </View>
           ))}
         </ScrollView>

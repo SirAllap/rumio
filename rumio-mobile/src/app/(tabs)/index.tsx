@@ -149,7 +149,28 @@ export default function ExploreScreen() {
           setAreaNote(null);
         }
         const fb = fallback.current;
-        let data = await listRoutes({ ...filters, ...(fb?.override ?? {}), page: nextPage });
+        // Slow or no signal: after 4 s show the downloaded routes meanwhile, so
+        // the app is usable at the trailhead; the real list replaces them if
+        // the request does come back.
+        const slow = reset
+          ? setTimeout(() => {
+              void listOfflineRoutes()
+                .catch(() => [])
+                .then((downloads) => {
+                  if (id !== reqId.current || downloads.length === 0) return;
+                  setRoutes(downloads);
+                  setOfflineMode(true);
+                  setHasNext(false);
+                  setLoading(false);
+                });
+            }, 4000)
+          : null;
+        let data;
+        try {
+          data = await listRoutes({ ...filters, ...(fb?.override ?? {}), page: nextPage });
+        } finally {
+          if (slow) clearTimeout(slow);
+        }
         if (id !== reqId.current) return; // superseded by a newer query
         if (reset && data.count === 0) {
           let found: { override: Partial<RouteFilters>; note: string } | null = null;

@@ -22,8 +22,21 @@ export interface ActiveNav {
   alongM: number;
   /** Moving minutes planned for the first leg when the user turned around. */
   leg1DoneMin: number;
-  /** Own track as [lat, lng]. */
-  track: [number, number][];
+  /** Own track as [lat, lng, altitude?, time?]. */
+  track: (number | null)[][];
+  /** Points of interest added on the way. */
+  myPois?: MyPoi[];
+  /** Where photos were taken. */
+  photoSpots?: { latitude: number; longitude: number; t: number; km: number }[];
+}
+
+export interface MyPoi {
+  latitude: number;
+  longitude: number;
+  kind: string;
+  name: string;
+  note: string;
+  t: number;
 }
 
 /** Sessions older than this are not offered any more. */

@@ -141,6 +141,13 @@ export default function RouteDetailScreen() {
 
   useEffect(() => {
     setOfflineSaved(isRouteOffline(id));
+    // Offline first: a downloaded route shows at once, then the network copy
+    // (likes, reviews…) replaces it when it arrives.
+    void getOfflineRoute(id).then((cached) => {
+      if (!cached) return;
+      setRoute((cur) => cur ?? cached.route);
+      setWaypoints((cur) => (cur.length ? cur : cached.waypoints));
+    });
     getRoute(id)
       .then((r) => {
         setRoute(r);

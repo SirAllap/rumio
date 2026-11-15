@@ -64,27 +64,42 @@ function apply(p: Prefs): void {
   applyThemePref(p.theme);
 }
 
+function parsePrefs(raw: Partial<Prefs>): Prefs {
+  return {
+    language: raw.language === "es" || raw.language === "en" ? raw.language : "auto",
+    units: raw.units === "imperial" ? "imperial" : "metric",
+    theme: raw.theme === "light" || raw.theme === "dark" ? raw.theme : "auto",
+    voice: raw.voice === true,
+    offRouteM: raw.offRouteM === 30 || raw.offRouteM === 100 ? raw.offRouteM : 50,
+    startRadiusM: raw.startRadiusM === 50 || raw.startRadiusM === 200 ? raw.startRadiusM : 100,
+    sunsetAlert: raw.sunsetAlert !== false,
+    stillAlert: raw.stillAlert !== false,
+    rotateMap: raw.rotateMap !== false,
+    recordWhileFollowing: raw.recordWhileFollowing !== false,
+    pace: raw.pace === "relaxed" || raw.pace === "fast" ? raw.pace : "normal",
+    poiAlerts: raw.poiAlerts !== false,
+  };
+}
+
+// Language and units are applied synchronously when this module loads — i.e.
+// before the first screen renders — so a chosen language shows everywhere from
+// the start instead of the phone's language flashing first.
+try {
+  const f = prefsFile();
+  if (f.exists) {
+    current = parsePrefs(JSON.parse(f.textSync()) as Partial<Prefs>);
+    setLanguage(current.language === "auto" ? detectLanguage() : current.language);
+    setUnits(current.units);
+  }
+} catch {
+  // Defaults; loadPrefs() below retries.
+}
+
 /** Read the saved preferences and apply them. Call once at app start. */
 export async function loadPrefs(): Promise<Prefs> {
   try {
     const f = prefsFile();
-    if (f.exists) {
-      const raw = JSON.parse(await f.text()) as Partial<Prefs>;
-      current = {
-        language: raw.language === "es" || raw.language === "en" ? raw.language : "auto",
-        units: raw.units === "imperial" ? "imperial" : "metric",
-        theme: raw.theme === "light" || raw.theme === "dark" ? raw.theme : "auto",
-        voice: raw.voice === true,
-        offRouteM: raw.offRouteM === 30 || raw.offRouteM === 100 ? raw.offRouteM : 50,
-        startRadiusM: raw.startRadiusM === 50 || raw.startRadiusM === 200 ? raw.startRadiusM : 100,
-        sunsetAlert: raw.sunsetAlert !== false,
-        stillAlert: raw.stillAlert !== false,
-        rotateMap: raw.rotateMap !== false,
-        recordWhileFollowing: raw.recordWhileFollowing !== false,
-        pace: raw.pace === "relaxed" || raw.pace === "fast" ? raw.pace : "normal",
-        poiAlerts: raw.poiAlerts !== false,
-      };
-    }
+    if (f.exists) current = parsePrefs(JSON.parse(await f.text()) as Partial<Prefs>);
   } catch {
     current = { ...DEFAULTS };
   }

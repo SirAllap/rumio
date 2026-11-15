@@ -120,7 +120,7 @@ export default function LoginScreen() {
           <View style={styles.footer}>
             <Text style={styles.footerText}>{tx("No account? ", "¿No tienes cuenta? ")}</Text>
             <Link href="/register" style={styles.footerLink}>
-              Sign up — it&apos;s free
+              {tx("Sign up — it's free", "Regístrate gratis")}
             </Link>
           </View>
         </View>

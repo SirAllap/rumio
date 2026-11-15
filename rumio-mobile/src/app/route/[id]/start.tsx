@@ -54,18 +54,31 @@ export default function StartRouteScreen() {
 
   useEffect(() => {
     let alive = true;
-    getRoute(id)
-      .catch(async () => (await getOfflineRoute(id))?.route ?? Promise.reject())
+    // Offline first: show the downloaded copy at once, then refresh it.
+    (async () => {
+      const cached = await getOfflineRoute(id);
+      if (cached) return cached.route;
+      const r = await getRoute(id, 10000);
+      // Routes you start following are kept on the phone automatically.
+      getWaypoints(id, 8000)
+        .then((w) => saveRouteOffline(r, w))
+        .then(() => alive && setOffline(isRouteOffline(id)))
+        .catch(() => undefined);
+      return r;
+    })()
       .then((r) => {
         if (!alive) return;
         setRoute(r);
         const [lng, lat] = r.path.coordinates[0] ?? [];
-        getWaypoints(id)
-          .then((w) => alive && setWaypoints(w))
-          .catch(async () => {
-            const cached = await getOfflineRoute(id);
-            if (alive && cached) setWaypoints(cached.waypoints);
-          });
+        void (async () => {
+          const cached = await getOfflineRoute(id);
+          if (cached) {
+            if (alive) setWaypoints(cached.waypoints);
+            return;
+          }
+          const w = await getWaypoints(id, 8000).catch(() => []);
+          if (alive) setWaypoints(w);
+        })();
         if (lat != null) {
           getWeather(lat, lng).then((w) => alive && setWeather(w));
           // Rain over the next hours of walking (6 h covers most day hikes).

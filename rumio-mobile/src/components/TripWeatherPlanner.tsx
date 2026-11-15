@@ -31,14 +31,16 @@ import {
   type TripForecast,
   type WindowSummary,
 } from "@/lib/weather";
+import { tx } from "@/lib/i18n";
 
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const WEEKDAYS_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const WEEKDAYS_ES = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
 
 /** "2026-06-29" → "Mon 29" for compact per-day labels. */
 function dayLabel(date: string): string {
   const [y, m, d] = date.split("-").map(Number);
   const wd = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
-  return `${WEEKDAYS[wd]} ${d}`;
+  return `${tx(WEEKDAYS_EN[wd], WEEKDAYS_ES[wd])} ${d}`;
 }
 
 function pad2(n: number): string {
@@ -120,7 +122,7 @@ export function TripWeatherPlanner({
         setOffline(true);
       } else {
         setForecast(null);
-        setError("Couldn't load the forecast. Check your connection and retry.");
+        setError(tx("Couldn't load the forecast. Check your connection and retry.", "No se pudo cargar la previsión. Revisa la conexión y vuelve a intentarlo."));
       }
       setLoading(false);
     },
@@ -201,13 +203,15 @@ export function TripWeatherPlanner({
     <View style={styles.card}>
       <View style={styles.header}>
         <Ionicons name="calendar-outline" size={15} color="#15803d" />
-        <Text style={styles.headerText}>Plan ahead</Text>
+        <Text style={styles.headerText}>{tx("Plan ahead", "Planifica")}</Text>
       </View>
 
       <View style={styles.body}>
         <Text style={styles.intro}>
-          Pick a day and start time and we&apos;ll forecast the weather across the
-          whole {formatDuration(durationMin)} trip.
+          {tx(
+            `Pick a day and start time and we'll forecast the weather across the whole ${formatDuration(durationMin)} trip.`,
+            `Elige día y hora de salida y te damos el tiempo durante las ${formatDuration(durationMin)} de ruta.`,
+          )}
         </Text>
 
         <View style={styles.inputRow}>
@@ -215,18 +219,18 @@ export function TripWeatherPlanner({
             style={styles.field}
             onPress={() => setPicker((p) => (p === "date" ? null : "date"))}
             accessibilityRole="button"
-            accessibilityLabel="Choose trip date"
+            accessibilityLabel={tx("Choose trip date", "Elegir día")}
           >
-            <Text style={styles.fieldLabel}>Date</Text>
+            <Text style={styles.fieldLabel}>{tx("Date", "Día")}</Text>
             <Text style={styles.fieldValue}>{dayLabel(date)}</Text>
           </Pressable>
           <Pressable
             style={styles.field}
             onPress={() => setPicker((p) => (p === "time" ? null : "time"))}
             accessibilityRole="button"
-            accessibilityLabel="Choose start time"
+            accessibilityLabel={tx("Choose start time", "Elegir hora de salida")}
           >
-            <Text style={styles.fieldLabel}>Start</Text>
+            <Text style={styles.fieldLabel}>{tx("Start", "Salida")}</Text>
             <Text style={styles.fieldValue}>{time}</Text>
           </Pressable>
         </View>
@@ -265,7 +269,7 @@ export function TripWeatherPlanner({
         )}
 
         <Text style={styles.finish}>
-          Estimated finish around <Text style={styles.finishBold}>{endLabel}</Text>.
+          {tx("Estimated finish around ", "Llegada estimada hacia las ")}<Text style={styles.finishBold}>{endLabel}</Text>.
         </Text>
 
         {offline && (
@@ -309,9 +313,13 @@ export function TripWeatherPlanner({
               <View style={styles.best}>
                 <Ionicons name="sparkles-outline" size={16} color="#15803d" />
                 <Text style={styles.bestText}>
-                  <Text style={styles.bestBold}>Best start: {best.time}</Text> — feels
-                  like {Math.round(best.summary.apparentAvg)}°C,{" "}
-                  {best.summary.precipProbMax}% rain over the trip.
+                  <Text style={styles.bestBold}>
+                    {tx("Best start", "Mejor hora de salida")}: {best.time}
+                  </Text>
+                  {tx(
+                    ` — feels like ${Math.round(best.summary.apparentAvg)}°C, ${best.summary.precipProbMax}% rain over the trip.`,
+                    `: sensación de ${Math.round(best.summary.apparentAvg)} °C, ${best.summary.precipProbMax} % de lluvia durante la ruta.`,
+                  )}
                 </Text>
               </View>
             )}
@@ -359,12 +367,15 @@ export function TripWeatherPlanner({
               <View style={styles.stripWrap}>
                 {summary.highVariation ? (
                   <Text style={[styles.stripLabel, styles.stripLabelWarn]}>
-                    Conditions change through the trip — here&apos;s the hour-by-hour:
+                    {tx(
+                      "Conditions change through the trip — here's the hour-by-hour:",
+                      "El tiempo cambia durante la ruta. Hora a hora:",
+                    )}
                   </Text>
                 ) : (
                   <Pressable onPress={() => setShowHourly((v) => !v)}>
                     <Text style={styles.toggle}>
-                      {showHourly ? "Hide" : "Show"} hour-by-hour
+                      {showHourly ? tx("Hide hour-by-hour", "Ocultar hora a hora") : tx("Show hour-by-hour", "Ver hora a hora")}
                     </Text>
                   </Pressable>
                 )}

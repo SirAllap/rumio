@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   AppState,
+  Modal,
   Linking,
   Platform,
   Pressable,
@@ -24,6 +25,8 @@ import { Button, LoadingState } from "@/components/ui";
 import { MapUnavailable } from "@/components/MapUnavailable";
 import {
   completeRoute,
+  createRoute,
+  createWaypoint,
   getRoute,
   getRoutePhotos,
   getWaypoints,
@@ -78,14 +81,18 @@ import {
   stopBackgroundUpdates,
   subscribeToLocations,
 } from "@/lib/locationTask";
+import * as Sharing from "expo-sharing";
+import { File as FsFile, Paths } from "expo-file-system";
+import { buildRichGpx, POI_KINDS, safeFileName } from "@/lib/gpxExport";
 import {
   type ActiveNav,
   clearActiveNav,
+  type MyPoi,
   drainBgPoints,
   loadActiveNav,
   saveActiveNav,
 } from "@/lib/activeNav";
-import { getOfflineRoute } from "@/lib/offline";
+import { getOfflineRoute, saveRouteOffline } from "@/lib/offline";
 import {
   addPending,
   flushPending,
@@ -174,7 +181,16 @@ export default function NavigateScreen() {
   pausedRef.current = paused;
   const pausedMs = useRef(0);
   const pausedSince = useRef<number | null>(null);
-  const trackRef = useRef<LatLng[]>([]);
+  const trackRef = useRef<(LatLng & { ele?: number | null; t?: number | null })[]>([]);
+  // Points of interest you add on the way, and where you took photos.
+  const myPoisRef = useRef<MyPoi[]>([]);
+  const [myPois, setMyPois] = useState<MyPoi[]>([]);
+  const photoSpotsRef = useRef<{ latitude: number; longitude: number; t: number; km: number }[]>([]);
+  const [poiOpen, setPoiOpen] = useState(false);
+  const [poiKind, setPoiKind] = useState<string>("water");
+  const [poiName, setPoiName] = useState("");
+  const [poiNote, setPoiNote] = useState("");
+  const [exporting, setExporting] = useState(false);
   const deviationsRef = useRef(0);
   // Out and back on a one-way route: leg 1 = outbound, leg 2 = return.
   // Out and back: set from "Before you go", by "turn around here", or restored.
@@ -283,19 +299,24 @@ export default function NavigateScreen() {
       try {
         // Network first, then the offline download so a route can be FOLLOWED
         // with no signal — the whole point of offline maps.
+        // Offline first: a downloaded route opens instantly (only GPS is
+        // needed to follow it); the network is used only when there's no copy.
         let route;
         let wps;
-        try {
-          route = await getRoute(id);
-          wps = await getWaypoints(id).catch(() => []);
-        } catch {
-          const cached = await getOfflineRoute(id);
-          if (!cached) {
+        const cached = await getOfflineRoute(id);
+        if (cached) {
+          route = cached.route;
+          wps = cached.waypoints;
+        } else {
+          try {
+            route = await getRoute(id, 10000);
+            wps = await getWaypoints(id, 8000).catch(() => []);
+            // Keep a copy so next time (or without signal) it opens at once.
+            void saveRouteOffline(route, wps);
+          } catch {
             if (alive) setCoords([]);
             return;
           }
-          route = cached.route;
-          wps = cached.waypoints;
         }
         if (!alive) return;
         setRouteName(route.title ?? "");
@@ -450,7 +471,7 @@ export default function NavigateScreen() {
       if (startedRef.current && prefs.recordWhileFollowing) {
         const last = trackRef.current[trackRef.current.length - 1];
         if (!last || haversine(last, p) >= 8) {
-          trackRef.current.push(p);
+          trackRef.current.push({ ...p, ele: loc.coords.altitude ?? null, t: now });
           if (trackRef.current.length % 5 === 0) setTrack(trackRef.current.slice());
         }
       }
@@ -694,7 +715,9 @@ export default function NavigateScreen() {
     roundTrip: roundTripRef.current,
     alongM: alongRef.current,
     leg1DoneMin: leg1DoneMin.current,
-    track: trackRef.current.map((p) => [p.latitude, p.longitude] as [number, number]),
+    track: trackRef.current.map((p) => [p.latitude, p.longitude, p.ele ?? null, p.t ?? null]),
+    myPois: myPoisRef.current,
+    photoSpots: photoSpotsRef.current,
   });
   const snapshotRef = useRef(snapshot);
   snapshotRef.current = snapshot;
@@ -734,7 +757,15 @@ export default function NavigateScreen() {
     alongRef.current = ses.alongM;
     anchorRef.current = ses.alongM;
     setAlongM(ses.alongM);
-    trackRef.current = ses.track.map(([la, lo]) => ({ latitude: la, longitude: lo }));
+    trackRef.current = ses.track.map(([la, lo, el, tt]) => ({
+      latitude: la as number,
+      longitude: lo as number,
+      ele: el ?? null,
+      t: tt ?? null,
+    }));
+    myPoisRef.current = ses.myPois ?? [];
+    setMyPois(myPoisRef.current);
+    photoSpotsRef.current = ses.photoSpots ?? [];
     // Fixes the background service saved while the app was closed.
     let last = trackRef.current[trackRef.current.length - 1];
     let lastT: number | null = null;
@@ -749,7 +780,8 @@ export default function NavigateScreen() {
           }
         }
       }
-      if (!last || haversine(last, p) >= 8) trackRef.current.push(p);
+      if (!last || haversine(last, p) >= 8)
+        trackRef.current.push({ ...p, ele: pt.altitude ?? null, t: pt.timestamp ?? null });
       last = p;
       lastT = pt.timestamp ?? null;
     }
@@ -1109,6 +1141,12 @@ export default function NavigateScreen() {
       if (!shot) return;
       // Stored by distance along the route as drawn, whichever way it is followed.
       const absAlong = dirRef.current === "rev" ? total() - alongRef.current : alongRef.current;
+      photoSpotsRef.current.push({
+        latitude: here.latitude,
+        longitude: here.longitude,
+        t: Date.now(),
+        km: Math.round(alongRef.current / 100) / 10,
+      });
       await addPending(routeId, shot, {
         lat: here.latitude,
         lng: here.longitude,
@@ -1180,6 +1218,143 @@ export default function NavigateScreen() {
     ]);
   };
 
+  // ---- Your own points of interest -----------------------------------------
+  const openPoi = () => {
+    setMenuOpen(false);
+    setPoiKind("water");
+    setPoiName("");
+    setPoiNote("");
+    setPoiOpen(true);
+  };
+  const savePoi = () => {
+    if (!here) {
+      flash(t("nav.pre.noGps"));
+      return;
+    }
+    const kind = POI_KINDS.find((k) => k.key === poiKind) ?? POI_KINDS[0];
+    const poi: MyPoi = {
+      latitude: here.latitude,
+      longitude: here.longitude,
+      kind: kind.key,
+      name: poiName.trim() || tx(kind.en, kind.es),
+      note: poiNote.trim(),
+      t: Date.now(),
+    };
+    myPoisRef.current = [...myPoisRef.current, poi];
+    setMyPois(myPoisRef.current);
+    setPoiOpen(false);
+    tapLight();
+    flash(tx(`Point saved: ${poi.name}`, `Punto guardado: ${poi.name}`));
+    saveNow();
+  };
+
+  // ---- Your walk as a rich GPX ------------------------------------------------
+  const buildMyGpx = () => {
+    const sym = (k: string) => POI_KINDS.find((x) => x.key === k)?.sym ?? "Waypoint";
+    const name = tx(`My walk · ${routeName || "Rumio"}`, `Mi ruta · ${routeName || "Rumio"}`);
+    const km = (walkedM || alongM) / 1000;
+    const desc = tx(
+      `Recorded with Rumio: ${km.toFixed(1)} km in ${formatClock(elapsedS)}, ${deviations} detour(s).`,
+      `Grabada con Rumio: ${km.toFixed(1)} km en ${formatClock(elapsedS)}, ${deviations} desvío(s).`,
+    );
+    return buildRichGpx({
+      name,
+      desc,
+      track: trackRef.current,
+      waypoints: [
+        ...waypointPins.map((w) => ({ latitude: w.latitude, longitude: w.longitude, name: w.name })),
+        ...myPoisRef.current.map((p) => ({
+          latitude: p.latitude,
+          longitude: p.longitude,
+          name: p.name,
+          desc: p.note,
+          sym: sym(p.kind),
+          t: p.t,
+        })),
+        ...photoSpotsRef.current.map((ph, i) => ({
+          latitude: ph.latitude,
+          longitude: ph.longitude,
+          name: tx(`Photo ${i + 1} · km ${ph.km}`, `Foto ${i + 1} · km ${ph.km}`),
+          sym: "Photo",
+          t: ph.t,
+        })),
+      ],
+    });
+  };
+
+  const exportGpx = async () => {
+    if (trackRef.current.length < 2) {
+      flash(tx("Nothing recorded yet", "Aún no hay recorrido grabado"));
+      return;
+    }
+    setExporting(true);
+    try {
+      const f = new FsFile(Paths.cache, `${safeFileName(routeName || "rumio")}-${Date.now()}.gpx`);
+      f.create({ overwrite: true });
+      f.write(buildMyGpx());
+      if (await Sharing.isAvailableAsync()) {
+        await Sharing.shareAsync(f.uri, {
+          mimeType: "application/gpx+xml",
+          dialogTitle: tx("Share your GPX", "Compartir tu GPX"),
+          UTI: "com.topografix.gpx",
+        });
+      } else {
+        flash(tx("Sharing isn't available on this device", "Compartir no está disponible en este dispositivo"));
+      }
+    } catch {
+      flash(tx("Couldn't create the GPX", "No se pudo crear el GPX"));
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  // Save your real walk as a (private) route of your own, with its points.
+  const saveMyTrack = async () => {
+    if (!user) {
+      setDoneMsg(t("nav.done.login"));
+      return;
+    }
+    if (trackRef.current.length < 2) return;
+    setExporting(true);
+    try {
+      const f = new FsFile(Paths.cache, `mi-ruta-${Date.now()}.gpx`);
+      f.create({ overwrite: true });
+      f.write(buildMyGpx());
+      const title = tx(`My walk · ${routeName || "Rumio"}`, `Mi ruta · ${routeName || "Rumio"}`).slice(0, 200);
+      const created = await createRoute(() => {
+        const form = new FormData();
+        form.append("gpx_file", f as unknown as Blob, "mi-ruta.gpx");
+        form.append("title", title);
+        form.append("activity_type", "hiking");
+        form.append("is_public", "false");
+        return form;
+      });
+      notifySuccess();
+      Alert.alert(
+        tx("Saved", "Guardada"),
+        tx(
+          "Your walk is now in your routes (private), with your points and photo spots.",
+          "Tu recorrido ya está en tus rutas (privado), con tus puntos y los sitios de tus fotos.",
+        ),
+        [
+          { text: "OK", style: "cancel" },
+          {
+            text: tx("Open it", "Abrirla"),
+            onPress: () => {
+              allowLeave.current = true;
+              clearActiveNav();
+              router.replace(`/route/${created.id}`);
+            },
+          },
+        ],
+      );
+    } catch {
+      flash(tx("Couldn't save it (no signal?). Try again later.", "No se pudo guardar (¿sin cobertura?). Inténtalo más tarde."));
+    } finally {
+      setExporting(false);
+    }
+  };
+
   // Leave from the summary: the walk is over, nothing left to resume.
   const leaveDone = () => {
     clearActiveNav();
@@ -1208,6 +1383,13 @@ export default function NavigateScreen() {
     try {
       await completeRoute(routeId, conditionNote()).catch(() => undefined); // already done is fine
       const sent = await flushPending(routeId);
+      for (const p of myPoisRef.current) {
+        await createWaypoint(routeId, {
+          name: p.name.slice(0, 200),
+          description: p.note,
+          point: [p.longitude, p.latitude],
+        }).catch(() => undefined); // only the route's owner can add them
+      }
       setPendingCount((await listPending(routeId)).length);
       notifySuccess();
       clearActiveNav();
@@ -1335,6 +1517,15 @@ export default function NavigateScreen() {
           title={dir === "rev" ? t("map.start") : t("map.finish")}
           pinColor={dir === "rev" ? colors.primary : undefined}
         />
+        {myPois.map((pp, i) => (
+          <Marker
+            key={`my-${pp.t}-${i}`}
+            coordinate={{ latitude: pp.latitude, longitude: pp.longitude }}
+            title={pp.name}
+            description={pp.note}
+            pinColor="violet"
+          />
+        ))}
         {waypointPins.map((w, i) => (
           <Marker
             key={`${w.latitude},${w.longitude},${i}`}
@@ -1416,6 +1607,7 @@ export default function NavigateScreen() {
                 router.push("/settings");
               }}
             />
+            <MenuItem icon="add-circle-outline" label={tx("Add a point here", "Añadir un punto aquí")} onPress={openPoi} />
             <MenuItem
               icon="radio-outline"
               label={
@@ -1440,6 +1632,56 @@ export default function NavigateScreen() {
           </View>
         </>
       )}
+
+      <Modal visible={poiOpen} transparent animationType="slide" onRequestClose={() => setPoiOpen(false)}>
+        <Pressable style={styles.modalBack} onPress={() => setPoiOpen(false)} />
+        <View style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]}>
+          <Text style={styles.preTitle}>{tx("Add a point here", "Añadir un punto aquí")}</Text>
+          <View style={styles.kindWrap}>
+            {POI_KINDS.map((k) => (
+              <Pressable
+                key={k.key}
+                onPress={() => setPoiKind(k.key)}
+                style={[styles.kindChip, poiKind === k.key && styles.condOn]}
+                accessibilityRole="button"
+                accessibilityState={{ selected: poiKind === k.key }}
+              >
+                <Ionicons
+                  name={k.icon as keyof typeof Ionicons.glyphMap}
+                  size={16}
+                  color={poiKind === k.key ? colors.white : colors.text}
+                />
+                <Text style={[styles.condText, poiKind === k.key && styles.condTextOn]}>{tx(k.en, k.es)}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <TextInput
+            value={poiName}
+            onChangeText={setPoiName}
+            placeholder={tx("Name (optional)", "Nombre (opcional)")}
+            placeholderTextColor={colors.textFaint}
+            style={styles.input}
+          />
+          <TextInput
+            value={poiNote}
+            onChangeText={setPoiNote}
+            placeholder={tx("Note: e.g. drinkable water, slippery stones…", "Nota: p. ej. agua potable, piedras resbaladizas…")}
+            placeholderTextColor={colors.textFaint}
+            style={styles.input}
+            multiline
+          />
+          <Text style={styles.muted}>
+            {tx(
+              "Saved at your current position. It goes into your GPX and, if the route is yours, onto the route.",
+              "Se guarda en tu posición actual. Irá en tu GPX y, si la ruta es tuya, en la propia ruta.",
+            )}
+          </Text>
+          <View style={styles.row}>
+            <Button title={tx("Cancel", "Cancelar")} variant="secondary" onPress={() => setPoiOpen(false)} style={{ flex: 1 }} />
+            <Button title={tx("Save point", "Guardar punto")} icon="checkmark" onPress={savePoi} style={{ flex: 1 }} />
+          </View>
+        </View>
+      </Modal>
 
       <View style={[styles.hud, { bottom: insets.bottom + 8 }, finished && styles.hudTall]}>
         {!started ? (
@@ -1542,6 +1784,30 @@ export default function NavigateScreen() {
                 />
               </>
             )}
+            <View style={styles.row}>
+              <Button
+                title={tx("Export GPX", "Exportar GPX")}
+                variant="secondary"
+                icon="download-outline"
+                loading={exporting}
+                onPress={() => void exportGpx()}
+                style={{ flex: 1 }}
+              />
+              <Button
+                title={tx("Save to my routes", "Guardar en mis rutas")}
+                variant="secondary"
+                icon="bookmark-outline"
+                loading={exporting}
+                onPress={() => void saveMyTrack()}
+                style={{ flex: 1 }}
+              />
+            </View>
+            <Text style={styles.muted}>
+              {tx(
+                `GPX with your track, ${waypointPins.length + myPois.length} point(s) of interest and ${photoSpotsRef.current.length} photo spot(s) — ready to share.`,
+                `GPX con tu recorrido, ${waypointPins.length + myPois.length} punto(s) de interés y ${photoSpotsRef.current.length} sitio(s) de fotos, listo para compartir.`,
+              )}
+            </Text>
             <View style={styles.row}>
               <Button
                 title={t("nav.sum.shareBtn")}
@@ -1875,6 +2141,25 @@ const styles = StyleSheet.create({
   next: { color: colors.text, fontWeight: "600" },
   arrived: { fontSize: 18, fontWeight: "800", color: colors.primary, textAlign: "center" },
   hudTall: { maxHeight: "70%" },
+  modalBack: { flex: 1, backgroundColor: "rgba(0,0,0,0.35)" },
+  sheet: {
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: radius.lg,
+    borderTopRightRadius: radius.lg,
+    padding: spacing.lg,
+    gap: spacing.md,
+  },
+  kindWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  kindChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
   bannerAction: { backgroundColor: "rgba(255,255,255,0.2)", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4 },
   bannerActionText: { color: colors.white, fontWeight: "800", fontSize: 12 },
   menu: {

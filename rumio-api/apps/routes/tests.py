@@ -1201,6 +1201,28 @@ class ImportOSMCommandTests(TestCase):
         overpass.assert_not_called()
 
 
+    def test_failed_geometry_batch_does_not_abort_the_import(self):
+        from core import osm
+
+        with mock.patch.object(
+            osm,
+            "fetch_overpass",
+            side_effect=[_overpass_relation(), osm.OSMError("timeout")],
+        ):
+            call_command("import_osm_routes", region="andalucia", no_elevation=True)
+        self.assertEqual(Route.objects.count(), 0)
+
+    def test_resumes_and_only_tops_up_to_the_limit(self):
+        from core import osm
+
+        self._run()  # one route imported
+        with mock.patch.object(osm, "fetch_overpass", return_value=_overpass_relation()) as op:
+            call_command("import_osm_routes", region="andalucia", limit=5, no_elevation=True)
+        # The only relation is already imported: metadata is read, no geometry fetch.
+        self.assertEqual(op.call_count, 1)
+        self.assertEqual(Route.objects.count(), 1)
+
+
 class BackfillElevationCommandTests(TestCase):
     def _seed_flat_route(self):
         from core import osm

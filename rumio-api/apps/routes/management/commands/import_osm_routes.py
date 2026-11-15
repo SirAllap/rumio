@@ -45,6 +45,10 @@ IMPORT_DISPLAY_NAME = "OpenStreetMap"
 IMPORT_EMAIL = "osm-import@rumio.app"
 
 
+# Relations whose geometry is fetched (and imported) per Overpass request.
+GEOM_BATCH = 20
+
+
 class Command(BaseCommand):
     help = "Import real public routes from OpenStreetMap (ODbL) for a region."
 
@@ -121,61 +125,72 @@ class Command(BaseCommand):
             metas = osm.relations_meta_from_overpass(
                 osm.fetch_overpass(meta_query, endpoint=endpoint)
             )
-            if not metas:
-                self.stdout.write(self.style.WARNING("No route relations found."))
-                return
-
-            # Balanced spread across activity types so every filter has content.
-            selected = osm.interleave_by_activity(metas, options["limit"])
-
-            # Phase 2: fetch geometry only for the selected handful.
-            self.stdout.write(
-                f"Fetching geometry for {len(selected)} selected route(s)…"
-            )
-            geom_query = osm.build_overpass_geom_query([m.osm_id for m in selected])
-            candidates = osm.relations_from_overpass(
-                osm.fetch_overpass(geom_query, endpoint=endpoint)
-            )
         except osm.OSMError as exc:
             raise CommandError(str(exc)) from exc
-
-        if not candidates:
-            self.stdout.write(self.style.WARNING("No usable route geometry found."))
+        if not metas:
+            self.stdout.write(self.style.WARNING("No route relations found."))
             return
 
-        self.stdout.write(
-            f"Found {len(candidates)} candidate route(s) to import."
-        )
-
-        if dry_run:
-            for route in candidates:
-                self.stdout.write(
-                    f"  • [{route.activity_type}] {route.name} "
-                    f"({len(route.coords)} pts)"
-                )
-            self.stdout.write(self.style.SUCCESS("Dry run — nothing written."))
+        # Resume where a previous (interrupted) run stopped: leave out routes
+        # already imported and only top up to --limit.
+        want = options["limit"]
+        if owner is not None:
+            existing = set(owner.routes.values_list("title", flat=True))
+            metas = [m for m in metas if m.name[:200] not in existing]
+            want = max(0, options["limit"] - len(existing))
+        if want == 0 or not metas:
+            self.stdout.write("Nothing new to import.")
             return
+
+        # Balanced spread across activity types so every filter has content.
+        selected = osm.interleave_by_activity(metas, want)
+        self.stdout.write(f"Importing {len(selected)} route(s) in batches of {GEOM_BATCH}…")
 
         created, skipped, failed = 0, 0, 0
-        for route in candidates:
-            if Route.objects.filter(user=owner, title=route.name).exists():
-                skipped += 1
-                continue
+        # Phase 2: geometry in small batches, each imported (and committed)
+        # before the next is fetched. One giant query for hundreds of routes
+        # times out or runs out of memory, and a free instance can be stopped
+        # at any time — this way every finished batch is kept.
+        for start in range(0, len(selected), GEOM_BATCH):
+            batch = selected[start : start + GEOM_BATCH]
             try:
-                with transaction.atomic():
-                    self._import_one(owner, route, options["no_elevation"])
-                created += 1
-                self.stdout.write(f"  ✓ {route.name}")
-            except Exception as exc:  # noqa: BLE001
-                # An unattended import over messy real-world OSM data must not
-                # let one bad record (bad geometry, over-long field, DB error)
-                # abort the whole batch — the atomic() block rolls back just
-                # this route, and we move on.
-                failed += 1
-                self.stdout.write(
-                    self.style.WARNING(f"  ✗ {route.name}: {exc}")
+                geom_query = osm.build_overpass_geom_query([m.osm_id for m in batch])
+                candidates = osm.relations_from_overpass(
+                    osm.fetch_overpass(geom_query, endpoint=endpoint)
                 )
+            except osm.OSMError as exc:
+                failed += len(batch)
+                self.stdout.write(self.style.WARNING(f"  batch skipped: {exc}"))
+                continue
 
+            if dry_run:
+                for route in candidates:
+                    self.stdout.write(
+                        f"  • [{route.activity_type}] {route.name} "
+                        f"({len(route.coords)} pts)"
+                    )
+                continue
+
+            for route in candidates:
+                if Route.objects.filter(user=owner, title=route.name[:200]).exists():
+                    skipped += 1
+                    continue
+                try:
+                    with transaction.atomic():
+                        self._import_one(owner, route, options["no_elevation"])
+                    created += 1
+                    self.stdout.write(f"  ✓ {route.name}")
+                except Exception as exc:  # noqa: BLE001
+                    # An unattended import over messy real-world OSM data must
+                    # not let one bad record abort the whole batch — atomic()
+                    # rolls back just this route, and we move on.
+                    failed += 1
+                    self.stdout.write(self.style.WARNING(f"  ✗ {route.name}: {exc}"))
+            self.stdout.write(f"  … {created} imported so far")
+
+        if dry_run:
+            self.stdout.write(self.style.SUCCESS("Dry run — nothing written."))
+            return
         self.stdout.write(
             self.style.SUCCESS(
                 f"Done: {created} imported, {skipped} skipped (already present), "

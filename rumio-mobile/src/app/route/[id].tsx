@@ -55,7 +55,7 @@ import { ReportModal } from "@/components/ReportModal";
 import { ArrowMarker } from "@/components/ArrowMarker";
 import { ElevationProfile } from "@/components/ElevationProfile";
 import { routeMarkers } from "@/lib/activityStats";
-import { t as tr, useLang } from "@/lib/i18n";
+import { t as tr, useLang, tx } from "@/lib/i18n";
 import { NearbyRoutes } from "@/components/NearbyRoutes";
 import { RoutePhotos } from "@/components/RoutePhotos";
 import { StarsDisplay, StarsInput } from "@/components/Stars";
@@ -316,7 +316,7 @@ export default function RouteDetailScreen() {
                     onPress={() => router.push(`/route/${id}/edit`)}
                     style={{ marginRight: 12, padding: 2 }}
                     accessibilityRole="button"
-                    accessibilityLabel="Edit route"
+                    accessibilityLabel={tx("Edit route", "Editar ruta")}
                   >
                     <Ionicons name="create-outline" size={24} color="#15803d" />
                   </Pressable>
@@ -328,7 +328,7 @@ export default function RouteDetailScreen() {
                     }
                     style={{ marginRight: 12, padding: 2 }}
                     accessibilityRole="button"
-                    accessibilityLabel="Report route"
+                    accessibilityLabel={tx("Report route", "Denunciar ruta")}
                   >
                     <Ionicons name="ellipsis-horizontal" size={24} color="#15803d" />
                   </Pressable>
@@ -453,13 +453,13 @@ export default function RouteDetailScreen() {
           accessibilityRole="link"
           accessibilityLabel={`View ${route.user}'s profile`}
         >
-          <Text style={styles.author}>by {route.user}</Text>
+          <Text style={styles.author}>{tx("by", "de")} {route.user}</Text>
         </Pressable>
         {route.completions_count > 0 && (
           <Text style={styles.socialProof}>
             <Ionicons name="checkmark-circle" size={13} color="#15803d" />{" "}
-            Completed by {route.completions_count}{" "}
-            {route.completions_count === 1 ? "explorer" : "explorers"}
+            {tx("Completed by", "Completada por")} {route.completions_count}{" "}
+            {route.completions_count === 1 ? tx("explorer", "persona") : tx("explorers", "personas")}
           </Text>
         )}
 
@@ -519,7 +519,7 @@ export default function RouteDetailScreen() {
             accessibilityRole="button"
             accessibilityState={{ selected: completed }}
             accessibilityLabel={
-              completed ? "Remove completion" : "Mark as done"
+              completed ? tx("Remove completion", "Quitar hecha") : tx("Mark as done", "Marcar como hecha")
             }
           >
             <Ionicons
@@ -527,21 +527,21 @@ export default function RouteDetailScreen() {
               size={20}
               color="#15803d"
             />
-            <Text style={styles.likeText}>{completed ? "Done" : "Mark done"}</Text>
+            <Text style={styles.likeText}>{completed ? tx("Done", "Hecha") : tx("Mark done", "Marcar hecha")}</Text>
           </Pressable>
           <Pressable
             style={styles.likeBtn}
             onPress={toggleSave}
             accessibilityRole="button"
             accessibilityState={{ selected: saved }}
-            accessibilityLabel={saved ? "Remove from saved" : "Save this route"}
+            accessibilityLabel={saved ? tx("Remove from saved", "Quitar de guardadas") : tx("Save this route", "Guardar ruta")}
           >
             <Ionicons
               name={saved ? "bookmark" : "bookmark-outline"}
               size={20}
               color="#15803d"
             />
-            <Text style={styles.likeText}>{saved ? "Saved" : "Save"}</Text>
+            <Text style={styles.likeText}>{saved ? tx("Saved", "Guardada") : tx("Save", "Guardar")}</Text>
           </Pressable>
         </View>
 
@@ -589,7 +589,7 @@ export default function RouteDetailScreen() {
               setListModal(true);
             }}
             accessibilityRole="button"
-            accessibilityLabel="Add to list"
+            accessibilityLabel={tx("Add to list", "Añadir a una lista")}
           >
             <Ionicons name="list-outline" size={16} color="#15803d" />
             <Text style={styles.exportText}>{tr("d.addToList")}</Text>
@@ -620,10 +620,10 @@ export default function RouteDetailScreen() {
               })
             }
             accessibilityRole="button"
-            accessibilityLabel="Share this route"
+            accessibilityLabel={tx("Share this route", "Compartir ruta")}
           >
             <Ionicons name="share-outline" size={16} color="#15803d" />
-            <Text style={styles.exportText}>Share</Text>
+            <Text style={styles.exportText}>{tx("Share", "Compartir")}</Text>
           </Pressable>
         </View>
         <AddToListModal
@@ -713,7 +713,7 @@ export default function RouteDetailScreen() {
         </View>
         <View style={styles.rateRow}>
           <Text style={styles.rateLabel}>
-            {myRating ? "Your rating" : "Tap to rate"}
+            {myRating ? tx("Your rating", "Tu valoración") : tx("Tap to rate", "Toca para valorar")}
           </Text>
           <StarsInput value={myRating} onChange={rate} size={30} />
         </View>
@@ -740,7 +740,7 @@ export default function RouteDetailScreen() {
             style={styles.sendBtn}
             onPress={submitComment}
             accessibilityRole="button"
-            accessibilityLabel="Post comment"
+            accessibilityLabel={tx("Post comment", "Publicar comentario")}
           >
             <Ionicons name="send" size={16} color="#fff" />
           </Pressable>
@@ -759,7 +759,7 @@ export default function RouteDetailScreen() {
                 <Pressable
                   onPress={() => removeComment(c.id)}
                   accessibilityRole="button"
-                  accessibilityLabel="Delete comment"
+                  accessibilityLabel={tx("Delete comment", "Borrar comentario")}
                 >
                   <Ionicons name="trash-outline" size={16} color="#dc2626" />
                 </Pressable>

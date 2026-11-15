@@ -18,7 +18,7 @@ from core.difficulty import (
 )
 from core.gpx import GPXParseError, parse_gpx
 
-from .models import Route
+from .models import Route, Waypoint
 
 User = get_user_model()
 
@@ -219,6 +219,28 @@ class RouteAPITests(APITestCase):
         self.assertEqual(resp.data["elevation_gain_m"], 0)
         self.assertEqual(resp.data["path"]["type"], "LineString")
         self.assertTrue(resp.data["thumbnail"])
+
+    def test_gpx_waypoints_become_route_waypoints(self):
+        self.authenticate()
+        gpx = SAMPLE_GPX.replace(
+            "<trk>",
+            '<wpt lat="37.315" lon="-5.885"><name>Fuente</name><desc>Agua potable</desc></wpt>'
+            '<wpt lat="37.335" lon="-5.865"><name>Mirador</name></wpt><trk>',
+        )
+        resp = self.client.post(
+            "/api/routes/",
+            {
+                "title": "With POIs",
+                "activity_type": "hiking",
+                "gpx_file": SimpleUploadedFile("p.gpx", gpx.encode(), content_type="application/gpx+xml"),
+            },
+            format="multipart",
+        )
+        self.assertEqual(resp.status_code, 201, resp.data)
+        names = sorted(Waypoint.objects.filter(route_id=resp.data["id"]).values_list("name", flat=True))
+        self.assertEqual(names, ["Fuente", "Mirador"])
+        fuente = Waypoint.objects.get(route_id=resp.data["id"], name="Fuente")
+        self.assertEqual(fuente.description, "Agua potable")
 
     def test_oversized_gpx_rejected(self):
         from django.test import override_settings

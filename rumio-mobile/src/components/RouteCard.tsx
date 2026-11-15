@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { StarsDisplay } from "@/components/Stars";
 import { formatDistance, formatDuration, formatElevation } from "@/lib/format";
-import { t, useLang } from "@/lib/i18n";
+import { t, useLang, tx } from "@/lib/i18n";
 import { regionLabel } from "@/lib/regions";
 import { colors, radius, shadows, spacing } from "@/lib/theme";
 import {
@@ -75,7 +75,7 @@ export function RouteCard({
           </Text>
           <View style={styles.authorRow}>
             <Text style={styles.author} numberOfLines={1}>
-              by {route.user}
+              {tx("by", "de")} {route.user}
               {region ? ` · ${region}` : ""}
               {distanceFromMeKm != null
                 ? ` · ${t("card.away", { km: formatDistance(distanceFromMeKm) })}`

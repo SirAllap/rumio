@@ -8,6 +8,7 @@ import { getFeed } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { colors, spacing } from "@/lib/theme";
 import type { RouteListItem } from "@/lib/types";
+import { tx } from "@/lib/i18n";
 
 export default function FeedScreen() {
   const { user } = useAuth();
@@ -67,8 +68,8 @@ export default function FeedScreen() {
     return (
       <EmptyState
         icon="people-outline"
-        title="Log in to see routes from people you follow."
-        action={{ label: "Log in", onPress: () => router.push("/login") }}
+        title={tx("Log in to see routes from people you follow.", "Inicia sesión para ver las rutas de la gente que sigues.")}
+        action={{ label: tx("Log in", "Entrar"), onPress: () => router.push("/login") }}
       />
     );
   }
@@ -104,9 +105,9 @@ export default function FeedScreen() {
         ) : (
           <EmptyState
             icon="compass-outline"
-            title="Your feed is empty."
-            subtitle="Follow other explorers to see their latest routes here."
-            action={{ label: "Explore routes", onPress: () => router.push("/(tabs)") }}
+            title={tx("Your feed is empty.", "Tu comunidad está vacía.")}
+            subtitle={tx("Follow other explorers to see their latest routes here.", "Sigue a otras personas para ver aquí sus últimas rutas.")}
+            action={{ label: tx("Explore routes", "Explorar rutas"), onPress: () => router.push("/(tabs)") }}
           />
         )
       }

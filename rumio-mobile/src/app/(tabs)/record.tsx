@@ -46,7 +46,7 @@ import { tapMedium } from "@/lib/haptics";
 import { RecordingSummary } from "@/components/RecordingSummary";
 import { computeActivityStats, trimPoints } from "@/lib/activityStats";
 import { RangeSlider } from "@/components/RangeSlider";
-import { t, useLang } from "@/lib/i18n";
+import { t, useLang, tx } from "@/lib/i18n";
 import { buildGpx, haversine, type TrackPoint } from "@/lib/gpx";
 import {
   choosePhoto,
@@ -456,12 +456,12 @@ export default function RecordScreen() {
     if (shareLive && premium) {
       try {
         const tracker = new LiveTracker();
-        const session = await tracker.start(title.trim() || "Live activity");
+        const session = await tracker.start(title.trim() || tx("Live activity", "Actividad en directo"));
         liveTracker.current = tracker;
         setLiveUrl(session.share_url);
       } catch {
         Alert.alert(
-          "Live sharing unavailable",
+          tx("Live sharing unavailable", "Compartir en directo no disponible"),
           "Couldn't start live sharing, but your recording is running normally.",
         );
       }
@@ -604,18 +604,18 @@ export default function RecordScreen() {
         // The server responded — surface the real reason instead of "offline".
         if (err.status === 401) {
           Alert.alert(
-            "Session expired",
+            tx("Session expired", "La sesión ha caducado"),
             "Please log out and back in (Profile → Log out), then tap Upload again — your recording is saved.",
           );
         } else if (err.status >= 500 || err.status === 502 || err.status === 503) {
           Alert.alert(
-            "Server is waking up",
+            tx("Server is waking up", "El servidor se está despertando"),
             "The Rumio server didn't respond (it may be starting up). Your recording is saved — tap Upload again in a moment.",
           );
         } else {
           Alert.alert(
-            "Upload failed",
-            errorMessage(err, "The server rejected the upload."),
+            tx("Upload failed", "No se pudo subir"),
+            errorMessage(err, tx("The server rejected the upload.", "El servidor rechazó la subida.")),
           );
         }
       } else {
@@ -705,9 +705,9 @@ export default function RecordScreen() {
     return (
       <View style={styles.center}>
         <Ionicons name="lock-closed-outline" size={40} color="#9ca3af" />
-        <Text style={styles.gateText}>Log in to record and upload routes.</Text>
+        <Text style={styles.gateText}>{tx("Log in to record and upload routes.", "Inicia sesión para grabar y subir rutas.")}</Text>
         <Pressable style={styles.primaryBtn} onPress={() => router.push("/login")}>
-          <Text style={styles.primaryBtnText}>Log in</Text>
+          <Text style={styles.primaryBtnText}>{tx("Log in", "Entrar")}</Text>
         </Pressable>
       </View>
     );
@@ -790,7 +790,7 @@ export default function RecordScreen() {
               onPress={() => setFollow((f) => !f)}
               accessibilityRole="button"
               accessibilityLabel={
-                follow ? "Stop following my location" : "Follow my location"
+                follow ? tx("Stop following my location", "Dejar de seguirme") : tx("Follow my location", "Seguir mi posición")
               }
             >
               <Ionicons
@@ -1029,7 +1029,7 @@ export default function RecordScreen() {
             <Pressable style={styles.wpPhotoBtn} onPress={pickWaypointPhoto}>
               <Ionicons name="camera-outline" size={16} color="#15803d" />
               <Text style={styles.wpPhotoBtnText}>
-                {wpPhoto ? "Change photo" : "Add photo"}
+                {wpPhoto ? tx("Change photo", "Cambiar foto") : tx("Add photo", "Añadir foto")}
               </Text>
             </Pressable>
             <View style={styles.modalActions}>

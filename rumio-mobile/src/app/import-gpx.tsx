@@ -1,4 +1,5 @@
 import * as DocumentPicker from "expo-document-picker";
+import { tx } from "@/lib/i18n";
 import { File } from "expo-file-system";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
@@ -151,7 +152,7 @@ export default function ImportGpxScreen() {
       keyboardShouldPersistTaps="handled"
     >
       <Text style={styles.hint}>
-        Import one or more .gpx files from your phone (e.g. downloaded from AllTrails or Komoot).
+        {tx("Import one or more .gpx files from your phone (e.g. downloaded from AllTrails or Komoot).", "Importa uno o varios archivos .gpx del móvil (por ejemplo, descargados de Wikiloc, AllTrails o Komoot).")}
         Distance, elevation and difficulty are calculated for you.
       </Text>
       <Pressable style={styles.pick} onPress={pick} disabled={saving}>

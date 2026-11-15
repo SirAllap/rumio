@@ -43,7 +43,7 @@ import {
   relativeBearing,
 } from "@/lib/guidance";
 import { notifySuccess, tapLight, warn } from "@/lib/haptics";
-import { t, useLang } from "@/lib/i18n";
+import { t, tx, useLang } from "@/lib/i18n";
 import { MAPS_ENABLED } from "@/lib/maps";
 import { mapThemeProps } from "@/lib/mapStyle";
 import {
@@ -337,22 +337,25 @@ export default function NavigateScreen() {
         return;
       }
       const now = Date.now();
-      const spd = loc.coords.speed != null && loc.coords.speed >= 0 ? loc.coords.speed : null;
-      const h = usableHeading(loc.coords.heading);
+      // Some phones report no speed/heading: derive them from the last fix.
+      const prev = lastFix.current;
+      const stepM = prev ? haversine(prev.p, p) : 0;
+      const stepS = prev ? (now - prev.t) / 1000 : 0;
+      const derivedSpd = prev && stepS > 0 && stepS < 30 ? stepM / stepS : null;
+      const spd =
+        loc.coords.speed != null && loc.coords.speed >= 0 ? loc.coords.speed : derivedSpd;
+      const h =
+        usableHeading(loc.coords.heading) ??
+        (prev && stepM >= 5 ? bearingToTarget(prev.p, p) : null);
       const moving = (spd ?? 0) > 0.5;
 
       // Movement bookkeeping for ETA and stillness detection.
-      const prev = lastFix.current;
-      if (prev) {
-        const d = haversine(prev.p, p);
-        const dt = (now - prev.t) / 1000;
-        if (moving && d > 1 && dt > 0 && dt < 30) {
-          movedM.current += d;
-          movingS.current += dt;
-          if (startedRef.current) {
-            setWalkedM(movedM.current);
-            setMovingSecs(movingS.current);
-          }
+      if (prev && moving && stepM > 1 && stepS > 0 && stepS < 30) {
+        movedM.current += stepM;
+        movingS.current += stepS;
+        if (startedRef.current) {
+          setWalkedM(movedM.current);
+          setMovingSecs(movingS.current);
         }
       }
       lastFix.current = { p, t: now };
@@ -1148,8 +1151,10 @@ export default function NavigateScreen() {
             )}
             {nextWp && (
               <Text style={styles.next}>
-                <Ionicons name="flag" size={13} color={colors.waypoint} /> {t("nav.next")}:{" "}
-                {nextWp.name} · {formatDistance(distToNextM / 1000)}
+                <Ionicons name="flag" size={13} color={colors.waypoint} />{" "}
+                {distToNextM < 25
+                  ? `${tx("You're at", "Estás en")}: ${nextWp.name}`
+                  : `${t("nav.next")}: ${nextWp.name} · ${formatDistance(distToNextM / 1000)}`}
               </Text>
             )}
             {pendingCount > 0 && (

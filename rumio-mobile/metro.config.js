@@ -12,6 +12,7 @@ if (process.env.RUMIO_WEB_PREVIEW === "1") {
     "react-native-maps": "maps.js",
     "expo-notifications": "notifications.js",
     "expo-secure-store": "secure-store.js",
+    "expo-file-system": "file-system.js",
   };
   const original = config.resolver.resolveRequest;
   config.resolver.resolveRequest = (context, name, platform) => {

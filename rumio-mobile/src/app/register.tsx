@@ -1,4 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
+import { tx } from "@/lib/i18n";
 import { Link, useRouter } from "expo-router";
 import { useState } from "react";
 import {
@@ -40,7 +41,7 @@ export default function RegisterScreen() {
       });
       router.replace("/(tabs)/profile");
     } catch (e) {
-      setError(errorMessage(e, "Registration failed."));
+      setError(errorMessage(e, tx("Registration failed.", "No se pudo crear la cuenta.")));
     } finally {
       setPending(false);
     }
@@ -64,7 +65,7 @@ export default function RegisterScreen() {
               onPress={() => router.back()}
               style={styles.back}
               accessibilityRole="button"
-              accessibilityLabel="Go back"
+              accessibilityLabel={tx("Go back", "Volver")}
               hitSlop={10}
             >
               <Ionicons name="chevron-back" size={24} color={colors.white} />
@@ -73,34 +74,34 @@ export default function RegisterScreen() {
           <View style={styles.brandMark}>
             <Ionicons name="trail-sign" size={30} color={colors.white} />
           </View>
-          <Text style={styles.brand}>Join Rumio</Text>
+          <Text style={styles.brand}>{tx("Join Rumio", "Únete a Rumio")}</Text>
           <View style={styles.promoPill}>
             <Ionicons name="sparkles" size={14} color={colors.primary} />
-            <Text style={styles.promoText}>6 months of Premium included — free</Text>
+            <Text style={styles.promoText}>{tx("6 months of Premium included — free", "6 meses de Premium incluidos, gratis")}</Text>
           </View>
         </View>
 
         {/* Form sheet */}
         <View style={styles.sheet}>
-          <Text style={styles.title}>Create your free account</Text>
+          <Text style={styles.title}>{tx("Create your free account", "Crea tu cuenta gratis")}</Text>
           <Text style={styles.subtitle}>
             Premium unlocks automatically — no card, no payment.
           </Text>
 
           <Input
-            placeholder="Username"
+            placeholder={tx("Username", "Usuario")}
             autoCapitalize="none"
             autoCorrect={false}
             value={form.username}
             onChangeText={set("username")}
           />
           <Input
-            placeholder="Name (optional)"
+            placeholder={tx("Name (optional)", "Nombre (opcional)")}
             value={form.name}
             onChangeText={set("name")}
           />
           <Input
-            placeholder="Email"
+            placeholder={tx("Email", "Correo")}
             autoCapitalize="none"
             autoCorrect={false}
             keyboardType="email-address"
@@ -108,7 +109,7 @@ export default function RegisterScreen() {
             onChangeText={set("email")}
           />
           <Input
-            placeholder="Password (min 8 characters)"
+            placeholder={tx("Password (min 8 characters)", "Contraseña (mín. 8 caracteres)")}
             secureTextEntry
             value={form.password}
             onChangeText={set("password")}
@@ -118,7 +119,7 @@ export default function RegisterScreen() {
 
           {error && <Text style={styles.error}>{error}</Text>}
 
-          <Button title="Sign up" onPress={submit} loading={pending} size="lg" fullWidth />
+          <Button title={tx("Sign up", "Crear cuenta")} onPress={submit} loading={pending} size="lg" fullWidth />
 
           <View style={styles.divider}>
             <View style={styles.line} />
@@ -132,7 +133,7 @@ export default function RegisterScreen() {
           />
 
           <View style={styles.footer}>
-            <Text style={styles.footerText}>Already have an account? </Text>
+            <Text style={styles.footerText}>{tx("Already have an account? ", "¿Ya tienes cuenta? ")}</Text>
             <Link href="/login" style={styles.footerLink}>
               Log in
             </Link>

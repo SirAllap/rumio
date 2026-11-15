@@ -1,4 +1,4 @@
-import { haversine, type LatLng, type NearestResult, nearestOnPath } from "./gpx";
+import { haversine, type LatLng, type NearestResult, nearestOnPath, nearestOnSegment } from "./gpx";
 
 /** Which way the route is being followed: as drawn (fwd) or from the far end (rev). */
 export type Dir = "fwd" | "rev";
@@ -112,8 +112,9 @@ export function usableHeading(h: number | null | undefined): number | null {
 /**
  * Closest point of the track within a window of distance along it. Out-and-back
  * tracks overlap themselves, so a plain global search can jump to the wrong leg;
- * searching near the last known position keeps progress monotonic. Falls back to
- * the global search when the window match is poor (user re-joined elsewhere).
+ * searching near the last known position — and, between legs that are about as
+ * close, preferring the one ahead — keeps progress monotonic. Falls back to the
+ * global search when the window match is poor (the user re-joined elsewhere).
  */
 export function nearestInWindow(
   p: LatLng,
@@ -125,15 +126,21 @@ export function nearestInWindow(
 ): NearestResult {
   const lo = centerM - backM;
   const hi = centerM + aheadM;
-  let i0 = 0;
-  while (i0 < path.length - 1 && cum[i0 + 1] < lo) i0++;
-  let i1 = i0;
-  while (i1 < path.length - 1 && cum[i1] < hi) i1++;
-  const slice = path.slice(i0, i1 + 1);
-  if (slice.length >= 2) {
-    const r = nearestOnPath(p, slice);
-    if (r.distanceM <= OFF_ROUTE_M * 1.5) return { ...r, index: r.index + i0 };
+  let best: NearestResult | null = null;
+  let bestScore = Infinity;
+  for (let i = 0; i < path.length - 1; i++) {
+    if (cum[i + 1] < lo || cum[i] > hi) continue;
+    const r = nearestOnSegment(p, path[i], path[i + 1]);
+    const along = cum[i] + (cum[i + 1] - cum[i]) * r.t;
+    // Being behind costs a lot, being far ahead a little.
+    const score =
+      r.distanceM + (along < centerM ? (centerM - along) * 0.5 : (along - centerM) * 0.02);
+    if (score < bestScore) {
+      bestScore = score;
+      best = { index: i, point: r.point, distanceM: r.distanceM, segmentT: r.t };
+    }
   }
+  if (best && best.distanceM <= OFF_ROUTE_M * 1.5) return best;
   return nearestOnPath(p, path);
 }
 

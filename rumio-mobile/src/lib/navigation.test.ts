@@ -83,4 +83,13 @@ describe("navigation", () => {
     expect(latestDeparture(s, 120)!.toISOString()).toBe("2026-11-15T14:45:00.000Z");
     expect(latestDeparture(null, 120)).toBeNull();
   });
+  it("keeps moving forward past the turnaround of an exactly overlapping out-and-back", () => {
+    const oab = [...line, ...line.slice(0, -1).reverse()];
+    const cum = cumulativeDistances(oab);
+    // Just past the turnaround, standing on a point shared by both legs.
+    const p = { latitude: 37, longitude: -4 + 0.0175 };
+    const center = cum[4] + 20;
+    const r = nearestInWindow(p, oab, cum, center);
+    expect(r.index).toBeGreaterThanOrEqual(4);
+  });
 });

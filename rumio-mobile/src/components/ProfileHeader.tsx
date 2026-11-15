@@ -1,4 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
+import { tx } from "@/lib/i18n";
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -68,7 +69,7 @@ export function ProfileHeader({
             </Text>
             <Text style={styles.handle}>@{user.username}</Text>
             {!!memberSince && (
-              <Text style={styles.since}>Member since {memberSince}</Text>
+              <Text style={styles.since}>{tx("Member since", "Desde")} {memberSince}</Text>
             )}
             {user.is_premium && (
               <View style={styles.premiumBadge}>

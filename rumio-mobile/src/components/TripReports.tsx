@@ -27,6 +27,7 @@ import {
   PhotoPermissionError,
 } from "@/lib/photos";
 import type { Completion } from "@/lib/types";
+import { tx } from "@/lib/i18n";
 
 export function TripReports({ routeId }: { routeId: number }) {
   const { user } = useAuth();
@@ -80,7 +81,7 @@ export function TripReports({ routeId }: { routeId: number }) {
 
   return (
     <View>
-      <Text style={styles.title}>Trip reports</Text>
+      <Text style={styles.title}>{tx("Trip reports", "Crónicas")}</Text>
 
       {user ? (
         <View style={styles.form}>
@@ -96,17 +97,17 @@ export function TripReports({ routeId }: { routeId: number }) {
             disabled={pending || !note.trim()}
             onPress={share}
           >
-            <Text style={styles.shareText}>Share</Text>
+            <Text style={styles.shareText}>{tx("Share", "Compartir")}</Text>
           </Pressable>
         </View>
       ) : (
         <Pressable onPress={() => router.push("/login")}>
-          <Text style={styles.loginHint}>Log in to share a trip report.</Text>
+          <Text style={styles.loginHint}>{tx("Log in to share a trip report.", "Inicia sesión para contar tu salida.")}</Text>
         </Pressable>
       )}
 
       {reports.length === 0 ? (
-        <Text style={styles.empty}>No trip reports yet.</Text>
+        <Text style={styles.empty}>{tx("No trip reports yet.", "Aún no hay crónicas.")}</Text>
       ) : (
         reports.map((r) => (
           <View key={r.id} style={styles.report}>
@@ -139,14 +140,14 @@ export function TripReports({ routeId }: { routeId: number }) {
                 onPress={() => addPhoto(r.id)}
                 disabled={photoPending === r.id}
                 accessibilityRole="button"
-                accessibilityLabel="Add a photo to this trip report"
+                accessibilityLabel={tx("Add a photo to this trip report", "Añadir foto a la crónica")}
               >
                 {photoPending === r.id ? (
                   <ActivityIndicator size="small" color="#15803d" />
                 ) : (
                   <>
                     <Ionicons name="camera-outline" size={15} color="#15803d" />
-                    <Text style={styles.addPhotoText}>Add photo</Text>
+                    <Text style={styles.addPhotoText}>{tx("Add photo", "Añadir foto")}</Text>
                   </>
                 )}
               </Pressable>

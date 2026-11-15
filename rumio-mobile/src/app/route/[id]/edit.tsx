@@ -20,6 +20,7 @@ import {
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { ACTIVITY_LABELS, ROUTE_TAGS } from "@/lib/types";
+import { tx } from "@/lib/i18n";
 
 export default function EditRouteScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -85,8 +86,8 @@ export default function EditRouteScreen() {
 
   function confirmDelete() {
     Alert.alert(
-      "Delete route?",
-      "This permanently removes the route and all its comments, reviews and photos.",
+      tx("Delete route?", "¿Borrar la ruta?"),
+      tx("This permanently removes the route and all its comments, reviews and photos.", "Se borrará para siempre la ruta con sus comentarios, valoraciones y fotos."),
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -112,8 +113,8 @@ export default function EditRouteScreen() {
   if (!allowed) {
     return (
       <View style={styles.center}>
-        <Stack.Screen options={{ title: "Edit route" }} />
-        <Text style={styles.muted}>You can only edit your own routes.</Text>
+        <Stack.Screen options={{ title: tx("Edit route", "Editar ruta") }} />
+        <Text style={styles.muted}>{tx("You can only edit your own routes.", "Solo puedes editar tus propias rutas.")}</Text>
       </View>
     );
   }
@@ -124,21 +125,21 @@ export default function EditRouteScreen() {
       contentContainerStyle={styles.content}
       keyboardShouldPersistTaps="handled"
     >
-      <Stack.Screen options={{ title: "Edit route" }} />
+      <Stack.Screen options={{ title: tx("Edit route", "Editar ruta") }} />
 
-      <Text style={styles.label}>Title</Text>
+      <Text style={styles.label}>{tx("Title", "Título")}</Text>
       <TextInput style={styles.input} value={title} onChangeText={setTitle} />
 
-      <Text style={styles.label}>Description</Text>
+      <Text style={styles.label}>{tx("Description", "Descripción")}</Text>
       <TextInput
         style={[styles.input, styles.multiline]}
         value={description}
         onChangeText={setDescription}
-        placeholder="What makes this route worth doing?"
+        placeholder={tx("What makes this route worth doing?", "¿Qué tiene de especial esta ruta?")}
         multiline
       />
 
-      <Text style={styles.label}>Activity</Text>
+      <Text style={styles.label}>{tx("Activity", "Actividad")}</Text>
       <View style={styles.chipWrap}>
         {Object.entries(ACTIVITY_LABELS).map(([key, label]) => (
           <Pressable
@@ -155,7 +156,7 @@ export default function EditRouteScreen() {
         ))}
       </View>
 
-      <Text style={styles.label}>Tags</Text>
+      <Text style={styles.label}>{tx("Tags", "Etiquetas")}</Text>
       <View style={styles.chipWrap}>
         {Object.entries(ROUTE_TAGS).map(([slug, label]) => {
           const on = tags.includes(slug);
@@ -177,11 +178,11 @@ export default function EditRouteScreen() {
 
       <View style={styles.publicRow}>
         <View style={{ flex: 1 }}>
-          <Text style={styles.label}>Public</Text>
+          <Text style={styles.label}>{tx("Public", "Pública")}</Text>
           <Text style={styles.hint}>
             {isPublic
-              ? "Anyone can discover this route."
-              : "Only you can see this route."}
+              ? tx("Anyone can discover this route.", "Cualquiera puede encontrar esta ruta.")
+              : tx("Only you can see this route.", "Solo tú puedes ver esta ruta.")}
           </Text>
         </View>
         <Switch
@@ -199,12 +200,12 @@ export default function EditRouteScreen() {
         {saving ? (
           <ActivityIndicator color="#fff" />
         ) : (
-          <Text style={styles.saveText}>Save changes</Text>
+          <Text style={styles.saveText}>{tx("Save changes", "Guardar cambios")}</Text>
         )}
       </Pressable>
 
       <Pressable style={styles.deleteBtn} onPress={confirmDelete}>
-        <Text style={styles.deleteText}>Delete route</Text>
+        <Text style={styles.deleteText}>{tx("Delete route", "Borrar ruta")}</Text>
       </Pressable>
     </ScrollView>
   );

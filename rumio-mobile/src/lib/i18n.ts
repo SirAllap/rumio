@@ -827,3 +827,8 @@ export function option<V>(value: V, en: string, es: string): { value: V; label: 
     },
   };
 }
+
+/** Inline translation for one-off strings: English first, Spanish second. */
+export function tx(en: string, es: string): string {
+  return current === "es" ? es : en;
+}

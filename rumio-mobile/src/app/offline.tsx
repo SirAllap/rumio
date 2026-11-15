@@ -1,4 +1,5 @@
 import { useFocusEffect, useRouter } from "expo-router";
+import { tx } from "@/lib/i18n";
 import { useCallback, useState } from "react";
 import { FlatList, StyleSheet, View } from "react-native";
 
@@ -34,7 +35,7 @@ export default function OfflineScreen() {
       ListEmptyComponent={
         <EmptyState
           icon="cloud-download-outline"
-          title="No downloads yet"
+          title={tx("No downloads yet", "Aún no hay descargas")}
           subtitle="Open a route and tap “Download for offline” to keep it here for no-signal trips."
           action={{ label: "Explore routes", onPress: () => router.push("/") }}
         />

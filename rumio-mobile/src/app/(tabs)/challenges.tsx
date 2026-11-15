@@ -1,4 +1,5 @@
 import { useRouter } from "expo-router";
+import { tx } from "@/lib/i18n";
 import { useCallback, useState } from "react";
 import { useFocusEffect } from "expo-router";
 import {
@@ -73,18 +74,18 @@ export default function ChallengesScreen() {
           <Text style={styles.title}>{item.title}</Text>
           {!!item.activity_type && (
             <Text style={styles.meta}>
-              {ACTIVITY_LABELS[item.activity_type] ?? item.activity_type} · goal {item.target_count}
+              {ACTIVITY_LABELS[item.activity_type] ?? item.activity_type} · {tx("goal", "objetivo")} {item.target_count}
             </Text>
           )}
           {!!item.description && <Text style={styles.desc}>{item.description}</Text>}
           <Text style={styles.meta}>
-            {item.start_date} → {item.end_date} · {item.participants_count} joined
+            {item.start_date} → {item.end_date} · {item.participants_count} {tx("joined", "apuntados")}
           </Text>
           {item.joined && (
             <View style={styles.progressWrap}>
               <View style={styles.progressHeader}>
                 <Text style={[styles.progressLabel, item.completed && styles.progressDone]}>
-                  {item.completed ? "Completed 🎉" : "Your progress"}
+                  {item.completed ? tx("Completed 🎉", "Completado 🎉") : tx("Your progress", "Tu progreso")}
                 </Text>
                 <Text style={styles.meta}>
                   {Math.min(item.progress, item.target_count)} / {item.target_count}

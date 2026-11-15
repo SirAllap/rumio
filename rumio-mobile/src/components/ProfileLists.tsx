@@ -7,6 +7,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { getUserCollections } from "@/lib/api";
 import { colors, radius, spacing } from "@/lib/theme";
 import type { Collection } from "@/lib/types";
+import { tx } from "@/lib/i18n";
 
 /**
  * A user's collections rendered as a vertical list — the body of the profile
@@ -28,7 +29,7 @@ export function ProfileLists({ username }: { username: string }) {
   }, [username]);
 
   if (collections && collections.length === 0) {
-    return <Text style={styles.empty}>No lists yet.</Text>;
+    return <Text style={styles.empty}>{tx("No lists yet.", "Aún no hay listas.")}</Text>;
   }
 
   return (

@@ -17,9 +17,11 @@ import {
 import { TagPrivacyFields } from "@/components/TagPrivacyFields";
 import { createRoute, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { formatDistance, formatElevation } from "@/lib/format";
+import { summarizeGpx, type GpxSummary } from "@/lib/gpxSummary";
 import { ACTIVITY_LABELS } from "@/lib/types";
 
-type Picked = { uri: string; name: string; title: string };
+type Picked = { uri: string; name: string; title: string; summary: GpxSummary | null };
 
 /** Pull the first <name> out of a GPX so the title can be prefilled. */
 function titleFromGpx(xml: string, fallback: string): string {
@@ -58,19 +60,22 @@ export default function ImportGpxScreen() {
       const gpx = res.assets.filter((a) => /\.gpx$/i.test(a.name));
       const skipped = res.assets.length - gpx.length;
       if (gpx.length === 0) {
-        Alert.alert("Not a GPX file", "Please choose files ending in .gpx.");
+        Alert.alert(tx("Not a GPX file", "No es un GPX"), tx("Please choose files ending in .gpx.", "Elige archivos que terminen en .gpx."));
         return;
       }
       const next: Picked[] = [];
       for (const asset of gpx) {
         const base = asset.name.replace(/\.gpx$/i, "");
         let title = base;
+        let summary: GpxSummary | null = null;
         try {
-          title = titleFromGpx(await new File(asset.uri).text(), base);
+          const xml = await new File(asset.uri).text();
+          title = titleFromGpx(xml, base);
+          summary = summarizeGpx(xml);
         } catch {
-          // Title prefill is best-effort; the filename is a fine fallback.
+          // Preview is best-effort; the server still validates the file.
         }
-        next.push({ uri: asset.uri, name: asset.name, title });
+        next.push({ uri: asset.uri, name: asset.name, title, summary });
       }
       setFailed({});
       // Merge with what's already chosen, ignoring the same file picked twice.
@@ -79,20 +84,20 @@ export default function ImportGpxScreen() {
         return [...prev, ...next.filter((n) => !seen.has(n.uri))];
       });
       if (skipped > 0) {
-        Alert.alert("Some files skipped", `${skipped} file(s) weren't .gpx and were ignored.`);
+        Alert.alert(tx("Some files skipped", "Archivos ignorados"), tx(`${skipped} file(s) weren't .gpx and were ignored.`, `${skipped} archivo(s) no eran .gpx y se han ignorado.`));
       }
     } catch (e) {
-      Alert.alert("Error", errorMessage(e, "Could not open the file."));
+      Alert.alert("Error", errorMessage(e, tx("Could not open the file.", "No se pudo abrir el archivo.")));
     }
   }
 
   async function save() {
     if (picked.length === 0) {
-      Alert.alert("Choose a file", "Pick at least one GPX file first.");
+      Alert.alert(tx("Choose a file", "Elige un archivo"), tx("Pick at least one GPX file first.", "Primero elige al menos un GPX."));
       return;
     }
     if (picked.some((p) => !p.title.trim())) {
-      Alert.alert("Title required", "Every route needs a title.");
+      Alert.alert(tx("Title required", "Falta el título"), tx("Every route needs a title.", "Cada ruta necesita un título."));
       return;
     }
     setSaving(true);
@@ -120,7 +125,7 @@ export default function ImportGpxScreen() {
         const route = await createRoute(makeForm);
         ok.push(route.id);
       } catch (e) {
-        errors[item.uri] = errorMessage(e, "The server rejected the GPX file.");
+        errors[item.uri] = errorMessage(e, tx("The server rejected the GPX file.", "El servidor rechazó el GPX."));
         remaining.push(item);
       }
       setProgress({ done: i + 1, total: picked.length });
@@ -131,7 +136,7 @@ export default function ImportGpxScreen() {
     if (remaining.length === 0) {
       if (ok.length === 1) router.replace(`/route/${ok[0]}`);
       else {
-        Alert.alert("Imported", `${ok.length} routes imported.`);
+        Alert.alert(tx("Imported", "Importadas"), tx(`${ok.length} routes imported.`, `${ok.length} rutas importadas.`));
         router.replace("/profile");
       }
       return;
@@ -140,8 +145,11 @@ export default function ImportGpxScreen() {
     setPicked(remaining);
     setFailed(errors);
     Alert.alert(
-      "Import finished with errors",
-      `${ok.length} of ${ok.length + remaining.length} imported. The rest are listed below.`,
+      tx("Import finished with errors", "Importación con errores"),
+      tx(
+        `${ok.length} of ${ok.length + remaining.length} imported. The rest are listed below.`,
+        `${ok.length} de ${ok.length + remaining.length} importadas. Las demás están abajo.`,
+      ),
     );
   }
 
@@ -153,20 +161,23 @@ export default function ImportGpxScreen() {
     >
       <Text style={styles.hint}>
         {tx("Import one or more .gpx files from your phone (e.g. downloaded from AllTrails or Komoot).", "Importa uno o varios archivos .gpx del móvil (por ejemplo, descargados de Wikiloc, AllTrails o Komoot).")}
-        Distance, elevation and difficulty are calculated for you.
+        {tx(" Distance, elevation and difficulty are calculated for you.", " La distancia, el desnivel y la dificultad se calculan solos.")}
       </Text>
       <Pressable style={styles.pick} onPress={pick} disabled={saving}>
         <Text style={styles.pickText}>
           {picked.length === 0
-            ? "Choose GPX file(s)"
-            : `${picked.length} file${picked.length === 1 ? "" : "s"} · tap to add more`}
+            ? tx("Choose GPX file(s)", "Elegir archivo(s) GPX")
+            : tx(
+                `${picked.length} file${picked.length === 1 ? "" : "s"} · tap to add more`,
+                `${picked.length} archivo${picked.length === 1 ? "" : "s"} · toca para añadir más`,
+              )}
         </Text>
       </Pressable>
       {picked.map((p) => (
         <View key={p.uri} style={styles.fileRow}>
           <TextInput
             style={styles.input}
-            placeholder="Route title"
+            placeholder={tx("Route title", "Título de la ruta")}
             value={p.title}
             editable={!saving}
             onChangeText={(t) =>
@@ -176,6 +187,14 @@ export default function ImportGpxScreen() {
           <Text style={styles.fileName} numberOfLines={1}>
             {p.name}
           </Text>
+          {p.summary && <SummaryCard s={p.summary} />}
+          <Pressable
+            onPress={() => setPicked((prev) => prev.filter((x) => x.uri !== p.uri))}
+            disabled={saving}
+            accessibilityRole="button"
+          >
+            <Text style={styles.remove}>{tx("Remove", "Quitar")}</Text>
+          </Pressable>
           {failed[p.uri] ? <Text style={styles.fileError}>{failed[p.uri]}</Text> : null}
         </View>
       ))}
@@ -187,7 +206,7 @@ export default function ImportGpxScreen() {
             style={[styles.chip, activity === k && styles.chipActive]}
             accessibilityRole="button"
             accessibilityState={{ selected: activity === k }}
-            accessibilityLabel={`Activity: ${label}`}
+            accessibilityLabel={`${tx("Activity", "Actividad")}: ${label}`}
           >
             <Text style={[styles.chipText, activity === k && styles.chipTextActive]}>
               {label}
@@ -211,10 +230,10 @@ export default function ImportGpxScreen() {
         ) : (
           <Text style={styles.saveText}>
             {progress
-              ? `Importing ${progress.done}/${progress.total}…`
+              ? tx(`Importing ${progress.done}/${progress.total}…`, `Importando ${progress.done}/${progress.total}…`)
               : picked.length > 1
-                ? `Import ${picked.length} routes`
-                : "Import route"}
+                ? tx(`Import ${picked.length} routes`, `Importar ${picked.length} rutas`)
+                : tx("Import route", "Importar ruta")}
           </Text>
         )}
       </Pressable>
@@ -222,7 +241,81 @@ export default function ImportGpxScreen() {
   );
 }
 
+const KIND_LABEL: Record<string, [string, string]> = {
+  loop: ["Loop", "Circular"],
+  out_and_back: ["Out and back", "Ida y vuelta"],
+  point_to_point: ["One way", "Lineal"],
+};
+
+/** What the chosen file holds, so a bad or empty GPX is spotted before upload. */
+function SummaryCard({ s }: { s: GpxSummary }) {
+  if (s.points < 2) {
+    return (
+      <Text style={styles.fileError}>
+        {tx("No track points found in this file.", "Este archivo no tiene puntos de recorrido.")}
+      </Text>
+    );
+  }
+  const kind = KIND_LABEL[s.kind];
+  return (
+    <View style={styles.card}>
+      <View style={styles.cardRow}>
+        <Stat label={tx("Distance", "Distancia")} value={formatDistance(s.distanceKm)} />
+        <Stat
+          label={tx("Climb", "Desnivel")}
+          value={s.hasElevation ? `+${formatElevation(s.gainM)}` : "—"}
+        />
+        <Stat label={tx("Type", "Tipo")} value={kind ? tx(kind[0], kind[1]) : "—"} />
+      </View>
+      {s.profile.length > 1 && (
+        <View style={styles.profile}>
+          {s.profile.map((h, i) => (
+            <View key={i} style={[styles.profileBar, { height: `${Math.round(12 + h * 88)}%` }]} />
+          ))}
+        </View>
+      )}
+      <Text style={styles.cardNote}>
+        {[
+          s.hasElevation
+            ? tx("✓ With altitude", "✓ Con alturas")
+            : tx("No altitude — Rumio will look it up", "Sin alturas: Rumio las buscará"),
+          s.waypoints > 0
+            ? tx(`✓ ${s.waypoints} point(s) of interest`, `✓ ${s.waypoints} punto(s) de interés`)
+            : "",
+          s.hasTime ? tx("✓ With times", "✓ Con horas") : "",
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      </Text>
+    </View>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={{ flex: 1 }}>
+      <Text style={styles.statLabel}>{label}</Text>
+      <Text style={styles.statValue}>{value}</Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  card: {
+    borderWidth: 1,
+    borderColor: "#e5e7eb",
+    borderRadius: 12,
+    padding: 12,
+    gap: 8,
+    backgroundColor: "#f9fafb",
+  },
+  cardRow: { flexDirection: "row", gap: 8 },
+  statLabel: { fontSize: 11, color: "#6b7280" },
+  statValue: { fontSize: 16, fontWeight: "800", color: "#111827" },
+  profile: { height: 36, flexDirection: "row", alignItems: "flex-end", gap: 1 },
+  profileBar: { flex: 1, backgroundColor: "#15803d", borderTopLeftRadius: 2, borderTopRightRadius: 2, opacity: 0.8 },
+  cardNote: { fontSize: 12, color: "#4b5563" },
+  remove: { fontSize: 12, color: "#b91c1c", fontWeight: "700", paddingHorizontal: 4 },
   container: { flex: 1, backgroundColor: "#fff" },
   content: { padding: 16, gap: 12 },
   hint: { fontSize: 13, color: "#6b7280" },

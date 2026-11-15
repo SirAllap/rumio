@@ -8,6 +8,7 @@ import {
   weatherDescription,
   weatherIcon,
 } from "@/lib/weather";
+import { tx } from "@/lib/i18n";
 
 /** Current conditions at a route's start point. Silent if there's no point. */
 export function WeatherWidget({
@@ -66,7 +67,7 @@ export function WeatherWidget({
         </View>
       ) : (
         <Text style={styles.unavailable}>
-          Weather unavailable for this location.
+          {tx("Weather unavailable for this location.", "No hay previsión del tiempo para este lugar.")}
         </Text>
       )}
     </View>

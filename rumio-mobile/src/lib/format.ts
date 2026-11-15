@@ -1,3 +1,4 @@
+import { getLanguage } from "./i18n";
 import { FT_PER_M, getUnits, KM_PER_MI } from "./units";
 
 export function formatDuration(minutes: number): string {
@@ -44,6 +45,10 @@ export function formatClock(seconds: number): string {
   return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
 }
 
+const MESES = [
+  "enero", "febrero", "marzo", "abril", "mayo", "junio",
+  "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
+];
 const MONTHS = [
   "January", "February", "March", "April", "May", "June",
   "July", "August", "September", "October", "November", "December",
@@ -57,7 +62,9 @@ const MONTHS = [
 export function formatMonthYear(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
-  return `${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+  return getLanguage() === "es"
+    ? `${MESES[d.getMonth()]} de ${d.getFullYear()}`
+    : `${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
 }
 
 /** Pace as M:SS per km from distance (m) and elapsed time (s). */
@@ -68,4 +75,20 @@ export function formatPace(distanceM: number, elapsedSec: number): string {
   const m = Math.floor(secPerUnit / 60);
   const s = Math.round(secPerUnit % 60);
   return `${m}:${String(s).padStart(2, "0")} /${imperial ? "mi" : "km"}`;
+}
+
+/**
+ * A route's time in minutes: the stored value, or — for tracks without
+ * timestamps (stored as 0) — a walking estimate (4.5 km/h + 1 h per 600 m up).
+ */
+export function routeMinutes(r: { duration_min: number; distance_km: number; elevation_gain_m: number }): number {
+  if (r.duration_min > 0) return r.duration_min;
+  return Math.round((r.distance_km / 4.5) * 60 + (r.elevation_gain_m / 600) * 60);
+}
+
+/** Like formatDuration, with "≈" when the time is an estimate. */
+export function formatRouteTime(r: { duration_min: number; distance_km: number; elevation_gain_m: number }): string {
+  const m = routeMinutes(r);
+  if (m <= 0) return "—";
+  return r.duration_min > 0 ? formatDuration(m) : `≈ ${formatDuration(m)}`;
 }

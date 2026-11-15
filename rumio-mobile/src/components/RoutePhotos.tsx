@@ -87,7 +87,7 @@ export function RoutePhotos({ routeId }: { routeId: number }) {
 
       {photos.length === 0 ? (
         <Text style={styles.empty}>
-          No photos yet. Be the first to share what this trail looks like.
+          {tx("No photos yet. Be the first to share what this trail looks like.", "Aún no hay fotos. Sé el primero en enseñar cómo es esta ruta.")}
         </Text>
       ) : (
         <ScrollView

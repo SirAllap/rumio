@@ -44,7 +44,7 @@ import {
 } from "@/lib/offline";
 import { API_URL, WEB_URL } from "@/lib/config";
 import { notifySuccess, tapLight } from "@/lib/haptics";
-import { formatDistance, formatDuration, formatElevation } from "@/lib/format";
+import { formatDistance, formatElevation, formatRouteTime, routeMinutes } from "@/lib/format";
 import { Image } from "expo-image";
 
 import { Button } from "@/components/ui";
@@ -498,6 +498,22 @@ export default function RouteDetailScreen() {
           />
         )}
 
+        {coords.length > 1 && (
+          <Button
+            title={tx("Directions to the start", "Cómo llegar al inicio")}
+            icon="car-outline"
+            variant="secondary"
+            fullWidth
+            onPress={() => {
+              const st = coords[0];
+              void Linking.openURL(
+                `https://www.google.com/maps/dir/?api=1&destination=${st.latitude},${st.longitude}`,
+              ).catch(() => undefined);
+            }}
+            style={{ marginTop: 8 }}
+          />
+        )}
+
         <View style={styles.actionRow}>
           <Pressable
             style={styles.likeBtn}
@@ -548,7 +564,7 @@ export default function RouteDetailScreen() {
         <View style={styles.statsRow}>
           <Stat icon="navigate-outline" label={tr("d.distance")} value={formatDistance(route.distance_km)} />
           <Stat icon="trending-up-outline" label={tr("d.elevation")} value={formatElevation(route.elevation_gain_m)} />
-          <Stat icon="time-outline" label={tr("d.duration")} value={formatDuration(route.duration_min)} />
+          <Stat icon="time-outline" label={tr("d.duration")} value={formatRouteTime(route)} />
           <Stat
             icon="speedometer-outline"
             label={tr("d.difficulty")}
@@ -575,7 +591,7 @@ export default function RouteDetailScreen() {
         <TripWeatherPlanner
           lat={route.start_point?.coordinates[1] ?? null}
           lng={route.start_point?.coordinates[0] ?? null}
-          durationMin={route.duration_min}
+          durationMin={routeMinutes(route)}
         />
 
         <View style={styles.exportRow}>

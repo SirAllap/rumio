@@ -4,6 +4,7 @@ import { StyleSheet, Text, View } from "react-native";
 import { Button, Input } from "@/components/ui";
 import { requestPasswordReset } from "@/lib/api";
 import { colors, spacing } from "@/lib/theme";
+import { tx } from "@/lib/i18n";
 
 export default function ForgotPasswordScreen() {
   const [email, setEmail] = useState("");
@@ -25,8 +26,7 @@ export default function ForgotPasswordScreen() {
     return (
       <View style={styles.container}>
         <Text style={styles.body}>
-          If an account exists for that address, we&apos;ve emailed a link to
-          reset your password. Open it on this device to finish.
+          {tx("If an account exists for that address, we've emailed a link to reset your password. Open it on this device to finish.", "Si existe una cuenta con ese correo, te hemos enviado un enlace para cambiar la contraseña. Ábrelo en este móvil.")}
         </Text>
       </View>
     );
@@ -35,17 +35,17 @@ export default function ForgotPasswordScreen() {
   return (
     <View style={styles.container}>
       <Text style={styles.body}>
-        Enter your email and we&apos;ll send you a link to choose a new password.
+        {tx("Enter your email and we'll send you a link to choose a new password.", "Escribe tu correo y te enviaremos un enlace para elegir una contraseña nueva.")}
       </Text>
       <Input
-        placeholder="Email"
+        placeholder={tx("Email", "Correo")}
         autoCapitalize="none"
         keyboardType="email-address"
         value={email}
         onChangeText={setEmail}
       />
       <Button
-        title="Send reset link"
+        title={tx("Send reset link", "Enviar enlace")}
         onPress={submit}
         loading={pending}
         size="lg"

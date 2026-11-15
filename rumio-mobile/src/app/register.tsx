@@ -85,7 +85,7 @@ export default function RegisterScreen() {
         <View style={styles.sheet}>
           <Text style={styles.title}>{tx("Create your free account", "Crea tu cuenta gratis")}</Text>
           <Text style={styles.subtitle}>
-            Premium unlocks automatically — no card, no payment.
+            {tx("Premium unlocks automatically — no card, no payment.", "Premium se activa solo: sin tarjeta y sin pagar nada.")}
           </Text>
 
           <Input
@@ -135,7 +135,7 @@ export default function RegisterScreen() {
           <View style={styles.footer}>
             <Text style={styles.footerText}>{tx("Already have an account? ", "¿Ya tienes cuenta? ")}</Text>
             <Link href="/login" style={styles.footerLink}>
-              Log in
+              {tx("Log in", "Entrar")}
             </Link>
           </View>
         </View>

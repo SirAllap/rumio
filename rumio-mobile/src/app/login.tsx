@@ -106,7 +106,7 @@ export default function LoginScreen() {
           <Button title={tx("Log in", "Entrar")} onPress={submit} loading={pending} size="lg" fullWidth />
 
           <Link href="/forgot-password" style={styles.forgot}>
-            Forgot your password?
+            {tx("Forgot your password?", "¿Has olvidado la contraseña?")}
           </Link>
 
           <View style={styles.divider}>

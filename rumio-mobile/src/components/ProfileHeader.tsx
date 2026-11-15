@@ -45,12 +45,12 @@ export function ProfileHeader({
     <View style={styles.wrap}>
       {showBar && (
         <View style={[styles.bar, { paddingTop: insets.top + spacing.md }]}>
-          {onSearch && <IconBtn name="search" label="Search" onPress={onSearch} />}
+          {onSearch && <IconBtn name="search" label={tx("Search", "Buscar")} onPress={onSearch} />}
           {onSettings && (
-            <IconBtn name="settings-outline" label="Settings" onPress={onSettings} />
+            <IconBtn name="settings-outline" label={tx("Settings", "Ajustes")} onPress={onSettings} />
           )}
           {onShare && (
-            <IconBtn name="share-social-outline" label="Share profile" onPress={onShare} />
+            <IconBtn name="share-social-outline" label={tx("Share profile", "Compartir perfil")} onPress={onShare} />
           )}
         </View>
       )}
@@ -84,12 +84,12 @@ export function ProfileHeader({
         <View style={styles.stats}>
           <Stat
             value={user.following_count}
-            label="Following"
+            label={tx("Following", "Siguiendo")}
             onPress={onPressFollowing}
           />
           <Stat
             value={user.followers_count}
-            label="Followers"
+            label={tx("Followers", "Seguidores")}
             onPress={onPressFollowers}
           />
         </View>

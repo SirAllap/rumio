@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet, Switch, Text, View } from "react-native";
 
 import { ROUTE_TAGS } from "@/lib/types";
+import { tx } from "@/lib/i18n";
 
 /**
  * Tag multi-select + public/private toggle, shared by the record and planner
@@ -19,7 +20,7 @@ export function TagPrivacyFields({
 }) {
   return (
     <View style={styles.wrap}>
-      <Text style={styles.label}>Tags</Text>
+      <Text style={styles.label}>{tx("Tags", "Etiquetas")}</Text>
       <View style={styles.chips}>
         {Object.entries(ROUTE_TAGS).map(([slug, label]) => {
           const on = tags.includes(slug);
@@ -42,11 +43,11 @@ export function TagPrivacyFields({
 
       <View style={styles.publicRow}>
         <View style={{ flex: 1 }}>
-          <Text style={styles.label}>Public</Text>
+          <Text style={styles.label}>{tx("Public", "Pública")}</Text>
           <Text style={styles.hint}>
             {isPublic
-              ? "Anyone can discover this route."
-              : "Only you can see this route."}
+              ? tx("Anyone can discover this route.", "Cualquiera puede encontrar esta ruta.")
+              : tx("Only you can see this route.", "Solo tú puedes verla.")}
           </Text>
         </View>
         <Switch

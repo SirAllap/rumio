@@ -22,12 +22,14 @@ import {
 } from "@/lib/photos";
 import type { RoutePhoto } from "@/lib/types";
 import { tx } from "@/lib/i18n";
+import { PhotoViewer } from "@/components/PhotoViewer";
 
 export function RoutePhotos({ routeId }: { routeId: number }) {
   const { user } = useAuth();
   const router = useRouter();
   const [photos, setPhotos] = useState<RoutePhoto[]>([]);
   const [uploading, setUploading] = useState(false);
+  const [viewing, setViewing] = useState<number | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -95,14 +97,33 @@ export function RoutePhotos({ routeId }: { routeId: number }) {
           showsHorizontalScrollIndicator={false}
           style={styles.gallery}
         >
-          {photos.map((p) => (
-            <View key={p.id} style={styles.item}>
+          {photos.map((p, i) => (
+            <Pressable
+              key={p.id}
+              style={styles.item}
+              onPress={() => setViewing(i)}
+              accessibilityRole="imagebutton"
+              accessibilityLabel={tx("Open photo", "Abrir foto")}
+            >
               <Image source={{ uri: p.photo }} style={styles.photo} contentFit="cover" />
               <Text style={styles.by}>{tx("by", "de")} {p.user}</Text>
-            </View>
+            </Pressable>
           ))}
         </ScrollView>
       )}
+      <PhotoViewer
+        key={viewing ?? -1}
+        index={viewing}
+        onClose={() => setViewing(null)}
+        photos={photos.map((p) => ({
+          key: String(p.id),
+          uri: p.photo,
+          author: p.user,
+          date: new Date(p.created_at).toLocaleDateString(),
+          lat: p.point?.coordinates?.[1],
+          lng: p.point?.coordinates?.[0],
+        }))}
+      />
     </View>
   );
 }

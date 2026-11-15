@@ -20,7 +20,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import MapView, { Marker, Polyline, type Region } from "react-native-maps";
+import MapView, { LocalTile, Marker, Polyline, type Region } from "react-native-maps";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Button, LoadingState } from "@/components/ui";
@@ -83,10 +83,15 @@ import {
   stopBackgroundUpdates,
   subscribeToLocations,
 } from "@/lib/locationTask";
+import * as Battery from "expo-battery";
 import * as Sharing from "expo-sharing";
+import { captureRef } from "react-native-view-shot";
 import { File as FsFile, Paths } from "expo-file-system";
 import { buildRichGpx, POI_KINDS, safeFileName } from "@/lib/gpxExport";
 import { endpointName } from "@/lib/endpoints";
+import { sendReport } from "@/lib/pendingReports";
+import { hasOfflineTiles, localTileTemplate, OFFLINE_MAPS_ENABLED } from "@/lib/offlineTiles";
+import { CONDITION_LABELS } from "@/lib/types";
 import {
   type ActiveNav,
   clearActiveNav,
@@ -195,10 +200,14 @@ export default function NavigateScreen() {
   const [myPois, setMyPois] = useState<MyPoi[]>([]);
   const photoSpotsRef = useRef<{ latitude: number; longitude: number; t: number; km: number }[]>([]);
   const [poiOpen, setPoiOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportStatus, setReportStatus] = useState("muddy");
+  const [reportNote, setReportNote] = useState("");
   const [poiKind, setPoiKind] = useState<string>("water");
   const [poiName, setPoiName] = useState("");
   const [poiNote, setPoiNote] = useState("");
   const [exporting, setExporting] = useState(false);
+  const cardRef = useRef<View | null>(null);
   const [uploadProgress, setUploadProgress] = useState<{ d: number; tot: number } | null>(null);
   // Pending photos of this route, for the review in the summary.
   const [reviewPhotos, setReviewPhotos] = useState<PendingPhoto[]>([]);
@@ -234,6 +243,8 @@ export default function NavigateScreen() {
   const tracker = useRef<LiveTracker | null>(null);
   const [liveUrl, setLiveUrl] = useState<string | null>(null);
   const pace = prefs.pace as Pace;
+  // Battery watch: warn once at 20 % and once at 10 % (GPS keeps working).
+  const batteryWarned = useRef(100);
   // Keep the screen on only without background mode; with it, the screen can
   // turn off and alerts still arrive (saves a lot of battery).
   useEffect(() => {
@@ -1294,6 +1305,78 @@ export default function NavigateScreen() {
     saveNow();
   };
 
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+    const check = async () => {
+      if (!startedRef.current || hasArrived.current) return;
+      const lvl = await Battery.getBatteryLevelAsync().catch(() => -1);
+      if (lvl < 0) return;
+      const pct = Math.round(lvl * 100);
+      for (const th of [20, 10]) {
+        if (pct <= th && batteryWarned.current > th) {
+          batteryWarned.current = th;
+          warn();
+          const msg = tx(
+            `Battery at ${pct}% — lower the screen brightness; guidance keeps working with the screen off.`,
+            `Batería al ${pct} %: baja el brillo. El guiado sigue funcionando con la pantalla apagada.`,
+          );
+          flash(msg, 9000);
+          say(tx(`Battery at ${pct} percent`, `Batería al ${pct} por ciento`));
+          notifyAway(msg);
+        }
+      }
+    };
+    void check();
+    const i = setInterval(() => void check(), 120000);
+    return () => clearInterval(i);
+  }, [flash, say, notifyAway]);
+
+  // A picture of the walk to share (WhatsApp, Instagram…).
+  const shareCard = async () => {
+    try {
+      const uri = await captureRef(cardRef, { format: "png", quality: 0.95, result: "tmpfile" });
+      if (await Sharing.isAvailableAsync()) {
+        await Sharing.shareAsync(uri, { mimeType: "image/png", dialogTitle: tx("Share your walk", "Comparte tu ruta") });
+      }
+    } catch {
+      shareSummary(); // fall back to text
+    }
+  };
+
+  // ---- Trail condition report (mud, closed, flooded…) -------------------------
+  const sendCondition = async () => {
+    const where = here
+      ? tx(
+          `at km ${(alongRef.current / 1000).toFixed(1)} (${here.latitude.toFixed(5)}, ${here.longitude.toFixed(5)})`,
+          `en el km ${(alongRef.current / 1000).toFixed(1)} (${here.latitude.toFixed(5)}, ${here.longitude.toFixed(5)})`,
+        )
+      : "";
+    const note = [reportNote.trim(), where].filter(Boolean).join(" — ");
+    setReportOpen(false);
+    const ok = await sendReport(routeId, reportStatus, note);
+    tapLight();
+    flash(
+      ok
+        ? tx("Thanks! Report sent.", "¡Gracias! Aviso enviado.")
+        : tx("No signal: the report will be sent later.", "Sin cobertura: el aviso se enviará más tarde."),
+    );
+    // Keep it in your GPX too.
+    if (here) {
+      myPoisRef.current = [
+        ...myPoisRef.current,
+        {
+          latitude: here.latitude,
+          longitude: here.longitude,
+          kind: "danger",
+          name: CONDITION_LABELS[reportStatus] ?? reportStatus,
+          note: reportNote.trim(),
+          t: Date.now(),
+        },
+      ];
+      setMyPois(myPoisRef.current);
+    }
+  };
+
   // ---- Your walk as a rich GPX ------------------------------------------------
   const buildMyGpx = () => {
     const sym = (k: string) => POI_KINDS.find((x) => x.key === k)?.sym ?? "Waypoint";
@@ -1573,6 +1656,10 @@ export default function NavigateScreen() {
         toolbarEnabled={false}
         onPanDrag={() => setFollow(false)}
       >
+        {/* Downloaded topographic map: works with no signal at all. */}
+        {OFFLINE_MAPS_ENABLED && hasOfflineTiles(id) ? (
+          <LocalTile pathTemplate={localTileTemplate()} tileSize={256} zIndex={-1} />
+        ) : null}
         <Polyline coordinates={coords} strokeColor={colors.mapTrack} strokeWidth={5} />
         {track.length > 1 && (
           <Polyline coordinates={track} strokeColor="#f59e0b" strokeWidth={3} />
@@ -1679,6 +1766,15 @@ export default function NavigateScreen() {
             />
             <MenuItem icon="add-circle-outline" label={tx("Add a point here", "Añadir un punto aquí")} onPress={openPoi} />
             <MenuItem
+              icon="alert-circle-outline"
+              label={tx("Report trail condition", "Avisar del estado del camino")}
+              onPress={() => {
+                setMenuOpen(false);
+                setReportNote("");
+                setReportOpen(true);
+              }}
+            />
+            <MenuItem
               icon="radio-outline"
               label={
                 liveUrl
@@ -1702,6 +1798,44 @@ export default function NavigateScreen() {
           </View>
         </>
       )}
+
+      <Modal visible={reportOpen} transparent animationType="slide" onRequestClose={() => setReportOpen(false)}>
+        <Pressable style={styles.modalBack} onPress={() => setReportOpen(false)} />
+        <View style={[styles.sheet, { paddingBottom: insets.bottom + 16, marginBottom: kbH }]}>
+          <Text style={styles.preTitle}>{tx("How is the trail here?", "¿Cómo está el camino aquí?")}</Text>
+          <View style={styles.kindWrap}>
+            {Object.entries(CONDITION_LABELS).map(([k, label]) => (
+              <Pressable
+                key={k}
+                onPress={() => setReportStatus(k)}
+                style={[styles.kindChip, reportStatus === k && styles.condOn]}
+                accessibilityRole="button"
+                accessibilityState={{ selected: reportStatus === k }}
+              >
+                <Text style={[styles.condText, reportStatus === k && styles.condTextOn]}>{label}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <TextInput
+            value={reportNote}
+            onChangeText={setReportNote}
+            placeholder={tx("Details: fallen tree, river crossing, fence…", "Detalles: árbol caído, vado, valla…")}
+            placeholderTextColor={colors.textFaint}
+            style={styles.input}
+            multiline
+          />
+          <Text style={styles.muted}>
+            {tx(
+              "Other hikers see it on the route page, with where you are now.",
+              "Lo verán otros senderistas en la ficha de la ruta, con el punto donde estás.",
+            )}
+          </Text>
+          <View style={styles.row}>
+            <Button title={tx("Cancel", "Cancelar")} variant="secondary" onPress={() => setReportOpen(false)} style={{ flex: 1 }} />
+            <Button title={tx("Send", "Enviar")} icon="send" onPress={() => void sendCondition()} style={{ flex: 1 }} />
+          </View>
+        </View>
+      </Modal>
 
       <Modal visible={poiOpen} transparent animationType="slide" onRequestClose={() => setPoiOpen(false)}>
         <Pressable style={styles.modalBack} onPress={() => setPoiOpen(false)} />
@@ -1906,6 +2040,43 @@ export default function NavigateScreen() {
                 />
               </>
             )}
+            {/* Shareable card */}
+            <View ref={cardRef} collapsable={false} style={styles.shareCard}>
+              <Text style={styles.shareBrand}>RUMIO · {new Date().toLocaleDateString()}</Text>
+              <Text style={styles.shareTitle} numberOfLines={2}>
+                {routeName || "Rumio"}
+              </Text>
+              <Text style={styles.shareBig}>{formatDistance((walkedM || alongM) / 1000)}</Text>
+              <View style={styles.shareRow}>
+                <Text style={styles.shareStat}>⏱ {formatClock(elapsedS)}</Text>
+                {avgSum != null && <Text style={styles.shareStat}>⚡ {formatSpeed(avgSum)}</Text>}
+                {prof.length > 1 && <Text style={styles.shareStat}>⛰ +{climbTotals(prof).upM} m</Text>}
+                {photoSpotsRef.current.length > 0 && (
+                  <Text style={styles.shareStat}>📷 {photoSpotsRef.current.length}</Text>
+                )}
+              </View>
+              {prof.length > 1 && (
+                <View style={styles.shareProfile}>
+                  {prof
+                    .filter((_, i) => i % Math.max(1, Math.floor(prof.length / 40)) === 0)
+                    .map(([, e], i, arr) => {
+                      const lo = Math.min(...arr.map((x) => x[1]));
+                      const hi = Math.max(...arr.map((x) => x[1]));
+                      return (
+                        <View
+                          key={i}
+                          style={[styles.shareBar, { height: `${Math.round(15 + ((e - lo) / (hi - lo || 1)) * 85)}%` }]}
+                        />
+                      );
+                    })}
+                </View>
+              )}
+            </View>
+            <Button
+              title={tx("Share as image", "Compartir como imagen")}
+              icon="image-outline"
+              onPress={() => void shareCard()}
+            />
             <View style={styles.row}>
               <Button
                 title={tx("Export GPX", "Exportar GPX")}
@@ -2284,6 +2455,14 @@ const styles = StyleSheet.create({
   next: { color: colors.text, fontWeight: "600" },
   arrived: { fontSize: 18, fontWeight: "800", color: colors.primary, textAlign: "center" },
   hudTall: { maxHeight: "70%" },
+  shareCard: { backgroundColor: "#15803d", borderRadius: radius.lg, padding: spacing.lg, gap: 6 },
+  shareBrand: { color: "rgba(255,255,255,0.8)", fontSize: 11, fontWeight: "800", letterSpacing: 1 },
+  shareTitle: { color: "#fff", fontSize: 17, fontWeight: "800" },
+  shareBig: { color: "#fff", fontSize: 34, fontWeight: "900" },
+  shareRow: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
+  shareStat: { color: "#fff", fontSize: 13, fontWeight: "700" },
+  shareProfile: { height: 40, flexDirection: "row", alignItems: "flex-end", gap: 1, marginTop: 4 },
+  shareBar: { flex: 1, backgroundColor: "rgba(255,255,255,0.75)", borderTopLeftRadius: 2, borderTopRightRadius: 2 },
   thumbWrap: { width: 72, height: 72, borderRadius: 8, overflow: "hidden" },
   thumb: { width: 72, height: 72 },
   thumbKm: {

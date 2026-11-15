@@ -14,6 +14,7 @@ import { darkFlag, setDark, useDark } from "@/lib/darkFlag";
 import { loadPrefs } from "@/lib/prefs";
 import { clearActiveNav, loadActiveNav } from "@/lib/activeNav";
 import { syncReadyPhotos } from "@/lib/pendingPhotos";
+import { flushReports } from "@/lib/pendingReports";
 import { t, tx, useLang } from "@/lib/i18n";
 import { getBrandText } from "@/lib/theme";
 import { usePushNavigation } from "@/lib/push";
@@ -87,9 +88,13 @@ export default function RootLayout() {
   // Photos of finished walks go up on their own whenever the app opens or comes
   // back to the foreground with signal (failures just stay queued).
   useEffect(() => {
-    const t0 = setTimeout(() => void syncReadyPhotos().catch(() => undefined), 3000);
+    const sync = () => {
+      void syncReadyPhotos().catch(() => undefined);
+      void flushReports().catch(() => undefined);
+    };
+    const t0 = setTimeout(sync, 3000);
     const sub = AppState.addEventListener("change", (st) => {
-      if (st === "active") void syncReadyPhotos().catch(() => undefined);
+      if (st === "active") sync();
     });
     return () => {
       clearTimeout(t0);

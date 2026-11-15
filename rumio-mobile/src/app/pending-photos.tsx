@@ -3,6 +3,7 @@ import { Stack, useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { Alert, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
+import { PhotoViewer } from "@/components/PhotoViewer";
 import { Button, EmptyState } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
 import { tx, useLang } from "@/lib/i18n";
@@ -32,6 +33,7 @@ export default function PendingPhotosScreen() {
   const [items, setItems] = useState<PendingPhoto[]>([]);
   const [busy, setBusy] = useState<number | null>(null);
   const [progress, setProgress] = useState<{ d: number; tot: number } | null>(null);
+  const [viewing, setViewing] = useState<{ list: PendingPhoto[]; i: number } | null>(null);
 
   const reload = useCallback(() => {
     void listAllPending().then(setItems);
@@ -82,6 +84,19 @@ export default function PendingPhotosScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <Stack.Screen options={{ title: tx("Pending photos", "Fotos pendientes") }} />
+      <PhotoViewer
+        key={viewing ? `${viewing.list[0]?.routeId}-${viewing.i}` : "none"}
+        index={viewing ? viewing.i : null}
+        onClose={() => setViewing(null)}
+        photos={(viewing?.list ?? []).map((p) => ({
+          key: String(p.takenAt),
+          uri: p.uri,
+          date: when(p.takenAt),
+          caption: `${p.routeTitle ?? ""} · km ${(p.alongM / 1000).toFixed(1)}`,
+          lat: p.lat,
+          lng: p.lng,
+        }))}
+      />
       {items.length === 0 ? (
         <EmptyState
           icon="images-outline"
@@ -113,7 +128,9 @@ export default function PendingPhotosScreen() {
               </Text>
               {photos.map((p) => (
                 <View key={p.takenAt} style={styles.row}>
-                  <Image source={{ uri: p.uri }} style={styles.thumb} />
+                  <Pressable onPress={() => setViewing({ list: photos, i: photos.indexOf(p) })} accessibilityRole="imagebutton">
+                    <Image source={{ uri: p.uri }} style={styles.thumb} />
+                  </Pressable>
                   <View style={{ flex: 1, gap: 2 }}>
                     <Text style={styles.rowTitle}>
                       km {(p.alongM / 1000).toFixed(1)} · {when(p.takenAt)}

@@ -13,7 +13,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import MapView, { Marker, Polyline, type Region } from "react-native-maps";
+import MapView, { LocalTile, Marker, Polyline, type Region } from "react-native-maps";
 
 import {
   deleteComment,
@@ -37,6 +37,13 @@ import {
 import { mapThemeProps } from "@/lib/mapStyle";
 import { useAuth } from "@/lib/auth";
 import { listPending, markRouteReady, uploadRoutePhotos } from "@/lib/pendingPhotos";
+import {
+  downloadRouteTiles,
+  hasOfflineTiles,
+  localTileTemplate,
+  OFFLINE_MAPS_ENABLED,
+  removeRouteTilesMarker,
+} from "@/lib/offlineTiles";
 import { usePremium } from "@/lib/premium";
 import {
   getOfflineRoute,
@@ -104,6 +111,7 @@ export default function RouteDetailScreen() {
   const [conditions, setConditions] = useState<ConditionReport[]>([]);
   const [waypoints, setWaypoints] = useState<Waypoint[]>([]);
   const [offlineSaved, setOfflineSaved] = useState(false);
+  const [tilesProgress, setTilesProgress] = useState<{ d: number; tot: number } | null>(null);
   // Photos taken while following this route that aren't uploaded yet.
   const [pendingPhotos, setPendingPhotos] = useState(0);
   const [photoPins, setPhotoPins] = useState<
@@ -227,10 +235,18 @@ export default function RouteDetailScreen() {
     if (!route) return;
     if (offlineSaved) {
       await removeRouteOffline(id);
+      removeRouteTilesMarker(id);
       setOfflineSaved(false);
     } else {
       await saveRouteOffline(route, waypoints);
       setOfflineSaved(true);
+      // The topographic map around the route, so it shows without signal.
+      if (OFFLINE_MAPS_ENABLED) {
+        setTilesProgress({ d: 0, tot: 1 });
+        const n = await downloadRouteTiles(id, coords, (d, tot) => setTilesProgress({ d, tot }));
+        setTilesProgress(null);
+        if (n === 0) Alert.alert(tx("Map", "Mapa"), tx("Couldn't download the map (no signal?).", "No se pudo descargar el mapa (¿sin cobertura?)."));
+      }
     }
   }
 
@@ -419,6 +435,9 @@ export default function RouteDetailScreen() {
       {region && !MAPS_ENABLED && <MapUnavailable style={styles.map} />}
       {region && MAPS_ENABLED && (
         <MapView style={styles.map} initialRegion={region} {...mapThemeProps()}>
+          {OFFLINE_MAPS_ENABLED && offlineSaved && hasOfflineTiles(id) ? (
+            <LocalTile pathTemplate={localTileTemplate()} tileSize={256} zIndex={-1} />
+          ) : null}
           <Polyline coordinates={coords} strokeColor="#15803d" strokeWidth={4} />
           {coords.length > 0 && (
             <Marker
@@ -588,7 +607,16 @@ export default function RouteDetailScreen() {
             variant="secondary"
             fullWidth
             onPress={toggleOffline}
+            loading={tilesProgress != null}
           />
+        )}
+        {tilesProgress && (
+          <Text style={{ fontSize: 12, color: "#6b7280", textAlign: "center" }}>
+            {tx(
+              `Downloading the map for offline use… ${Math.round((tilesProgress.d / tilesProgress.tot) * 100)}%`,
+              `Descargando el mapa para usarlo sin conexión… ${Math.round((tilesProgress.d / tilesProgress.tot) * 100)} %`,
+            )}
+          </Text>
         )}
 
         {coords.length > 1 && (

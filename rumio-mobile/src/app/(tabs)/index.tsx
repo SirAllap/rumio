@@ -26,6 +26,7 @@ import { geocodePlace } from "@/lib/geocode";
 import { t, useLang, tx } from "@/lib/i18n";
 import { haversine } from "@/lib/gpx";
 import { listOfflineRoutes } from "@/lib/offline";
+import { TodayCard } from "@/components/TodayCard";
 import { colors, radius, spacing } from "@/lib/theme";
 import {
   ACTIVITY_LABELS,
@@ -465,7 +466,12 @@ export default function ExploreScreen() {
           ListHeaderComponent={
             <View>
               <SponsoredRow />
-              {noFilters ? <PopularRoutes /> : null}
+              {noFilters ? (
+                <>
+                  <TodayCard />
+                  <PopularRoutes />
+                </>
+              ) : null}
             </View>
           }
           onEndReached={loadMore}

@@ -1,4 +1,5 @@
 from django.conf import settings
+from django.contrib.gis.geos import Point
 from django.core.files.base import ContentFile
 from django.db.models import Avg
 from rest_framework import serializers
@@ -326,6 +327,7 @@ class RouteCreateSerializer(serializers.ModelSerializer):
         gpx_file.seek(0)
 
         coords = list(parsed.path.coords)
+        gpx_waypoints = parsed.waypoints
         # Many exported GPX files carry no altitude, which leaves 0 m of climb and
         # an empty profile. Fill it in from an elevation service, best-effort.
         if not parsed.elevation_profile and settings.ELEVATION_LOOKUP_ON_UPLOAD:
@@ -347,6 +349,16 @@ class RouteCreateSerializer(serializers.ModelSerializer):
             bbox=parsed.bbox,
             **validated_data,
         )
+        if gpx_waypoints:
+            Waypoint.objects.bulk_create(
+                Waypoint(
+                    route=route,
+                    name=w["name"],
+                    description=w["description"],
+                    point=Point(w["lng"], w["lat"], srid=4326),
+                )
+                for w in gpx_waypoints
+            )
         if not route.thumbnail:
             attach_track_thumbnail(route, coords)
         return route

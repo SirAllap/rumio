@@ -646,8 +646,12 @@ export const followUser = (username: string) =>
 export const unfollowUser = (username: string) =>
   apiFetch<void>(`/api/users/${username}/follow/`, { method: "DELETE", auth: true });
 
+// Sent with the session when there is one: the server only includes a user's
+// PRIVATE routes when the requester is that user.
 export const getUserRoutes = (username: string, page = 1) =>
-  apiFetch<Paginated<RouteListItem>>(`/api/users/${username}/routes/?page=${page}`);
+  apiFetch<Paginated<RouteListItem>>(`/api/users/${username}/routes/?page=${page}`, {
+    auth: true,
+  });
 
 export const getUserStats = (username: string) =>
   apiFetch<UserStats>(`/api/users/${username}/stats/`);

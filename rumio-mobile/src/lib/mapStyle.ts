@@ -20,7 +20,9 @@ const DARK_MAP_STYLE = [
 ];
 
 /** Spread onto a <MapView>: empty in light mode, dark style in dark mode. */
-export const mapThemeProps: {
+export function mapThemeProps(): {
   customMapStyle?: typeof DARK_MAP_STYLE;
   userInterfaceStyle?: "dark";
-} = darkFlag.dark ? { customMapStyle: DARK_MAP_STYLE, userInterfaceStyle: "dark" } : {};
+} {
+  return darkFlag.dark ? { customMapStyle: DARK_MAP_STYLE, userInterfaceStyle: "dark" } : {};
+}

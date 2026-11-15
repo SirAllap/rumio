@@ -5,6 +5,7 @@ import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { verifyEmail } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { colors, spacing } from "@/lib/theme";
+import { tx } from "@/lib/i18n";
 
 type State = "pending" | "ok" | "error";
 
@@ -48,7 +49,7 @@ export default function VerifyEmailScreen() {
         <>
           <Text style={styles.body}>Your email address is verified. Thanks!</Text>
           <Link href="/(tabs)" style={styles.link}>
-            Go to Rumio
+            {tx("Go to Rumio", "Ir a Rumio")}
           </Link>
         </>
       )}
@@ -59,7 +60,7 @@ export default function VerifyEmailScreen() {
             new verification email from your settings.
           </Text>
           <Link href="/login" style={styles.link}>
-            Log in
+            {tx("Log in", "Entrar")}
           </Link>
         </>
       )}

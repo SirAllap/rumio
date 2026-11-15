@@ -2,6 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 
 import { colors, spacing } from "@/lib/theme";
+import { tx } from "@/lib/i18n";
 
 /**
  * Shown in place of a MapView when interactive maps are unavailable (no Google
@@ -10,7 +11,7 @@ import { colors, spacing } from "@/lib/theme";
  */
 export function MapUnavailable({
   style,
-  message = "Map unavailable in this build.",
+  message = tx("Map unavailable in this build.", "Mapa no disponible en esta versión."),
 }: {
   style?: StyleProp<ViewStyle>;
   message?: string;

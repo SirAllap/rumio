@@ -23,7 +23,7 @@ import { RoutesMap } from "@/components/RoutesMap";
 import { SponsoredRow } from "@/components/SponsoredRow";
 import { listRoutes } from "@/lib/api";
 import { geocodePlace } from "@/lib/geocode";
-import { t, useLang } from "@/lib/i18n";
+import { t, useLang, tx } from "@/lib/i18n";
 import { haversine } from "@/lib/gpx";
 import { listOfflineRoutes } from "@/lib/offline";
 import { colors, radius, spacing } from "@/lib/theme";
@@ -333,7 +333,7 @@ export default function ExploreScreen() {
                 advancedCount > 0 && styles.filterBtnTextActive,
               ]}
             >
-              Filters{advancedCount > 0 ? ` ${advancedCount}` : ""}
+              {tx("Filters", "Filtros")}{advancedCount > 0 ? ` ${advancedCount}` : ""}
             </Text>
           </Pressable>
         </View>

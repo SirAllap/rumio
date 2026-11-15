@@ -21,6 +21,7 @@ import {
   PhotoPermissionError,
 } from "@/lib/photos";
 import type { RoutePhoto } from "@/lib/types";
+import { tx } from "@/lib/i18n";
 
 export function RoutePhotos({ routeId }: { routeId: number }) {
   const { user } = useAuth();
@@ -71,14 +72,14 @@ export function RoutePhotos({ routeId }: { routeId: number }) {
           onPress={addPhoto}
           disabled={uploading}
           accessibilityRole="button"
-          accessibilityLabel="Add a photo"
+          accessibilityLabel={tx("Add a photo", "Añadir foto")}
         >
           {uploading ? (
             <ActivityIndicator size="small" color="#15803d" />
           ) : (
             <>
               <Ionicons name="camera-outline" size={16} color="#15803d" />
-              <Text style={styles.addText}>Add</Text>
+              <Text style={styles.addText}>{tx("Add", "Añadir")}</Text>
             </>
           )}
         </Pressable>
@@ -86,7 +87,7 @@ export function RoutePhotos({ routeId }: { routeId: number }) {
 
       {photos.length === 0 ? (
         <Text style={styles.empty}>
-          No photos yet. Be the first to share what this trail looks like.
+          {tx("No photos yet. Be the first to share what this trail looks like.", "Aún no hay fotos. Sé el primero en enseñar cómo es esta ruta.")}
         </Text>
       ) : (
         <ScrollView

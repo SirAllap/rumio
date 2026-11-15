@@ -30,6 +30,8 @@ describe("formatDistance", () => {
   });
   it("uses km at or above 1 km", () => {
     expect(formatDistance(5.689)).toBe("5.69 km");
+    expect(formatDistance(59.004)).toBe("59 km");
+    expect(formatDistance(12.46)).toBe("12.5 km");
   });
 });
 
@@ -91,7 +93,7 @@ describe("imperial units", () => {
   });
 
   it("stays metric by default", () => {
-    expect(formatDistance(10)).toBe("10.00 km");
+    expect(formatDistance(10)).toBe("10 km");
     expect(formatElevation(100)).toBe("100 m");
     expect(formatSpeed(10)).toBe("10.0 km/h");
   });

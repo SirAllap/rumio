@@ -2,6 +2,7 @@ import { Component, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { colors, spacing } from "@/lib/theme";
+import { tx } from "@/lib/i18n";
 
 interface Props {
   children: ReactNode;
@@ -27,10 +28,10 @@ export class ErrorBoundary extends Component<Props, State> {
     if (this.state.error) {
       return (
         <View style={styles.wrap}>
-          <Text style={styles.title}>Something went wrong</Text>
+          <Text style={styles.title}>{tx("Something went wrong", "Algo ha fallado")}</Text>
           <Text style={styles.body}>{this.state.error.message}</Text>
           <Pressable style={styles.btn} onPress={this.reset}>
-            <Text style={styles.btnText}>Try again</Text>
+            <Text style={styles.btnText}>{tx("Try again", "Reintentar")}</Text>
           </Pressable>
         </View>
       );

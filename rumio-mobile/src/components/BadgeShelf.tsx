@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from "react-native";
 
 import { getUserBadges } from "@/lib/api";
 import type { UserBadges } from "@/lib/types";
+import { tx } from "@/lib/i18n";
 
 export function BadgeShelf({ username }: { username: string }) {
   const [data, setData] = useState<UserBadges | null>(null);
@@ -24,7 +25,7 @@ export function BadgeShelf({ username }: { username: string }) {
   return (
     <View style={styles.wrap}>
       <Text style={styles.title}>
-        Achievements · {data.earned_count}/{data.total_count}
+        {tx("Achievements", "Logros")} · {data.earned_count}/{data.total_count}
       </Text>
       <View style={styles.row}>
         {earned.map((b) => (

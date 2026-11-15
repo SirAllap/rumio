@@ -4,8 +4,8 @@ import { Link } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { StarsDisplay } from "@/components/Stars";
-import { formatDistance, formatDuration, formatElevation } from "@/lib/format";
-import { t, useLang } from "@/lib/i18n";
+import { formatDistance, formatElevation, formatRouteTime } from "@/lib/format";
+import { t, useLang, tx } from "@/lib/i18n";
 import { regionLabel } from "@/lib/regions";
 import { colors, radius, shadows, spacing } from "@/lib/theme";
 import {
@@ -75,7 +75,7 @@ export function RouteCard({
           </Text>
           <View style={styles.authorRow}>
             <Text style={styles.author} numberOfLines={1}>
-              by {route.user}
+              {tx("by", "de")} {route.user}
               {region ? ` · ${region}` : ""}
               {distanceFromMeKm != null
                 ? ` · ${t("card.away", { km: formatDistance(distanceFromMeKm) })}`
@@ -88,11 +88,11 @@ export function RouteCard({
 
           {/* Metrics strip */}
           <View style={styles.metrics}>
-            <Metric icon="navigate-outline" value={formatDistance(route.distance_km)} label="Distance" />
+            <Metric icon="navigate-outline" value={formatDistance(route.distance_km)} label={tx("Distance", "Distancia")} />
             <View style={styles.metricDivider} />
-            <Metric icon="trending-up-outline" value={formatElevation(route.elevation_gain_m)} label="Climb" />
+            <Metric icon="trending-up-outline" value={formatElevation(route.elevation_gain_m)} label={tx("Climb", "Desnivel")} />
             <View style={styles.metricDivider} />
-            <Metric icon="time-outline" value={formatDuration(route.duration_min)} label="Time" />
+            <Metric icon="time-outline" value={formatRouteTime(route)} label={tx("Time", "Tiempo")} />
           </View>
         </View>
       </Pressable>

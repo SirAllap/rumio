@@ -1,3 +1,4 @@
+import { getLanguage } from "./i18n";
 export interface CurrentWeather {
   temperature: number;
   windspeed: number;
@@ -29,7 +30,32 @@ const WEATHER_CODES: Record<number, string> = {
   99: "Thunderstorm w/ hail",
 };
 
+const WEATHER_CODES_ES: Record<number, string> = {
+  0: "Despejado",
+  1: "Casi despejado",
+  2: "Parcialmente nublado",
+  3: "Nublado",
+  45: "Niebla",
+  48: "Niebla con escarcha",
+  51: "Llovizna débil",
+  53: "Llovizna",
+  55: "Llovizna intensa",
+  61: "Lluvia débil",
+  63: "Lluvia",
+  65: "Lluvia fuerte",
+  71: "Nieve débil",
+  73: "Nieve",
+  75: "Nieve intensa",
+  80: "Chubascos",
+  81: "Chubascos",
+  82: "Chubascos fuertes",
+  95: "Tormenta",
+  96: "Tormenta con granizo",
+  99: "Tormenta con granizo",
+};
+
 export function weatherDescription(code: number): string {
+  if (getLanguage() === "es") return WEATHER_CODES_ES[code] ?? "Desconocido";
   return WEATHER_CODES[code] ?? "Unknown";
 }
 
@@ -695,4 +721,29 @@ export function buildRecommendations(opts: {
   }
 
   return recs;
+}
+
+/** Highest chance of rain (%) over the next `hours`, and when. Null if unknown. */
+export async function getRainOutlook(
+  lat: number,
+  lng: number,
+  hours: number,
+): Promise<{ maxProb: number; atIso: string } | null> {
+  try {
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&hourly=precipitation_probability&forecast_hours=${Math.max(1, Math.min(24, Math.ceil(hours)))}&timezone=auto`;
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      hourly?: { time?: string[]; precipitation_probability?: (number | null)[] };
+    };
+    const times = data.hourly?.time ?? [];
+    const probs = data.hourly?.precipitation_probability ?? [];
+    let best: { maxProb: number; atIso: string } | null = null;
+    probs.forEach((p, i) => {
+      if (p != null && (!best || p > best.maxProb)) best = { maxProb: p, atIso: times[i] ?? "" };
+    });
+    return best;
+  } catch {
+    return null;
+  }
 }

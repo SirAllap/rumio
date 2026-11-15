@@ -16,6 +16,7 @@ import {
   listMyCollections,
 } from "@/lib/api";
 import type { Collection } from "@/lib/types";
+import { tx } from "@/lib/i18n";
 
 export function AddToListModal({
   routeId,
@@ -80,8 +81,8 @@ export function AddToListModal({
       <Pressable style={styles.backdrop} onPress={onClose}>
         <Pressable style={styles.sheet} onPress={(e) => e.stopPropagation()}>
           <View style={styles.headerRow}>
-            <Text style={styles.title}>Add to list</Text>
-            <Pressable onPress={onClose} accessibilityLabel="Close">
+            <Text style={styles.title}>{tx("Add to list", "Añadir a una lista")}</Text>
+            <Pressable onPress={onClose} accessibilityLabel={tx("Close", "Cerrar")}>
               <Ionicons name="close" size={22} color="#6b7280" />
             </Pressable>
           </View>
@@ -89,7 +90,7 @@ export function AddToListModal({
           {loading ? (
             <ActivityIndicator style={{ marginVertical: 20 }} color="#15803d" />
           ) : collections.length === 0 ? (
-            <Text style={styles.empty}>No lists yet — create one below.</Text>
+            <Text style={styles.empty}>{tx("No lists yet — create one below.", "Aún no hay listas: crea una abajo.")}</Text>
           ) : (
             collections.map((c) => (
               <Pressable
@@ -109,7 +110,7 @@ export function AddToListModal({
           <View style={styles.createRow}>
             <TextInput
               style={styles.input}
-              placeholder="New list name"
+              placeholder={tx("New list name", "Nombre de la lista")}
               value={newName}
               onChangeText={setNewName}
             />
@@ -118,7 +119,7 @@ export function AddToListModal({
               disabled={busy || !newName.trim()}
               onPress={createAndAdd}
             >
-              <Text style={styles.addBtnText}>Add</Text>
+              <Text style={styles.addBtnText}>{tx("Add", "Añadir")}</Text>
             </Pressable>
           </View>
         </Pressable>

@@ -4,6 +4,7 @@ import { StyleSheet, Text, View } from "react-native";
 import { RouteCard } from "@/components/RouteCard";
 import { getNearbyRoutes } from "@/lib/api";
 import type { RouteListItem } from "@/lib/types";
+import { tx } from "@/lib/i18n";
 
 export function NearbyRoutes({ routeId }: { routeId: number }) {
   const [routes, setRoutes] = useState<RouteListItem[]>([]);
@@ -22,7 +23,7 @@ export function NearbyRoutes({ routeId }: { routeId: number }) {
 
   return (
     <View>
-      <Text style={styles.title}>More routes nearby</Text>
+      <Text style={styles.title}>{tx("More routes nearby", "Más rutas cerca")}</Text>
       {routes.map((r) => (
         <RouteCard key={r.id} route={r} />
       ))}

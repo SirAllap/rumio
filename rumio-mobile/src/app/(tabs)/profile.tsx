@@ -1,3 +1,4 @@
+import { Ionicons } from "@expo/vector-icons";
 import { useRouter, useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import { FlatList, Pressable, Share, StyleSheet, Text, View } from "react-native";
@@ -12,14 +13,14 @@ import { RouteCard } from "@/components/RouteCard";
 import { Button, EmptyState, LoadingState } from "@/components/ui";
 import { createCollection, getUserRoutes, listMyCollections } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { t, useLang } from "@/lib/i18n";
+import { t, useLang, tx } from "@/lib/i18n";
 import { colors, radius, spacing } from "@/lib/theme";
 import type { Collection, RouteListItem } from "@/lib/types";
 
 type Tab = "routes" | "lists" | "planned";
 
 export default function ProfileScreen() {
-  const { user, loading, logout } = useAuth();
+  const { user, loading } = useAuth();
   useLang();
   const router = useRouter();
   const [tab, setTab] = useState<Tab>("routes");
@@ -87,10 +88,10 @@ export default function ProfileScreen() {
   if (!user) {
     return (
       <View style={styles.center}>
-        <Text style={styles.gateText}>Log in to see your profile and routes.</Text>
+        <Text style={styles.gateText}>{tx("Log in to see your profile and routes.", "Inicia sesión para ver tu perfil y tus rutas.")}</Text>
         <Button title={t("p.login")} onPress={() => router.push("/login")} />
         <Pressable onPress={() => router.push("/register")}>
-          <Text style={styles.link}>Create an account</Text>
+          <Text style={styles.link}>{tx("Create an account", "Crear una cuenta")}</Text>
         </Pressable>
       </View>
     );
@@ -141,15 +142,19 @@ export default function ProfileScreen() {
           />
           <View style={styles.section}>
             <View style={styles.quickActions}>
-              <Pressable style={styles.quickBtn} onPress={() => router.push("/saved")}>
-                <Text style={styles.quickText}>{t("p.saved")}</Text>
-              </Pressable>
-              <Pressable style={styles.quickBtn} onPress={() => router.push("/history")}>
-                <Text style={styles.quickText}>{t("hist.open")}</Text>
-              </Pressable>
-              <Pressable onPress={logout} accessibilityRole="button">
-                <Text style={styles.logoutText}>{t("p.logout")}</Text>
-              </Pressable>
+              {SHORTCUTS.map((sc) => (
+                <Pressable
+                  key={sc.href}
+                  style={styles.quickBtn}
+                  onPress={() => router.push(sc.href)}
+                  accessibilityRole="button"
+                >
+                  <Ionicons name={sc.icon} size={22} color={colors.primary} />
+                  <Text style={styles.quickText} numberOfLines={1}>
+                    {tx(sc.en, sc.es)}
+                  </Text>
+                </Pressable>
+              ))}
             </View>
             <ProfileStats username={user.username} />
             <BadgeShelf username={user.username} />
@@ -178,6 +183,20 @@ export default function ProfileScreen() {
   );
 }
 
+const SHORTCUTS: {
+  href: "/saved" | "/history" | "/import-gpx" | "/offline" | "/planner" | "/heatmap";
+  icon: keyof typeof Ionicons.glyphMap;
+  en: string;
+  es: string;
+}[] = [
+  { href: "/saved", icon: "bookmark-outline", en: "Saved", es: "Guardadas" },
+  { href: "/history", icon: "stats-chart-outline", en: "History", es: "Historial" },
+  { href: "/import-gpx", icon: "cloud-upload-outline", en: "Import GPX", es: "Importar GPX" },
+  { href: "/offline", icon: "download-outline", en: "Downloaded", es: "Descargadas" },
+  { href: "/planner", icon: "create-outline", en: "Plan", es: "Planificar" },
+  { href: "/heatmap", icon: "flame-outline", en: "Heatmap", es: "Mapa de calor" },
+];
+
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
   center: {
@@ -193,18 +212,21 @@ const styles = StyleSheet.create({
   routeItem: { paddingHorizontal: spacing.xl },
   quickActions: {
     flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
+    flexWrap: "wrap",
+    gap: spacing.sm,
     marginTop: spacing.lg,
   },
   quickBtn: {
+    width: "31.5%",
+    alignItems: "center",
+    gap: 4,
+    paddingVertical: 12,
+    borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: colors.primary,
-    borderRadius: radius.sm,
-    paddingHorizontal: 14,
-    paddingVertical: 6,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
   },
-  quickText: { color: colors.primary, fontWeight: "600" },
+  quickText: { color: colors.text, fontWeight: "600", fontSize: 12 },
   logoutText: { color: colors.danger, fontWeight: "600" },
   editBtn: {
     borderWidth: 1,

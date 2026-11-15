@@ -7,6 +7,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { getPopularRoutes } from "@/lib/api";
 import { formatDistance } from "@/lib/format";
 import type { RouteListItem } from "@/lib/types";
+import { tx } from "@/lib/i18n";
 
 export function PopularRoutes() {
   const router = useRouter();
@@ -28,7 +29,7 @@ export function PopularRoutes() {
     <View style={styles.wrap}>
       <View style={styles.titleRow}>
         <Ionicons name="flame" size={16} color="#15803d" />
-        <Text style={styles.title}>Popular routes</Text>
+        <Text style={styles.title}>{tx("Popular routes", "Rutas populares")}</Text>
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false}>
         {routes.map((r) => (

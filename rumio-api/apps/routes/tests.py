@@ -18,7 +18,7 @@ from core.difficulty import (
 )
 from core.gpx import GPXParseError, parse_gpx
 
-from .models import Route
+from .models import Route, Waypoint
 
 User = get_user_model()
 
@@ -219,6 +219,28 @@ class RouteAPITests(APITestCase):
         self.assertEqual(resp.data["elevation_gain_m"], 0)
         self.assertEqual(resp.data["path"]["type"], "LineString")
         self.assertTrue(resp.data["thumbnail"])
+
+    def test_gpx_waypoints_become_route_waypoints(self):
+        self.authenticate()
+        gpx = SAMPLE_GPX.replace(
+            "<trk>",
+            '<wpt lat="37.315" lon="-5.885"><name>Fuente</name><desc>Agua potable</desc></wpt>'
+            '<wpt lat="37.335" lon="-5.865"><name>Mirador</name></wpt><trk>',
+        )
+        resp = self.client.post(
+            "/api/routes/",
+            {
+                "title": "With POIs",
+                "activity_type": "hiking",
+                "gpx_file": SimpleUploadedFile("p.gpx", gpx.encode(), content_type="application/gpx+xml"),
+            },
+            format="multipart",
+        )
+        self.assertEqual(resp.status_code, 201, resp.data)
+        names = sorted(Waypoint.objects.filter(route_id=resp.data["id"]).values_list("name", flat=True))
+        self.assertEqual(names, ["Fuente", "Mirador"])
+        fuente = Waypoint.objects.get(route_id=resp.data["id"], name="Fuente")
+        self.assertEqual(fuente.description, "Agua potable")
 
     def test_oversized_gpx_rejected(self):
         from django.test import override_settings
@@ -1177,6 +1199,28 @@ class ImportOSMCommandTests(TestCase):
             )
         # Already populated → never touches the network on a cold start.
         overpass.assert_not_called()
+
+
+    def test_failed_geometry_batch_does_not_abort_the_import(self):
+        from core import osm
+
+        with mock.patch.object(
+            osm,
+            "fetch_overpass",
+            side_effect=[_overpass_relation(), osm.OSMError("timeout")],
+        ):
+            call_command("import_osm_routes", region="andalucia", no_elevation=True)
+        self.assertEqual(Route.objects.count(), 0)
+
+    def test_resumes_and_only_tops_up_to_the_limit(self):
+        from core import osm
+
+        self._run()  # one route imported
+        with mock.patch.object(osm, "fetch_overpass", return_value=_overpass_relation()) as op:
+            call_command("import_osm_routes", region="andalucia", limit=5, no_elevation=True)
+        # The only relation is already imported: metadata is read, no geometry fetch.
+        self.assertEqual(op.call_count, 1)
+        self.assertEqual(Route.objects.count(), 1)
 
 
 class BackfillElevationCommandTests(TestCase):

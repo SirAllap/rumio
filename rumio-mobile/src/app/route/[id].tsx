@@ -44,7 +44,7 @@ import {
 } from "@/lib/offline";
 import { API_URL, WEB_URL } from "@/lib/config";
 import { notifySuccess, tapLight } from "@/lib/haptics";
-import { formatDistance, formatDuration, formatElevation } from "@/lib/format";
+import { formatDistance, formatElevation, formatRouteTime, routeMinutes } from "@/lib/format";
 import { Image } from "expo-image";
 
 import { Button } from "@/components/ui";
@@ -52,9 +52,10 @@ import { MapUnavailable } from "@/components/MapUnavailable";
 import { MAPS_ENABLED } from "@/lib/maps";
 import { AddToListModal } from "@/components/AddToListModal";
 import { ReportModal } from "@/components/ReportModal";
+import { ArrowMarker } from "@/components/ArrowMarker";
 import { ElevationProfile } from "@/components/ElevationProfile";
 import { routeMarkers } from "@/lib/activityStats";
-import { t as tr, useLang } from "@/lib/i18n";
+import { t as tr, useLang, tx } from "@/lib/i18n";
 import { NearbyRoutes } from "@/components/NearbyRoutes";
 import { RoutePhotos } from "@/components/RoutePhotos";
 import { StarsDisplay, StarsInput } from "@/components/Stars";
@@ -315,7 +316,7 @@ export default function RouteDetailScreen() {
                     onPress={() => router.push(`/route/${id}/edit`)}
                     style={{ marginRight: 12, padding: 2 }}
                     accessibilityRole="button"
-                    accessibilityLabel="Edit route"
+                    accessibilityLabel={tx("Edit route", "Editar ruta")}
                   >
                     <Ionicons name="create-outline" size={24} color="#15803d" />
                   </Pressable>
@@ -327,7 +328,7 @@ export default function RouteDetailScreen() {
                     }
                     style={{ marginRight: 12, padding: 2 }}
                     accessibilityRole="button"
-                    accessibilityLabel="Report route"
+                    accessibilityLabel={tx("Report route", "Denunciar ruta")}
                   >
                     <Ionicons name="ellipsis-horizontal" size={24} color="#15803d" />
                   </Pressable>
@@ -336,7 +337,7 @@ export default function RouteDetailScreen() {
       />
       {region && !MAPS_ENABLED && <MapUnavailable style={styles.map} />}
       {region && MAPS_ENABLED && (
-        <MapView style={styles.map} initialRegion={region} {...mapThemeProps}>
+        <MapView style={styles.map} initialRegion={region} {...mapThemeProps()}>
           <Polyline coordinates={coords} strokeColor="#15803d" strokeWidth={4} />
           {coords.length > 0 && (
             <Marker
@@ -360,19 +361,12 @@ export default function RouteDetailScreen() {
             />
           )}
           {markers.arrows.map((a, i) => (
-            <Marker
+            <ArrowMarker
               key={`arrow-${i}`}
-              coordinate={{ latitude: a.latitude, longitude: a.longitude }}
-              rotation={a.bearing}
-              flat
-              anchor={{ x: 0.5, y: 0.5 }}
-              tracksViewChanges={false}
-              tappable={false}
-            >
-              <View style={styles.arrow}>
-                <Ionicons name="caret-up" size={16} color="#fff" />
-              </View>
-            </Marker>
+              latitude={a.latitude}
+              longitude={a.longitude}
+              bearing={a.bearing}
+            />
           ))}
           {waypoints
             .filter((w) => w.point?.coordinates?.length === 2)
@@ -459,13 +453,13 @@ export default function RouteDetailScreen() {
           accessibilityRole="link"
           accessibilityLabel={`View ${route.user}'s profile`}
         >
-          <Text style={styles.author}>by {route.user}</Text>
+          <Text style={styles.author}>{tx("by", "de")} {route.user}</Text>
         </Pressable>
         {route.completions_count > 0 && (
           <Text style={styles.socialProof}>
             <Ionicons name="checkmark-circle" size={13} color="#15803d" />{" "}
-            Completed by {route.completions_count}{" "}
-            {route.completions_count === 1 ? "explorer" : "explorers"}
+            {tx("Completed by", "Completada por")} {route.completions_count}{" "}
+            {route.completions_count === 1 ? tx("explorer", "persona") : tx("explorers", "personas")}
           </Text>
         )}
 
@@ -476,7 +470,7 @@ export default function RouteDetailScreen() {
             size="lg"
             fullWidth
             onPress={() =>
-              router.push(premium ? `/route/${id}/navigate` : "/premium")
+              router.push(premium ? `/route/${id}/start` : "/premium")
             }
             style={styles.followCta}
           />
@@ -504,6 +498,22 @@ export default function RouteDetailScreen() {
           />
         )}
 
+        {coords.length > 1 && (
+          <Button
+            title={tx("Directions to the start", "Cómo llegar al inicio")}
+            icon="car-outline"
+            variant="secondary"
+            fullWidth
+            onPress={() => {
+              const st = coords[0];
+              void Linking.openURL(
+                `https://www.google.com/maps/dir/?api=1&destination=${st.latitude},${st.longitude}`,
+              ).catch(() => undefined);
+            }}
+            style={{ marginTop: 8 }}
+          />
+        )}
+
         <View style={styles.actionRow}>
           <Pressable
             style={styles.likeBtn}
@@ -525,7 +535,7 @@ export default function RouteDetailScreen() {
             accessibilityRole="button"
             accessibilityState={{ selected: completed }}
             accessibilityLabel={
-              completed ? "Remove completion" : "Mark as done"
+              completed ? tx("Remove completion", "Quitar hecha") : tx("Mark as done", "Marcar como hecha")
             }
           >
             <Ionicons
@@ -533,28 +543,28 @@ export default function RouteDetailScreen() {
               size={20}
               color="#15803d"
             />
-            <Text style={styles.likeText}>{completed ? "Done" : "Mark done"}</Text>
+            <Text style={styles.likeText}>{completed ? tx("Done", "Hecha") : tx("Mark done", "Marcar hecha")}</Text>
           </Pressable>
           <Pressable
             style={styles.likeBtn}
             onPress={toggleSave}
             accessibilityRole="button"
             accessibilityState={{ selected: saved }}
-            accessibilityLabel={saved ? "Remove from saved" : "Save this route"}
+            accessibilityLabel={saved ? tx("Remove from saved", "Quitar de guardadas") : tx("Save this route", "Guardar ruta")}
           >
             <Ionicons
               name={saved ? "bookmark" : "bookmark-outline"}
               size={20}
               color="#15803d"
             />
-            <Text style={styles.likeText}>{saved ? "Saved" : "Save"}</Text>
+            <Text style={styles.likeText}>{saved ? tx("Saved", "Guardada") : tx("Save", "Guardar")}</Text>
           </Pressable>
         </View>
 
         <View style={styles.statsRow}>
           <Stat icon="navigate-outline" label={tr("d.distance")} value={formatDistance(route.distance_km)} />
           <Stat icon="trending-up-outline" label={tr("d.elevation")} value={formatElevation(route.elevation_gain_m)} />
-          <Stat icon="time-outline" label={tr("d.duration")} value={formatDuration(route.duration_min)} />
+          <Stat icon="time-outline" label={tr("d.duration")} value={formatRouteTime(route)} />
           <Stat
             icon="speedometer-outline"
             label={tr("d.difficulty")}
@@ -581,7 +591,7 @@ export default function RouteDetailScreen() {
         <TripWeatherPlanner
           lat={route.start_point?.coordinates[1] ?? null}
           lng={route.start_point?.coordinates[0] ?? null}
-          durationMin={route.duration_min}
+          durationMin={routeMinutes(route)}
         />
 
         <View style={styles.exportRow}>
@@ -595,7 +605,7 @@ export default function RouteDetailScreen() {
               setListModal(true);
             }}
             accessibilityRole="button"
-            accessibilityLabel="Add to list"
+            accessibilityLabel={tx("Add to list", "Añadir a una lista")}
           >
             <Ionicons name="list-outline" size={16} color="#15803d" />
             <Text style={styles.exportText}>{tr("d.addToList")}</Text>
@@ -626,10 +636,10 @@ export default function RouteDetailScreen() {
               })
             }
             accessibilityRole="button"
-            accessibilityLabel="Share this route"
+            accessibilityLabel={tx("Share this route", "Compartir ruta")}
           >
             <Ionicons name="share-outline" size={16} color="#15803d" />
-            <Text style={styles.exportText}>Share</Text>
+            <Text style={styles.exportText}>{tx("Share", "Compartir")}</Text>
           </Pressable>
         </View>
         <AddToListModal
@@ -719,7 +729,7 @@ export default function RouteDetailScreen() {
         </View>
         <View style={styles.rateRow}>
           <Text style={styles.rateLabel}>
-            {myRating ? "Your rating" : "Tap to rate"}
+            {myRating ? tx("Your rating", "Tu valoración") : tx("Tap to rate", "Toca para valorar")}
           </Text>
           <StarsInput value={myRating} onChange={rate} size={30} />
         </View>
@@ -746,7 +756,7 @@ export default function RouteDetailScreen() {
             style={styles.sendBtn}
             onPress={submitComment}
             accessibilityRole="button"
-            accessibilityLabel="Post comment"
+            accessibilityLabel={tx("Post comment", "Publicar comentario")}
           >
             <Ionicons name="send" size={16} color="#fff" />
           </Pressable>
@@ -765,7 +775,7 @@ export default function RouteDetailScreen() {
                 <Pressable
                   onPress={() => removeComment(c.id)}
                   accessibilityRole="button"
-                  accessibilityLabel="Delete comment"
+                  accessibilityLabel={tx("Delete comment", "Borrar comentario")}
                 >
                   <Ionicons name="trash-outline" size={16} color="#dc2626" />
                 </Pressable>
@@ -868,16 +878,6 @@ const styles = StyleSheet.create({
   },
   likeText: { fontWeight: "700", color: "#111827" },
   sectionTitle: { fontSize: 16, fontWeight: "700", color: "#111827", marginTop: 18 },
-  arrow: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: "#15803d",
-    borderWidth: 2,
-    borderColor: "#fff",
-    alignItems: "center",
-    justifyContent: "center",
-  },
   kindChip: {
     flexDirection: "row",
     alignItems: "center",

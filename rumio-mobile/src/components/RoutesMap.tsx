@@ -97,7 +97,7 @@ export function RoutesMap({ routes }: { routes: RouteListItem[] }) {
   return (
     <View style={styles.container}>
       <MapView
-        {...mapThemeProps}
+        {...mapThemeProps()}
         ref={mapRef}
         style={styles.map}
         initialRegion={region}

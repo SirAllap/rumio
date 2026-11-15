@@ -5,6 +5,7 @@ import { StyleSheet, Text, View } from "react-native";
 import { Button, Input } from "@/components/ui";
 import { ApiError, confirmPasswordReset } from "@/lib/api";
 import { colors, spacing } from "@/lib/theme";
+import { tx } from "@/lib/i18n";
 
 /**
  * Choose a new password from a reset link. Opened via the deep link
@@ -25,7 +26,7 @@ export default function ResetPasswordScreen() {
         <Text style={styles.body}>
           This reset link is invalid or incomplete.{" "}
           <Link href="/forgot-password" style={styles.link}>
-            Request a new one
+            {tx("Request a new one", "Pide uno nuevo")}
           </Link>
           .
         </Text>
@@ -67,7 +68,7 @@ export default function ResetPasswordScreen() {
     return (
       <View style={styles.container}>
         <Text style={styles.body}>
-          Your password has been reset. Taking you to log in…
+          {tx("Your password has been reset. Taking you to log in…", "Contraseña cambiada. Te llevamos a entrar…")}
         </Text>
       </View>
     );

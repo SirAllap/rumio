@@ -29,6 +29,10 @@ export interface Prefs {
   rotateMap: boolean;
   /** Record your own track while following, for the end-of-route comparison. */
   recordWhileFollowing: boolean;
+  /** Walking pace used for time estimates. */
+  pace: "relaxed" | "normal" | "fast";
+  /** Announce points of interest when approaching them. */
+  poiAlerts: boolean;
 }
 
 const DEFAULTS: Prefs = {
@@ -42,6 +46,8 @@ const DEFAULTS: Prefs = {
   stillAlert: true,
   rotateMap: true,
   recordWhileFollowing: true,
+  pace: "normal",
+  poiAlerts: true,
 };
 const FILE_NAME = "rumio-prefs.json";
 const prefsFile = () => new File(Paths.document, FILE_NAME);
@@ -75,6 +81,8 @@ export async function loadPrefs(): Promise<Prefs> {
         stillAlert: raw.stillAlert !== false,
         rotateMap: raw.rotateMap !== false,
         recordWhileFollowing: raw.recordWhileFollowing !== false,
+        pace: raw.pace === "relaxed" || raw.pace === "fast" ? raw.pace : "normal",
+        poiAlerts: raw.poiAlerts !== false,
       };
     }
   } catch {

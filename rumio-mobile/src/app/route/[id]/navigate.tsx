@@ -1,11 +1,14 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useKeepAwake } from "expo-keep-awake";
+import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import * as Location from "expo-location";
+import * as Notifications from "expo-notifications";
 import { Redirect, Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
+  AppState,
   Linking,
+  Platform,
   Pressable,
   ScrollView,
   Share,
@@ -52,7 +55,12 @@ import {
   directionFromMotion,
   directionFromPosition,
   END_SNAP_M,
+  climbTotals,
   estimateMinutes,
+  movingMinutes,
+  type Pace,
+  remainingMinutes,
+  splitPlan,
   etaSeconds,
   isRoundTrip,
   nearestInWindow,
@@ -63,6 +71,13 @@ import {
   turnaround,
   usableHeading,
 } from "@/lib/navigation";
+import { LiveTracker } from "@/lib/liveTracking";
+import {
+  backgroundUpdatesRunning,
+  startBackgroundUpdates,
+  stopBackgroundUpdates,
+  subscribeToLocations,
+} from "@/lib/locationTask";
 import { getOfflineRoute } from "@/lib/offline";
 import {
   addPending,
@@ -94,12 +109,12 @@ function clockTime(d: Date): string {
 }
 
 export default function NavigateScreen() {
-  const { id, dir: dirParam } = useLocalSearchParams<{ id: string; dir?: string }>();
+  const { id, dir: dirParam, rt } = useLocalSearchParams<{ id: string; dir?: string; rt?: string }>();
   const routeId = Number(id);
   const router = useRouter();
   // Keep the screen on while following a trail; the foreground location watcher
   // (and HUD) stop updating once the device locks. Auto-deactivates on unmount.
-  useKeepAwake();
+  // (Screen kept on only when guidance can't run in the background; see bgMode.)
   const insets = useSafeAreaInsets();
   const premium = usePremium();
   const { user } = useAuth();
@@ -154,6 +169,29 @@ export default function NavigateScreen() {
   const pausedSince = useRef<number | null>(null);
   const trackRef = useRef<LatLng[]>([]);
   const deviationsRef = useRef(0);
+  // Out and back on a one-way route: leg 1 = outbound, leg 2 = return.
+  const roundTrip = rt === "1";
+  const legRef = useRef<1 | 2>(1);
+  const [leg, setLeg] = useState<1 | 2>(1);
+  const [upLeftM, setUpLeftM] = useState<number | null>(null);
+  const profileRef = useRef<[number, number][]>([]);
+  const poiAnnounced = useRef(new Set<string>());
+  const [bgMode, setBgMode] = useState(false);
+  const tracker = useRef<LiveTracker | null>(null);
+  const [liveUrl, setLiveUrl] = useState<string | null>(null);
+  const pace = prefs.pace as Pace;
+  // Keep the screen on only without background mode; with it, the screen can
+  // turn off and alerts still arrive (saves a lot of battery).
+  useEffect(() => {
+    if (bgMode) {
+      void deactivateKeepAwake("rumio-nav");
+      return;
+    }
+    void activateKeepAwakeAsync("rumio-nav").catch(() => undefined);
+    return () => {
+      void deactivateKeepAwake("rumio-nav");
+    };
+  }, [bgMode]);
 
   // Spoken alerts are opt-in (off by default; vibration is always on).
   const [voice, setVoice] = useState(() => getPrefs().voice);
@@ -161,6 +199,15 @@ export default function NavigateScreen() {
   voiceRef.current = voice;
   const say = useCallback((msg: string) => {
     if (voiceRef.current) speak(msg);
+  }, []);
+  // With the screen off / app in the background, important alerts also go out
+  // as a local notification so they reach a phone in a pocket.
+  const notifyAway = useCallback((title: string, body = "") => {
+    if (AppState.currentState === "active") return;
+    void Notifications.scheduleNotificationAsync({
+      content: { title, body, sound: true },
+      trigger: null,
+    }).catch(() => undefined);
   }, []);
 
   const mapRef = useRef<MapView | null>(null);
@@ -251,11 +298,19 @@ export default function NavigateScreen() {
         }
         setCoords(path);
         setProfile(route.elevation_profile ?? []);
-        setPlannedMin(
-          route.duration_min > 0
-            ? route.duration_min
-            : estimateMinutes(route.distance_km, route.elevation_gain_m),
-        );
+        profileRef.current = route.elevation_profile ?? [];
+        {
+          // Planned total (breaks included) with your pace; both legs when
+          // going out and back on a one-way route.
+          const prof = route.elevation_profile ?? [];
+          const c = prof.length > 1 ? climbTotals(prof) : null;
+          const oneLeg = c
+            ? movingMinutes(route.distance_km, c.upM, c.downM, getPrefs().pace as Pace)
+            : estimateMinutes(route.distance_km, route.elevation_gain_m) / 1.2;
+          const back =
+            rt === "1" && c ? movingMinutes(route.distance_km, c.downM, c.upM, getPrefs().pace as Pace) : 0;
+          setPlannedMin(Math.round((oneLeg + back) * 1.2));
+        }
 
         const alongOf = (p: LatLng) =>
           distanceAlong(path, nearestOnPath(p, path), cum);
@@ -296,7 +351,7 @@ export default function NavigateScreen() {
     return () => {
       alive = false;
     };
-  }, [id, routeId, applyDirection, dirParam]);
+  }, [id, routeId, applyDirection, dirParam, rt]);
 
   const startTracking = useCallback(
     (here: LatLng, absAlong: number, nearestDist: number) => {
@@ -335,11 +390,16 @@ export default function NavigateScreen() {
       const p: LatLng = { latitude: loc.coords.latitude, longitude: loc.coords.longitude };
       setHere(p);
       // Paused or finished: show the position, nothing else.
+      // Background batches carry their own timestamps.
+      const now = loc.timestamp && loc.timestamp > 1e12 ? loc.timestamp : Date.now();
+      // Live sharing gets every fix (best effort).
+      tracker.current?.push([
+        { latitude: p.latitude, longitude: p.longitude, altitude: loc.coords.altitude ?? null, timestamp: now },
+      ]);
       if (pausedRef.current || hasArrived.current) {
-        lastFix.current = { p, t: Date.now() };
+        lastFix.current = { p, t: now };
         return;
       }
-      const now = Date.now();
       // Some phones report no speed/heading: derive them from the last fix.
       const prev = lastFix.current;
       const stepM = prev ? haversine(prev.p, p) : 0;
@@ -431,12 +491,28 @@ export default function NavigateScreen() {
           ? wpFwdRef.current.map((w) => ({ ...w, alongM: total() - w.alongM }))
           : wpFwdRef.current;
       setNextWp(nextAhead(wps, along));
+      // Points of interest coming up (once each, per leg).
+      if (prefs.poiAlerts) {
+        for (const w of wps) {
+          const ahead = w.alongM - along;
+          const key = `${legRef.current}:${w.name}:${Math.round(w.alongM)}`;
+          if (ahead > 0 && ahead <= 150 && !poiAnnounced.current.has(key)) {
+            poiAnnounced.current.add(key);
+            tapLight();
+            const msg = tx(`In ${Math.round(ahead)} m: ${w.name}`, `En ${Math.round(ahead)} m: ${w.name}`);
+            flash(msg);
+            say(msg);
+            notifyAway(msg);
+          }
+        }
+      }
 
       // Edge-triggered off-route alert, only once the route has been joined.
       const off = near.distanceM > OFF_ROUTE_M;
       if (off && !wasOff.current) {
         warn();
         say(t("nav.say.off"));
+        notifyAway(t("nav.say.off"), t("nav.hint.off"));
         deviationsRef.current += 1;
         setDeviations(deviationsRef.current);
       }
@@ -450,8 +526,36 @@ export default function NavigateScreen() {
       const toTarget = bearingToTarget(p, guidanceTarget(cur.path, near, off));
       setRelBearing(relativeBearing(toTarget, moving && h != null ? h : 0));
 
-      // ETA from the real moving speed, blended with a walking default.
-      const eta = etaSeconds(remaining, blendedSpeed(movedM.current, movingS.current));
+      // ETA: plan for what's left (distance, climbs, descents, your pace),
+      // adjusted to how the walk is really going (stops included).
+      const prof0 = profileRef.current;
+      const prof = dirRef.current === "rev" && prof0.length > 1 ? reverseProfile(prof0) : prof0;
+      const totKm = total() / 1000;
+      let eta: number | null = null;
+      if (prof.length > 1) {
+        const plan = splitPlan(prof, along / 1000, totKm, pace);
+        let remMov = plan.remainingMovingMin;
+        let upLeft = plan.upLeftM;
+        if (roundTrip && legRef.current === 1) {
+          // The way back: same distance, climbs and descents swapped.
+          const all = climbTotals(prof);
+          remMov += movingMinutes(totKm, all.downM, all.upM, pace);
+          upLeft += all.downM;
+        }
+        const elapsedMin =
+          startedAt.current != null
+            ? (now - startedAt.current - pausedMs.current) / 60000
+            : 0;
+        const doneKm = movedM.current / 1000;
+        const doneMov = roundTrip && legRef.current === 2
+          ? movingMinutes(totKm, climbTotals(prof).downM, climbTotals(prof).upM, pace) + plan.doneMovingMin
+          : plan.doneMovingMin;
+        eta = remainingMinutes(remMov, doneMov, elapsedMin, doneKm) * 60;
+        setUpLeftM(upLeft);
+      } else {
+        const legLeft = remaining + (roundTrip && legRef.current === 1 ? total() : 0);
+        eta = etaSeconds(legLeft, blendedSpeed(movedM.current, movingS.current));
+      }
       setEtaS(eta);
       if (eta != null && prefs.sunsetAlert && !sunsetAnnounced.current) {
         const sunset = sunsetUtc(p.latitude, p.longitude, new Date());
@@ -460,6 +564,7 @@ export default function NavigateScreen() {
           sunsetAnnounced.current = true;
           warn();
           say(t("nav.say.sunset"));
+          notifyAway(t("nav.say.sunset"));
           flash(t("nav.sunset", { h: clockTime(sunset), eta: clockTime(arrival) }), 9000);
         }
       }
@@ -470,6 +575,7 @@ export default function NavigateScreen() {
         turnAnnounced.current = true;
         warn();
         say(t("nav.say.turn"));
+        notifyAway(t("nav.say.turn"));
       }
 
       // Photos pinned ahead on the route.
@@ -505,12 +611,31 @@ export default function NavigateScreen() {
         !hasArrived.current &&
         movedM.current >= Math.min(300, total() * 0.3)
       ) {
-        hasArrived.current = true;
-        setArrived(true);
-        setFinished(true);
-        setTrack(trackRef.current.slice());
-        notifySuccess();
-        say(t("nav.say.arrived"));
+        if (roundTrip && legRef.current === 1) {
+          // Halfway: turn around and follow the same route back.
+          legRef.current = 2;
+          setLeg(2);
+          manualDir.current = true;
+          const next: Dir = dirRef.current === "fwd" ? "rev" : "fwd";
+          applyDirection(next);
+          alongRef.current = 0;
+          anchorRef.current = 0;
+          prevRemaining.current = null;
+          setAlongM(0);
+          notifySuccess();
+          const msg = tx("Halfway! Now the way back.", "¡Mitad de la ruta! Empieza la vuelta.");
+          say(msg);
+          flash(msg, 8000);
+          notifyAway(msg);
+        } else {
+          hasArrived.current = true;
+          setArrived(true);
+          setFinished(true);
+          setTrack(trackRef.current.slice());
+          notifySuccess();
+          say(t("nav.say.arrived"));
+          notifyAway(t("nav.say.arrived"));
+        }
       }
 
       // Keep the map on the user (north-up when standing, heading-up when moving).
@@ -525,7 +650,21 @@ export default function NavigateScreen() {
         );
       }
     },
-    [applyDirection, flash, say, startTracking, OFF_ROUTE_M, START_RADIUS_M, prefs],
+    [applyDirection, flash, say, notifyAway, startTracking, OFF_ROUTE_M, START_RADIUS_M, prefs, pace, roundTrip],
+  );
+
+  const onFixRef = useRef(onFix);
+  onFixRef.current = onFix;
+  const unsubBg = useRef<(() => void) | null>(null);
+  const bgStarted = useRef(false);
+
+  // Live sharing ends with the screen.
+  useEffect(
+    () => () => {
+      void tracker.current?.stop();
+      tracker.current = null;
+    },
+    [],
   );
 
   // Start the GPS subscription once the path is known.
@@ -544,6 +683,68 @@ export default function NavigateScreen() {
         if (!cancelled) setDenied(true);
         return;
       }
+      // Background mode (screen off, phone in a pocket): needs "allow all the
+      // time" location. Skipped while a recording already uses the service.
+      let bg = false;
+      if (Platform.OS !== "web" && !(await backgroundUpdatesRunning())) {
+        const perm = await Location.getBackgroundPermissionsAsync().catch(() => null);
+        let granted = perm?.status === "granted";
+        if (!granted && perm?.canAskAgain !== false) {
+          const want = await new Promise<boolean>((resolve) =>
+            Alert.alert(
+              tx("Alerts with the screen off", "Avisos con la pantalla apagada"),
+              tx(
+                "To keep guiding you with the phone in your pocket, allow location “All the time”. Otherwise guidance works only with the screen on.",
+                "Para seguir guiándote con el móvil en el bolsillo, permite la ubicación «Todo el tiempo». Si no, el guiado solo funciona con la pantalla encendida.",
+              ),
+              [
+                { text: tx("Not now", "Ahora no"), style: "cancel", onPress: () => resolve(false) },
+                { text: tx("Allow", "Permitir"), onPress: () => resolve(true) },
+              ],
+            ),
+          );
+          if (want) {
+            granted =
+              (await Location.requestBackgroundPermissionsAsync().catch(() => null))?.status ===
+              "granted";
+          }
+        }
+        if (granted && !cancelled) {
+          await Notifications.requestPermissionsAsync().catch(() => undefined);
+          bg = await startBackgroundUpdates({
+            title: tx("Rumio is guiding you", "Rumio te está guiando"),
+            body: tx(
+              "Alerts keep working with the screen off.",
+              "Los avisos siguen funcionando con la pantalla apagada.",
+            ),
+          });
+        }
+      }
+      if (cancelled) {
+        if (bg) await stopBackgroundUpdates();
+        return;
+      }
+      if (bg) {
+        bgStarted.current = true;
+        setBgMode(true);
+        unsubBg.current = subscribeToLocations((pts) => {
+          for (const pt of pts) {
+            onFixRef.current({
+              coords: {
+                latitude: pt.latitude,
+                longitude: pt.longitude,
+                altitude: pt.altitude ?? null,
+                accuracy: null,
+                altitudeAccuracy: null,
+                heading: null,
+                speed: null,
+              },
+              timestamp: pt.timestamp ?? Date.now(),
+            });
+          }
+        });
+        return;
+      }
       try {
         const s = await Location.watchPositionAsync(
           {
@@ -551,7 +752,7 @@ export default function NavigateScreen() {
             distanceInterval: 5,
             timeInterval: 2000,
           },
-          onFix,
+          (l) => onFixRef.current(l),
         );
         if (cancelled) s.remove();
         else sub.current = s;
@@ -563,8 +764,14 @@ export default function NavigateScreen() {
       cancelled = true;
       sub.current?.remove();
       sub.current = null;
+      unsubBg.current?.();
+      unsubBg.current = null;
+      if (bgStarted.current) {
+        bgStarted.current = false;
+        void stopBackgroundUpdates();
+      }
     };
-  }, [coords.length, onFix]);
+  }, [coords.length]);
 
   // 1 Hz clock (elapsed time) + stillness check.
   useEffect(() => {
@@ -677,6 +884,33 @@ export default function NavigateScreen() {
       else flash(t("nav.photo.fail"));
     } finally {
       setBusy(false);
+    }
+  };
+
+  const shareLive = async () => {
+    setMenuOpen(false);
+    try {
+      if (!tracker.current) {
+        const tr = new LiveTracker();
+        const session = await tr.start(routeName || "Rumio");
+        tracker.current = tr;
+        setLiveUrl(session.share_url);
+      }
+      const url = tracker.current.session?.share_url ?? liveUrl;
+      if (url) {
+        await Share.share({
+          message: tx(
+            `Follow me live on ${routeName || "Rumio"}: ${url}`,
+            `Sígueme en directo en ${routeName || "Rumio"}: ${url}`,
+          ),
+        });
+      }
+    } catch {
+      flash(
+        user
+          ? tx("Couldn't start live sharing (no signal?)", "No se pudo compartir en directo (¿sin cobertura?)")
+          : tx("Log in to share live", "Inicia sesión para compartir en directo"),
+      );
     }
   };
 
@@ -799,11 +1033,17 @@ export default function NavigateScreen() {
   const progress = totalM > 0 ? Math.min(1, alongM / totalM) : 0;
   const isOff = started && !finished && offRouteM != null && offRouteM > OFF_ROUTE_M;
   const turn = turnRef.current;
-  const phase: "out" | "back" | null = turn
-    ? alongM < turn.alongM - 5
+  const phase: "out" | "back" | null = roundTrip
+    ? leg === 1
       ? "out"
       : "back"
-    : null;
+    : turn
+      ? alongM < turn.alongM - 5
+        ? "out"
+        : "back"
+      : null;
+  // Out and back on a one-way route: the return leg is still to come.
+  const remainingAllM = remainingM + (roundTrip && leg === 1 ? totalM : 0);
   const turnDistM = turn && phase === "out" ? turn.alongM - alongM : null;
   const distToNextM = nextWp ? Math.max(0, nextWp.alongM - alongM) : 0;
   const arrival = etaS != null ? new Date(Date.now() + etaS * 1000) : null;
@@ -949,6 +1189,15 @@ export default function NavigateScreen() {
                 router.push("/settings");
               }}
             />
+            <MenuItem
+              icon="radio-outline"
+              label={
+                liveUrl
+                  ? tx("Live sharing on · share again", "En directo activado · volver a compartir")
+                  : tx("Share live location", "Compartir en directo")
+              }
+              onPress={() => void shareLive()}
+            />
             <MenuItem icon="call" label={t("nav.sos.menu")} onPress={emergency} danger />
           </View>
         </>
@@ -1084,6 +1333,8 @@ export default function NavigateScreen() {
               <Text style={styles.phase}>
                 {phase ? (phase === "out" ? t("nav.phase.out") : t("nav.phase.back")) + " · " : ""}
                 {formatClock(elapsedS)}
+                {upLeftM != null && speedMs != null ? ` · ${formatSpeed(speedMs * 3.6)}` : ""}
+                {bgMode ? " · 🔒" : ""}
               </Text>
             </View>
 
@@ -1104,12 +1355,16 @@ export default function NavigateScreen() {
             )}
 
             <View style={styles.metrics}>
-              <Metric label={t("nav.left")} value={formatDistance(remainingM / 1000)} />
+              <Metric label={t("nav.left")} value={formatDistance(remainingAllM / 1000)} />
               <Metric label={t("nav.eta")} value={arrival ? clockTime(arrival) : "—"} />
-              <Metric
-                label={t("nav.speed")}
-                value={speedMs != null ? formatSpeed(speedMs * 3.6) : "—"}
-              />
+              {upLeftM != null ? (
+                <Metric label={tx("Climb left", "Subida restante")} value={`+${Math.round(upLeftM)} m`} />
+              ) : (
+                <Metric
+                  label={t("nav.speed")}
+                  value={speedMs != null ? formatSpeed(speedMs * 3.6) : "—"}
+                />
+              )}
             </View>
 
             {prof.length > 1 ? (

@@ -214,7 +214,104 @@ export function latestDeparture(
   return new Date(sunset.getTime() - (durationMin + marginMin) * 60000);
 }
 
-/** Walking time (min) by Naismith's rule: 4.5 km/h plus 1 h per 600 m climbed. */
+/**
+ * Total time (min, breaks included) at a normal pace when only distance and
+ * climb are known (descent assumed equal to the climb is too pessimistic for
+ * one-way routes, so it's left out here).
+ */
 export function estimateMinutes(distanceKm: number, gainM: number): number {
-  return Math.round((distanceKm / 4.5) * 60 + (gainM / 600) * 60);
+  return routeTimes(distanceKm, gainM, 0).totalMin;
+}
+
+// ---- Time model -------------------------------------------------------------
+
+export type Pace = "relaxed" | "normal" | "fast";
+
+/** Flat speed (km/h) and how many metres of climb / descent cost one hour. */
+const PACES: Record<Pace, { flatKmh: number; upMph: number; downMph: number }> = {
+  relaxed: { flatKmh: 3.5, upMph: 400, downMph: 800 },
+  normal: { flatKmh: 4.2, upMph: 500, downMph: 1000 },
+  fast: { flatKmh: 5.0, upMph: 650, downMph: 1300 },
+};
+
+/** Share of moving time added for breaks (photos, snacks, rests). */
+export const STOP_FACTOR = 0.2;
+
+/** Up and down metres along a profile from `fromKm` (3 m noise filter). */
+export function climbTotals(
+  profile: [number, number][],
+  fromKm = 0,
+): { upM: number; downM: number } {
+  let up = 0;
+  let down = 0;
+  let ref: number | null = null;
+  for (const [km, ele] of profile) {
+    if (km < fromKm) continue;
+    if (ref == null) {
+      ref = ele;
+      continue;
+    }
+    const d = ele - ref;
+    if (d >= 3) {
+      up += d;
+      ref = ele;
+    } else if (d <= -3) {
+      down -= d;
+      ref = ele;
+    }
+  }
+  return { upM: Math.round(up), downM: Math.round(down) };
+}
+
+/** Walking time in motion (min) for a distance with climb and descent. */
+export function movingMinutes(distanceKm: number, upM: number, downM: number, pace: Pace = "normal"): number {
+  const p = PACES[pace];
+  return (distanceKm / p.flatKmh + upM / p.upMph + downM / p.downMph) * 60;
+}
+
+/** Moving and total (with breaks) minutes for a route. */
+export function routeTimes(
+  distanceKm: number,
+  upM: number,
+  downM: number,
+  pace: Pace = "normal",
+): { movingMin: number; totalMin: number } {
+  const moving = movingMinutes(distanceKm, upM, downM, pace);
+  return { movingMin: Math.round(moving), totalMin: Math.round(moving * (1 + STOP_FACTOR)) };
+}
+
+/**
+ * Minutes left, from the plan for what remains, scaled by how the walk is
+ * actually going (elapsed time incl. stops vs. the plan for the part done).
+ * Trusts the real pace once 1 km is covered; clamped to a sane range.
+ */
+export function remainingMinutes(
+  planRemainingMovingMin: number,
+  planDoneMovingMin: number,
+  elapsedMin: number,
+  doneKm: number,
+): number {
+  const planned = planRemainingMovingMin * (1 + STOP_FACTOR);
+  if (doneKm < 1 || planDoneMovingMin <= 0 || elapsedMin <= 0) return planned;
+  const ratio = Math.min(2.5, Math.max(0.5, elapsedMin / planDoneMovingMin));
+  const w = Math.min(1, doneKm / 3); // full trust after 3 km
+  return planRemainingMovingMin * ((1 + STOP_FACTOR) * (1 - w) + ratio * w);
+}
+
+/** Plan split at `atKm`: moving minutes done/remaining and climb left. */
+export function splitPlan(
+  profile: [number, number][],
+  atKm: number,
+  totalKm: number,
+  pace: Pace = "normal",
+): { doneMovingMin: number; remainingMovingMin: number; upLeftM: number; downLeftM: number } {
+  const before = profile.filter(([km]) => km <= atKm);
+  const done = climbTotals(before);
+  const left = climbTotals(profile, atKm);
+  return {
+    doneMovingMin: movingMinutes(Math.max(0, atKm), done.upM, done.downM, pace),
+    remainingMovingMin: movingMinutes(Math.max(0, totalKm - atKm), left.upM, left.downM, pace),
+    upLeftM: left.upM,
+    downLeftM: left.downM,
+  };
 }

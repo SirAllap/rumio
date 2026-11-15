@@ -79,11 +79,13 @@ export function formatPace(distanceM: number, elapsedSec: number): string {
 
 /**
  * A route's time in minutes: the stored value, or — for tracks without
- * timestamps (stored as 0) — a walking estimate (4.5 km/h + 1 h per 600 m up).
+ * timestamps (stored as 0) — a walking estimate with breaks included.
  */
 export function routeMinutes(r: { duration_min: number; distance_km: number; elevation_gain_m: number }): number {
   if (r.duration_min > 0) return r.duration_min;
-  return Math.round((r.distance_km / 4.5) * 60 + (r.elevation_gain_m / 600) * 60);
+  // Normal pace (4.2 km/h, 500 m up per hour) plus 20 % for breaks — the same
+  // model as lib/navigation.ts routeTimes().
+  return Math.round(((r.distance_km / 4.2) * 60 + (r.elevation_gain_m / 500) * 60) * 1.2);
 }
 
 /** Like formatDuration, with "≈" when the time is an estimate. */

@@ -36,7 +36,7 @@ import {
   PhotoPermissionError,
 } from "@/lib/photos";
 import { API_URL, WEB_URL } from "@/lib/config";
-import { t, useLang, detectedLocale } from "@/lib/i18n";
+import { t, useLang, detectedLocale, tx } from "@/lib/i18n";
 import { themeDiagnostics } from "@/lib/darkMode";
 import { useDark } from "@/lib/darkFlag";
 import { isAdminUser } from "@/lib/premium";
@@ -323,6 +323,22 @@ export default function SettingsScreen() {
             trackColor={{ true: "#15803d" }}
           />
         </View>
+        <Text style={styles.label}>{tx("My walking pace", "Mi ritmo al andar")}</Text>
+        <Chips
+          value={prefs.pace}
+          onChange={(v) => choose({ pace: v })}
+          options={[
+            ["relaxed", tx("Relaxed", "Tranquilo")],
+            ["normal", tx("Normal", "Normal")],
+            ["fast", tx("Fast", "Rápido")],
+          ]}
+        />
+        <Text style={styles.toggleHint}>
+          {tx(
+            "Used for route times: 3.5 / 4.2 / 5 km/h on the flat, plus climbs, descents and 20 % for breaks.",
+            "Se usa para los tiempos: 3,5 / 4,2 / 5 km/h en llano, más subidas, bajadas y un 20 % de paradas.",
+          )}
+        </Text>
         <Text style={styles.label}>{t("set.offRoute")}</Text>
         <Chips
           value={String(prefs.offRouteM) as "30" | "50" | "100"}
@@ -342,6 +358,11 @@ export default function SettingsScreen() {
             ["100", "100 m"],
             ["200", "200 m"],
           ]}
+        />
+        <Toggle
+          label={tx("Announce points of interest ahead", "Avisar de puntos de interés cercanos")}
+          value={prefs.poiAlerts}
+          onChange={(v) => choose({ poiAlerts: v })}
         />
         <Toggle
           label={t("set.sunsetAlert")}

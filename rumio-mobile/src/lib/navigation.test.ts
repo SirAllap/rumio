@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import {
   blendedSpeed,
+  climbTotals,
+  remainingMinutes,
+  routeTimes,
   directionFromMotion,
   directionFromPosition,
   etaSeconds,
@@ -91,5 +94,24 @@ describe("navigation", () => {
     const center = cum[4] + 20;
     const r = nearestInWindow(p, oab, cum, center);
     expect(r.index).toBeGreaterThanOrEqual(4);
+  });
+  it("estimates the Majaceite like the guides (≈1h50 one way with breaks)", () => {
+    const { movingMin, totalMin } = routeTimes(4.84, 186, 60, "normal");
+    expect(movingMin).toBeGreaterThan(85);
+    expect(movingMin).toBeLessThan(100);
+    expect(totalMin).toBeGreaterThan(100);
+    expect(totalMin).toBeLessThan(125);
+    expect(routeTimes(4.84, 186, 60, "relaxed").totalMin).toBeGreaterThan(totalMin);
+  });
+  it("sums climb and descent ahead with a noise filter", () => {
+    const p: [number, number][] = [[0, 100], [1, 101], [2, 150], [3, 120], [4, 122], [5, 180]];
+    expect(climbTotals(p)).toEqual({ upM: 110, downM: 30 });
+    expect(climbTotals(p, 3)).toEqual({ upM: 60, downM: 0 });
+  });
+  it("adapts the remaining time to the real pace", () => {
+    // Before 1 km: plan with breaks.
+    expect(remainingMinutes(60, 10, 30, 0.5)).toBeCloseTo(72, 5);
+    // Going twice as slow as planned over 3 km: remaining doubles.
+    expect(remainingMinutes(60, 30, 60, 3)).toBeCloseTo(120, 5);
   });
 });

@@ -8,4 +8,5 @@ module.exports = {
   requestPermissionsAsync: async () => ({ status: "denied" }),
   getExpoPushTokenAsync: async () => ({ data: "" }),
   useLastNotificationResponse: () => null,
+  scheduleNotificationAsync: async () => "",
 };

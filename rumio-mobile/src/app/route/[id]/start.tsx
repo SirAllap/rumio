@@ -8,13 +8,13 @@ import { Button, LoadingState } from "@/components/ui";
 import { classifyKind } from "@/lib/activityStats";
 import { getRoute, getWaypoints } from "@/lib/api";
 import { formatDistance, formatDuration, formatElevation } from "@/lib/format";
-import { t, useLang } from "@/lib/i18n";
-import { estimateMinutes, latestDeparture, sunsetUtc } from "@/lib/navigation";
+import { t, tx, useLang } from "@/lib/i18n";
+import { climbTotals, latestDeparture, type Pace, routeTimes, sunsetUtc } from "@/lib/navigation";
 import { getOfflineRoute, isRouteOffline, saveRouteOffline } from "@/lib/offline";
 import { getPrefs, updatePrefs } from "@/lib/prefs";
 import { colors, radius, spacing } from "@/lib/theme";
 import type { RouteDetail } from "@/lib/types";
-import { type CurrentWeather, getWeather, weatherDescription, weatherIcon } from "@/lib/weather";
+import { type CurrentWeather, getRainOutlook, getWeather, weatherDescription, weatherIcon } from "@/lib/weather";
 
 function hhmm(d: Date): string {
   const p = (n: number) => String(n).padStart(2, "0");
@@ -35,11 +35,14 @@ export default function StartRouteScreen() {
   const [route, setRoute] = useState<RouteDetail | null>(null);
   const [failed, setFailed] = useState(false);
   const [weather, setWeather] = useState<CurrentWeather | null>(null);
+  const [rain, setRain] = useState<{ maxProb: number; atIso: string } | null>(null);
   const [dir, setDir] = useState<"fwd" | "rev">("fwd");
   const [offline, setOffline] = useState(() => isRouteOffline(id));
   const [saving, setSaving] = useState(false);
   const [voice, setVoice] = useState(getPrefs().voice);
   const [record, setRecord] = useState(getPrefs().recordWhileFollowing);
+  const [pace, setPace] = useState<Pace>(getPrefs().pace);
+  const [roundTrip, setRoundTrip] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -49,7 +52,11 @@ export default function StartRouteScreen() {
         if (!alive) return;
         setRoute(r);
         const [lng, lat] = r.path.coordinates[0] ?? [];
-        if (lat != null) getWeather(lat, lng).then((w) => alive && setWeather(w));
+        if (lat != null) {
+          getWeather(lat, lng).then((w) => alive && setWeather(w));
+          // Rain over the next hours of walking (6 h covers most day hikes).
+          getRainOutlook(lat, lng, 6).then((r) => alive && setRain(r));
+        }
       })
       .catch(() => alive && setFailed(true));
     return () => {
@@ -60,18 +67,27 @@ export default function StartRouteScreen() {
   const info = useMemo(() => {
     if (!route) return null;
     const pts = route.path.coordinates.map(([lng, lat]) => ({ latitude: lat, longitude: lng }));
-    const minutes =
-      route.duration_min > 0
-        ? route.duration_min
-        : estimateMinutes(route.distance_km, route.elevation_gain_m);
+    const kind = classifyKind(pts);
+    const prof = route.elevation_profile ?? [];
+    const climb =
+      prof.length > 1
+        ? climbTotals(prof)
+        : { upM: route.elevation_gain_m, downM: kind === "point_to_point" ? 0 : route.elevation_gain_m };
+    // Going back the same way: the climb becomes the descent and vice versa.
+    const back = roundTrip && kind === "point_to_point";
+    const dist = back ? route.distance_km * 2 : route.distance_km;
+    const up = back ? climb.upM + climb.downM : climb.upM;
+    const down = back ? climb.upM + climb.downM : climb.downM;
+    const times = routeTimes(dist, up, down, pace);
+    // Recorded tracks with real timestamps keep their real duration as a hint.
+    const minutes = times.totalMin;
     const start = pts[0];
     const sunset = start ? sunsetUtc(start.latitude, start.longitude, new Date()) : null;
     const latest = latestDeparture(sunset, minutes);
-    const now = Date.now();
-    const finishAt = new Date(now + minutes * 60000);
+    const finishAt = new Date(Date.now() + minutes * 60000);
     const enoughLight = sunset ? finishAt.getTime() <= sunset.getTime() - 15 * 60000 : true;
-    return { kind: classifyKind(pts), minutes, sunset, latest, enoughLight, finishAt };
-  }, [route]);
+    return { kind, minutes, moving: times.movingMin, dist, up, down, sunset, latest, enoughLight, finishAt };
+  }, [route, pace, roundTrip]);
 
   if (failed) {
     return (
@@ -96,7 +112,9 @@ export default function StartRouteScreen() {
 
   const start = () => {
     updatePrefs({ voice, recordWhileFollowing: record });
-    router.replace(`/route/${id}/navigate?dir=${dir}`);
+    updatePrefs({ pace });
+    const rt = roundTrip && info?.kind === "point_to_point" ? "&rt=1" : "";
+    router.replace(`/route/${id}/navigate?dir=${dir}${rt}`);
   };
 
   const kindLabel =
@@ -114,15 +132,45 @@ export default function StartRouteScreen() {
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 110 }]}>
         <Text style={styles.title}>{route.title}</Text>
         <Text style={styles.muted}>
-          {[
-            formatDistance(route.distance_km),
-            kindLabel,
-            `+${formatElevation(route.elevation_gain_m)}`,
-            `≈ ${formatDuration(info.minutes)}`,
-          ]
+          {[formatDistance(info.dist), kindLabel, `+${formatElevation(info.up)}`, `−${formatElevation(info.down)}`]
             .filter(Boolean)
             .join(" · ")}
         </Text>
+
+        {/* Time */}
+        <View style={styles.card}>
+          <Ionicons name="time-outline" size={22} color={colors.text} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.cardTitle}>
+              {tx(`≈ ${formatDuration(info.minutes)} with breaks`, `≈ ${formatDuration(info.minutes)} con paradas`)}
+            </Text>
+            <Text style={styles.cardSub}>
+              {tx(
+                `${formatDuration(info.moving)} moving · you can change your pace below`,
+                `${formatDuration(info.moving)} en movimiento · puedes cambiar tu ritmo abajo`,
+              )}
+            </Text>
+          </View>
+        </View>
+
+        {info.kind === "point_to_point" && (
+          <View style={styles.list}>
+            <View style={styles.row}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.rowLabel}>
+                  {tx("Out and back the same way", "Ida y vuelta por el mismo camino")}
+                </Text>
+                <Text style={styles.hint}>
+                  {tx(
+                    "This route is one way. When you reach the end, the return starts by itself.",
+                    "Esta ruta es lineal. Al llegar al final, la vuelta empieza sola.",
+                  )}
+                </Text>
+              </View>
+              <Switch value={roundTrip} onValueChange={setRoundTrip} trackColor={{ true: "#15803d" }} />
+            </View>
+          </View>
+        )}
 
         {/* Daylight */}
         <View style={[styles.card, info.enoughLight ? styles.good : styles.warn]}>
@@ -161,6 +209,15 @@ export default function StartRouteScreen() {
               </Text>
               <Text style={styles.cardSub}>
                 {t("prep.wind", { v: Math.round(weather.windspeed) })}
+                {rain
+                  ? " · " +
+                    (rain.maxProb >= 30
+                      ? tx(
+                          `Rain chance up to ${rain.maxProb}% around ${rain.atIso.slice(11, 16)}`,
+                          `Lluvia: hasta un ${rain.maxProb} % hacia las ${rain.atIso.slice(11, 16)}`,
+                        )
+                      : tx(`No rain expected (≤${rain.maxProb}%)`, `Sin lluvia prevista (≤${rain.maxProb} %)`))
+                  : ""}
               </Text>
             </View>
           </View>
@@ -184,6 +241,27 @@ export default function StartRouteScreen() {
           ))}
         </View>
         <Text style={styles.hint}>{t("prep.dir.hint")}</Text>
+
+        <Text style={styles.section}>{tx("Your pace", "Tu ritmo")}</Text>
+        <View style={styles.seg}>
+          {(
+            [
+              ["relaxed", tx("Relaxed", "Tranquilo")],
+              ["normal", tx("Normal", "Normal")],
+              ["fast", tx("Fast", "Rápido")],
+            ] as const
+          ).map(([p, label]) => (
+            <Pressable
+              key={p}
+              onPress={() => setPace(p)}
+              style={[styles.segItem, pace === p && styles.segOn]}
+              accessibilityRole="button"
+              accessibilityState={{ selected: pace === p }}
+            >
+              <Text style={[styles.segText, pace === p && styles.segTextOn]}>{label}</Text>
+            </Pressable>
+          ))}
+        </View>
 
         {/* Options */}
         <Text style={styles.section}>{t("prep.options")}</Text>

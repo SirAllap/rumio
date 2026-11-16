@@ -3,7 +3,7 @@ from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
-from django.test import SimpleTestCase, TestCase
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
@@ -613,6 +613,7 @@ class PremiumPromoTests(APITestCase):
         )
         self.assertEqual(resp.status_code, 201, resp.data)
 
+    @override_settings(PREMIUM_FREE_FOR_ALL=False)
     def test_expired_promo_is_not_premium(self):
         from datetime import timedelta
 

@@ -1,3 +1,4 @@
+from datetime import UTC
 from unittest import mock
 
 from django.contrib.auth import get_user_model
@@ -603,16 +604,16 @@ class RouteAPITests(APITestCase):
         self.assertNotIn(mine, ids)
 
     def test_month_filter(self):
-        from datetime import datetime, timezone as dt_timezone
+        from datetime import datetime
 
         self.authenticate()
         june = Route.objects.get(pk=self._create_route("June"))
         august = Route.objects.get(pk=self._create_route("August"))
         Route.objects.filter(pk=june.pk).update(
-            created_at=datetime(2025, 6, 15, tzinfo=dt_timezone.utc)
+            created_at=datetime(2025, 6, 15, tzinfo=UTC)
         )
         Route.objects.filter(pk=august.pk).update(
-            created_at=datetime(2025, 8, 15, tzinfo=dt_timezone.utc)
+            created_at=datetime(2025, 8, 15, tzinfo=UTC)
         )
         # Single month.
         only_june = self.client.get("/api/routes/?month=6").data
@@ -1221,6 +1222,17 @@ class ImportOSMCommandTests(TestCase):
         # The only relation is already imported: metadata is read, no geometry fetch.
         self.assertEqual(op.call_count, 1)
         self.assertEqual(Route.objects.count(), 1)
+
+
+    def test_add_imports_new_routes_regardless_of_the_total(self):
+        from core import osm
+
+        self._run()  # one route already
+        with mock.patch.object(osm, "fetch_overpass", return_value=_overpass_relation()) as op:
+            call_command("import_osm_routes", region="cadiz", add=5, limit=1, no_elevation=True)
+        # The only relation is already imported, so nothing new — but the run
+        # wasn't skipped just because the total (1) reached --limit.
+        self.assertEqual(op.call_count, 1)
 
 
 class BackfillElevationCommandTests(TestCase):

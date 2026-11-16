@@ -1207,6 +1207,28 @@ class ImportOSMCommandTests(TestCase):
         route = Route.objects.get(title="Test Trail")
         self.assertEqual(route.elevation_gain_m, 0)
 
+    def test_gives_up_on_elevation_after_repeated_failures(self):
+        from apps.routes.management.commands import import_osm_routes as cmd
+        from core import osm
+
+        command = cmd.Command()
+        failing = mock.patch.object(
+            osm, "fetch_elevations", side_effect=osm.OSMError("429")
+        )
+        owner = get_user_model().objects.create_user(username="openstreetmap")
+        with failing as elev:
+            for i in range(cmd.ELEVATION_GIVE_UP_AFTER + 2):
+                route = osm.OSMRoute(
+                    osm_id=i,
+                    name=f"R{i}",
+                    activity_type="hiking",
+                    coords=[(-5.5, 36.7), (-5.49, 36.71), (-5.48, 36.72)],
+                )
+                command._import_one(owner, route, no_elevation=False)
+        # Stops calling the rate-limited service instead of waiting on it.
+        self.assertEqual(elev.call_count, cmd.ELEVATION_GIVE_UP_AFTER)
+        self.assertEqual(Route.objects.filter(user=owner).count(), cmd.ELEVATION_GIVE_UP_AFTER + 2)
+
     def test_skip_if_populated_avoids_network(self):
         from core import osm
 

@@ -37,6 +37,11 @@ def _search_query(match: str, bbox) -> str:
     )
 
 
+# A featured match shorter than this is a link path or a fragment, not the trail.
+DEFAULT_MIN_KM = 2.0
+MAX_CANDIDATES = 5
+
+
 class Command(BaseCommand):
     help = "Import / mark the curated emblematic routes (featured_rank)."
 
@@ -70,33 +75,29 @@ class Command(BaseCommand):
                 self.stdout.write(self.style.WARNING(f"  ✗ {name}: no route relation found"))
                 missing += 1
                 continue
-            meta = metas[0]
             # The Overpass call can take minutes; a hosted Postgres (Neon) drops
             # idle connections meanwhile, so reconnect before touching the DB.
             fresh_db_connection()
             if options["dry_run"]:
-                self.stdout.write(f"  • {name} → OSM {meta.osm_id} «{meta.name}»")
+                for meta in metas[:MAX_CANDIDATES]:
+                    self.stdout.write(f"  • {name} → OSM {meta.osm_id} «{meta.name}»")
                 found += 1
                 continue
-            route = Route.objects.filter(user=owner, title=meta.name[:200]).first()
-            if route is None:
-                try:
-                    geo = osm.relations_from_overpass(
-                        osm.fetch_overpass(osm.build_overpass_geom_query([meta.osm_id]))
+            # Several relations can match (a short link path, a stage…): take the
+            # first one that is long enough to be the actual trail.
+            min_km = float(entry.get("min_km", DEFAULT_MIN_KM))
+            route = None
+            for meta in metas[:MAX_CANDIDATES]:
+                candidate = self._route_for(owner, importer, meta, name, options)
+                if candidate is not None and candidate.distance_km >= min_km:
+                    route = candidate
+                    break
+                if candidate is not None:
+                    self.stdout.write(
+                        f"    skipped «{candidate.title}» ({candidate.distance_km:.1f} km < {min_km} km)"
                     )
-                except osm.OSMError as exc:
-                    self.stdout.write(self.style.WARNING(f"  ✗ {name}: {exc}"))
-                    missing += 1
-                    continue
-                fresh_db_connection()
-                if not geo:
-                    self.stdout.write(self.style.WARNING(f"  ✗ {name}: no usable geometry"))
-                    missing += 1
-                    continue
-                with transaction.atomic():
-                    importer._import_one(owner, geo[0], options["no_elevation"])
-                route = Route.objects.filter(user=owner, title=geo[0].name[:200]).first()
             if route is None:
+                self.stdout.write(self.style.WARNING(f"  ✗ {name}: no long-enough route found"))
                 missing += 1
                 continue
             route.featured_rank = rank
@@ -105,3 +106,22 @@ class Command(BaseCommand):
             found += 1
             self.stdout.write(f"  ★ {name} → «{route.title}» ({route.distance_km:.1f} km)")
         self.stdout.write(self.style.SUCCESS(f"Featured: {found}, not found: {missing}."))
+
+    def _route_for(self, owner, importer, meta, name, options):
+        """The imported Route for an OSM relation, importing it if needed."""
+        route = Route.objects.filter(user=owner, title=meta.name[:200]).first()
+        if route is not None:
+            return route
+        try:
+            geo = osm.relations_from_overpass(
+                osm.fetch_overpass(osm.build_overpass_geom_query([meta.osm_id]))
+            )
+        except osm.OSMError as exc:
+            self.stdout.write(self.style.WARNING(f"    {name}: {exc}"))
+            return None
+        fresh_db_connection()
+        if not geo:
+            return None
+        with transaction.atomic():
+            importer._import_one(owner, geo[0], options["no_elevation"])
+        return Route.objects.filter(user=owner, title=geo[0].name[:200]).first()

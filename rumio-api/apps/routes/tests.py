@@ -1235,6 +1235,28 @@ class ImportOSMCommandTests(TestCase):
         self.assertEqual(op.call_count, 1)
 
 
+class FeaturedRoutesTests(APITestCase):
+    def test_import_marks_featured_and_api_lists_them_in_order(self):
+        import json
+        import tempfile
+
+        from core import osm
+
+        entries = [{"name": "Test", "match": "Test Trail", "bbox": [-6, 36, -5, 37], "blurb": "Imprescindible."}]
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+            json.dump(entries, f)
+        with mock.patch.object(osm, "fetch_overpass", return_value=_overpass_relation()):
+            call_command("import_featured_routes", file=f.name, no_elevation=True)
+        route = Route.objects.get(title="Test Trail")
+        self.assertEqual(route.featured_rank, 1)
+        self.assertEqual(route.featured_blurb, "Imprescindible.")
+
+        resp = self.client.get("/api/routes/?featured=1")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual([r["id"] for r in resp.data["results"]], [route.id])
+        self.assertEqual(resp.data["results"][0]["featured_blurb"], "Imprescindible.")
+
+
 class BackfillElevationCommandTests(TestCase):
     def _seed_flat_route(self):
         from core import osm

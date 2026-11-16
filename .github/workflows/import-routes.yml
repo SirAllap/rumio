@@ -24,6 +24,10 @@ on:
         description: "Look up altitude for each route (slower, better profiles)"
         type: boolean
         default: true
+      featured:
+        description: "Also import / refresh the emblematic routes of Andalucía (core/data/featured_andalucia.json)"
+        type: boolean
+        default: true
 
 concurrency:
   group: import-routes
@@ -62,6 +66,17 @@ jobs:
             echo "::error::Add the DATABASE_URL repository secret (the Neon connection string Render uses)."
             exit 1
           fi
+      - name: Apply database migrations
+        # Same as Render does on boot; only additive changes, so safe while the
+        # API keeps running.
+        run: |
+          export DJANGO_SECRET_KEY="$(openssl rand -hex 32)"
+          python manage.py migrate --noinput
+      - name: Emblematic routes
+        if: inputs.featured
+        run: |
+          export DJANGO_SECRET_KEY="$(openssl rand -hex 32)"
+          python manage.py import_featured_routes || echo "::warning::featured import had errors"
       - name: Import
         env:
           AREAS: ${{ inputs.areas }}

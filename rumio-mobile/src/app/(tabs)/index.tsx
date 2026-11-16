@@ -27,6 +27,7 @@ import { t, useLang, tx } from "@/lib/i18n";
 import { haversine } from "@/lib/gpx";
 import { listOfflineRoutes } from "@/lib/offline";
 import { TodayCard } from "@/components/TodayCard";
+import { FeaturedRoutes } from "@/components/FeaturedRoutes";
 import { colors, radius, spacing } from "@/lib/theme";
 import {
   ACTIVITY_LABELS,
@@ -469,6 +470,7 @@ export default function ExploreScreen() {
               {noFilters ? (
                 <>
                   <TodayCard />
+                  <FeaturedRoutes />
                   <PopularRoutes />
                 </>
               ) : null}

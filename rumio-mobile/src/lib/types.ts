@@ -48,6 +48,9 @@ export interface RouteListItem {
   route_type: string;
   /** Autonomous community slug, derived by the server ("" outside Spain). */
   region?: string;
+  /** Curated emblematic route: rank (lower first) and a short blurb. */
+  featured_rank?: number | null;
+  featured_blurb?: string;
   tags: string[];
   distance_km: number;
   elevation_gain_m: number;
@@ -256,6 +259,7 @@ export interface RouteFilters {
   min_rating?: number;
   ordering?: string;
   near?: string; // "lng,lat"
+  featured?: string; // "1" → curated emblematic routes, in their order
   bbox?: string; // "minLng,minLat,maxLng,maxLat"
   radius_km?: number;
   // Premium filters (Wikiloc-style): routes by authors you follow, and routes

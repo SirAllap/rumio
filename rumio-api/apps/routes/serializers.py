@@ -64,6 +64,9 @@ class RoutePhotoSerializer(serializers.ModelSerializer):
 
 
 class RouteListSerializer(serializers.ModelSerializer):
+    # Curated by import_featured_routes only; never client-editable.
+    featured_rank = serializers.IntegerField(read_only=True)
+    featured_blurb = serializers.CharField(read_only=True)
     """Lightweight serializer for list endpoints."""
 
     user = serializers.ReadOnlyField(source="user.username")
@@ -95,6 +98,8 @@ class RouteListSerializer(serializers.ModelSerializer):
             "difficulty",
             "route_type",
             "region",
+            "featured_rank",
+            "featured_blurb",
             "tags",
             "distance_km",
             "elevation_gain_m",
@@ -109,6 +114,9 @@ class RouteListSerializer(serializers.ModelSerializer):
 
 
 class RouteDetailSerializer(serializers.ModelSerializer):
+    # Curated by import_featured_routes only; never client-editable.
+    featured_rank = serializers.IntegerField(read_only=True)
+    featured_blurb = serializers.CharField(read_only=True)
     user = serializers.ReadOnlyField(source="user.username")
     # Derived from the start point on creation; never client-editable.
     region = serializers.CharField(read_only=True)
@@ -156,6 +164,8 @@ class RouteDetailSerializer(serializers.ModelSerializer):
             "difficulty",
             "route_type",
             "region",
+            "featured_rank",
+            "featured_blurb",
             "tags",
             "distance_km",
             "elevation_gain_m",

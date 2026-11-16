@@ -113,4 +113,9 @@ jobs:
               by[r or '—'] = by.get(r or '—', 0) + 1
           print(f'OpenStreetMap routes in the app: {n}')
           print('By region:', dict(sorted(by.items(), key=lambda x: -x[1])))
+          prov = {}
+          for p in Route.objects.filter(region='andalucia').values_list('province', flat=True):
+              prov[p or '—'] = prov.get(p or '—', 0) + 1
+          print('Andalucía by province (all users):', dict(sorted(prov.items(), key=lambda x: -x[1])))
+          print('Emblematic:', list(Route.objects.filter(featured_rank__isnull=False).order_by('featured_rank').values_list('featured_rank', 'title')))
           " | tee -a "$GITHUB_STEP_SUMMARY"

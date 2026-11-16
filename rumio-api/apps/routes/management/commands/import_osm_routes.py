@@ -49,6 +49,10 @@ IMPORT_EMAIL = "osm-import@rumio.app"
 GEOM_BATCH = 20
 
 
+# Consecutive elevation failures after which an import stops asking for altitude.
+ELEVATION_GIVE_UP_AFTER = 3
+
+
 class Command(BaseCommand):
     help = "Import real public routes from OpenStreetMap (ODbL) for a region."
 
@@ -248,16 +252,29 @@ class Command(BaseCommand):
     def _import_one(self, owner, osm_route, no_elevation):
         coords = osm_route.coords
         elevations = None
-        if not no_elevation:
+        failures = getattr(self, "_elevation_failures", 0)
+        if not no_elevation and failures < ELEVATION_GIVE_UP_AFTER:
             try:
                 elevations = osm.fetch_elevations(coords)
+                self._elevation_failures = 0
             except osm.OSMError as exc:
                 # Elevation is best-effort; metrics still work without it.
+                self._elevation_failures = failures + 1
                 self.stdout.write(
                     self.style.WARNING(
                         f"    (no elevation for {osm_route.name}: {exc})"
                     )
                 )
+                if self._elevation_failures >= ELEVATION_GIVE_UP_AFTER:
+                    # The elevation API is rate-limiting us: each further try
+                    # waits ~90 s for nothing. Import the rest without
+                    # altitude (backfill_osm_elevation fills it in later).
+                    self.stdout.write(
+                        self.style.WARNING(
+                            "    elevation service keeps failing — importing the "
+                            "rest without altitude (backfill later)"
+                        )
+                    )
 
         # Title is a CharField(max_length=200); real OSM names can exceed it.
         title = osm_route.name[:200]

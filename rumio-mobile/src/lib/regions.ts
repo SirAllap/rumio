@@ -22,3 +22,19 @@ export const REGION_LABELS: Record<string, string> = {
 export function regionLabel(slug: string | undefined): string {
   return slug ? (REGION_LABELS[slug] ?? "") : "";
 }
+
+/** Display names for the server's province slugs (core/provinces.py). */
+export const PROVINCE_LABELS: Record<string, string> = {
+  almeria: "Almería",
+  cadiz: "Cádiz",
+  cordoba: "Córdoba",
+  granada: "Granada",
+  huelva: "Huelva",
+  jaen: "Jaén",
+  malaga: "Málaga",
+  sevilla: "Sevilla",
+};
+
+export function provinceLabel(slug: string | undefined): string {
+  return slug ? (PROVINCE_LABELS[slug] ?? "") : "";
+}

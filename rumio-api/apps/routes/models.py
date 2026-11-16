@@ -6,6 +6,7 @@ from django.db import models
 
 from apps.moderation.mixins import Moderatable
 from core.difficulty import DIFFICULTY_CHOICES
+from core.provinces import province_for_point
 
 
 class ActivityType(models.TextChoices):
@@ -66,6 +67,9 @@ class Route(Moderatable):
     # Autonomous community slug (core.regions), derived from the start point so
     # "Andalucía" / "Madrid" searches are exact. Blank when outside Spain.
     region = models.CharField(max_length=40, blank=True, db_index=True, default="")
+    # Province slug (core.provinces, Andalucía for now), from the start point:
+    # lets people list "routes in Sevilla / Málaga / Cádiz". Filled on save.
+    province = models.CharField(max_length=40, blank=True, db_index=True, default="")
     # Curated "emblematic routes" (e.g. the best-known trails of Andalucía):
     # set by the import_featured_routes command. Null = not featured; lower
     # numbers show first.
@@ -110,6 +114,14 @@ class Route(Moderatable):
 
     def __str__(self):
         return self.title
+
+    def save(self, *args, **kwargs):
+        if not self.province and self.start_point is not None:
+            self.province = province_for_point(self.start_point.x, self.start_point.y)
+            update_fields = kwargs.get("update_fields")
+            if update_fields is not None and self.province:
+                kwargs["update_fields"] = {*update_fields, "province"}
+        super().save(*args, **kwargs)
 
 
 class Waypoint(models.Model):

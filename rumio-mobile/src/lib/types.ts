@@ -48,6 +48,7 @@ export interface RouteListItem {
   route_type: string;
   /** Autonomous community slug, derived by the server ("" outside Spain). */
   region?: string;
+  province?: string;
   /** Curated emblematic route: rank (lower first) and a short blurb. */
   featured_rank?: number | null;
   featured_blurb?: string;
@@ -259,6 +260,7 @@ export interface RouteFilters {
   min_rating?: number;
   ordering?: string;
   near?: string; // "lng,lat"
+  province?: string; // "sevilla", "malaga"… (core/provinces.py)
   featured?: string; // "1" → curated emblematic routes, in their order
   bbox?: string; // "minLng,minLat,maxLng,maxLat"
   radius_km?: number;

@@ -6,7 +6,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { StarsDisplay } from "@/components/Stars";
 import { formatDistance, formatElevation, formatRouteTime } from "@/lib/format";
 import { t, useLang, tx } from "@/lib/i18n";
-import { regionLabel } from "@/lib/regions";
+import { provinceLabel, regionLabel } from "@/lib/regions";
 import { colors, radius, shadows, spacing } from "@/lib/theme";
 import {
   ACTIVITY_ICONS,
@@ -32,7 +32,7 @@ export function RouteCard({
   distanceFromMeKm?: number | null;
 }) {
   useLang();
-  const region = regionLabel(route.region);
+  const region = provinceLabel(route.province) || regionLabel(route.region);
   const activityIcon = ACTIVITY_ICONS[route.activity_type] ?? "navigate-outline";
   const activityLabel = ACTIVITY_LABELS[route.activity_type] ?? route.activity_type;
   const difficultyLabel = DIFFICULTY_LABELS[route.difficulty] ?? route.difficulty;

@@ -504,6 +504,23 @@ class RouteAPITests(APITestCase):
             self.assertEqual(resp.data["count"], 1, query)
         self.assertEqual(self.client.get("/api/routes/?search=Madrid").data["count"], 0)
 
+    def test_province_search_and_filter(self):
+        self.authenticate()
+        resp = self.client.post(
+            "/api/routes/",
+            {"title": "Quiet trail", "activity_type": "hiking", "gpx_file": gpx_upload()},
+            format="multipart",
+        )
+        # SAMPLE_GPX starts at 37.31, -5.89 (Sevilla province).
+        self.assertEqual(resp.data["province"], "sevilla")
+        for query in ("Sevilla", "sevilla", "Seville"):
+            self.assertEqual(
+                self.client.get("/api/routes/", {"search": query}).data["count"], 1, query
+            )
+        self.assertEqual(self.client.get("/api/routes/?search=Málaga").data["count"], 0)
+        self.assertEqual(self.client.get("/api/routes/?province=sevilla").data["count"], 1)
+        self.assertEqual(self.client.get("/api/routes/?province=cadiz").data["count"], 0)
+
     def test_condition_report_post_and_latest(self):
         self.authenticate()
         rid = self._create_route("Conditions")

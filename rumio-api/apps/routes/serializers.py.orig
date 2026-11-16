@@ -1,0 +1,408 @@
+from django.conf import settings
+from django.contrib.gis.geos import Point
+from django.core.files.base import ContentFile
+from django.db.models import Avg
+from rest_framework import serializers
+from rest_framework_gis.fields import GeometryField
+
+from core.difficulty import calculate_difficulty
+from core.elevation import lookup_elevations
+from core.geo import classify_route_type, metrics_from_coords
+from core.gpx import GPXParseError, build_gpx_track, parse_gpx
+from core.regions import region_for_point
+from core.thumbnail import render_track_thumbnail, validate_image_size
+
+from .models import ROUTE_TAGS, Route, RoutePhoto, Waypoint
+
+
+def validate_tag_slugs(value):
+    """Reject unknown tag slugs; de-duplicate and cap the list."""
+    invalid = [t for t in value if t not in ROUTE_TAGS]
+    if invalid:
+        raise serializers.ValidationError(
+            f"Unknown tags: {', '.join(invalid)}"
+        )
+    return list(dict.fromkeys(value))[:8]
+
+
+def attach_track_thumbnail(route, coords):
+    """Render and save a track thumbnail onto a route (best-effort)."""
+    png = render_track_thumbnail(coords)
+    if png:
+        route.thumbnail.save(f"route-{route.pk}.png", ContentFile(png), save=True)
+
+
+class DefaultTrueBooleanField(serializers.BooleanField):
+    """BooleanField that defaults to True when omitted.
+
+    DRF treats a boolean missing from multipart/form data as False
+    (``default_empty_html``). For ``is_public`` we want the opposite: a route
+    is public unless the client explicitly opts out.
+    """
+
+    default_empty_html = True
+
+
+class WaypointSerializer(serializers.ModelSerializer):
+    point = GeometryField()
+
+    class Meta:
+        model = Waypoint
+        fields = ("id", "name", "description", "point", "photo")
+
+
+class RoutePhotoSerializer(serializers.ModelSerializer):
+    point = GeometryField(required=False, allow_null=True)
+    user = serializers.ReadOnlyField(source="user.username")
+
+    class Meta:
+        model = RoutePhoto
+        fields = ("id", "photo", "point", "user", "created_at")
+
+    def validate_photo(self, value):
+        return validate_image_size(value)
+
+
+class RouteListSerializer(serializers.ModelSerializer):
+    # Curated by import_featured_routes only; never client-editable.
+    featured_rank = serializers.IntegerField(read_only=True)
+    featured_blurb = serializers.CharField(read_only=True)
+    """Lightweight serializer for list endpoints."""
+
+    user = serializers.ReadOnlyField(source="user.username")
+    start_point = GeometryField(read_only=True)
+    likes_count = serializers.SerializerMethodField()
+    rating_avg = serializers.SerializerMethodField()
+    rating_count = serializers.SerializerMethodField()
+
+    def get_likes_count(self, obj) -> int:
+        # Prefer an annotated count (avoids an N+1 on list endpoints).
+        annotated = getattr(obj, "likes_total", None)
+        return annotated if annotated is not None else obj.likes.count()
+
+    def get_rating_avg(self, obj) -> float | None:
+        avg = getattr(obj, "rating_avg", None)
+        return round(avg, 1) if avg is not None else None
+
+    def get_rating_count(self, obj) -> int:
+        annotated = getattr(obj, "rating_count", None)
+        return annotated if annotated is not None else obj.reviews.count()
+
+    class Meta:
+        model = Route
+        fields = (
+            "id",
+            "title",
+            "user",
+            "activity_type",
+            "difficulty",
+            "route_type",
+            "region",
+            "featured_rank",
+            "featured_blurb",
+            "tags",
+            "distance_km",
+            "elevation_gain_m",
+            "duration_min",
+            "thumbnail",
+            "start_point",
+            "likes_count",
+            "rating_avg",
+            "rating_count",
+            "created_at",
+        )
+
+
+class RouteDetailSerializer(serializers.ModelSerializer):
+    # Curated by import_featured_routes only; never client-editable.
+    featured_rank = serializers.IntegerField(read_only=True)
+    featured_blurb = serializers.CharField(read_only=True)
+    user = serializers.ReadOnlyField(source="user.username")
+    # Derived from the start point on creation; never client-editable.
+    region = serializers.CharField(read_only=True)
+    path = GeometryField(read_only=True)
+    start_point = GeometryField(read_only=True)
+    bbox = GeometryField(read_only=True)
+    waypoints = WaypointSerializer(many=True, read_only=True)
+    photos = RoutePhotoSerializer(many=True, read_only=True)
+    likes_count = serializers.SerializerMethodField()
+    comments_count = serializers.SerializerMethodField()
+    is_liked = serializers.SerializerMethodField()
+    is_saved = serializers.SerializerMethodField()
+    reviews_count = serializers.SerializerMethodField()
+    rating_avg = serializers.SerializerMethodField()
+    my_rating = serializers.SerializerMethodField()
+    latest_condition = serializers.SerializerMethodField()
+    is_completed = serializers.SerializerMethodField()
+    completions_count = serializers.SerializerMethodField()
+
+    def get_likes_count(self, obj) -> int:
+        # Reuse the viewset's annotate(likes_total=...) to avoid a COUNT query.
+        annotated = getattr(obj, "likes_total", None)
+        return annotated if annotated is not None else obj.likes.count()
+
+    def get_reviews_count(self, obj) -> int:
+        annotated = getattr(obj, "rating_count", None)
+        return annotated if annotated is not None else obj.reviews.count()
+
+    def get_comments_count(self, obj) -> int:
+        annotated = getattr(obj, "comments_total", None)
+        return annotated if annotated is not None else obj.comments.count()
+
+    def get_completions_count(self, obj) -> int:
+        annotated = getattr(obj, "completions_total", None)
+        return annotated if annotated is not None else obj.completions.count()
+
+    class Meta:
+        model = Route
+        fields = (
+            "id",
+            "title",
+            "description",
+            "user",
+            "activity_type",
+            "difficulty",
+            "route_type",
+            "region",
+            "featured_rank",
+            "featured_blurb",
+            "tags",
+            "distance_km",
+            "elevation_gain_m",
+            "duration_min",
+            "elevation_profile",
+            "gpx_file",
+            "thumbnail",
+            "is_public",
+            "path",
+            "start_point",
+            "bbox",
+            "waypoints",
+            "photos",
+            "likes_count",
+            "comments_count",
+            "reviews_count",
+            "rating_avg",
+            "my_rating",
+            "latest_condition",
+            "is_completed",
+            "completions_count",
+            "is_liked",
+            "is_saved",
+            "created_at",
+        )
+
+    def get_latest_condition(self, obj):
+        latest = obj.conditions.select_related("user").first()
+        if not latest:
+            return None
+        return {
+            "status": latest.status,
+            "status_label": latest.get_status_display(),
+            "note": latest.note,
+            "user": latest.user.username,
+            "created_at": latest.created_at,
+        }
+
+    def get_is_liked(self, obj) -> bool:
+        request = self.context.get("request")
+        if not request or not request.user.is_authenticated:
+            return False
+        return obj.likes.filter(user=request.user).exists()
+
+    def get_is_saved(self, obj) -> bool:
+        request = self.context.get("request")
+        if not request or not request.user.is_authenticated:
+            return False
+        return obj.saves.filter(user=request.user).exists()
+
+    def get_is_completed(self, obj) -> bool:
+        request = self.context.get("request")
+        if not request or not request.user.is_authenticated:
+            return False
+        return obj.completions.filter(user=request.user).exists()
+
+    def get_rating_avg(self, obj) -> float | None:
+        avg = getattr(obj, "rating_avg", None)
+        if avg is None:
+            agg = obj.reviews.aggregate(a=Avg("rating"))["a"]
+            avg = agg
+        return round(avg, 1) if avg is not None else None
+
+    def get_my_rating(self, obj) -> int | None:
+        request = self.context.get("request")
+        if not request or not request.user.is_authenticated:
+            return None
+        review = obj.reviews.filter(user=request.user).only("rating").first()
+        return review.rating if review else None
+
+    def validate_tags(self, value):
+        return validate_tag_slugs(value)
+
+
+class RouteCreateSerializer(serializers.ModelSerializer):
+    """Create a route from either an uploaded GPX file or a drawn path.
+
+    Provide exactly one of:
+    - ``gpx_file``: a recorded ``.gpx`` (multipart upload), or
+    - ``path``: a drawn route as a list of ``[lng, lat]`` coordinates (JSON).
+
+    Metrics and geometries are computed server-side; the client only provides
+    metadata (title, description, activity_type, ...).
+    """
+
+    is_public = DefaultTrueBooleanField(required=False, default=True)
+    gpx_file = serializers.FileField(required=False)
+    # Write-only drawn path: list of [lng, lat] pairs.
+    path = serializers.ListField(
+        child=serializers.ListField(
+            child=serializers.FloatField(), min_length=2, max_length=2
+        ),
+        required=False,
+        write_only=True,
+        min_length=2,
+    )
+
+    class Meta:
+        model = Route
+        # `thumbnail` is intentionally not writable — it is generated
+        # server-side from the track so it can be trusted.
+        fields = (
+            "id",
+            "title",
+            "description",
+            "activity_type",
+            "tags",
+            "gpx_file",
+            "path",
+            "is_public",
+        )
+
+    def validate_tags(self, value):
+        return validate_tag_slugs(value)
+
+    def validate_gpx_file(self, value):
+        if value and value.size > settings.MAX_GPX_UPLOAD_BYTES:
+            mb = settings.MAX_GPX_UPLOAD_BYTES // (1024 * 1024)
+            raise serializers.ValidationError(f"GPX file too large (max {mb} MB).")
+        return value
+
+    def validate_path(self, value):
+        for pair in value:
+            lng, lat = pair
+            if not (-180 <= lng <= 180) or not (-90 <= lat <= 90):
+                raise serializers.ValidationError(
+                    "Coordinates must be valid [lng, lat] within world bounds."
+                )
+        return value
+
+    def validate(self, attrs):
+        if not attrs.get("gpx_file") and not attrs.get("path"):
+            raise serializers.ValidationError(
+                "Provide either a gpx_file or a drawn path."
+            )
+        if attrs.get("gpx_file") and attrs.get("path"):
+            raise serializers.ValidationError(
+                "Provide only one of gpx_file or path, not both."
+            )
+        return attrs
+
+    def create(self, validated_data):
+        drawn = validated_data.pop("path", None)
+        if drawn is not None:
+            return self._create_from_path(drawn, validated_data)
+        return self._create_from_gpx(validated_data)
+
+    @staticmethod
+    def _check_min_distance(distance_km, field):
+        """Reject near-zero recordings/drawings below the minimum length.
+
+        ``field`` keys the error to the offending input (``gpx_file`` / ``path``)
+        so clients surface it cleanly, mirroring the GPXParseError handling.
+        """
+        min_m = settings.MIN_ROUTE_DISTANCE_M
+        if distance_km * 1000 < min_m:
+            raise serializers.ValidationError(
+                {field: f"Route is too short — it must cover at least {min_m} m."}
+            )
+
+    def _create_from_gpx(self, validated_data):
+        gpx_file = validated_data["gpx_file"]
+        try:
+            parsed = parse_gpx(gpx_file)
+        except GPXParseError as exc:
+            raise serializers.ValidationError({"gpx_file": str(exc)}) from exc
+        self._check_min_distance(parsed.distance_km, "gpx_file")
+        # Reset the file pointer so Django can persist the original upload.
+        gpx_file.seek(0)
+
+        coords = list(parsed.path.coords)
+        gpx_waypoints = parsed.waypoints
+        # Many exported GPX files carry no altitude, which leaves 0 m of climb and
+        # an empty profile. Fill it in from an elevation service, best-effort.
+        if not parsed.elevation_profile and settings.ELEVATION_LOOKUP_ON_UPLOAD:
+            elevations = lookup_elevations(coords)
+            if elevations is not None:
+                title = validated_data.get("title") or "Route"
+                parsed = parse_gpx(build_gpx_track(title, coords, elevations))
+        route = Route.objects.create(
+            user=self.context["request"].user,
+            difficulty=calculate_difficulty(parsed.elevation_gain_m, parsed.distance_km),
+            route_type=classify_route_type(coords),
+            region=region_for_point(*coords[0]),
+            distance_km=parsed.distance_km,
+            elevation_gain_m=parsed.elevation_gain_m,
+            duration_min=parsed.duration_min,
+            elevation_profile=parsed.elevation_profile,
+            path=parsed.path,
+            start_point=parsed.start_point,
+            bbox=parsed.bbox,
+            **validated_data,
+        )
+        if gpx_waypoints:
+            Waypoint.objects.bulk_create(
+                Waypoint(
+                    route=route,
+                    name=w["name"],
+                    description=w["description"],
+                    point=Point(w["lng"], w["lat"], srid=4326),
+                )
+                for w in gpx_waypoints
+            )
+        if not route.thumbnail:
+            attach_track_thumbnail(route, coords)
+        return route
+
+    def _create_from_path(self, drawn, validated_data):
+        coords = [(float(lng), float(lat)) for lng, lat in drawn]
+        try:
+            m = metrics_from_coords(coords)
+        except ValueError as exc:
+            raise serializers.ValidationError({"path": str(exc)}) from exc
+
+        self._check_min_distance(m["distance_km"], "path")
+
+        # Drawn routes have no elevation data, so elevation_gain_m is always 0.
+        # Asserting "easy" from absent elevation would mislabel even long/steep
+        # routes — leave difficulty blank ("unknown") instead of false-easy.
+        difficulty = ""
+        if m.get("elevation_profile"):
+            difficulty = calculate_difficulty(m["elevation_gain_m"], m["distance_km"])
+
+        route = Route.objects.create(
+            user=self.context["request"].user,
+            difficulty=difficulty,
+            route_type=classify_route_type(coords),
+            region=region_for_point(*coords[0]),
+            distance_km=m["distance_km"],
+            elevation_gain_m=m["elevation_gain_m"],
+            duration_min=m["duration_min"],
+            elevation_profile=m["elevation_profile"],
+            path=m["path"],
+            start_point=m["start_point"],
+            bbox=m["bbox"],
+            **validated_data,
+        )
+        if not route.thumbnail:
+            attach_track_thumbnail(route, coords)
+        return route

@@ -136,6 +136,7 @@ export default function RootLayout() {
           <Stack.Screen name="planner" options={{ title: t("hdr.planner") }} />
           <Stack.Screen name="import-gpx" options={{ title: t("hdr.import") }} />
           <Stack.Screen name="history" options={{ title: t("hdr.history") }} />
+          <Stack.Screen name="weekend" options={{ title: tx("Weekend plan", "Plan del finde") }} />
           <Stack.Screen name="pending-photos" options={{ title: tx("Pending photos", "Fotos pendientes") }} />
           <Stack.Screen name="user/[username]" options={{ title: t("hdr.profile") }} />
           <Stack.Screen name="connections" options={{ title: t("hdr.people") }} />

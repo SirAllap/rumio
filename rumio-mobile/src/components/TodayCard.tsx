@@ -57,8 +57,6 @@ export function TodayCard() {
 
   const now = Date.now();
   const lightLeftMin = sunset ? Math.round((sunset.getTime() - now) / 60000) : null;
-  const nothing = !active && !weather && downloads.length === 0 && pending === 0;
-  if (nothing) return null;
 
   return (
     <View style={styles.wrap}>
@@ -101,6 +99,17 @@ export function TodayCard() {
           </View>
         </View>
       )}
+
+      <Pressable style={[styles.card, styles.weekend]} onPress={() => router.push("/weekend")} accessibilityRole="button">
+        <Ionicons name="calendar" size={24} color={colors.primary} />
+        <View style={{ flex: 1 }}>
+          <Text style={styles.cardTitle}>{tx("Weekend plan", "Plan del finde")}</Text>
+          <Text style={styles.cardSub}>
+            {tx("Best routes for Saturday and Sunday, by the forecast", "Las mejores rutas para el sábado y el domingo según el tiempo")}
+          </Text>
+        </View>
+        <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+      </Pressable>
 
       {pending > 0 && (
         <Pressable style={styles.card} onPress={() => router.push("/pending-photos")} accessibilityRole="button">
@@ -152,6 +161,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   active: { backgroundColor: "#fef3c7", borderColor: "#fde68a" },
+  weekend: { backgroundColor: colors.primarySurfaceFaint, borderColor: colors.primaryBorder },
   cardTitle: { fontSize: 15, fontWeight: "700", color: colors.text },
   cardSub: { fontSize: 13, color: colors.textMuted, marginTop: 2 },
   mini: {

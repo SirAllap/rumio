@@ -1281,7 +1281,7 @@ class FeaturedRoutesTests(APITestCase):
 
         from core import osm
 
-        entries = [{"name": "Test", "match": "Test Trail", "bbox": [-6, 36, -5, 37], "blurb": "Imprescindible."}]
+        entries = [{"name": "Test", "match": "Test Trail", "bbox": [-6, 36, -5, 37], "blurb": "Imprescindible.", "min_km": 0}]
         with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
             json.dump(entries, f)
         with mock.patch.object(osm, "fetch_overpass", return_value=_overpass_relation()):

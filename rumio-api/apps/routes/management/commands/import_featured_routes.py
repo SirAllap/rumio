@@ -19,6 +19,7 @@ from django.db import transaction
 from apps.routes.management.commands.import_osm_routes import (
     Command as ImportCommand,
 )
+from apps.routes.management.commands.import_osm_routes import fresh_db_connection
 from apps.routes.models import Route
 from core import osm
 
@@ -70,6 +71,9 @@ class Command(BaseCommand):
                 missing += 1
                 continue
             meta = metas[0]
+            # The Overpass call can take minutes; a hosted Postgres (Neon) drops
+            # idle connections meanwhile, so reconnect before touching the DB.
+            fresh_db_connection()
             if options["dry_run"]:
                 self.stdout.write(f"  • {name} → OSM {meta.osm_id} «{meta.name}»")
                 found += 1
@@ -84,6 +88,7 @@ class Command(BaseCommand):
                     self.stdout.write(self.style.WARNING(f"  ✗ {name}: {exc}"))
                     missing += 1
                     continue
+                fresh_db_connection()
                 if not geo:
                     self.stdout.write(self.style.WARNING(f"  ✗ {name}: no usable geometry"))
                     missing += 1

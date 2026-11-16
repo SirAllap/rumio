@@ -28,7 +28,7 @@ from __future__ import annotations
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management.base import BaseCommand, CommandError
-from django.db import transaction
+from django.db import connection, transaction
 
 from apps.routes.models import Route
 from apps.routes.serializers import attach_track_thumbnail
@@ -47,6 +47,18 @@ IMPORT_EMAIL = "osm-import@rumio.app"
 
 # Relations whose geometry is fetched (and imported) per Overpass request.
 GEOM_BATCH = 20
+
+
+def fresh_db_connection():
+    """Drop the DB connection so the next query reconnects.
+
+    Overpass queries can take minutes and hosted Postgres (Neon) closes idle
+    connections meanwhile ("SSL connection has been closed unexpectedly"),
+    which used to abort a whole province. Reconnecting costs a few ms. Never
+    inside a transaction (e.g. tests): closing there would break it.
+    """
+    if not connection.in_atomic_block:
+        connection.close()
 
 
 # Consecutive elevation failures after which an import stops asking for altitude.
@@ -177,6 +189,7 @@ class Command(BaseCommand):
                 self.stdout.write(self.style.WARNING(f"  batch skipped: {exc}"))
                 continue
 
+            fresh_db_connection()
             if dry_run:
                 for route in candidates:
                     self.stdout.write(

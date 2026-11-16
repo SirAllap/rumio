@@ -70,6 +70,15 @@ class Command(BaseCommand):
             help="Maximum number of routes to import (default: 25).",
         )
         parser.add_argument(
+            "--add",
+            type=int,
+            default=0,
+            metavar="N",
+            help="Import up to N NEW routes in this area, however many the "
+            "OpenStreetMap account already has (instead of topping the total "
+            "up to --limit). Used to fill region after region.",
+        )
+        parser.add_argument(
             "--activities",
             help="Comma-separated OSM route values to include "
             f"(default: all of {', '.join(osm.ACTIVITY_BY_OSM_ROUTE)}).",
@@ -133,11 +142,12 @@ class Command(BaseCommand):
 
         # Resume where a previous (interrupted) run stopped: leave out routes
         # already imported and only top up to --limit.
-        want = options["limit"]
+        want = options["add"] or options["limit"]
         if owner is not None:
             existing = set(owner.routes.values_list("title", flat=True))
             metas = [m for m in metas if m.name[:200] not in existing]
-            want = max(0, options["limit"] - len(existing))
+            if not options["add"]:
+                want = max(0, options["limit"] - len(existing))
         if want == 0 or not metas:
             self.stdout.write("Nothing new to import.")
             return

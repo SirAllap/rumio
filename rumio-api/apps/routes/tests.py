@@ -1223,6 +1223,17 @@ class ImportOSMCommandTests(TestCase):
         self.assertEqual(Route.objects.count(), 1)
 
 
+    def test_add_imports_new_routes_regardless_of_the_total(self):
+        from core import osm
+
+        self._run()  # one route already
+        with mock.patch.object(osm, "fetch_overpass", return_value=_overpass_relation()) as op:
+            call_command("import_osm_routes", region="cadiz", add=5, limit=1, no_elevation=True)
+        # The only relation is already imported, so nothing new — but the run
+        # wasn't skipped just because the total (1) reached --limit.
+        self.assertEqual(op.call_count, 1)
+
+
 class BackfillElevationCommandTests(TestCase):
     def _seed_flat_route(self):
         from core import osm

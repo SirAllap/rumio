@@ -69,6 +69,15 @@ REGION_BBOXES = {
     # per-region gives geographic spread/density control; "spain" covers the
     # whole country in one box for a broad seed.
     "andalucia": (-7.55, 36.00, -1.62, 38.73),
+    # Andalusian provinces (approximate), to spread imports across the region.
+    "almeria": (-3.15, 36.68, -1.62, 37.92),
+    "cadiz": (-6.45, 36.00, -5.10, 37.05),
+    "cordoba": (-5.60, 37.17, -4.00, 38.73),
+    "granada": (-4.33, 36.70, -2.20, 38.10),
+    "huelva": (-7.55, 36.95, -6.25, 38.22),
+    "jaen": (-4.30, 37.35, -2.45, 38.55),
+    "malaga": (-5.62, 36.30, -3.75, 37.30),
+    "sevilla": (-6.55, 36.85, -4.65, 38.20),
     "aragon": (-2.17, 39.86, 0.78, 42.92),
     "asturias": (-7.19, 42.88, -4.51, 43.66),
     "baleares": (1.16, 38.60, 4.40, 40.10),

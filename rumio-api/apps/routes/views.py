@@ -107,6 +107,15 @@ class RouteViewSet(viewsets.ModelViewSet):
     def _apply_filters(self, qs):
         params = self.request.query_params
 
+        # featured=1 → the curated emblematic routes, in their curated order
+        # (optionally per region, e.g. featured=1&region=andalucia).
+        if params.get("featured") in ("1", "true"):
+            qs = qs.filter(featured_rank__isnull=False)
+            region_param = params.get("region")
+            if region_param:
+                qs = qs.filter(region=region_param)
+            return qs.order_by("featured_rank", "id")
+
         activity_type = params.get("activity_type")
         if activity_type:
             qs = qs.filter(activity_type=activity_type)

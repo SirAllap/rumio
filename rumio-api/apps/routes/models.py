@@ -66,6 +66,12 @@ class Route(Moderatable):
     # Autonomous community slug (core.regions), derived from the start point so
     # "Andalucía" / "Madrid" searches are exact. Blank when outside Spain.
     region = models.CharField(max_length=40, blank=True, db_index=True, default="")
+    # Curated "emblematic routes" (e.g. the best-known trails of Andalucía):
+    # set by the import_featured_routes command. Null = not featured; lower
+    # numbers show first.
+    featured_rank = models.PositiveSmallIntegerField(null=True, blank=True, db_index=True)
+    # Short Spanish blurb shown with a featured route.
+    featured_blurb = models.TextField(blank=True, default="")
     # Curated feature/accessibility tag slugs (see ROUTE_TAGS).
     tags = ArrayField(
         models.CharField(max_length=30), default=list, blank=True

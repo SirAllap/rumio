@@ -565,6 +565,12 @@ export default function RouteDetailScreen() {
             </Text>
           </View>
         )}
+        {route.featured_rank != null && (
+          <View style={styles.featuredBox}>
+            <Text style={styles.featuredTitle}>★ {tx("Emblematic route", "Ruta emblemática")}</Text>
+            {route.featured_blurb ? <Text style={styles.featuredText}>{route.featured_blurb}</Text> : null}
+          </View>
+        )}
         {route.tags.length > 0 && (
           <View style={styles.tagRow}>
             {route.tags.map((t) => (
@@ -1009,6 +1015,15 @@ const styles = StyleSheet.create({
   difficultyPillText: { fontSize: 12, fontWeight: "700" },
   author: { color: "#6b7280" },
   statsRow: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 10 },
+  featuredBox: {
+    marginTop: 10,
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: "#fef3c7",
+    gap: 4,
+  },
+  featuredTitle: { fontSize: 13, fontWeight: "800", color: "#92400e" },
+  featuredText: { fontSize: 13.5, color: "#78350f", lineHeight: 19 },
   factsCard: {
     marginTop: 16,
     padding: 16,

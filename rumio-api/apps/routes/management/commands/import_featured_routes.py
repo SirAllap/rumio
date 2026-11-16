@@ -49,6 +49,12 @@ class Command(BaseCommand):
         importer = ImportCommand(stdout=self.stdout, stderr=self.stderr)
         owner = None if options["dry_run"] else importer._get_import_user()
         found = missing = 0
+        if not options["dry_run"]:
+            # The list is the source of truth: routes dropped from it stop
+            # being featured (they're marked again below if still listed).
+            Route.objects.filter(featured_rank__isnull=False).update(
+                featured_rank=None, featured_blurb=""
+            )
         for rank, entry in enumerate(entries, start=1):
             name = entry["name"]
             try:

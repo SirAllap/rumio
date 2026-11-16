@@ -98,6 +98,7 @@ class RouteListSerializer(serializers.ModelSerializer):
             "difficulty",
             "route_type",
             "region",
+            "province",
             "featured_rank",
             "featured_blurb",
             "tags",
@@ -120,6 +121,7 @@ class RouteDetailSerializer(serializers.ModelSerializer):
     user = serializers.ReadOnlyField(source="user.username")
     # Derived from the start point on creation; never client-editable.
     region = serializers.CharField(read_only=True)
+    province = serializers.CharField(read_only=True)
     path = GeometryField(read_only=True)
     start_point = GeometryField(read_only=True)
     bbox = GeometryField(read_only=True)
@@ -164,6 +166,7 @@ class RouteDetailSerializer(serializers.ModelSerializer):
             "difficulty",
             "route_type",
             "region",
+            "province",
             "featured_rank",
             "featured_blurb",
             "tags",

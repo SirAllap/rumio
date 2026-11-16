@@ -28,6 +28,7 @@ import { haversine } from "@/lib/gpx";
 import { listOfflineRoutes } from "@/lib/offline";
 import { TodayCard } from "@/components/TodayCard";
 import { FeaturedRoutes } from "@/components/FeaturedRoutes";
+import { PROVINCE_LABELS } from "@/lib/regions";
 import { colors, radius, spacing } from "@/lib/theme";
 import {
   ACTIVITY_LABELS,
@@ -263,6 +264,10 @@ export default function ExploreScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchText]);
 
+  function setProvince(value: string) {
+    setFilters((f) => ({ ...f, province: f.province === value ? undefined : value }));
+  }
+
   function setActivity(value: string) {
     setFilters((f) => ({
       ...f,
@@ -413,6 +418,23 @@ export default function ExploreScreen() {
               label={label}
               active={filters.activity_type === k}
               onPress={() => setActivity(k)}
+            />
+          ))}
+        </ScrollView>
+
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={[styles.chips, styles.chipsSecond]}
+          contentContainerStyle={styles.chipsContent}
+        >
+          {Object.entries(PROVINCE_LABELS).map(([k, label]) => (
+            <Chip
+              key={k}
+              label={label}
+              icon="location-outline"
+              active={filters.province === k}
+              onPress={() => setProvince(k)}
             />
           ))}
         </ScrollView>
@@ -588,10 +610,12 @@ function Chip({
   label,
   active,
   onPress,
+  icon,
 }: {
   label: string;
   active: boolean;
   onPress: () => void;
+  icon?: keyof typeof Ionicons.glyphMap;
 }) {
   return (
     <Pressable
@@ -601,6 +625,9 @@ function Chip({
       accessibilityState={{ selected: active }}
       accessibilityLabel={`Filter by ${label}`}
     >
+      {icon ? (
+        <Ionicons name={icon} size={13} color={active ? colors.primary : colors.textMuted} />
+      ) : null}
       <Text style={[styles.chipText, active && styles.chipTextActive]}>{label}</Text>
     </Pressable>
   );
@@ -668,8 +695,12 @@ const styles = StyleSheet.create({
   },
   iconBtnActive: { backgroundColor: colors.primary },
   chips: { paddingVertical: spacing.md },
+  chipsSecond: { paddingTop: 0 },
   chipsContent: { paddingHorizontal: spacing.lg, gap: spacing.sm },
   chip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
     borderRadius: radius.pill,

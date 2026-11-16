@@ -31,6 +31,7 @@ from apps.social.serializers import (
 )
 from core.gpx import build_gpx_track
 from core.kml import build_kml
+from core.provinces import match_province
 from core.push import send_push
 from core.regions import match_region
 from core.throttles import (
@@ -124,6 +125,11 @@ class RouteViewSet(viewsets.ModelViewSet):
         if difficulty:
             qs = qs.filter(difficulty=difficulty)
 
+        # province=sevilla → routes starting in that province.
+        province_param = params.get("province")
+        if province_param:
+            qs = qs.filter(province=province_param)
+
         route_type = params.get("route_type")
         if route_type:
             qs = qs.filter(route_type=route_type)
@@ -143,6 +149,10 @@ class RouteViewSet(viewsets.ModelViewSet):
             region = match_region(search)
             if region:
                 text_match |= Q(region=region)
+            # Same for a province ("Sevilla", "Malaga", "Cádiz").
+            province = match_province(search)
+            if province:
+                text_match |= Q(province=province)
             qs = qs.filter(text_match)
 
         # Numeric range filters (ignored when not parseable).

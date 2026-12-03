@@ -33,8 +33,10 @@ updates:
         patterns: ["*"]
     # eslint majors wait until eslint-config-next's plugins (jsx-a11y…) support
     # them; a grouped bump to eslint 10 broke `npm ci` with ERESOLVE.
+    # Majors (TypeScript 7, vitest 5, jsdom 31, eslint 10…) wait until the
+    # Next/eslint toolchain supports them; grouped they break `npm ci`/lint.
     ignore:
-      - dependency-name: "eslint"
+      - dependency-name: "*"
         update-types: ["version-update:semver-major"]
 
   - package-ecosystem: npm

@@ -133,8 +133,9 @@ jobs:
               --notes "Latest sideloadable Rumio Android build."
           fi
           gh release upload preview-apk "$GITHUB_WORKSPACE/rumio-preview.apk" --clobber
-          printf '%s\n\n- Commit: %s\n- API: `%s`\n\n%s\n' \
-            "Latest sideloadable Rumio Android build." "$GITHUB_SHA" "$EXPO_PUBLIC_API_URL" \
+          places=$([ -n "$EXPO_PUBLIC_GOOGLE_PLACES_API_KEY" ] && echo on || echo off)
+          printf '%s\n\n- Commit: %s\n- API: `%s`\n- Google Places/Routes: %s\n\n%s\n' \
+            "Latest sideloadable Rumio Android build." "$GITHUB_SHA" "$EXPO_PUBLIC_API_URL" "$places" \
             "Download **rumio-preview.apk** below, open it on your phone, and allow installing from this source when prompted." \
             > "$RUNNER_TEMP/notes.md"
           gh release edit preview-apk --notes-file "$RUNNER_TEMP/notes.md" \

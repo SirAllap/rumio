@@ -100,13 +100,22 @@ const COFFEE_TYPES = new Set(KIND_TYPES.coffee);
 
 /** Which kinds a place fits (a bar_and_grill is both somewhere to eat and to have a beer). */
 export function kindsOf(p: Place): Kind[] {
-  const all = [p.primaryType, ...p.types].filter(Boolean) as string[];
+  const prim = p.primaryType;
+  // Google tags supermarkets, petrol stations, hotels or campsites with
+  // "bakery" or "restaurant" as secondary types: judge by what the place IS.
+  if (prim && !FOODISH.test(prim)) return [];
+  const all = [prim, ...p.types].filter(Boolean) as string[];
+  const isEat = (t: string) => RESTAURANT_TYPES.has(t) || t.endsWith("_restaurant");
   const out: Kind[] = [];
-  if (all.some((t) => RESTAURANT_TYPES.has(t) || t.endsWith("_restaurant"))) out.push("eat");
+  if (all.some(isEat)) out.push("eat");
   if (all.some((t) => TAPAS_TYPES.has(t))) out.push("tapas");
   if (all.some((t) => COFFEE_TYPES.has(t))) out.push("coffee");
   return out;
 }
+
+/** Primary types of places where you eat or drink. */
+const FOODISH =
+  /(^|_)(restaurant|bar|pub|cafe|coffee_shop|cafeteria|bakery|confectionery|dessert_shop|chocolate_shop|ice_cream_shop|tea_house|deli|food_court|bistro|diner|brewery|winery|sandwich_shop|candy_store|pastry_shop|juice_shop|steak_house|tapas)($|_)/;
 
 /** A Date as the place's local wall-clock (a Date whose UTC fields are local). */
 function localWall(at: Date, utcOffset = -at.getTimezoneOffset()): Date {

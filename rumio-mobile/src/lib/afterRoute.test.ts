@@ -82,6 +82,13 @@ describe("kindsOf", () => {
     expect(kindsOf(base({ primaryType: "bakery", types: ["bakery", "store"] }))).toEqual(["coffee"]);
     expect(kindsOf(base({ types: ["mediterranean_restaurant"] }))).toEqual(["eat"]);
   });
+  it("ignores supermarkets, petrol stations and hotels tagged as bakery/restaurant", () => {
+    expect(kindsOf(base({ primaryType: "supermarket", types: ["supermarket", "bakery"] }))).toEqual([]);
+    expect(kindsOf(base({ primaryType: "gas_station", types: ["gas_station", "cafe"] }))).toEqual([]);
+    expect(kindsOf(base({ primaryType: "hotel", types: ["hotel", "restaurant"] }))).toEqual([]);
+    expect(kindsOf(base({ primaryType: "hamburger_restaurant", types: ["hamburger_restaurant", "bar"] }))).toEqual(["eat", "tapas"]);
+    expect(kindsOf(base({ primaryType: "cocktail_bar", types: ["cocktail_bar", "bar"] }))).toEqual(["tapas"]);
+  });
 });
 
 describe("buildSuggestions", () => {

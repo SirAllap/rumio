@@ -338,15 +338,25 @@ export interface DriveTime {
   at: number;
 }
 
-/** Driving time now (with traffic) from where you are to the trailhead. */
+const driveKey = (from: { lat: number; lng: number }, to: { lat: number; lng: number }, at?: number) =>
+  `google:drive:${from.lat.toFixed(2)},${from.lng.toFixed(2)}>${to.lat.toFixed(4)},${to.lng.toFixed(4)}${at ? `@${at}` : ""}`;
+
+/**
+ * Driving time (with traffic) from where you are to the trailhead: now, or
+ * leaving at `departAt` (Google's predicted traffic for that day and hour).
+ */
 export async function driveTime(
   from: { lat: number; lng: number },
   to: { lat: number; lng: number },
+  departAt?: Date,
 ): Promise<DriveTime> {
+  // Leaving within a few minutes is "now"; future times go in 15-minute slots.
+  const future = departAt && departAt.getTime() > Date.now() + 5 * 60_000;
+  const slot = future ? Math.round(departAt!.getTime() / 900_000) * 900_000 : undefined;
   // Moving a couple of km or a quarter of an hour doesn't change the answer.
-  const key = `google:drive:${from.lat.toFixed(2)},${from.lng.toFixed(2)}>${to.lat.toFixed(4)},${to.lng.toFixed(4)}`;
+  const key = driveKey(from, to, slot);
   const hit = readCache<DriveTime>(key);
-  if (hit && Date.now() - hit.at < 15 * 60_000) return hit;
+  if (hit && (slot || Date.now() - hit.at < 15 * 60_000)) return hit;
   const r = await post<{ routes?: { duration?: string; distanceMeters?: number }[] }>(
     ROUTE_URL,
     {
@@ -354,6 +364,7 @@ export async function driveTime(
       destination: { location: { latLng: { latitude: to.lat, longitude: to.lng } } },
       travelMode: "DRIVE",
       routingPreference: "TRAFFIC_AWARE",
+      ...(slot ? { departureTime: new Date(slot).toISOString() } : {}),
       languageCode: "es",
       units: "METRIC",
     },
@@ -370,9 +381,29 @@ export async function driveTime(
   return out;
 }
 
+/** Minutes to park, put the boots on and get going. */
+export const READY_MIN = 10;
+
+/**
+ * When to leave to start walking at `startAt`: drive time with the traffic
+ * predicted for that hour, plus a few minutes to get ready at the car park.
+ */
+export async function leaveAt(
+  from: { lat: number; lng: number },
+  to: { lat: number; lng: number },
+  startAt: Date,
+): Promise<{ leave: Date; drive: DriveTime; predicted: boolean }> {
+  const rough = cachedDriveTime(from, to) ?? (await driveTime(from, to));
+  const guess = new Date(startAt.getTime() - (rough.min + READY_MIN) * 60_000);
+  const predicted = guess.getTime() > Date.now() + 5 * 60_000;
+  const drive = predicted ? await driveTime(from, to, guess) : rough;
+  const leave = new Date(startAt.getTime() - (drive.min + READY_MIN) * 60_000);
+  // Round down to 5 minutes: "sal a las 8:40", not 8:43.
+  leave.setMinutes(Math.floor(leave.getMinutes() / 5) * 5, 0, 0);
+  return { leave, drive, predicted };
+}
+
 /** Last known driving time for a trailhead from roughly here (shown with no signal). */
 export function cachedDriveTime(from: { lat: number; lng: number }, to: { lat: number; lng: number }) {
-  return readCache<DriveTime>(
-    `google:drive:${from.lat.toFixed(2)},${from.lng.toFixed(2)}>${to.lat.toFixed(4)},${to.lng.toFixed(4)}`,
-  );
+  return readCache<DriveTime>(driveKey(from, to));
 }

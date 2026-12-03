@@ -69,3 +69,32 @@ describe("places", () => {
     expect(m.cachedSearch(37, -3, 30)?.places).toHaveLength(2);
   });
 });
+
+describe("leaveAt / text search", () => {
+  it("asks for the traffic predicted at the departure time and rounds down to 5 min", async () => {
+    const { leaveAt } = await load();
+    fetchMock
+      .mockResolvedValueOnce(json({ routes: [{ duration: "8400s", distanceMeters: 136000 }] })) // now: 140 min
+      .mockResolvedValueOnce(json({ routes: [{ duration: "9000s", distanceMeters: 136000 }] })); // then: 150 min
+    const start = new Date(Date.now() + 3 * 24 * 3600_000);
+    start.setHours(10, 0, 0, 0);
+    const r = await leaveAt({ lat: 37.78, lng: -3.78 }, { lat: 37.95, lng: -2.85 }, start);
+    const body = JSON.parse(fetchMock.mock.calls[1][1].body);
+    expect(body.departureTime).toBeDefined();
+    expect(r.predicted).toBe(true);
+    expect(r.drive.min).toBe(150);
+    // 10:00 − 150 − 10 = 7:20
+    expect(r.leave.getHours() * 60 + r.leave.getMinutes()).toBe(7 * 60 + 20);
+  });
+
+  it("searches the typical thing by name and falls back to the kind of shop when Google barely knows it", async () => {
+    const { searchFor } = await load();
+    fetchMock
+      .mockResolvedValueOnce(json({ places: [gp("a", 37.91)] }))
+      .mockResolvedValueOnce(json({ places: [gp("a", 37.91), gp("b", 37.912), gp("far", 40)] }));
+    const r = await searchFor("papajotes en Cazorla", 37.91, -3, 30, "pastelería en Cazorla");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body).textQuery).toBe("pastelería en Cazorla");
+    expect(r.places.map((p) => p.id)).toEqual(["a", "b"]); // de-duplicated; the far one dropped
+  });
+});

@@ -75,7 +75,11 @@ import { AddToListModal } from "@/components/AddToListModal";
 import { ReportModal } from "@/components/ReportModal";
 import { ArrowMarker } from "@/components/ArrowMarker";
 import { ElevationProfile } from "@/components/ElevationProfile";
-import { climbTotals } from "@/lib/navigation";
+import { climbTotals, isRoundTrip, movingMinutes } from "@/lib/navigation";
+import { cumulativeDistances } from "@/lib/gpx";
+import { getPrefs } from "@/lib/prefs";
+import type { PlanRoute } from "@/components/DayPlanCard";
+import { DogsOnRoute } from "@/components/DogsOnRoute";
 import { routeMarkers } from "@/lib/activityStats";
 import { t as tr, useLang, tx } from "@/lib/i18n";
 import { NearbyRoutes } from "@/components/NearbyRoutes";
@@ -441,6 +445,31 @@ export default function RouteDetailScreen() {
       })) ?? [],
     [route]
   );
+
+  // Everything the day plan needs: track, profile, walking time one way.
+  const planRoute = useMemo<PlanRoute | undefined>(() => {
+    if (!route || coords.length < 2) return undefined;
+    const cum = cumulativeDistances(coords);
+    const totalM = cum[cum.length - 1];
+    const totalKm = route.distance_km || totalM / 1000;
+    const profile: [number, number][] =
+      route.elevation_profile?.length > 1 ? route.elevation_profile : [[0, 0], [totalKm, 0]];
+    const { upM, downM } = climbTotals(profile);
+    // A recorded time is the real one; otherwise the pace model, +10 % for short pauses
+    // (the long stops are planned explicitly).
+    const oneWayWalkMin =
+      route.duration_min > 0 ? route.duration_min : Math.round(movingMinutes(totalKm, upM, downM, getPrefs().pace) * 1.1);
+    const linear = !isRoundTrip(coords, totalM) && route.route_type !== "loop";
+    return {
+      id: route.id,
+      name: route.title,
+      track: coords,
+      profile,
+      oneWayWalkMin,
+      linear,
+      outAndBackDefault: linear && route.route_type === "out_and_back",
+    };
+  }, [route, coords]);
 
   useLang();
   const markers = useMemo(
@@ -961,7 +990,10 @@ export default function RouteDetailScreen() {
           lat={route.start_point?.coordinates[1] ?? null}
           lng={route.start_point?.coordinates[0] ?? null}
           durationMin={routeMinutes(route)}
+          route={planRoute}
         />
+
+        <DogsOnRoute route={planRoute} totalKm={route.distance_km} />
 
         <View style={styles.exportRow}>
           <Pressable

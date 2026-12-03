@@ -14,6 +14,8 @@ import {
   View,
 } from "react-native";
 
+import { DayPlanSection, useTrailInfo, type PlanRoute } from "@/components/DayPlanCard";
+import { buildDayPlan } from "@/lib/dayPlan";
 import { formatDuration } from "@/lib/format";
 import { FRESH_MS, readForecast, writeForecast } from "@/lib/forecastCache";
 import {
@@ -75,11 +77,14 @@ const LEVEL_COLORS: Record<Recommendation["level"], string> = {
 export function TripWeatherPlanner({
   lat,
   lng,
-  durationMin,
+  durationMin: routeMin,
+  route,
 }: {
   lat: number | null;
   lng: number | null;
   durationMin: number;
+  /** With the track: a full day plan (stops, finish, reminders). */
+  route?: PlanRoute;
 }) {
   const minDate = useMemo(() => isoToday(), []);
   const maxIso = useMemo(() => addDaysIso(minDate, FORECAST_MAX_DAYS), [minDate]);
@@ -92,6 +97,28 @@ export function TripWeatherPlanner({
   const [offline, setOffline] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showHourly, setShowHourly] = useState(false);
+
+  // Day plan: stops with a view/water, lunch, finish time.
+  const trail = useTrailInfo(route);
+  const [outAndBack, setOutAndBack] = useState(route?.outAndBackDefault ?? false);
+  const plan = useMemo(
+    () =>
+      route && lat != null && lng != null && route.profile.length > 1
+        ? buildDayPlan({
+            start: toDate(date, time),
+            profile: route.profile,
+            oneWayWalkMin: route.oneWayWalkMin,
+            outAndBack: route.linear && outAndBack,
+            pois: trail?.pois ?? [],
+            lat,
+            lng,
+            pace: getPrefs().pace,
+          })
+        : null,
+    [route, lat, lng, date, time, outAndBack, trail],
+  );
+  // The weather covers the whole outing, stops included.
+  const durationMin = plan ? plan.walkMin + plan.stopMin : routeMin;
 
   const load = useCallback(
     async (d: string, isStale: () => boolean) => {
@@ -269,14 +296,29 @@ export function TripWeatherPlanner({
           </View>
         )}
 
-        <Text style={styles.finish}>
-          {tx("Estimated finish around ", "Llegada estimada hacia las ")}<Text style={styles.finishBold}>{endLabel}</Text>.
-        </Text>
+        {plan && route ? (
+          <DayPlanSection
+            plan={plan}
+            route={route}
+            outAndBack={route.linear && outAndBack}
+            setOutAndBack={setOutAndBack}
+            startPt={{ lat: lat!, lng: lng! }}
+            endPt={
+              route.linear && outAndBack
+                ? { lat: lat!, lng: lng! }
+                : { lat: route.track[route.track.length - 1].latitude, lng: route.track[route.track.length - 1].longitude }
+            }
+          />
+        ) : (
+          <Text style={styles.finish}>
+            {tx("Estimated finish around ", "Llegada estimada hacia las ")}<Text style={styles.finishBold}>{endLabel}</Text>.
+          </Text>
+        )}
 
         {offline && (
           <View style={styles.offline}>
             <Ionicons name="cloud-offline-outline" size={14} color="#6b7280" />
-            <Text style={styles.offlineText}>Showing a saved forecast (offline).</Text>
+            <Text style={styles.offlineText}>{tx("Showing a saved forecast (offline).", "Previsión guardada (sin conexión).")}</Text>
           </View>
         )}
 
@@ -295,7 +337,7 @@ export function TripWeatherPlanner({
                 <Text style={styles.summaryTemp}>
                   {Math.round(summary.tempAvg)}°C
                   <Text style={styles.summaryTempSub}>
-                    {"  "}avg · feels {Math.round(summary.apparentAvg)}°C
+                    {"  "}{tx("avg · feels", "de media · sensación")} {Math.round(summary.apparentAvg)}°C
                   </Text>
                 </Text>
                 <Text style={styles.summaryDesc}>
@@ -303,7 +345,7 @@ export function TripWeatherPlanner({
                   {Math.round(summary.tempMin)}–{Math.round(summary.tempMax)}°C
                 </Text>
                 <Text style={styles.summaryMeta}>
-                  Wind to {summary.windMax} km/h · {summary.precipProbMax}% rain
+                  {tx("Wind to", "Viento hasta")} {summary.windMax} km/h · {summary.precipProbMax}% {tx("rain", "lluvia")}
                   {summary.precipTotal > 0 ? ` · ~${summary.precipTotal}mm` : ""}
                 </Text>
               </View>
@@ -342,7 +384,7 @@ export function TripWeatherPlanner({
             {/* Multi-day trips: a compact day-by-day breakdown of the window. */}
             {multiDay && (
               <View style={styles.stripWrap}>
-                <Text style={styles.stripLabel}>Day by day across the trip:</Text>
+                <Text style={styles.stripLabel}>{tx("Day by day across the trip:", "Día a día:")}</Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false}>
                   <View style={styles.strip}>
                     {windowDays.map((wd) => (
@@ -354,7 +396,7 @@ export function TripWeatherPlanner({
                         <Text style={styles.cellTemp}>
                           {Math.round(wd.summary.tempMin)}–{Math.round(wd.summary.tempMax)}°
                         </Text>
-                        <Text style={styles.cellRain}>{wd.summary.precipProbMax}% rain</Text>
+                        <Text style={styles.cellRain}>{wd.summary.precipProbMax}% {tx("rain", "lluvia")}</Text>
                       </View>
                     ))}
                   </View>

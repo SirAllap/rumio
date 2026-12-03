@@ -1,0 +1,213 @@
+"""Dogs: OSM facts per route (core/dogs.py), Explore filters, walkers' reports."""
+
+from datetime import date, timedelta
+from unittest import mock
+
+from django.contrib.auth import get_user_model
+from django.contrib.gis.geos import LineString, Point
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import call_command
+from django.test import SimpleTestCase
+from django.utils import timezone
+from rest_framework.test import APITestCase
+
+from apps.social.models import DogReport
+from core import dogs, osm
+
+from .models import Route
+
+User = get_user_model()
+
+# ~3 km west→east at 37°N (lng, lat).
+TRACK = [(-5.40, 37.0), (-5.39, 37.0), (-5.38, 37.0), (-5.37, 37.0)]
+
+
+def _node(lng, lat, **tags):
+    return {"type": "node", "lat": lat, "lon": lng, "tags": tags}
+
+
+def _way(points, **tags):
+    return {"type": "way", "geometry": [{"lat": la, "lon": ln} for ln, la in points], "tags": tags}
+
+
+class DogSummaryTests(SimpleTestCase):
+    def test_water_shade_grid_and_flags(self):
+        data = {
+            "elements": [
+                _node(-5.3905, 37.0003, amenity="drinking_water"),
+                _node(-5.375, 37.0, barrier="cattle_grid"),
+                _way([(-5.40, 37.0002), (-5.385, 37.0002)], waterway="stream"),
+                {"type": "way", "tags": {"natural": "wood", "leaf_type": "needleleaved"}},
+                {"type": "area", "tags": {"name": "Parque Natural Sierra de Grazalema", "boundary": "protected_area"}},
+            ]
+        }
+        s = dogs.summarize(data, TRACK, date(2026, 7, 1))
+        self.assertEqual(s["water_km"], [0.8])
+        self.assertGreaterEqual(s["river_km"], 1.0)
+        self.assertTrue(s["shade"] and s["pine"])
+        self.assertEqual(s["carry"], 1)
+        self.assertTrue(s["pasture"])  # a cattle grid means livestock
+        self.assertFalse(s["banned"])
+        self.assertEqual(s["area"], "Parque Natural Sierra de Grazalema")
+        self.assertIsNone(s["longest_dry_km"])
+        f = dogs.flags(s)
+        self.assertEqual(f, {"dog_water": True, "dog_shade": True, "dog_blockers": 1, "dog_banned": False})
+
+    def test_long_dry_stretch_is_not_water(self):
+        long_track = [(-5.40 + i * 0.01, 37.0) for i in range(6)]  # ~4.4 km
+        data = {"elements": [_node(-5.40, 37.0001, natural="spring")]}
+        s = dogs.summarize(data, long_track, date(2026, 7, 1))
+        self.assertGreaterEqual(s["longest_dry_km"], 4.0)
+        self.assertFalse(dogs.flags(s)["dog_water"])
+
+    def test_donana_ban_starts_6_nov_2026(self):
+        data = {"elements": [{"type": "area", "tags": {"name": "Espacio Natural de Doñana"}}]}
+        self.assertFalse(dogs.summarize(data, TRACK, date(2026, 11, 5))["banned"])
+        self.assertTrue(dogs.summarize(data, TRACK, date(2026, 11, 6))["banned"])
+
+    def test_far_things_ignored(self):
+        data = {"elements": [_node(-5.38, 37.01, amenity="drinking_water"), _node(-5.38, 37.002, barrier="stile")]}
+        s = dogs.summarize(data, TRACK, date(2026, 7, 1))
+        self.assertEqual(s["water_km"], [])
+        self.assertEqual(s["carry"], 0)
+
+    def test_query_has_one_around_set_per_type(self):
+        q = dogs.overpass_query(TRACK)
+        self.assertEqual(q.count("around:"), 3)
+        self.assertIn("cattle_grid", q)
+        self.assertIn("is_in(37.00000,-5.40000)", q)
+
+
+def _route(user, title="Ruta", **kw):
+    line = LineString(*TRACK, srid=4326)
+    return Route.objects.create(
+        user=user,
+        title=title,
+        path=line,
+        start_point=Point(TRACK[0], srid=4326),
+        bbox=line.envelope,
+        gpx_file=SimpleUploadedFile("r.gpx", b"<gpx/>"),
+        **kw,
+    )
+
+
+INFO = {
+    "water_km": [1.2],
+    "river_km": 0.0,
+    "longest_dry_km": None,
+    "shade": True,
+    "pine": False,
+    "pasture": False,
+    "carry": 0,
+    "cliffs": 0,
+    "roads": 0,
+    "banned": False,
+    "dog_no": False,
+    "area": None,
+}
+
+
+class DogAPITests(APITestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="david", email="d@x.com", password="x-Long-pass-1")
+        self.other = User.objects.create_user(username="ana", email="a@x.com", password="x-Long-pass-1")
+
+    def _ids(self, query):
+        resp = self.client.get(f"/api/routes/?{query}")
+        self.assertEqual(resp.status_code, 200)
+        rows = resp.data["results"] if isinstance(resp.data, dict) else resp.data
+        return {r["id"] for r in rows}, rows
+
+    def test_filters_and_card_field(self):
+        now = timezone.now()
+        wet = _route(self.user, "Agua", dog_checked_at=now, dog_water=True, dog_shade=True, dog_blockers=0, dog_banned=False, dog_info={"pine": True})
+        grid = _route(self.user, "Paso", dog_checked_at=now, dog_water=False, dog_shade=False, dog_blockers=2, dog_banned=False)
+        banned = _route(self.user, "Doñana", dog_checked_at=now, dog_water=True, dog_shade=False, dog_blockers=0, dog_banned=True)
+        unknown = _route(self.user, "Sin mirar")
+
+        self.assertEqual(self._ids("dogs_water=1")[0], {wet.id, banned.id})
+        self.assertEqual(self._ids("dogs_shade=1")[0], {wet.id})
+        self.assertEqual(self._ids("dogs_no_blockers=1")[0], {wet.id, banned.id})
+        self.assertEqual(self._ids("dogs_allowed=1")[0], {wet.id, grid.id, unknown.id})
+        ids, rows = self._ids("")
+        by = {r["id"]: r for r in rows}
+        self.assertIsNone(by[unknown.id]["dogs"])
+        self.assertEqual(by[wet.id]["dogs"]["water"], True)
+        self.assertTrue(by[wet.id]["dogs"]["pine"])
+
+    def test_app_uploads_dog_info(self):
+        route = _route(self.user)
+        url = f"/api/routes/{route.id}/dog-info/"
+        self.assertEqual(self.client.post(url, INFO, format="json").status_code, 401)
+        self.client.force_authenticate(self.other)
+        bad = self.client.post(url, {**INFO, "carry": -1}, format="json")
+        self.assertEqual(bad.status_code, 400)
+        resp = self.client.post(url, INFO, format="json")
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(resp.data["stored"])
+        route.refresh_from_db()
+        self.assertTrue(route.dog_water and route.dog_shade)
+        self.assertEqual(route.dog_blockers, 0)
+        self.assertEqual(route.dog_info["source"], "app")
+        # A fresh result isn't overwritten.
+        again = self.client.post(url, {**INFO, "carry": 3}, format="json")
+        self.assertFalse(again.data["stored"])
+        route.refresh_from_db()
+        self.assertEqual(route.dog_blockers, 0)
+
+    def test_reports_expire_by_kind_and_dedupe(self):
+        route = _route(self.user)
+        url = f"/api/routes/{route.id}/dog-reports/"
+        self.assertEqual(self.client.post(url, {"kind": "livestock"}, format="json").status_code, 401)
+        self.client.force_authenticate(self.user)
+        self.assertEqual(self.client.post(url, {"kind": "nope"}, format="json").status_code, 400)
+        r1 = self.client.post(url, {"kind": "processionary", "note": "Bolsones en los pinos", "km": 2.1}, format="json")
+        self.assertEqual(r1.status_code, 201, r1.data)
+        r2 = self.client.post(url, {"kind": "processionary", "note": "Muchos", "km": 2.0}, format="json")
+        self.assertEqual(r2.status_code, 200)
+        self.assertEqual(DogReport.objects.count(), 1)
+        hunt = self.client.post(url, {"kind": "hunting"}, format="json")
+        # A hunt fades after 2 days; processionary stays 30.
+        DogReport.objects.filter(pk=hunt.data["id"]).update(created_at=timezone.now() - timedelta(days=3))
+        old = DogReport.objects.create(user=self.other, route=route, kind="processionary")
+        DogReport.objects.filter(pk=old.pk).update(created_at=timezone.now() - timedelta(days=31))
+        self.client.force_authenticate(None)
+        listed = self.client.get(url).data
+        self.assertEqual([(x["kind"], x["note"]) for x in listed], [("processionary", "Muchos")])
+        self.assertEqual(listed[0]["user"], "david")
+        self.assertTrue(listed[0]["kind_label"])
+
+    def test_delete_own_report_only(self):
+        route = _route(self.user)
+        rep = DogReport.objects.create(user=self.user, route=route, kind="dry_fountain")
+        url = f"/api/routes/{route.id}/dog-reports/{rep.id}/"
+        self.client.force_authenticate(self.other)
+        self.assertEqual(self.client.delete(url).status_code, 403)
+        self.client.force_authenticate(self.user)
+        self.assertEqual(self.client.delete(url).status_code, 204)
+        self.assertFalse(DogReport.objects.exists())
+
+
+class ComputeDogInfoCommandTests(APITestCase):
+    def test_fills_unchecked_routes_and_stops_on_failures(self):
+        user = User.objects.create_user(username="osm", email="o@x.com", password="x-Long-pass-1")
+        a = _route(user, "A")
+        b = _route(user, "B")
+        answer = {"elements": [_node(-5.39, 37.0001, amenity="drinking_water"), _node(-5.38, 37.0001, amenity="drinking_water"), _node(-5.372, 37.0, natural="spring")]}
+        with mock.patch.object(osm, "fetch_overpass", return_value=answer), mock.patch(
+            "apps.routes.management.commands.compute_dog_info.time.sleep"
+        ):
+            call_command("compute_dog_info", limit=0, pause=0)
+        for r in (a, b):
+            r.refresh_from_db()
+            self.assertIsNotNone(r.dog_checked_at)
+            self.assertTrue(r.dog_water)
+            self.assertEqual(r.dog_info["source"], "batch")
+        # Nothing left to do; a forced re-check of one route with Overpass down stops cleanly.
+        with mock.patch.object(osm, "fetch_overpass") as f:
+            call_command("compute_dog_info", limit=0, pause=0)
+        f.assert_not_called()
+        with mock.patch.object(osm, "fetch_overpass", side_effect=osm.OSMError("429")), mock.patch(
+            "apps.routes.management.commands.compute_dog_info.time.sleep"
+        ):
+            call_command("compute_dog_info", route=[a.id], pause=0, max_failures=1)

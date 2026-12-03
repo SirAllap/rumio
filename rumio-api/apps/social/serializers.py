@@ -12,6 +12,7 @@ from .models import (
     CompletionPhoto,
     ConditionReport,
     ContentReport,
+    DogReport,
     Notification,
     Review,
 )
@@ -83,6 +84,17 @@ class ConditionReportSerializer(serializers.ModelSerializer):
         model = ConditionReport
         fields = ("id", "user", "status", "status_label", "note", "created_at")
         read_only_fields = ("id", "user", "status_label", "created_at")
+
+
+class DogReportSerializer(serializers.ModelSerializer):
+    user = serializers.ReadOnlyField(source="user.username")
+    kind_label = serializers.CharField(source="get_kind_display", read_only=True)
+
+    class Meta:
+        model = DogReport
+        fields = ("id", "user", "kind", "kind_label", "note", "km", "created_at")
+        read_only_fields = ("id", "user", "kind_label", "created_at")
+        extra_kwargs = {"km": {"min_value": 0, "max_value": 500}}
 
 
 class CompletionPhotoSerializer(serializers.ModelSerializer):

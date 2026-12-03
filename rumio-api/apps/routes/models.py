@@ -98,6 +98,15 @@ class Route(Moderatable):
     start_point = gis_models.PointField(srid=4326, db_index=True)
     bbox = gis_models.PolygonField(srid=4326)
 
+    # For dogs (core/dogs.py), from OpenStreetMap: the summary the app shows and
+    # the flags Explore filters on. Null until the route has been checked.
+    dog_info = models.JSONField(default=dict, blank=True)
+    dog_checked_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    dog_water = models.BooleanField(null=True, blank=True)
+    dog_shade = models.BooleanField(null=True, blank=True)
+    dog_blockers = models.PositiveSmallIntegerField(null=True, blank=True)
+    dog_banned = models.BooleanField(null=True, blank=True)
+
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

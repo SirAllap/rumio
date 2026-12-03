@@ -1,11 +1,15 @@
 import { useRouter } from "expo-router";
+import { useEffect } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { useTrailInfo, type PlanRoute } from "@/components/DayPlanCard";
+import { DogReports } from "@/components/DogReports";
+import { hasSession, postDogInfo } from "@/lib/api";
 import { VetNearby } from "@/components/VetNearby";
 import { useOffline } from "@/lib/connectivity";
 import { dogNames } from "@/lib/dogs";
-import { dogNote, dogSummary, livestockAdvice, spotAdvice } from "@/lib/dogsOnRoute";
+import { dogNote, dogSummary, livestockAdvice, serverDogInfo, spotAdvice } from "@/lib/dogsOnRoute";
+import type { TrailInfo } from "@/lib/trailPois";
 import { tx } from "@/lib/i18n";
 import { areaRule, overComfort, seasonRisks } from "@/lib/petCare";
 import { getPrefs } from "@/lib/prefs";
@@ -26,6 +30,23 @@ function climb(profile: [number, number][]): { up: number; max: number } {
 
 type Line = { icon: string; text: string; warn?: boolean; sub?: string };
 
+// Routes whose map facts this phone already shared this session.
+const shared = new Set<number>();
+
+/**
+ * Share what the map says for dogs on this route (only the condensed facts —
+ * nothing about your dogs), so Explore can filter routes nobody batch-checked.
+ */
+function useShareDogInfo(routeId: string | number | undefined, info: TrailInfo | null | undefined, totalKm: number) {
+  useEffect(() => {
+    if (typeof routeId !== "number" || !info || shared.has(routeId) || !hasSession()) return;
+    shared.add(routeId);
+    const d = dogSummary(info, totalKm);
+    const banned = areaRule(d.area, new Date())?.level === "no";
+    postDogInfo(routeId, { ...serverDogInfo(d, banned) }).catch(() => shared.delete(routeId));
+  }, [routeId, info, totalKm]);
+}
+
 /**
  * "🐾 Con Luna y Toby": everything about this route for your dogs — rules
  * (with a big banner if they can't go), water, every spot to watch with what
@@ -39,6 +60,7 @@ export function DogsOnRoute({ route, totalKm }: { route?: PlanRoute; totalKm: nu
   const info = useTrailInfo(count > 0 ? route : undefined);
   const offline = useOffline();
   const router = useRouter();
+  useShareDogInfo(count > 0 ? route?.id : undefined, info, totalKm);
   if (count <= 0 || !route) return null;
   const who = dogNames(dogs, count);
   const now = new Date();
@@ -145,9 +167,17 @@ export function DogsOnRoute({ route, totalKm }: { route?: PlanRoute; totalKm: nu
           )}
         </Text>
       ) : null}
+      {typeof route.id === "number" ? <DogReports routeId={route.id} track={route.track} /> : null}
       {start ? <VetNearby lat={start.latitude} lng={start.longitude} auto={false} compact /> : null}
       <Pressable style={styles.aid} onPress={() => router.push("/pet-first-aid")} accessibilityRole="button">
         <Text style={styles.aidText}>🩹 {tx("First aid and kit (works offline)", "Primeros auxilios y botiquín (sin conexión)")}</Text>
+      </Pressable>
+      <Pressable
+        style={styles.aid}
+        onPress={() => router.push({ pathname: "/lost-dog", params: { route: route.name, lat: start ? String(start.latitude) : "", lng: start ? String(start.longitude) : "" } })}
+        accessibilityRole="button"
+      >
+        <Text style={styles.aidText}>🆘 {tx("Lost dog? What to do now", "¿Perro perdido? Qué hacer ya")}</Text>
       </Pressable>
       {!dogs.some((d) => d.name || d.weightKg) ? (
         <Pressable onPress={() => router.push("/dogs")} accessibilityRole="button">

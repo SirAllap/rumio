@@ -225,6 +225,16 @@ class RouteViewSet(viewsets.ModelViewSet):
             qs = qs.filter(dog_blockers=0)
         if on("dogs_allowed"):
             qs = qs.exclude(dog_banned=True)
+        if on("dogs_no_pine"):
+            # Processionary season: no pine woods (mapped, or named "Pinar de…").
+            qs = qs.exclude(dog_info__contains={"pine": True}).exclude(title__iregex=r"\mpin(ar|o|os|sapo|sapar)\M")
+        if on("dogs_no_alerts"):
+            # No live walkers' warnings that rule out going today.
+            now = timezone.now()
+            live = Q()
+            for kind in ("poison", "processionary", "banned_sign", "hunting"):
+                live |= Q(kind=kind, created_at__gte=now - timedelta(days=DogReport.TTL_DAYS[kind]))
+            qs = qs.exclude(id__in=DogReport.objects.filter(live).values("route_id"))
 
         # Minimum average rating (e.g. 4+ stars).
         min_rating = params.get("min_rating")

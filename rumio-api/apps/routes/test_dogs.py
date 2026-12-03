@@ -129,6 +129,11 @@ class DogAPITests(APITestCase):
         self.assertEqual(self._ids("dogs_shade=1")[0], {wet.id})
         self.assertEqual(self._ids("dogs_no_blockers=1")[0], {wet.id, banned.id})
         self.assertEqual(self._ids("dogs_allowed=1")[0], {wet.id, grid.id, unknown.id})
+        pinar = _route(self.user, "Pinar del Rey", dog_checked_at=now, dog_water=True, dog_shade=True, dog_blockers=0, dog_banned=False)
+        self.assertEqual(self._ids("dogs_no_pine=1")[0], {grid.id, banned.id, unknown.id})
+        DogReport.objects.create(user=self.other, route=grid, kind="poison")
+        DogReport.objects.create(user=self.other, route=unknown, kind="water_ok")
+        self.assertEqual(self._ids("dogs_no_alerts=1")[0], {wet.id, banned.id, unknown.id, pinar.id})
         ids, rows = self._ids("")
         by = {r["id"]: r for r in rows}
         self.assertIsNone(by[unknown.id]["dogs"])

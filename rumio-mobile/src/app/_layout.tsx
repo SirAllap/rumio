@@ -147,6 +147,8 @@ export default function RootLayout() {
           <Stack.Screen name="after-route" options={{ title: tx("What now?", "¿Y ahora qué?") }} />
           <Stack.Screen name="dogs" options={{ title: tx("Your dogs", "Tus perros") }} />
           <Stack.Screen name="pet-first-aid" options={{ title: tx("First aid for dogs", "Primeros auxilios perros") }} />
+          <Stack.Screen name="lost-dog" options={{ title: tx("Lost dog", "Perro perdido") }} />
+          <Stack.Screen name="dog-diary" options={{ title: tx("Dog diary", "Diario de tus perros") }} />
           <Stack.Screen name="weekend" options={{ title: tx("Weekend plan", "Plan del finde") }} />
           <Stack.Screen name="pending-photos" options={{ title: tx("Pending photos", "Fotos pendientes") }} />
           <Stack.Screen name="user/[username]" options={{ title: t("hdr.profile") }} />

@@ -4,6 +4,8 @@ import { Link } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { StarsDisplay } from "@/components/Stars";
+import { dogCardBadge } from "@/lib/dogFilters";
+import { getPrefs } from "@/lib/prefs";
 import { formatDistance, formatElevation, formatRouteTime } from "@/lib/format";
 import { t, useLang, tx } from "@/lib/i18n";
 import { provinceLabel, regionLabel } from "@/lib/regions";
@@ -38,6 +40,7 @@ export function RouteCard({
   const activityLabel = ACTIVITY_LABELS[route.activity_type] ?? route.activity_type;
   const difficultyLabel = DIFFICULTY_LABELS[route.difficulty] ?? route.difficulty;
   const difficultyColor = DIFFICULTY_COLOR[route.difficulty] ?? colors.textMuted;
+  const dogs = getPrefs().dogs > 0 ? dogCardBadge(route.dogs) : null;
 
   return (
     <Link href={`/route/${route.id}`} asChild>
@@ -87,6 +90,12 @@ export function RouteCard({
             )}
           </View>
 
+          {dogs ? (
+            <Text style={[styles.dogs, dogs.good && styles.dogsGood]} numberOfLines={1}>
+              {dogs.text}
+            </Text>
+          ) : null}
+
           {/* Metrics strip */}
           <View style={styles.metrics}>
             <Metric icon="navigate-outline" value={formatDistance(route.distance_km)} label={tx("Distance", "Distancia")} />
@@ -122,6 +131,8 @@ function Metric({
 }
 
 const styles = StyleSheet.create({
+  dogs: { fontSize: 12, fontWeight: "700", color: colors.textMuted, marginTop: 2 },
+  dogsGood: { color: colors.primary },
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,

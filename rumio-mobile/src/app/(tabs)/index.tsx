@@ -22,6 +22,7 @@ import { RouteCard } from "@/components/RouteCard";
 import { RoutesMap } from "@/components/RoutesMap";
 import { SponsoredRow } from "@/components/SponsoredRow";
 import { listRoutes, NetworkError, peek } from "@/lib/api";
+import { DOG_FILTERS, dogFilterCount } from "@/lib/dogFilters";
 import { geocodePlace } from "@/lib/geocode";
 import { t, useLang, tx } from "@/lib/i18n";
 import { haversine } from "@/lib/gpx";
@@ -300,6 +301,7 @@ export default function ExploreScreen() {
     if (filters.min_elevation != null || filters.max_elevation != null) n++;
     if (filters.following) n++;
     if (filters.month) n++;
+    n += dogFilterCount(filters);
     return n;
   }, [filters]);
 
@@ -602,6 +604,13 @@ function buildPills(f: RouteFilters): Pill[] {
       label: t("x.following"),
       clear: { following: undefined },
     });
+  for (const d of DOG_FILTERS)
+    if (f[d.key])
+      pills.push({
+        key: d.key,
+        label: `${d.icon} ${d.label()}`,
+        clear: d.key === "dogs_today" ? { dogs_today: undefined, dogs_hot: undefined } : { [d.key]: undefined },
+      });
   if (f.month) {
     const labels = f.month
       .split(",")

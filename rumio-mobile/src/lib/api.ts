@@ -6,7 +6,10 @@ import { trackRequest } from "./netActivity";
 import * as SecureStore from "expo-secure-store";
 
 import { API_URL } from "./config";
+import { dogQuery } from "./dogFilters";
 import type {
+  DogReport,
+  DogReportKind,
   AuthTokens,
   Challenge,
   Collection,
@@ -431,7 +434,7 @@ function qs(filters: RouteFilters = {}): string {
 const LIST_TIMEOUT_MS = 75_000;
 
 export const listRoutes = (filters?: RouteFilters) =>
-  apiFetch<Paginated<RouteListItem>>(`/api/routes/${qs(filters)}`, {
+  apiFetch<Paginated<RouteListItem>>(`/api/routes/${qs(filters && dogQuery(filters))}`, {
     timeoutMs: LIST_TIMEOUT_MS,
   });
 
@@ -520,6 +523,31 @@ export const postCondition = (id: number, status: string, note = "") =>
 export const deleteCondition = (routeId: number, conditionId: number) =>
   apiFetch<void>(`/api/routes/${routeId}/conditions/${conditionId}/`, {
     method: "DELETE",
+    auth: true,
+  });
+
+// --- Dogs: walkers' warnings, and the map facts a phone worked out ---
+export const getDogReports = (id: number | string) =>
+  apiFetch<DogReport[]>(`/api/routes/${id}/dog-reports/`);
+
+export const postDogReport = (id: number, kind: DogReportKind, note = "", km?: number | null) =>
+  apiFetch<DogReport>(`/api/routes/${id}/dog-reports/`, {
+    method: "POST",
+    body: { kind, note, km: km ?? null },
+    auth: true,
+  });
+
+export const deleteDogReport = (routeId: number, reportId: number) =>
+  apiFetch<void>(`/api/routes/${routeId}/dog-reports/${reportId}/`, {
+    method: "DELETE",
+    auth: true,
+  });
+
+/** Share what the map says for dogs on a route, so Explore can filter it. */
+export const postDogInfo = (id: number, info: Record<string, unknown>) =>
+  apiFetch<{ stored: boolean }>(`/api/routes/${id}/dog-info/`, {
+    method: "POST",
+    body: info,
     auth: true,
   });
 

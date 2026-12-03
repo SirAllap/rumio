@@ -1,4 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
+import * as Location from "expo-location";
 import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -14,7 +15,10 @@ import {
 
 import { RangeSlider } from "@/components/RangeSlider";
 import { listRoutes } from "@/lib/api";
-import { t, useLang } from "@/lib/i18n";
+import { DOG_FILTERS, dogFilterCount, isHotDay, processionaryPeak, type DogFilterKey } from "@/lib/dogFilters";
+import { t, tx, useLang } from "@/lib/i18n";
+import { getPrefs } from "@/lib/prefs";
+import { getWeather } from "@/lib/weather";
 import { usePremium } from "@/lib/premium";
 import { colors, radius, spacing } from "@/lib/theme";
 import {
@@ -110,6 +114,26 @@ export function FilterSheet({ visible, initial, onClose, onApply }: Props) {
     return false;
   }
 
+  function toggleDog(key: DogFilterKey) {
+    const on = !draft[key];
+    if (key !== "dogs_today") return patch({ [key]: on || undefined });
+    patch({ dogs_today: on || undefined, dogs_hot: undefined });
+    if (!on) return;
+    // "Apta hoy" asks for water when it's hot: today's temperature where you are.
+    void (async () => {
+      try {
+        const { status } = await Location.getForegroundPermissionsAsync();
+        if (status !== "granted") return;
+        const pos = await Location.getLastKnownPositionAsync();
+        if (!pos) return;
+        const w = await getWeather(pos.coords.latitude, pos.coords.longitude);
+        if (w) setDraft((d) => (d.dogs_today ? { ...d, dogs_hot: isHotDay(new Date(), w.temperature) } : d));
+      } catch {
+        // Fall back to the month (isHotDay without a temperature).
+      }
+    })();
+  }
+
   function reset() {
     setDraft({ ordering: draft.ordering ?? "recent" });
   }
@@ -148,6 +172,15 @@ export function FilterSheet({ visible, initial, onClose, onApply }: Props) {
   if (draft.min_elevation != null || draft.max_elevation != null) activeCount++;
   if (draft.following) activeCount++;
   if (selectedMonths.length) activeCount++;
+  activeCount += dogFilterCount(draft);
+  const hasDogs = getPrefs().dogs > 0;
+  const now = new Date();
+  const todayHint = [
+    tx("dogs allowed", "perros permitidos"),
+    tx("no warnings from other walkers", "sin avisos de otros senderistas"),
+    ...(draft.dogs_hot ?? isHotDay(now) ? [tx("water on the way (it's hot)", "agua en el camino (hace calor)")] : []),
+    ...(processionaryPeak(now) ? [tx("no pine woods (processionary)", "sin pinar (procesionaria)")] : []),
+  ].join(" · ");
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
@@ -295,6 +328,36 @@ export function FilterSheet({ visible, initial, onClose, onApply }: Props) {
                 );
               })}
             </View>
+          </Section>
+
+          {/* With dogs: facts from OpenStreetMap stored per route */}
+          <Section title={hasDogs ? tx("🐾 With your dogs", "🐾 Con tus perros") : tx("🐾 With dogs", "🐾 Con perros")}>
+            <View style={styles.wrap}>
+              {DOG_FILTERS.map((d) => {
+                const active = Boolean(draft[d.key]);
+                return (
+                  <Pressable
+                    key={d.key}
+                    onPress={() => toggleDog(d.key)}
+                    style={[styles.chip, active && styles.chipActive]}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                  >
+                    <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                      {d.icon} {d.label()}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <Text style={styles.dogHint}>
+              {draft.dogs_today
+                ? `${tx("Good today", "Apta hoy")}: ${todayHint}.`
+                : tx(
+                    "From the map (OpenStreetMap): routes not checked yet only show without these filters.",
+                    "Según el mapa (OpenStreetMap): las rutas aún sin revisar solo salen sin estos filtros.",
+                  )}
+            </Text>
           </Section>
 
           {/* Minimum rating */}
@@ -466,6 +529,7 @@ const styles = StyleSheet.create({
   headerTitle: { fontSize: 18, fontWeight: "800", color: colors.text },
   reset: { fontSize: 15, fontWeight: "700", color: colors.primary },
   body: { padding: spacing.xl, gap: spacing.lg, paddingBottom: spacing.xxl },
+  dogHint: { fontSize: 12, color: colors.textMuted, marginTop: spacing.sm, lineHeight: 17 },
   section: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,

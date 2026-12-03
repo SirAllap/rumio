@@ -34,8 +34,13 @@ async function overpass(q: string): Promise<{ elements?: any[] }> {
   for (const url of OVERPASS) {
     try {
       const r = await fetch(url, { method: "POST", headers: { ...UA, "Content-Type": "application/x-www-form-urlencoded" }, body: `data=${encodeURIComponent(q)}` });
-      if (!r.ok) throw new Error(`${url} ${r.status}`);
-      return await r.json();
+      const body = await r.text();
+      if (!r.ok || body.startsWith("<")) {
+        const why = body.match(/<p><strong[^>]*>Error<\/strong>:([^<]*)/)?.[1] ?? body.match(/remark[^>]*>([^<]*)/)?.[1] ?? body.slice(0, 300);
+        console.log(`Overpass ${url} → ${r.status}: ${why.trim()}`);
+        throw new Error(`${url} ${r.status}`);
+      }
+      return JSON.parse(body);
     } catch (e) {
       last = e;
     }

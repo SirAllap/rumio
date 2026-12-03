@@ -12,7 +12,7 @@ import {
   View,
 } from "react-native";
 
-import { errorMessage, joinChallenge, listChallenges } from "@/lib/api";
+import { errorMessage, joinChallenge, listChallenges, peek } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { ACTIVITY_LABELS, type Challenge } from "@/lib/types";
 
@@ -28,15 +28,16 @@ function shortDay(iso: string): string {
 export default function ChallengesScreen() {
   const { user } = useAuth();
   const router = useRouter();
-  const [challenges, setChallenges] = useState<Challenge[]>([]);
-  const [loading, setLoading] = useState(true);
+  const cached = peek(() => listChallenges());
+  const [challenges, setChallenges] = useState<Challenge[]>(cached?.results ?? []);
+  const [loading, setLoading] = useState(!cached);
   const [joining, setJoining] = useState<number | null>(null);
 
   useFocusEffect(
     useCallback(() => {
       listChallenges()
         .then((d) => setChallenges(d.results))
-        .catch(() => setChallenges([]))
+        .catch(() => undefined) // keep what's on screen
         .finally(() => setLoading(false));
     }, [])
   );

@@ -1,19 +1,19 @@
 import { useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
-import { getUserStats } from "@/lib/api";
+import { getUserStats, peek } from "@/lib/api";
 import { formatDistance, formatElevation } from "@/lib/format";
 import type { UserStats } from "@/lib/types";
 import { tx } from "@/lib/i18n";
 
 export function ProfileStats({ username }: { username: string }) {
-  const [stats, setStats] = useState<UserStats | null>(null);
+  const [stats, setStats] = useState<UserStats | null>(() => peek(() => getUserStats(username)) ?? null);
 
   useEffect(() => {
     let active = true;
     getUserStats(username)
       .then((s) => active && setStats(s))
-      .catch(() => active && setStats(null));
+      .catch(() => undefined); // keep the last-seen numbers
     return () => {
       active = false;
     };

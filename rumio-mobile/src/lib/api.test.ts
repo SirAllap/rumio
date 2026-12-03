@@ -222,3 +222,37 @@ describe("apiFetch token refresh / retry-on-401", () => {
     await clearTokens();
   });
 });
+
+describe("GET cache", () => {
+  it("remembers a GET answer and peek() returns it without a request", async () => {
+    const { getSaved, peek } = await import("./api");
+    fetchMock.mockResolvedValueOnce(makeResponse({ status: 200, body: { count: 1, next: null, previous: null, results: [{ id: 7 }] } }));
+    await getSaved(1);
+    const calls = fetchMock.mock.calls.length;
+    expect(peek(() => getSaved(1))?.results[0]).toEqual({ id: 7 });
+    expect(fetchMock.mock.calls.length).toBe(calls); // peek never hits the network
+    expect(peek(() => getSaved(2))).toBeUndefined();
+  });
+
+  it("falls back to the last answer when the network fails", async () => {
+    const { getFeed } = await import("./api");
+    fetchMock.mockResolvedValueOnce(makeResponse({ status: 200, body: { count: 1, next: null, previous: null, results: [{ id: 3 }] } }));
+    await getFeed(1);
+    fetchMock.mockRejectedValueOnce(new TypeError("Network request failed"));
+    const again = await getFeed(1);
+    expect(again.results[0]).toEqual({ id: 3 });
+  });
+
+  it("still throws on network failure when nothing is cached", async () => {
+    const { getFeed } = await import("./api");
+    fetchMock.mockRejectedValueOnce(new TypeError("Network request failed"));
+    await expect(getFeed(99)).rejects.toThrow();
+  });
+
+  it("never caches writes", async () => {
+    const { peek } = await import("./api");
+    fetchMock.mockResolvedValueOnce(makeResponse({ status: 201, body: { ok: true } }));
+    await apiFetch("/api/x/", { method: "POST", body: { a: 1 } });
+    expect(peek(() => apiFetch("/api/x/"))).toBeUndefined();
+  });
+});

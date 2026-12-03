@@ -25,6 +25,7 @@ import {
   getUser,
   getUserCompleted,
   getUserRoutes,
+  peek,
   unblockUser,
   unfollowUser,
 } from "@/lib/api";
@@ -41,15 +42,18 @@ export default function UserProfileScreen() {
   const { username } = useLocalSearchParams<{ username: string }>();
   const { user: me } = useAuth();
   const router = useRouter();
-  const [profile, setProfile] = useState<User | null>(null);
+  const seen = peek(() => getUser(username));
+  const [profile, setProfile] = useState<User | null>(seen ?? null);
   const [tab, setTab] = useState<Tab>("routes");
-  const [routes, setRoutes] = useState<RouteListItem[]>([]);
-  const [following, setFollowing] = useState(false);
-  const [blocked, setBlocked] = useState(false);
+  const [routes, setRoutes] = useState<RouteListItem[]>(
+    () => peek(() => getUserRoutes(username, 1))?.results ?? [],
+  );
+  const [following, setFollowing] = useState(seen?.is_following ?? false);
+  const [blocked, setBlocked] = useState(!!seen?.is_blocked);
   const followGuard = useInFlight();
   const blockGuard = useInFlight();
   const [reportVisible, setReportVisible] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!seen);
   const [page, setPage] = useState(1);
   const [hasNext, setHasNext] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -67,7 +71,7 @@ export default function UserProfileScreen() {
         setHasNext(Boolean(r.next));
         setPage(nextPage);
       } catch {
-        if (id === reqId.current && nextPage === 1) setRoutes([]);
+        /* keep what's on screen */
       } finally {
         if (id === reqId.current) setLoadingMore(false);
       }
@@ -76,14 +80,13 @@ export default function UserProfileScreen() {
   );
 
   useEffect(() => {
-    setLoading(true);
     getUser(username)
       .then((u) => {
         setProfile(u);
         setFollowing(u.is_following);
         setBlocked(!!u.is_blocked);
       })
-      .catch(() => setProfile(null))
+      .catch(() => undefined) // keep the last-seen profile, if any
       .finally(() => setLoading(false));
   }, [username]);
 
@@ -95,7 +98,8 @@ export default function UserProfileScreen() {
 
   function changeTab(next: Tab) {
     if (next === tab) return;
-    setRoutes([]);
+    const fetcher = next === "completed" ? getUserCompleted : getUserRoutes;
+    setRoutes(next === "lists" ? [] : peek(() => fetcher(username, 1))?.results ?? []);
     setTab(next);
   }
 

@@ -1,10 +1,11 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
   Linking,
+  Modal,
   Pressable,
   ScrollView,
   Share,
@@ -14,6 +15,7 @@ import {
   View,
 } from "react-native";
 import { MapLayerButton } from "@/components/MapLayerButton";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { googleMapType, useMapLayer } from "@/lib/mapLayer";
 import { toast } from "@/lib/toast";
 import { useMapOnline } from "@/lib/connectivity";
@@ -23,6 +25,7 @@ import MapView, { LocalTile, Marker, Polyline, type Region } from "react-native-
 
 import {
   deleteComment,
+  peek,
   errorMessage,
   getComments,
   completeRoute,
@@ -108,18 +111,28 @@ export default function RouteDetailScreen() {
   const { user } = useAuth();
   const premium = usePremium();
   const router = useRouter();
-  const [route, setRoute] = useState<RouteDetail | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [liked, setLiked] = useState(false);
-  const [likes, setLikes] = useState(0);
-  const [saved, setSaved] = useState(false);
-  const [completed, setCompleted] = useState(false);
+  // What this route looked like last time it was opened: drawn at once, then
+  // refreshed from the server (which may take a minute to wake).
+  const seen = peek(() => getRoute(id));
+  const [route, setRoute] = useState<RouteDetail | null>(seen ?? null);
+  const [loading, setLoading] = useState(!seen);
+  const [liked, setLiked] = useState(seen?.is_liked ?? false);
+  const [likes, setLikes] = useState(seen?.likes_count ?? 0);
+  const [saved, setSaved] = useState(seen?.is_saved ?? false);
+  const [completed, setCompleted] = useState(seen?.is_completed ?? false);
   const [listModal, setListModal] = useState(false);
-  const [comments, setComments] = useState<Comment[]>([]);
+  const [bigMap, setBigMap] = useState(false);
+  const [picked, setPicked] = useState<{ title: string; description?: string } | null>(null);
+  const smallMapRef = useRef<MapView>(null);
+  const bigMapRef = useRef<MapView>(null);
+  const insets = useSafeAreaInsets();
+  const [comments, setComments] = useState<Comment[]>(() => peek(() => getComments(id)) ?? []);
   const [body, setBody] = useState("");
-  const [reviews, setReviews] = useState<Review[]>([]);
-  const [myRating, setMyRating] = useState(0);
-  const [conditions, setConditions] = useState<ConditionReport[]>([]);
+  const [reviews, setReviews] = useState<Review[]>(() => peek(() => getReviews(id)) ?? []);
+  const [myRating, setMyRating] = useState(seen?.my_rating ?? 0);
+  const [conditions, setConditions] = useState<ConditionReport[]>(
+    () => peek(() => getConditions(id)) ?? [],
+  );
   // One server write at a time per kind of action (likes, rating, comment…):
   // a second tap while the first is still on its way does nothing.
   const likeGuard = useInFlight();
@@ -129,7 +142,7 @@ export default function RouteDetailScreen() {
   const commentGuard = useInFlight();
   // Status key being sent (spinner on that chip; all chips locked meanwhile).
   const [condBusy, setCondBusy] = useState<string | null>(null);
-  const [waypoints, setWaypoints] = useState<Waypoint[]>([]);
+  const [waypoints, setWaypoints] = useState<Waypoint[]>(() => peek(() => getWaypoints(id)) ?? []);
   const [offlineSaved, setOfflineSaved] = useState(false);
   const [tilesProgress, setTilesProgress] = useState<{ d: number; tot: number } | null>(null);
   // Photos taken while following this route that aren't uploaded yet.
@@ -214,6 +227,8 @@ export default function RouteDetailScreen() {
       if (!cached) return;
       setRoute((cur) => cur ?? cached.route);
       setWaypoints((cur) => (cur.length ? cur : cached.waypoints));
+      // Downloaded: no need to wait for the server to show it.
+      setLoading(false);
     });
     getRoute(id)
       .then((r) => {
@@ -235,14 +250,14 @@ export default function RouteDetailScreen() {
           setSaved(cached.route.is_saved);
           setCompleted(cached.route.is_completed);
           setMyRating(cached.route.my_rating ?? 0);
-        } else {
-          setRoute(null);
         }
+        // else keep whatever is on screen (last seen copy), or nothing
       })
       .finally(() => setLoading(false));
-    getComments(id).then(setComments).catch(() => setComments([]));
-    getReviews(id).then(setReviews).catch(() => setReviews([]));
-    getConditions(id).then(setConditions).catch(() => setConditions([]));
+    // On failure keep what's on screen (cached) instead of emptying it.
+    getComments(id).then(setComments).catch(() => undefined);
+    getReviews(id).then(setReviews).catch(() => undefined);
+    getConditions(id).then(setConditions).catch(() => undefined);
     // Don't clobber an offline-restored waypoint list if this request fails.
     getWaypoints(id).then(setWaypoints).catch(() => {});
   }, [id]);
@@ -443,6 +458,86 @@ export default function RouteDetailScreen() {
     return { up: c.upM, down: c.downM, max, min };
   }, [route]);
 
+
+  // Same pins and track for the small map and the full-screen one. In full
+  // screen a tap opens a card with the whole text (the native callout is one
+  // line and cut the waypoint descriptions off).
+  const pin = (title: string, description: string | undefined, big: boolean) =>
+    big
+      ? { onPress: (e: { stopPropagation?: () => void }) => {
+            e.stopPropagation?.();
+            setPicked({ title, description });
+          } }
+      : { title, description };
+
+  const fitRoute = (map: MapView | null, pad: number) => {
+    if (!map || coords.length < 2) return;
+    map.fitToCoordinates(coords, {
+      edgePadding: { top: pad, right: pad, bottom: pad, left: pad },
+      animated: false,
+    });
+  };
+
+  const renderMapContent = (big: boolean) => (
+    <>
+{mapLayer === "standard" && !mapOnline && OFFLINE_MAPS_ENABLED && offlineSaved && hasOfflineTiles(id) ? (
+            <LocalTile pathTemplate={localTileTemplate()} tileSize={256} zIndex={-1} />
+          ) : null}
+          <Polyline coordinates={coords} strokeColor="#15803d" strokeWidth={4} />
+          {coords.length > 0 && (
+            <Marker
+              coordinate={coords[0]}
+              {...pin(markers.separateFinish ? tr("map.start") : tr("map.startFinish"), undefined, big)}
+              pinColor="#15803d"
+            />
+          )}
+          {markers.separateFinish && coords.length > 1 && (
+            <Marker
+              coordinate={coords[coords.length - 1]}
+              {...pin(tr("map.finish"), undefined, big)}
+              pinColor="#dc2626"
+            />
+          )}
+          {markers.kind === "out_and_back" && (
+            <Marker
+              coordinate={coords[markers.turnIndex]}
+              {...pin(tr("map.turnAt", { km: markers.turnKm.toFixed(1) }), undefined, big)}
+              pinColor="#f59e0b"
+            />
+          )}
+          {markers.arrows.map((a, i) => (
+            <ArrowMarker
+              key={`arrow-${i}`}
+              latitude={a.latitude}
+              longitude={a.longitude}
+              bearing={a.bearing}
+            />
+          ))}
+          {waypoints
+            .filter((w) => w.point?.coordinates?.length === 2)
+            .map((w) => (
+              <Marker
+                key={w.id}
+                coordinate={{
+                  latitude: w.point.coordinates[1],
+                  longitude: w.point.coordinates[0],
+                }}
+                {...pin(w.name, w.description || undefined, big)}
+                pinColor="#f59e0b"
+              />
+            ))}
+          {/* Where each photo was taken (community uploads + your pending ones). */}
+          {photoPins.map((ph) => (
+            <Marker
+              key={ph.key}
+              coordinate={{ latitude: ph.lat, longitude: ph.lng }}
+              {...pin(ph.title, ph.desc, big)}
+              pinColor={ph.pending ? "orange" : "azure"}
+            />
+          ))}
+    </>
+  );
+
   const region = useMemo<Region | undefined>(() => {
     if (coords.length === 0) return undefined;
     // Single-pass min/max. Spreading a long track into Math.min/max(...arr)
@@ -511,72 +606,85 @@ export default function RouteDetailScreen() {
       {region && MAPS_ENABLED && (
         <View style={styles.map}>
         <MapView
+          ref={smallMapRef}
           style={StyleSheet.absoluteFill}
           initialRegion={region}
+          onMapReady={() => fitRoute(smallMapRef.current, 24)}
           {...mapThemeProps()}
           mapType={googleMapType(mapLayer)}
         >
-          {mapLayer === "standard" && !mapOnline && OFFLINE_MAPS_ENABLED && offlineSaved && hasOfflineTiles(id) ? (
-            <LocalTile pathTemplate={localTileTemplate()} tileSize={256} zIndex={-1} />
-          ) : null}
-          <Polyline coordinates={coords} strokeColor="#15803d" strokeWidth={4} />
-          {coords.length > 0 && (
-            <Marker
-              coordinate={coords[0]}
-              title={markers.separateFinish ? tr("map.start") : tr("map.startFinish")}
-              pinColor="#15803d"
-            />
-          )}
-          {markers.separateFinish && coords.length > 1 && (
-            <Marker
-              coordinate={coords[coords.length - 1]}
-              title={tr("map.finish")}
-              pinColor="#dc2626"
-            />
-          )}
-          {markers.kind === "out_and_back" && (
-            <Marker
-              coordinate={coords[markers.turnIndex]}
-              title={tr("map.turnAt", { km: markers.turnKm.toFixed(1) })}
-              pinColor="#f59e0b"
-            />
-          )}
-          {markers.arrows.map((a, i) => (
-            <ArrowMarker
-              key={`arrow-${i}`}
-              latitude={a.latitude}
-              longitude={a.longitude}
-              bearing={a.bearing}
-            />
-          ))}
-          {waypoints
-            .filter((w) => w.point?.coordinates?.length === 2)
-            .map((w) => (
-              <Marker
-                key={w.id}
-                coordinate={{
-                  latitude: w.point.coordinates[1],
-                  longitude: w.point.coordinates[0],
-                }}
-                title={w.name}
-                description={w.description || undefined}
-                pinColor="#f59e0b"
-              />
-            ))}
-          {/* Where each photo was taken (community uploads + your pending ones). */}
-          {photoPins.map((ph) => (
-            <Marker
-              key={ph.key}
-              coordinate={{ latitude: ph.lat, longitude: ph.lng }}
-              title={ph.title}
-              description={ph.desc}
-              pinColor={ph.pending ? "orange" : "azure"}
-            />
-          ))}
+          {renderMapContent(false)}
         </MapView>
         <MapLayerButton style={{ top: 10, right: 10 }} />
+        <Pressable
+          style={styles.expandBtn}
+          onPress={() => setBigMap(true)}
+          accessibilityRole="button"
+          accessibilityLabel={tx("Full-screen map", "Mapa a pantalla completa")}
+        >
+          <Ionicons name="expand-outline" size={22} color="#15803d" />
+        </Pressable>
         </View>
       )}
+      <Modal visible={bigMap} animationType="slide" onRequestClose={() => setBigMap(false)}>
+        <View style={{ flex: 1 }}>
+          <MapView
+            ref={bigMapRef}
+            style={StyleSheet.absoluteFill}
+            initialRegion={region}
+            onMapReady={() => fitRoute(bigMapRef.current, 60)}
+            onPress={(e) => {
+              // Tapping a pin also reaches the map on some devices: keep its card.
+              if ((e.nativeEvent as { action?: string }).action !== "marker-press") setPicked(null);
+            }}
+            showsUserLocation
+            {...mapThemeProps()}
+            mapType={googleMapType(mapLayer)}
+          >
+            {renderMapContent(true)}
+          </MapView>
+          <Pressable
+            style={[styles.bigClose, { top: insets.top + 10 }]}
+            onPress={() => {
+              setBigMap(false);
+              setPicked(null);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={tx("Close map", "Cerrar mapa")}
+          >
+            <Ionicons name="close" size={24} color="#111827" />
+          </Pressable>
+          <MapLayerButton style={{ top: insets.top + 10, right: 12 }} />
+          <Pressable
+            style={[styles.bigFit, { top: insets.top + 64 }]}
+            onPress={() => fitRoute(bigMapRef.current, 60)}
+            accessibilityRole="button"
+            accessibilityLabel={tx("Show the whole route", "Ver la ruta entera")}
+          >
+            <Ionicons name="scan-outline" size={22} color="#15803d" />
+          </Pressable>
+          {picked ? (
+            <View style={[styles.pickCard, { bottom: insets.bottom + 16 }]}>
+              <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
+                <Text style={styles.pickTitle}>{picked.title}</Text>
+                <Pressable
+                  onPress={() => setPicked(null)}
+                  hitSlop={10}
+                  accessibilityRole="button"
+                  accessibilityLabel={tx("Close", "Cerrar")}
+                >
+                  <Ionicons name="close" size={20} color="#6b7280" />
+                </Pressable>
+              </View>
+              {picked.description ? (
+                <ScrollView style={{ maxHeight: 180 }}>
+                  <Text style={styles.pickBody}>{picked.description}</Text>
+                </ScrollView>
+              ) : null}
+            </View>
+          ) : null}
+        </View>
+      </Modal>
       <View style={styles.content}>
         <Text style={styles.title}>{route.title}</Text>
         {/* Wikiloc-style pill row: activity · difficulty · rating, matching RouteCard. */}
@@ -1091,6 +1199,68 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#fff" },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
   map: { width: "100%", height: 280 },
+  expandBtn: {
+    position: "absolute",
+    top: 62,
+    right: 10,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#fff",
+    elevation: 3,
+    shadowColor: "#000",
+    shadowOpacity: 0.15,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
+  },
+  bigClose: {
+    position: "absolute",
+    left: 12,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#fff",
+    elevation: 3,
+    shadowColor: "#000",
+    shadowOpacity: 0.15,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
+  },
+  bigFit: {
+    position: "absolute",
+    right: 12,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#fff",
+    elevation: 3,
+    shadowColor: "#000",
+    shadowOpacity: 0.15,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
+  },
+  pickCard: {
+    position: "absolute",
+    left: 12,
+    right: 12,
+    backgroundColor: "#fff",
+    borderRadius: 16,
+    padding: 16,
+    gap: 6,
+    elevation: 6,
+    shadowColor: "#000",
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+  },
+  pickTitle: { flex: 1, fontSize: 16, fontWeight: "700", color: "#111827" },
+  pickBody: { fontSize: 14, lineHeight: 20, color: "#374151" },
   content: { padding: 16, gap: 6 },
   title: { fontSize: 22, fontWeight: "800", color: "#111827" },
   pillRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8, marginTop: 2 },

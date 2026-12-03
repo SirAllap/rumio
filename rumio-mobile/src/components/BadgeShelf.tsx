@@ -1,18 +1,18 @@
 import { useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
-import { getUserBadges } from "@/lib/api";
+import { getUserBadges, peek } from "@/lib/api";
 import type { UserBadges } from "@/lib/types";
 import { tx } from "@/lib/i18n";
 
 export function BadgeShelf({ username }: { username: string }) {
-  const [data, setData] = useState<UserBadges | null>(null);
+  const [data, setData] = useState<UserBadges | null>(() => peek(() => getUserBadges(username)) ?? null);
 
   useEffect(() => {
     let active = true;
     getUserBadges(username)
       .then((d) => active && setData(d))
-      .catch(() => active && setData(null));
+      .catch(() => undefined); // keep the last-seen badges
     return () => {
       active = false;
     };

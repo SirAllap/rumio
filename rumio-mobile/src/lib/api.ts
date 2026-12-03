@@ -1,4 +1,5 @@
 import { File } from "expo-file-system";
+import { hasCache, readCache, writeCache } from "./apiCache";
 import { tx } from "./i18n";
 import { trackRequest } from "./netActivity";
 import * as SecureStore from "expo-secure-store";
@@ -292,7 +293,49 @@ function writeKey(path: string, options: FetchOptions): string | null {
   return `${method} ${path} ${options.body ? JSON.stringify(options.body) : ""}`;
 }
 
+// Set while peek() runs a getter: apiFetch then only records the path.
+let peekPath: string | null | undefined;
+
+/**
+ * The saved answer of an API getter, without touching the network:
+ * `peek(() => getSaved())`. Lets a screen draw instantly from what it showed
+ * last time and refresh behind it. Undefined when nothing is cached.
+ */
+export function peek<T>(call: () => Promise<T>): T | undefined {
+  peekPath = null;
+  try {
+    void call().catch(() => undefined);
+    return peekPath ? readCache<T>(peekPath) : undefined;
+  } finally {
+    peekPath = undefined;
+  }
+}
+
+const isGet = (options: FetchOptions) => (options.method ?? "GET").toUpperCase() === "GET";
+
 export function apiFetch<T>(path: string, options: FetchOptions = {}): Promise<T> {
+  if (peekPath !== undefined) {
+    peekPath = path;
+    return Promise.resolve(undefined as T);
+  }
+  if (isGet(options)) {
+    // Remember every good answer; with no signal (or a server that won't
+    // wake) give back the last one instead of an error.
+    return trackedFetch<T>(path, options).then(
+      (data) => {
+        writeCache(path, data);
+        return data;
+      },
+      (err) => {
+        if (err instanceof NetworkError && hasCache(path)) return readCache<T>(path) as T;
+        throw err;
+      },
+    );
+  }
+  return trackedFetch<T>(path, options);
+}
+
+function trackedFetch<T>(path: string, options: FetchOptions): Promise<T> {
   const key = writeKey(path, options);
   if (key) {
     const pending = inFlightWrites.get(key);

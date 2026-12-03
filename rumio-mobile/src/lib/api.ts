@@ -393,6 +393,12 @@ export const postCondition = (id: number, status: string, note = "") =>
     auth: true,
   });
 
+export const deleteCondition = (routeId: number, conditionId: number) =>
+  apiFetch<void>(`/api/routes/${routeId}/conditions/${conditionId}/`, {
+    method: "DELETE",
+    auth: true,
+  });
+
 export const getSaved = (page = 1) =>
   apiFetch<Paginated<RouteListItem>>(`/api/routes/saved/?page=${page}`, { auth: true });
 

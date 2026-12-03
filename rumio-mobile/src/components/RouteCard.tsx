@@ -7,6 +7,7 @@ import { StarsDisplay } from "@/components/Stars";
 import { formatDistance, formatElevation, formatRouteTime } from "@/lib/format";
 import { t, useLang, tx } from "@/lib/i18n";
 import { provinceLabel, regionLabel } from "@/lib/regions";
+import { authorLine } from "@/lib/routeText";
 import { colors, radius, shadows, spacing } from "@/lib/theme";
 import {
   ACTIVITY_ICONS,
@@ -75,7 +76,7 @@ export function RouteCard({
           </Text>
           <View style={styles.authorRow}>
             <Text style={styles.author} numberOfLines={1}>
-              {tx("by", "de")} {route.user}
+              {authorLine(route.user)}
               {region ? ` · ${region}` : ""}
               {distanceFromMeKm != null
                 ? ` · ${t("card.away", { km: formatDistance(distanceFromMeKm) })}`

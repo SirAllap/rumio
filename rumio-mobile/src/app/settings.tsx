@@ -36,8 +36,7 @@ import {
   PhotoPermissionError,
 } from "@/lib/photos";
 import { API_URL, WEB_URL } from "@/lib/config";
-import { t, useLang, detectedLocale, tx } from "@/lib/i18n";
-import { themeDiagnostics } from "@/lib/darkMode";
+import { t, useLang, tx } from "@/lib/i18n";
 import { useDark } from "@/lib/darkFlag";
 import { isAdminUser } from "@/lib/premium";
 import { getPrefs, updatePrefs } from "@/lib/prefs";
@@ -170,7 +169,6 @@ export default function SettingsScreen() {
     }
   }
 
-  const diag = themeDiagnostics();
   const admin = isAdminUser(user);
 
   function confirmLogout() {
@@ -282,15 +280,7 @@ export default function SettingsScreen() {
             ["dark", t("set.themeDark")],
           ]}
         />
-        <Text style={styles.diag}>
-          {t("set.diag", {
-            system: diag.system,
-            dark: diag.dark ? t("set.dark") : t("set.light"),
-            pref: diag.pref,
-          })}
-        </Text>
         <Text style={styles.label}>{t("set.language")}</Text>
-        <Text style={styles.diag}>{t("set.detected", { loc: detectedLocale() || "?" })}</Text>
         <Chips
           value={prefs.language}
           onChange={(v) => choose({ language: v })}
@@ -309,6 +299,22 @@ export default function SettingsScreen() {
             ["imperial", t("set.imperial")],
           ]}
         />
+        <Text style={styles.label}>{tx("Map layer", "Capa del mapa")}</Text>
+        <Chips
+          value={prefs.mapLayer}
+          onChange={(v) => choose({ mapLayer: v })}
+          options={[
+            ["standard", tx("Map", "Mapa")],
+            ["terrain", tx("Terrain", "Relieve")],
+            ["satellite", tx("Satellite", "Satélite")],
+          ]}
+        />
+        <Text style={styles.diag}>
+          {tx(
+            "Downloaded maps for no-signal areas show on “Map”.",
+            "Los mapas descargados para zonas sin cobertura se ven en «Mapa»."
+          )}
+        </Text>
       </Block>
 
       <Block title={t("set.navAlerts")}>

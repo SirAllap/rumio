@@ -15,7 +15,7 @@ import {
 } from "react-native";
 import { MapLayerButton } from "@/components/MapLayerButton";
 import { googleMapType, useMapLayer } from "@/lib/mapLayer";
-import { displayDescription } from "@/lib/routeText";
+import { authorLine, displayDescription } from "@/lib/routeText";
 import MapView, { LocalTile, Marker, Polyline, type Region } from "react-native-maps";
 
 import {
@@ -31,6 +31,7 @@ import {
   likeRoute,
   postComment,
   postCondition,
+  deleteCondition,
   postReview,
   saveRoute,
   uncompleteRoute,
@@ -115,6 +116,8 @@ export default function RouteDetailScreen() {
   const [reviews, setReviews] = useState<Review[]>([]);
   const [myRating, setMyRating] = useState(0);
   const [conditions, setConditions] = useState<ConditionReport[]>([]);
+  // Status key being sent (spinner on that chip; all chips locked meanwhile).
+  const [condBusy, setCondBusy] = useState<string | null>(null);
   const [waypoints, setWaypoints] = useState<Waypoint[]>([]);
   const [offlineSaved, setOfflineSaved] = useState(false);
   const [tilesProgress, setTilesProgress] = useState<{ d: number; tot: number } | null>(null);
@@ -256,16 +259,45 @@ export default function RouteDetailScreen() {
     }
   }
 
+  // Your live report (the server keeps one per person, updated on re-tap).
+  const myCondition = user ? conditions.find((c) => c.user === user.username) : undefined;
+
   async function reportCondition(statusKey: string) {
     if (!user) {
       router.push("/login");
       return;
     }
+    if (condBusy) return; // one request at a time — no double taps
+    setCondBusy(statusKey);
     try {
-      const created = await postCondition(Number(id), statusKey);
-      setConditions((c) => [created, ...c]);
+      if (myCondition && myCondition.status === statusKey) {
+        // Tapping your current status again removes it.
+        await deleteCondition(Number(id), myCondition.id);
+        setConditions((c) => c.filter((x) => x.id !== myCondition.id));
+      } else {
+        const saved = await postCondition(Number(id), statusKey);
+        setConditions((c) => [saved, ...c.filter((x) => x.id !== saved.id)]);
+      }
     } catch (e) {
-      Alert.alert("Error", errorMessage(e, "Could not post the report."));
+      Alert.alert(
+        tx("Error", "Error"),
+        errorMessage(e, tx("Could not save the trail condition.", "No se pudo guardar el estado del camino."))
+      );
+    } finally {
+      setCondBusy(null);
+    }
+  }
+
+  async function removeCondition(c: ConditionReport) {
+    if (condBusy) return;
+    setCondBusy(`del-${c.id}`);
+    try {
+      await deleteCondition(Number(id), c.id);
+      setConditions((list) => list.filter((x) => x.id !== c.id));
+    } catch (e) {
+      Alert.alert(tx("Error", "Error"), errorMessage(e, tx("Could not remove it.", "No se pudo quitar.")));
+    } finally {
+      setCondBusy(null);
     }
   }
 
@@ -597,7 +629,7 @@ export default function RouteDetailScreen() {
           accessibilityRole="link"
           accessibilityLabel={`View ${route.user}'s profile`}
         >
-          <Text style={styles.author}>{tx("by", "de")} {route.user}</Text>
+          <Text style={styles.author}>{authorLine(route.user)}</Text>
         </Pressable>
         {route.completions_count > 0 && (
           <Text style={styles.socialProof}>
@@ -865,40 +897,66 @@ export default function RouteDetailScreen() {
         <RoutePhotos routeId={Number(id)} />
 
         <Text style={styles.sectionTitle}>{tr("d.conditions")}</Text>
-        {route.latest_condition && (
-          <View style={styles.conditionBanner}>
-            <Text style={styles.conditionStatus}>
-              Latest: {route.latest_condition.status_label}
-            </Text>
-            {!!route.latest_condition.note && (
-              <Text style={styles.conditionNote}>{route.latest_condition.note}</Text>
-            )}
-          </View>
-        )}
+        <Text style={styles.condHint}>
+          {myCondition
+            ? tx("Tap your status again to remove it.", "Toca tu estado otra vez para quitarlo.")
+            : tx("How did you find it? Tap one.", "¿Cómo lo encontraste? Toca uno.")}
+        </Text>
         <View style={styles.tagRow}>
-          {Object.entries(CONDITION_LABELS).map(([key, label]) => (
-            <Pressable
-              key={key}
-              style={styles.condChip}
-              onPress={() => reportCondition(key)}
-              accessibilityRole="button"
-              accessibilityLabel={`Report condition: ${label}`}
-            >
-              <Text style={styles.condChipText}>{label}</Text>
-            </Pressable>
-          ))}
+          {Object.entries(CONDITION_LABELS).map(([key, label]) => {
+            const mine = myCondition?.status === key;
+            const sending = condBusy === key;
+            return (
+              <Pressable
+                key={key}
+                style={[styles.condChip, mine && styles.condChipMine, !!condBusy && !sending && styles.condChipLocked]}
+                onPress={() => reportCondition(key)}
+                disabled={!!condBusy}
+                accessibilityRole="button"
+                accessibilityState={{ selected: mine, busy: sending }}
+                accessibilityLabel={label}
+              >
+                {sending ? (
+                  <ActivityIndicator size="small" color={mine ? "#fff" : "#15803d"} />
+                ) : mine ? (
+                  <Ionicons name="checkmark" size={14} color="#fff" />
+                ) : null}
+                <Text style={[styles.condChipText, mine && styles.condChipTextMine]}>{label}</Text>
+              </Pressable>
+            );
+          })}
         </View>
-        {conditions.slice(0, 5).map((c) => (
-          <View key={c.id} style={styles.comment}>
-            <View style={styles.commentHead}>
-              <Text style={styles.commentUser}>{c.status_label}</Text>
-              <Text style={styles.author}>
-                {c.user} · {new Date(c.created_at).toLocaleDateString()}
-              </Text>
+        {conditions.slice(0, 5).map((c) => {
+          const own = !!user && c.user === user.username;
+          const canRemove = own || !!user?.can_moderate;
+          return (
+            <View key={c.id} style={styles.comment}>
+              <View style={styles.commentHead}>
+                <Text style={styles.commentUser}>{CONDITION_LABELS[c.status] ?? c.status_label}</Text>
+                <View style={styles.condMeta}>
+                  <Text style={styles.author}>
+                    {c.user} · {new Date(c.created_at).toLocaleDateString()}
+                  </Text>
+                  {canRemove &&
+                    (condBusy === `del-${c.id}` ? (
+                      <ActivityIndicator size="small" color="#6b7280" />
+                    ) : (
+                      <Pressable
+                        onPress={() => removeCondition(c)}
+                        disabled={!!condBusy}
+                        hitSlop={10}
+                        accessibilityRole="button"
+                        accessibilityLabel={tx("Remove", "Quitar")}
+                      >
+                        <Ionicons name="close-circle" size={20} color="#9ca3af" />
+                      </Pressable>
+                    ))}
+                </View>
+              </View>
+              {!!c.note && <Text style={styles.commentBody}>{c.note}</Text>}
             </View>
-            {!!c.note && <Text style={styles.commentBody}>{c.note}</Text>}
-          </View>
-        ))}
+          );
+        })}
 
         <TripReports routeId={Number(id)} />
 
@@ -1121,13 +1179,22 @@ const styles = StyleSheet.create({
   conditionStatus: { fontWeight: "700", color: "#111827" },
   conditionNote: { color: "#4b5563", marginTop: 2 },
   condChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    minHeight: 32,
     borderWidth: 1,
     borderColor: "#d1d5db",
     borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
   },
   condChipText: { fontSize: 12, color: "#374151" },
+  condChipMine: { backgroundColor: "#15803d", borderColor: "#15803d" },
+  condChipTextMine: { color: "#fff", fontWeight: "700" },
+  condChipLocked: { opacity: 0.5 },
+  condHint: { fontSize: 12, color: "#6b7280", marginBottom: 6 },
+  condMeta: { flexDirection: "row", alignItems: "center", gap: 8 },
   tag: {
     backgroundColor: "#f3f4f6",
     color: "#4b5563",

@@ -102,10 +102,6 @@ export function RoutePhotos({ routeId }: { routeId: number }) {
               accessibilityLabel={tx("Open photo", "Abrir foto")}
             >
               <Image source={{ uri: p.photo }} style={styles.photo} contentFit="cover" transition={150} />
-              <Text style={styles.by} numberOfLines={1}>
-                {p.point ? "📍 " : ""}
-                {tx("by", "de")} {p.user}
-              </Text>
               {i === 5 && photos.length > 6 && (
                 <View style={styles.more}>
                   <Text style={styles.moreText}>+{photos.length - 6}</Text>
@@ -155,15 +151,16 @@ const styles = StyleSheet.create({
   off: { opacity: 0.6 },
   addText: { color: "#15803d", fontWeight: "600" },
   empty: { color: "#6b7280", marginTop: 10 },
-  grid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 12, marginTop: 10 },
-  item: { width: "48.5%" },
-  photo: { width: "100%", aspectRatio: 4 / 3, borderRadius: 12, backgroundColor: "#f1f5f0" },
+  grid: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 10 },
+  // Three square thumbnails per row: the whole gallery fits in one screen.
+  item: { width: "32%" },
+  photo: { width: "100%", aspectRatio: 1, borderRadius: 10, backgroundColor: "#f1f5f0" },
   more: {
     position: "absolute",
     top: 0,
     left: 0,
     right: 0,
-    aspectRatio: 4 / 3,
+    aspectRatio: 1,
     borderRadius: 12,
     backgroundColor: "rgba(0,0,0,0.45)",
     alignItems: "center",

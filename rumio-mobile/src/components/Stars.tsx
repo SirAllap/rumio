@@ -1,5 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
+
 import { Pressable, Text, View } from "react-native";
+import { tx } from "@/lib/i18n";
 
 const AMBER = "#f59e0b";
 const GREY = "#d1d5db";
@@ -14,8 +16,10 @@ export function StarsDisplay({
   count?: number;
   size?: number;
 }) {
-  if (value == null) {
-    return <Text style={{ fontSize: 12, color: "#9ca3af" }}>No ratings</Text>;
+  // No rating yet (or an average with zero ratings behind it): say so instead
+  // of showing stars like "4.5 (0)".
+  if (value == null || count === 0) {
+    return <Text style={{ fontSize: 12, color: "#9ca3af" }}>{tx("No ratings yet", "Sin valoraciones")}</Text>;
   }
   const rounded = Math.round(value);
   return (

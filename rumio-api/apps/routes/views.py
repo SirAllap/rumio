@@ -16,6 +16,7 @@ from rest_framework.response import Response
 
 from apps.social.models import (
     Completion,
+    ConditionReport,
     Download,
     Follow,
     Like,
@@ -53,6 +54,10 @@ from .serializers import (
     RoutePhotoSerializer,
     WaypointSerializer,
 )
+
+# A person's report on a route stays "live" this long: tapping another status
+# within it corrects that report rather than adding a new one.
+CONDITION_UPDATE_WINDOW = timedelta(hours=12)
 
 
 class _SnappedCoord(Func):
@@ -520,11 +525,47 @@ class RouteViewSet(viewsets.ModelViewSet):
         if request.method == "POST":
             serializer = ConditionReportSerializer(data=request.data, context=ctx)
             serializer.is_valid(raise_exception=True)
+            # One live report per person: a new tap within CONDITION_UPDATE_WINDOW
+            # (or a repeated tap from a slow connection) updates the previous
+            # report instead of stacking duplicates.
+            recent = (
+                route.conditions.filter(
+                    user=request.user,
+                    created_at__gte=timezone.now() - CONDITION_UPDATE_WINDOW,
+                )
+                .order_by("-created_at")
+                .first()
+            )
+            if recent is not None:
+                recent.status = serializer.validated_data["status"]
+                recent.note = serializer.validated_data.get("note", "")
+                recent.save(update_fields=["status", "note"])
+                return Response(
+                    ConditionReportSerializer(recent, context=ctx).data,
+                    status=status.HTTP_200_OK,
+                )
             serializer.save(user=request.user, route=route)
             return Response(serializer.data, status=status.HTTP_201_CREATED)
         qs = route.conditions.select_related("user")[:30]
         serializer = ConditionReportSerializer(qs, many=True, context=ctx)
         return Response(serializer.data)
+
+    @action(
+        detail=True,
+        methods=["delete"],
+        url_path=r"conditions/(?P<condition_id>\d+)",
+        permission_classes=[IsAuthenticated],
+    )
+    def delete_condition(self, request, pk=None, condition_id=None):
+        """Remove a condition report: your own, or any if you moderate."""
+        route = self.get_object()
+        report = ConditionReport.objects.filter(route=route, pk=condition_id).first()
+        if report is None:
+            raise Http404
+        if report.user_id != request.user.id and not request.user.can_moderate:
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        report.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(
         detail=True,

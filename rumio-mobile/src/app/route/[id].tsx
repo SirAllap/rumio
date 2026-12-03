@@ -16,6 +16,7 @@ import {
 import { MapLayerButton } from "@/components/MapLayerButton";
 import { googleMapType, useMapLayer } from "@/lib/mapLayer";
 import { toast } from "@/lib/toast";
+import { useMapOnline } from "@/lib/connectivity";
 import { useInFlight } from "@/lib/useInFlight";
 import { authorLine, displayDescription } from "@/lib/routeText";
 import MapView, { LocalTile, Marker, Polyline, type Region } from "react-native-maps";
@@ -103,6 +104,7 @@ const DIFFICULTY_COLOR: Record<string, string> = {
 export default function RouteDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const mapLayer = useMapLayer();
+  const mapOnline = useMapOnline();
   const { user } = useAuth();
   const premium = usePremium();
   const router = useRouter();
@@ -514,7 +516,7 @@ export default function RouteDetailScreen() {
           {...mapThemeProps()}
           mapType={googleMapType(mapLayer)}
         >
-          {mapLayer === "standard" && OFFLINE_MAPS_ENABLED && offlineSaved && hasOfflineTiles(id) ? (
+          {mapLayer === "standard" && !mapOnline && OFFLINE_MAPS_ENABLED && offlineSaved && hasOfflineTiles(id) ? (
             <LocalTile pathTemplate={localTileTemplate()} tileSize={256} zIndex={-1} />
           ) : null}
           <Polyline coordinates={coords} strokeColor="#15803d" strokeWidth={4} />

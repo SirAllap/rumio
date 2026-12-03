@@ -116,6 +116,7 @@ import { getPrefs } from "@/lib/prefs";
 import { usePremium } from "@/lib/premium";
 import { colors, radius, shadows, spacing } from "@/lib/theme";
 import { speak, stopSpeaking } from "@/lib/voice";
+import { useMapOnline } from "@/lib/connectivity";
 
 // GPS fixes worse than this accuracy (m) are ignored, as in the recorder.
 const GPS_ACCURACY_LIMIT_M = 50;
@@ -139,6 +140,7 @@ export default function NavigateScreen() {
   const { id, dir: dirParam, rt } = useLocalSearchParams<{ id: string; dir?: string; rt?: string }>();
   const routeId = Number(id);
   const mapLayer = useMapLayer();
+  const mapOnline = useMapOnline();
   const router = useRouter();
   // Keep the screen on while following a trail; the foreground location watcher
   // (and HUD) stop updating once the device locks. Auto-deactivates on unmount.
@@ -1661,7 +1663,7 @@ export default function NavigateScreen() {
         onPanDrag={() => setFollow(false)}
       >
         {/* Downloaded topographic map: works with no signal at all. */}
-        {mapLayer === "standard" && OFFLINE_MAPS_ENABLED && hasOfflineTiles(id) ? (
+        {mapLayer === "standard" && !mapOnline && OFFLINE_MAPS_ENABLED && hasOfflineTiles(id) ? (
           <LocalTile pathTemplate={localTileTemplate()} tileSize={256} zIndex={-1} />
         ) : null}
         <Polyline coordinates={coords} strokeColor={colors.mapTrack} strokeWidth={5} />

@@ -21,7 +21,7 @@ import { PopularRoutes } from "@/components/PopularRoutes";
 import { RouteCard } from "@/components/RouteCard";
 import { RoutesMap } from "@/components/RoutesMap";
 import { SponsoredRow } from "@/components/SponsoredRow";
-import { listRoutes } from "@/lib/api";
+import { listRoutes, NetworkError } from "@/lib/api";
 import { geocodePlace } from "@/lib/geocode";
 import { t, useLang, tx } from "@/lib/i18n";
 import { haversine } from "@/lib/gpx";
@@ -52,7 +52,9 @@ export default function ExploreScreen() {
   const [page, setPage] = useState(1);
   const [hasNext, setHasNext] = useState(false);
   const [error, setError] = useState(false);
-  const [offlineMode, setOfflineMode] = useState(false);
+  // Why downloaded routes are showing instead of the live list: the server is
+  // still waking up (free tier cold start), or there's really no connection.
+  const [offlineMode, setOfflineMode] = useState<false | "waking" | "offline">(false);
   const [totalCount, setTotalCount] = useState<number | null>(null);
 
   // Monotonic request id: lets us ignore responses from superseded queries so a
@@ -162,7 +164,7 @@ export default function ExploreScreen() {
                 .then((downloads) => {
                   if (id !== reqId.current || downloads.length === 0) return;
                   setRoutes(downloads);
-                  setOfflineMode(true);
+                  setOfflineMode("waking");
                   setHasNext(false);
                   setLoading(false);
                 });
@@ -213,8 +215,11 @@ export default function ExploreScreen() {
         setTotalCount(data.count);
         setPage(nextPage);
         setOfflineMode(false);
-      } catch {
+      } catch (err) {
         if (id !== reqId.current) return;
+        // A timeout means we reached nothing in time (server asleep or very
+        // slow); a hard network failure means the phone has no connection.
+        const hardOffline = err instanceof NetworkError && !err.timeout;
         if (reset) {
           // Offline fallback: show downloaded routes so the app stays useful
           // and the user can reach their offline-saved trails with no signal.
@@ -222,7 +227,7 @@ export default function ExploreScreen() {
           if (id !== reqId.current) return;
           if (downloads.length > 0) {
             setRoutes(downloads);
-            setOfflineMode(true);
+            setOfflineMode(hardOffline ? "offline" : "waking");
             setError(false);
             setHasNext(false);
           } else {
@@ -462,10 +467,19 @@ export default function ExploreScreen() {
         )}
       </View>
 
-      {offlineMode && (
-        <Text style={styles.offlineBanner}>
-          {t("x.offline")}
-        </Text>
+      {offlineMode === "offline" && (
+        <Text style={styles.offlineBanner}>{t("x.offline")}</Text>
+      )}
+      {offlineMode === "waking" && (
+        <View style={styles.wakingBanner}>
+          <ActivityIndicator size="small" color={colors.primary} />
+          <Text style={styles.wakingText}>
+            {tx(
+              "Waking up the server (can take up to a minute) — your downloaded routes meanwhile.",
+              "Despertando el servidor (puede tardar hasta un minuto). Mientras, tus rutas descargadas."
+            )}
+          </Text>
+        </View>
       )}
 
       {loading ? (
@@ -487,7 +501,7 @@ export default function ExploreScreen() {
           }
           contentContainerStyle={styles.list}
           ListHeaderComponent={
-            <View>
+            <View style={styles.listHeader}>
               <SponsoredRow />
               {noFilters ? (
                 <>
@@ -724,6 +738,18 @@ const styles = StyleSheet.create({
   },
   pillText: { color: colors.primary, fontSize: 13, fontWeight: "700" },
   list: { padding: spacing.lg },
+  // Keeps the header blocks (e.g. the "on your phone" carousel) off the first route card.
+  listHeader: { marginBottom: spacing.lg },
+  wakingBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.sm,
+    backgroundColor: colors.primarySurfaceFaint,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.xl,
+  },
+  wakingText: { flexShrink: 1, color: colors.primary, fontSize: 13, fontWeight: "600" },
   offlineBanner: {
     backgroundColor: "#fef3c7",
     color: "#92400e",

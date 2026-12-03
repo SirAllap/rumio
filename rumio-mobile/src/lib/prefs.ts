@@ -2,6 +2,7 @@ import { File, Paths } from "expo-file-system";
 
 import { applyThemePref, type ThemePref } from "./darkMode";
 import { detectLanguage, setLanguage, type Lang } from "./i18n";
+import { parseMapLayer, setMapLayerValue, type MapLayer } from "./mapLayer";
 import { setUnits, type Units } from "./units";
 
 /**
@@ -33,6 +34,8 @@ export interface Prefs {
   pace: "relaxed" | "normal" | "fast";
   /** Announce points of interest when approaching them. */
   poiAlerts: boolean;
+  /** Base layer for maps: standard, terrain (relief) or satellite. */
+  mapLayer: MapLayer;
 }
 
 const DEFAULTS: Prefs = {
@@ -48,6 +51,7 @@ const DEFAULTS: Prefs = {
   recordWhileFollowing: true,
   pace: "normal",
   poiAlerts: true,
+  mapLayer: "standard",
 };
 const FILE_NAME = "rumio-prefs.json";
 const prefsFile = () => new File(Paths.document, FILE_NAME);
@@ -62,6 +66,7 @@ function apply(p: Prefs): void {
   setLanguage(p.language === "auto" ? detectLanguage() : p.language);
   setUnits(p.units);
   applyThemePref(p.theme);
+  setMapLayerValue(p.mapLayer);
 }
 
 function parsePrefs(raw: Partial<Prefs>): Prefs {
@@ -78,6 +83,7 @@ function parsePrefs(raw: Partial<Prefs>): Prefs {
     recordWhileFollowing: raw.recordWhileFollowing !== false,
     pace: raw.pace === "relaxed" || raw.pace === "fast" ? raw.pace : "normal",
     poiAlerts: raw.poiAlerts !== false,
+    mapLayer: parseMapLayer(raw.mapLayer),
   };
 }
 
@@ -90,6 +96,7 @@ try {
     current = parsePrefs(JSON.parse(f.textSync()) as Partial<Prefs>);
     setLanguage(current.language === "auto" ? detectLanguage() : current.language);
     setUnits(current.units);
+    setMapLayerValue(current.mapLayer);
   }
 } catch {
   // Defaults; loadPrefs() below retries.

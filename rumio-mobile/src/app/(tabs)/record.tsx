@@ -23,6 +23,8 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { MapLayerButton } from "@/components/MapLayerButton";
+import { googleMapType, useMapLayer } from "@/lib/mapLayer";
 import MapView, { Marker, Polyline } from "react-native-maps";
 
 import {
@@ -89,6 +91,7 @@ const ELEVATION_NOISE_M = 1;
 const MIN_ROUTE_DISTANCE_M = 100;
 
 export default function RecordScreen() {
+  const mapLayer = useMapLayer();
   const { user } = useAuth();
   const premium = usePremium();
   const router = useRouter();
@@ -726,6 +729,7 @@ export default function RecordScreen() {
         <>
           <MapView
             {...mapThemeProps()}
+            mapType={googleMapType(mapLayer)}
             ref={mapRef}
             style={styles.map}
             showsUserLocation
@@ -778,6 +782,7 @@ export default function RecordScreen() {
               />
             ))}
           </MapView>
+          <MapLayerButton style={{ top: recording ? 64 : 12, right: 12 }} />
           {recording && kmAlert && (
             <View style={styles.kmToast} pointerEvents="none">
               <Ionicons name="flag" size={14} color="#fff" />

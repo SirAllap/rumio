@@ -20,6 +20,8 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { MapLayerButton } from "@/components/MapLayerButton";
+import { googleMapType, useMapLayer } from "@/lib/mapLayer";
 import MapView, { LocalTile, Marker, Polyline, type Region } from "react-native-maps";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -136,6 +138,7 @@ function clockTime(d: Date): string {
 export default function NavigateScreen() {
   const { id, dir: dirParam, rt } = useLocalSearchParams<{ id: string; dir?: string; rt?: string }>();
   const routeId = Number(id);
+  const mapLayer = useMapLayer();
   const router = useRouter();
   // Keep the screen on while following a trail; the foreground location watcher
   // (and HUD) stop updating once the device locks. Auto-deactivates on unmount.
@@ -1648,6 +1651,7 @@ export default function NavigateScreen() {
       <MapView
         ref={mapRef}
         {...mapThemeProps()}
+        mapType={googleMapType(mapLayer)}
         style={StyleSheet.absoluteFill}
         initialRegion={region}
         showsUserLocation
@@ -1657,7 +1661,7 @@ export default function NavigateScreen() {
         onPanDrag={() => setFollow(false)}
       >
         {/* Downloaded topographic map: works with no signal at all. */}
-        {OFFLINE_MAPS_ENABLED && hasOfflineTiles(id) ? (
+        {mapLayer === "standard" && OFFLINE_MAPS_ENABLED && hasOfflineTiles(id) ? (
           <LocalTile pathTemplate={localTileTemplate()} tileSize={256} zIndex={-1} />
         ) : null}
         <Polyline coordinates={coords} strokeColor={colors.mapTrack} strokeWidth={5} />
@@ -1726,6 +1730,9 @@ export default function NavigateScreen() {
           )}
         </View>
       )}
+
+      {/* Map / terrain / satellite. Downloaded (no-signal) maps show on "Map". */}
+      <MapLayerButton style={{ top: insets.top + 64, left: 12, alignItems: "flex-start" }} />
 
       {/* Side buttons, below the banner so they never overlap it. */}
       <View style={[styles.side, { top: insets.top + 64 }]}>

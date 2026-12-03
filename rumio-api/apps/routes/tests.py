@@ -52,6 +52,16 @@ class ThumbnailTests(SimpleTestCase):
         # Still produces a valid PNG rather than raising.
         self.assertTrue(self._png(data))
 
+    @override_settings(THUMBNAIL_TILES=False)
+    def test_detects_plain_vs_map_thumbnail(self):
+        self.assertTrue(thumbnail.is_plain_thumbnail(thumbnail.render_track_thumbnail(_TRACK)))
+        tile = Image.new("RGB", (thumbnail.TILE_SIZE, thumbnail.TILE_SIZE), (200, 180, 150))
+        with override_settings(THUMBNAIL_TILES=True), mock.patch.object(
+            thumbnail, "_fetch_tile", return_value=tile
+        ):
+            tiled = thumbnail.render_track_thumbnail(_TRACK)
+        self.assertFalse(thumbnail.is_plain_thumbnail(tiled))
+
 # Small GPX track near Seville with elevation and timestamps.
 SAMPLE_GPX = """<?xml version="1.0" encoding="UTF-8"?>
 <gpx version="1.1" creator="rumio-test" xmlns="http://www.topografix.com/GPX/1/1">
@@ -1327,9 +1337,54 @@ class BackfillElevationCommandTests(TestCase):
             call_command("backfill_osm_elevation", limit=10)
         elev.assert_not_called()
 
+    def test_backfill_cools_down_and_retries_when_rate_limited(self):
+        from core import osm
+
+        route = self._seed_flat_route()
+        calls = mock.Mock(side_effect=[osm.OSMError("429"), [820.0, 1010.0, 1180.0]])
+        with mock.patch.object(osm, "fetch_elevations", calls), mock.patch(
+            "apps.routes.management.commands.backfill_osm_elevation.time.sleep"
+        ) as sleep:
+            call_command("backfill_osm_elevation", limit=0, cooldowns=2, cooldown=1)
+        sleep.assert_called_once_with(1)
+        route.refresh_from_db()
+        self.assertGreater(route.elevation_gain_m, 0)
+
     def test_backfill_safe_without_osm_account(self):
         # No OpenStreetMap user yet → must not error.
         call_command("backfill_osm_elevation", limit=10)
+
+
+class RegenerateThumbnailsTests(TestCase):
+    def _route(self, png):
+        user = User.objects.create_user(username="thumbs", email="t@example.com", password="x-Long-pass-1")
+        track = LineString(*_TRACK, srid=4326)
+        route = Route.objects.create(
+            user=user,
+            title="Plain",
+            path=track,
+            start_point=Point(_TRACK[0], srid=4326),
+            bbox=track.envelope,
+            gpx_file=SimpleUploadedFile("plain.gpx", b"<gpx/>"),
+        )
+        route.thumbnail.save("route-plain.png", SimpleUploadedFile("p.png", png), save=True)
+        return route
+
+    @override_settings(THUMBNAIL_TILES=True)
+    def test_redraws_plain_thumbnails_over_map_tiles(self):
+        with override_settings(THUMBNAIL_TILES=False):
+            plain = thumbnail.render_track_thumbnail(_TRACK)
+        route = self._route(plain)
+        tile = Image.new("RGB", (thumbnail.TILE_SIZE, thumbnail.TILE_SIZE), (200, 180, 150))
+        with mock.patch.object(thumbnail, "_fetch_tile", return_value=tile):
+            call_command("regenerate_thumbnails", limit=0, pause=0)
+        route.refresh_from_db()
+        with route.thumbnail.open("rb") as fh:
+            self.assertFalse(thumbnail.is_plain_thumbnail(fh.read()))
+        # Already has a map now → a second pass leaves it alone.
+        with mock.patch.object(thumbnail, "_fetch_tile") as fetch:
+            call_command("regenerate_thumbnails", limit=0, pause=0)
+        fetch.assert_not_called()
 
 
 class SendToPhoneTests(APITestCase):

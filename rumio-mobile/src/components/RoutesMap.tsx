@@ -2,6 +2,8 @@ import { useRouter } from "expo-router";
 import * as Location from "expo-location";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
+import { MapLayerButton } from "@/components/MapLayerButton";
+import { googleMapType, useMapLayer } from "@/lib/mapLayer";
 import MapView, { Marker, type Region } from "react-native-maps";
 
 import { mapThemeProps } from "@/lib/mapStyle";
@@ -21,6 +23,7 @@ const DEFAULT_REGION: Region = {
 /** Map of route start points; tapping a pin's callout opens the route. */
 export function RoutesMap({ routes }: { routes: RouteListItem[] }) {
   const router = useRouter();
+  const mapLayer = useMapLayer();
   const mapRef = useRef<MapView | null>(null);
   const [located, setLocated] = useState(false);
 
@@ -98,6 +101,7 @@ export function RoutesMap({ routes }: { routes: RouteListItem[] }) {
     <View style={styles.container}>
       <MapView
         {...mapThemeProps()}
+        mapType={googleMapType(mapLayer)}
         ref={mapRef}
         style={styles.map}
         initialRegion={region}
@@ -113,6 +117,7 @@ export function RoutesMap({ routes }: { routes: RouteListItem[] }) {
           />
         ))}
       </MapView>
+      <MapLayerButton style={{ bottom: 16, right: 12 }} />
       {pins.length === 0 && (
         <View style={styles.badge}>
           <Text style={styles.badgeText}>No mapped routes in this view</Text>

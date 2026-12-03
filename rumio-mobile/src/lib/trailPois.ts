@@ -440,7 +440,7 @@ async function fetchTrailInfo(track: LatLng[]): Promise<TrailInfo> {
   let lastErr: unknown;
   for (const url of ENDPOINTS) {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 45000);
+    const timer = setTimeout(() => ctrl.abort(), 70000); // Overpass queues requests when busy
     try {
       const res = await fetch(url, {
         method: "POST",

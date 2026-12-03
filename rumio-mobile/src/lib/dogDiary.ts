@@ -161,10 +161,11 @@ export function comfortHint(dog: Dog, entries: DiaryEntry[]): { km: number; text
   if (km == null) return null;
   if (dog.comfortKm && Math.abs(dog.comfortKm - km) < 1) return null;
   const who = dog.name || tx("your dog", "tu perro");
+  const n = (x: number) => String(x).replace(".", tx(".", ","));
   return {
     km,
     text: dog.comfortKm
-      ? tx(`From their outings, ${who} is comfortable at about ${km} km (you have ${dog.comfortKm} km).`, `Por sus salidas, ${who} va cómodo hasta unos ${km} km (tienes puestos ${dog.comfortKm} km).`)
-      : tx(`From their outings, ${who} is comfortable at about ${km} km.`, `Por sus salidas, ${who} va cómodo hasta unos ${km} km.`),
+      ? tx(`From their outings, ${who} is comfortable at about ${n(km)} km (you have ${n(dog.comfortKm)} km).`, `Por sus salidas, ${who} va cómodo hasta unos ${n(km)} km (tienes puestos ${n(dog.comfortKm)} km).`)
+      : tx(`From their outings, ${who} is comfortable at about ${n(km)} km.`, `Por sus salidas, ${who} va cómodo hasta unos ${n(km)} km.`),
   };
 }

@@ -119,6 +119,7 @@ import { readForecast } from "@/lib/forecastCache";
 import { groundTemps, heatLevel, dogFeels, groupSensitivity, heatRank } from "@/lib/petCare";
 import { trailInfo } from "@/lib/trailPois";
 import { PLACES_ENABLED, searchAround, vetsNear } from "@/lib/places";
+import { DogDiaryAfter } from "@/components/DogDiaryAfter";
 import { notifyArrival, notifyDogCheck } from "@/lib/planAlerts";
 import { usePremium } from "@/lib/premium";
 import { colors, radius, shadows, spacing } from "@/lib/theme";
@@ -190,6 +191,8 @@ export default function NavigateScreen() {
   const [gpsWeakM, setGpsWeakM] = useState<number | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [finished, setFinished] = useState(false);
+  // When this walk started (for the dogs' diary entry).
+  const [startMs, setStartMs] = useState<number | null>(null);
   const [profile, setProfile] = useState<[number, number][]>([]);
   const [plannedMin, setPlannedMin] = useState(0);
   const [track, setTrack] = useState<LatLng[]>([]);
@@ -494,6 +497,7 @@ export default function NavigateScreen() {
     (here: LatLng, absAlong: number, nearestDist: number) => {
       startedRef.current = true;
       startedAt.current = Date.now();
+      setStartMs(startedAt.current);
       movedM.current = 0;
       movingS.current = 0;
       lastMoveAt.current = Date.now();
@@ -891,6 +895,7 @@ export default function NavigateScreen() {
     restoredRef.current = true;
     startedRef.current = true;
     startedAt.current = ses.startedAt;
+    setStartMs(ses.startedAt);
     pausedMs.current = ses.pausedMs;
     movedM.current = ses.movedM;
     movingS.current = ses.movingS;
@@ -2100,6 +2105,19 @@ export default function NavigateScreen() {
                 }
               />
             )}
+            {startMs != null ? (
+              <DogDiaryAfter
+                entryId={`${id}-${startMs}`}
+                startMs={startMs}
+                routeId={Number.isFinite(Number(id)) ? Number(id) : id}
+                routeName={routeName}
+                km={(walkedM || alongM) / 1000}
+                climbM={prof.length > 1 ? climbTotals(prof).upM * Math.min(2, (walkedM || alongM) / 1000 / Math.max(0.1, prof[prof.length - 1][0])) : 0}
+                durationMin={elapsedS / 60}
+                lat={after.lat}
+                lng={after.lng}
+              />
+            ) : null}
             {doneMsg ? (
               <Text style={[styles.preSub, { fontWeight: "700" }]}>✓ {doneMsg}</Text>
             ) : (

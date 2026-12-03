@@ -1,5 +1,5 @@
-import { tx } from "@/lib/i18n";
-import type { RouteDogs, RouteFilters } from "@/lib/types";
+import { tx } from "./i18n";
+import type { RouteDogs, RouteFilters } from "./types";
 
 /** The "Con perros" chips in Explore, in order. */
 export const DOG_FILTERS = [

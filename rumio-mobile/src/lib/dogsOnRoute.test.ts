@@ -135,6 +135,7 @@ describe("parseOverpass for the dogs", () => {
   });
   it("the query asks for the new things", () => {
     const q = overpassQuery(track);
-    for (const k of ["cattle_grid", "natural=cliff", "ford=yes", "bridge:structure", "natural=wood", "landuse=reservoir"]) expect(q).toContain(k);
+    for (const k of ["cattle_grid", "natural=cliff", "ford=yes", "bridge:structure", "wood|grassland", "reservoir"]) expect(q).toContain(k);
+    expect(q.match(/around:/g)).toHaveLength(3); // one area search per element type
   });
 });

@@ -115,21 +115,26 @@ jobs:
           path: rumio-preview.apk
           if-no-files-found: error
 
+      # Plain `gh` instead of a third-party release action: since Dec 2026 the
+      # action's "update release" call is refused ("Resource not accessible by
+      # integration"). Replacing the asset is all a new build needs, so that is
+      # the step that must succeed; the notes are refreshed best-effort.
       - name: Publish APK as a pre-release asset
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
-        with:
-          tag_name: preview-apk
-          name: Preview APK (latest)
-          prerelease: true
-          body: |
-            Latest sideloadable Rumio Android build.
-
-            - Commit: ${{ github.sha }}
-            - API: `${{ env.EXPO_PUBLIC_API_URL }}`
-
-            Download **rumio-preview.apk** below, open it on your phone, and
-            allow installing from this source when prompted.
-          files: rumio-preview.apk
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if ! gh release view preview-apk >/dev/null 2>&1; then
+            gh release create preview-apk --prerelease --title "Preview APK (latest)" \
+              --notes "Latest sideloadable Rumio Android build."
+          fi
+          gh release upload preview-apk rumio-preview.apk --clobber
+          printf '%s\n\n- Commit: %s\n- API: `%s`\n\n%s\n' \
+            "Latest sideloadable Rumio Android build." "$GITHUB_SHA" "$EXPO_PUBLIC_API_URL" \
+            "Download **rumio-preview.apk** below, open it on your phone, and allow installing from this source when prompted." \
+            > notes.md
+          gh release edit preview-apk --notes-file notes.md \
+            || echo "::warning::Couldn't refresh the release notes (the APK itself was uploaded)."
 
       - name: Summary
         run: |

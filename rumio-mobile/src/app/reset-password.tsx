@@ -76,22 +76,22 @@ export default function ResetPasswordScreen() {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.body}>Choose a new password for your account.</Text>
+      <Text style={styles.body}>{tx("Choose a new password for your account.", "Elige una contraseña nueva para tu cuenta.")}</Text>
       <Input
-        placeholder="New password (min 8 chars)"
+        placeholder={tx("New password (min 8 chars)", "Contraseña nueva (mín. 8 caracteres)")}
         secureTextEntry
         value={password}
         onChangeText={setPassword}
       />
       <Input
-        placeholder="Confirm new password"
+        placeholder={tx("Confirm new password", "Repite la contraseña nueva")}
         secureTextEntry
         value={confirm}
         onChangeText={setConfirm}
       />
       {error && <Text style={styles.error}>{error}</Text>}
       <Button
-        title="Reset password"
+        title={tx("Reset password", "Cambiar contraseña")}
         onPress={submit}
         loading={pending}
         size="lg"

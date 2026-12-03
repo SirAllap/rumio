@@ -32,6 +32,7 @@ import { useAuth } from "@/lib/auth";
 import { tapLight } from "@/lib/haptics";
 import { colors, radius, spacing } from "@/lib/theme";
 import type { RouteListItem, User } from "@/lib/types";
+import { useInFlight } from "@/lib/useInFlight";
 import { tx } from "@/lib/i18n";
 
 type Tab = "routes" | "completed" | "lists";
@@ -45,6 +46,8 @@ export default function UserProfileScreen() {
   const [routes, setRoutes] = useState<RouteListItem[]>([]);
   const [following, setFollowing] = useState(false);
   const [blocked, setBlocked] = useState(false);
+  const followGuard = useInFlight();
+  const blockGuard = useInFlight();
   const [reportVisible, setReportVisible] = useState(false);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
@@ -106,18 +109,20 @@ export default function UserProfileScreen() {
       return;
     }
     const next = !following;
-    if (next) tapLight();
-    setFollowing(next);
-    try {
-      await (next ? followUser(username) : unfollowUser(username));
-    } catch {
-      setFollowing(!next);
-    }
+    await followGuard.run("follow", async () => {
+      if (next) tapLight();
+      setFollowing(next);
+      try {
+        await (next ? followUser(username) : unfollowUser(username));
+      } catch {
+        setFollowing(!next);
+      }
+    });
   }
 
   async function shareProfile() {
     try {
-      await Share.share({ message: `Check out @${username} on Rumio` });
+      await Share.share({ message: tx(`Check out @${username} on Rumio`, `Mira el perfil de @${username} en Rumio`) });
     } catch {
       /* user dismissed the share sheet */
     }
@@ -129,13 +134,15 @@ export default function UserProfileScreen() {
       return;
     }
     const next = !blocked;
-    setBlocked(next);
-    try {
-      await (next ? blockUser(username) : unblockUser(username));
-    } catch {
-      setBlocked(!next);
-      Alert.alert("Something went wrong", "Please try again in a moment.");
-    }
+    await blockGuard.run("block", async () => {
+      setBlocked(next);
+      try {
+        await (next ? blockUser(username) : unblockUser(username));
+      } catch {
+        setBlocked(!next);
+        Alert.alert(tx("Something went wrong", "Algo salió mal"), tx("Please try again in a moment.", "Inténtalo de nuevo en un momento."));
+      }
+    });
   }
 
   function openActions() {

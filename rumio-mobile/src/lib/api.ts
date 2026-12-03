@@ -1,4 +1,5 @@
 import { File } from "expo-file-system";
+import { trackRequest } from "./netActivity";
 import * as SecureStore from "expo-secure-store";
 
 import { API_URL } from "./config";
@@ -91,7 +92,11 @@ export class NetworkError extends Error {
 
 // Default per-request timeouts (ms). Uploads stream large files over flaky
 // trailhead connections, so they get a much longer bound than plain requests.
-const DEFAULT_TIMEOUT_MS = 20_000;
+// The free server can take up to a minute to wake from sleep: give it that,
+// and let the global "waking up" bar (netActivity) tell the user meanwhile —
+// a short timeout made the first tap fail while the server *did* process it,
+// so the retry tap created a duplicate.
+const DEFAULT_TIMEOUT_MS = 75_000;
 const UPLOAD_TIMEOUT_MS = 120_000;
 
 /** Flatten a DRF error response into a readable sentence for the user. */
@@ -262,10 +267,37 @@ async function doRefresh(): Promise<boolean> {
   return true;
 }
 
-export async function apiFetch<T>(
-  path: string,
-  options: FetchOptions = {}
-): Promise<T> {
+// Identical write requests already on their way (same method, path and JSON
+// body). A second tap while the first is pending joins it instead of sending a
+// duplicate — a safety net under every button, whatever its own UI does.
+const inFlightWrites = new Map<string, Promise<unknown>>();
+
+function writeKey(path: string, options: FetchOptions): string | null {
+  const method = (options.method ?? "GET").toUpperCase();
+  if (method === "GET" || options.bodyFactory || options.body instanceof FormData) return null;
+  return `${method} ${path} ${options.body ? JSON.stringify(options.body) : ""}`;
+}
+
+export function apiFetch<T>(path: string, options: FetchOptions = {}): Promise<T> {
+  const key = writeKey(path, options);
+  if (key) {
+    const pending = inFlightWrites.get(key);
+    if (pending) return pending as Promise<T>;
+  }
+  // Uploads show their own progress, and live-tracking pings run in the
+  // background: neither should raise the global "connecting" bar.
+  const quiet =
+    options.bodyFactory != null || options.body instanceof FormData || path.startsWith("/api/tracking");
+  const done = quiet ? () => undefined : trackRequest();
+  const p = doFetch<T>(path, options).finally(() => {
+    done();
+    if (key) inFlightWrites.delete(key);
+  });
+  if (key) inFlightWrites.set(key, p);
+  return p;
+}
+
+async function doFetch<T>(path: string, options: FetchOptions): Promise<T> {
   let res = await fetchWithTimeout(`${API_URL}${path}`, options);
 
   if (res.status === 401 && options.auth) {
@@ -390,6 +422,12 @@ export const postCondition = (id: number, status: string, note = "") =>
   apiFetch<ConditionReport>(`/api/routes/${id}/conditions/`, {
     method: "POST",
     body: { status, note },
+    auth: true,
+  });
+
+export const deleteCondition = (routeId: number, conditionId: number) =>
+  apiFetch<void>(`/api/routes/${routeId}/conditions/${conditionId}/`, {
+    method: "DELETE",
     auth: true,
   });
 

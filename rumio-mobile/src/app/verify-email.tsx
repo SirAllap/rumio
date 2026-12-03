@@ -42,12 +42,12 @@ export default function VerifyEmailScreen() {
       {state === "pending" && (
         <>
           <ActivityIndicator color={colors.primary} />
-          <Text style={styles.body}>Verifying your email…</Text>
+          <Text style={styles.body}>{tx("Verifying your email…", "Verificando tu correo…")}</Text>
         </>
       )}
       {state === "ok" && (
         <>
-          <Text style={styles.body}>Your email address is verified. Thanks!</Text>
+          <Text style={styles.body}>{tx("Your email address is verified. Thanks!", "Tu correo está verificado. ¡Gracias!")}</Text>
           <Link href="/(tabs)" style={styles.link}>
             {tx("Go to Rumio", "Ir a Rumio")}
           </Link>

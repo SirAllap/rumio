@@ -46,6 +46,36 @@ describe("classifyKind", () => {
   it("returns empty for too few points", () => {
     expect(classifyKind(line(2, 0.001))).toBe("");
   });
+  // 3.7 km along a river: out by one bank, back by the other (~45 m apart).
+  const along = (n: number, east: number, jitter = 0) =>
+    Array.from({ length: n }, (_, i) => ({
+      latitude: 37.65 - i * 0.0003 + (jitter ? Math.sin(i * 7) * jitter : 0),
+      longitude: -6.21 + east,
+    }));
+  it("treats a return along the other bank as a loop, not out-and-back", () => {
+    const out = along(110, 0);
+    const back = along(110, 0.0005).reverse(); // ~44 m east
+    expect(classifyKind([...out, ...back])).toBe("loop");
+  });
+  it("still sees a noisy, sparsely sampled retrace as out-and-back", () => {
+    const out = along(60, 0, 0.00008); // ~9 m GPS wobble, ~33 m between points
+    const back = along(60, 0.00006, 0.00008).reverse(); // ~5 m offset
+    expect(classifyKind([...out, ...back])).toBe("out_and_back");
+  });
+  it("keeps a long out-and-back right (no huge distance tolerance)", () => {
+    const out = along(400, 0);
+    const back = along(400, 0.0001).reverse(); // ~9 m
+    expect(classifyKind([...out, ...back])).toBe("out_and_back");
+  });
+  it("marks a square as a loop", () => {
+    const sq = [
+      ...along(40, 0),
+      ...Array.from({ length: 40 }, (_, i) => ({ latitude: 37.65 - 39 * 0.0003, longitude: -6.21 + i * 0.0003 })),
+      ...along(40, 39 * 0.0003).reverse(),
+      ...Array.from({ length: 40 }, (_, i) => ({ latitude: 37.65, longitude: -6.21 + (39 - i) * 0.0003 })),
+    ];
+    expect(classifyKind(sq)).toBe("loop");
+  });
 });
 
 describe("computeActivityStats", () => {

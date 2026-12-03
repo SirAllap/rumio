@@ -21,3 +21,9 @@ export function displayDescription(text: string | null | undefined): string {
     .map((p) => (es && p === OSM_ATTRIBUTION_EN ? OSM_ATTRIBUTION_ES : p))
     .join("\n\n");
 }
+
+/** "by sirallap", or just "OpenStreetMap" for imported routes (not a person). */
+export function authorLine(user: string): string {
+  if (user === "openstreetmap") return "OpenStreetMap";
+  return getLanguage() === "es" ? `de ${user}` : `by ${user}`;
+}

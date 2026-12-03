@@ -23,6 +23,7 @@ export default function CollectionScreen() {
   const router = useRouter();
   const [collection, setCollection] = useState<CollectionDetail | null>(null);
   const [loading, setLoading] = useState(true);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     getCollection(id)
@@ -33,17 +34,20 @@ export default function CollectionScreen() {
 
   function confirmDelete() {
     if (!collection) return;
-    Alert.alert("Delete list", `Delete "${collection.name}"?`, [
-      { text: "Cancel", style: "cancel" },
+    Alert.alert(tx("Delete list", "Borrar lista"), tx(`Delete "${collection.name}"?`, `¿Borrar «${collection.name}»?`), [
+      { text: tx("Cancel", "Cancelar"), style: "cancel" },
       {
         text: tx("Delete", "Borrar"),
         style: "destructive",
         onPress: async () => {
+          setDeleting(true);
           try {
             await deleteCollection(collection.id);
             router.back();
           } catch {
-            Alert.alert("Error", "Could not delete the list.");
+            Alert.alert(tx("Error", "Error"), tx("Could not delete the list.", "No se pudo borrar la lista."));
+          } finally {
+            setDeleting(false);
           }
         },
       },
@@ -54,7 +58,7 @@ export default function CollectionScreen() {
   if (!collection)
     return (
       <View style={styles.center}>
-        <Text style={styles.empty}>This list doesn&apos;t exist or is private.</Text>
+        <Text style={styles.empty}>{tx("This list doesn't exist or is private.", "Esta lista no existe o es privada.")}</Text>
       </View>
     );
 
@@ -80,9 +84,20 @@ export default function CollectionScreen() {
               <Text style={styles.desc}>{collection.description}</Text>
             ) : null}
             {isOwner && (
-              <Pressable style={styles.deleteBtn} onPress={confirmDelete}>
-                <Ionicons name="trash-outline" size={16} color="#dc2626" />
-                <Text style={styles.deleteText}>Delete list</Text>
+              <Pressable
+                style={[styles.deleteBtn, deleting && { opacity: 0.6 }]}
+                onPress={confirmDelete}
+                disabled={deleting}
+                accessibilityState={{ busy: deleting }}
+              >
+                {deleting ? (
+                  <ActivityIndicator size="small" color="#dc2626" />
+                ) : (
+                  <Ionicons name="trash-outline" size={16} color="#dc2626" />
+                )}
+                <Text style={styles.deleteText}>
+                  {deleting ? tx("Deleting…", "Borrando…") : tx("Delete list", "Borrar lista")}
+                </Text>
               </Pressable>
             )}
           </View>

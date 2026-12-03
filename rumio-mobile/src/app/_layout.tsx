@@ -7,6 +7,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { ServerWakeBar } from "@/components/ServerWakeBar";
 import { initAds } from "@/lib/ads";
 import { AuthProvider } from "@/lib/auth";
 import { getThemePref } from "@/lib/darkMode";
@@ -155,6 +156,7 @@ export default function RootLayout() {
             options={{ title: t("hdr.verify") }}
           />
         </Stack>
+        <ServerWakeBar />
         </ThemeProvider>
         </Fragment>
       </AuthProvider>

@@ -30,6 +30,7 @@ export default function EditRouteScreen() {
   const [loading, setLoading] = useState(true);
   const [allowed, setAllowed] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -64,7 +65,7 @@ export default function EditRouteScreen() {
 
   async function save() {
     if (!title.trim()) {
-      Alert.alert("Title required", "Give your route a title.");
+      Alert.alert(tx("Title required", "Falta el título"), tx("Give your route a title.", "Ponle un título a tu ruta."));
       return;
     }
     setSaving(true);
@@ -78,7 +79,7 @@ export default function EditRouteScreen() {
       });
       router.back();
     } catch (e) {
-      Alert.alert("Error", errorMessage(e, "Could not save your changes."));
+      Alert.alert(tx("Error", "Error"), errorMessage(e, tx("Could not save your changes.", "No se pudieron guardar los cambios.")));
     } finally {
       setSaving(false);
     }
@@ -89,18 +90,21 @@ export default function EditRouteScreen() {
       tx("Delete route?", "¿Borrar la ruta?"),
       tx("This permanently removes the route and all its comments, reviews and photos.", "Se borrará para siempre la ruta con sus comentarios, valoraciones y fotos."),
       [
-        { text: "Cancel", style: "cancel" },
+        { text: tx("Cancel", "Cancelar"), style: "cancel" },
         {
-          text: "Delete",
+          text: tx("Delete", "Borrar"),
           style: "destructive",
           onPress: async () => {
+            if (deleting) return;
+            setDeleting(true);
             try {
               await deleteRoute(Number(id));
               // Leave the (now-deleted) detail screen behind us.
               router.dismissAll?.();
               router.replace("/(tabs)");
             } catch (e) {
-              Alert.alert("Error", errorMessage(e, "Could not delete the route."));
+              Alert.alert(tx("Error", "Error"), errorMessage(e, tx("Could not delete the route.", "No se pudo borrar la ruta.")));
+              setDeleting(false);
             }
           },
         },
@@ -204,8 +208,14 @@ export default function EditRouteScreen() {
         )}
       </Pressable>
 
-      <Pressable style={styles.deleteBtn} onPress={confirmDelete}>
-        <Text style={styles.deleteText}>{tx("Delete route", "Borrar ruta")}</Text>
+      <Pressable
+        style={[styles.deleteBtn, deleting && styles.off]}
+        onPress={confirmDelete}
+        disabled={deleting || saving}
+      >
+        <Text style={styles.deleteText}>
+          {deleting ? tx("Deleting…", "Borrando…") : tx("Delete route", "Borrar ruta")}
+        </Text>
       </Pressable>
     </ScrollView>
   );

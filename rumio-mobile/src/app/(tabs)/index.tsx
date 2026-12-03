@@ -350,65 +350,43 @@ export default function ExploreScreen() {
             />
           </View>
           <Pressable
-            style={[styles.filterBtn, advancedCount > 0 && styles.filterBtnActive]}
+            style={[styles.iconBtn, nearMe && styles.iconBtnActive]}
+            onPress={toggleNearMe}
+            accessibilityRole="button"
+            accessibilityState={{ selected: nearMe }}
+            accessibilityLabel={t("x.nearMe")}
+          >
+            {locating ? (
+              <ActivityIndicator size="small" color={colors.primary} />
+            ) : (
+              <Ionicons name="locate" size={20} color={nearMe ? colors.white : colors.primary} />
+            )}
+          </Pressable>
+          <Pressable
+            style={styles.iconBtn}
+            onPress={() => setMapView((m) => !m)}
+            accessibilityRole="button"
+            accessibilityLabel={mapView ? t("x.showList") : t("x.showMap")}
+          >
+            <Ionicons name={mapView ? "list" : "map-outline"} size={20} color={colors.primary} />
+          </Pressable>
+          <Pressable
+            style={[styles.iconBtn, advancedCount > 0 && styles.iconBtnActive]}
             onPress={() => setFiltersOpen(true)}
             accessibilityRole="button"
             accessibilityLabel={t("x.openFilters")}
           >
             <Ionicons
               name="options-outline"
-              size={18}
+              size={20}
               color={advancedCount > 0 ? colors.white : colors.primary}
             />
-            <Text
-              style={[
-                styles.filterBtnText,
-                advancedCount > 0 && styles.filterBtnTextActive,
-              ]}
-            >
-              {tx("Filters", "Filtros")}{advancedCount > 0 ? ` ${advancedCount}` : ""}
-            </Text>
+            {advancedCount > 0 && (
+              <View style={styles.badge}>
+                <Text style={styles.badgeText}>{advancedCount}</Text>
+              </View>
+            )}
           </Pressable>
-        </View>
-
-        <View style={styles.toolRow}>
-          {totalCount != null && (
-            <Text style={styles.count}>
-              {t("x.trails", { n: totalCount.toLocaleString() })}
-              {areaNote ? ` ${areaNote}` : ""}
-            </Text>
-          )}
-          <View style={styles.toolBtns}>
-            <Pressable
-              style={[styles.iconBtn, nearMe && styles.iconBtnActive]}
-              onPress={toggleNearMe}
-              accessibilityRole="button"
-              accessibilityState={{ selected: nearMe }}
-              accessibilityLabel={t("x.nearMe")}
-            >
-              {locating ? (
-                <ActivityIndicator size="small" color={colors.primary} />
-              ) : (
-                <Ionicons
-                  name="locate"
-                  size={18}
-                  color={nearMe ? colors.white : colors.primary}
-                />
-              )}
-            </Pressable>
-            <Pressable
-              style={styles.iconBtn}
-              onPress={() => setMapView((m) => !m)}
-              accessibilityRole="button"
-              accessibilityLabel={mapView ? t("x.showList") : t("x.showMap")}
-            >
-              <Ionicons
-                name={mapView ? "list" : "map"}
-                size={18}
-                color={colors.primary}
-              />
-            </Pressable>
-          </View>
         </View>
 
         <ScrollView
@@ -510,6 +488,12 @@ export default function ExploreScreen() {
                   <PopularRoutes />
                 </>
               ) : null}
+              {totalCount != null && !offlineMode && (
+                <Text style={styles.count}>
+                  {t("x.trails", { n: totalCount.toLocaleString() })}
+                  {areaNote ? ` ${areaNote}` : ""}
+                </Text>
+              )}
             </View>
           }
           onEndReached={loadMore}
@@ -657,7 +641,7 @@ const styles = StyleSheet.create({
   },
   searchRow: {
     flexDirection: "row",
-    gap: spacing.md,
+    gap: spacing.sm,
     paddingHorizontal: spacing.lg,
     alignItems: "center",
   },
@@ -695,18 +679,31 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.md,
   },
-  count: { fontSize: 13, color: colors.textFaint, fontWeight: "600" },
+  count: { fontSize: 13, color: colors.textFaint, fontWeight: "600", marginTop: spacing.md, marginBottom: spacing.sm },
   toolBtns: { flexDirection: "row", gap: spacing.md, marginLeft: "auto" },
   iconBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: radius.md,
+    width: 44,
+    height: 44,
+    borderRadius: radius.pill,
     borderWidth: 1,
     borderColor: colors.primary,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: colors.surface,
   },
+  badge: {
+    position: "absolute",
+    top: -4,
+    right: -4,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    paddingHorizontal: 4,
+    backgroundColor: colors.accent,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  badgeText: { color: colors.white, fontSize: 11, fontWeight: "800" },
   iconBtnActive: { backgroundColor: colors.primary },
   chips: { paddingVertical: spacing.md },
   chipsSecond: { paddingTop: 0 },

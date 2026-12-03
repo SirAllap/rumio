@@ -11,6 +11,7 @@ import { formatDistance } from "@/lib/format";
 import { MAPS_ENABLED } from "@/lib/maps";
 import { MapUnavailable } from "@/components/MapUnavailable";
 import { DIFFICULTY_LABELS, type RouteListItem } from "@/lib/types";
+import { tx } from "@/lib/i18n";
 
 // Central Spain — matches the recording screen's fallback.
 const DEFAULT_REGION: Region = {
@@ -120,7 +121,7 @@ export function RoutesMap({ routes }: { routes: RouteListItem[] }) {
       <MapLayerButton style={{ bottom: 16, right: 12 }} />
       {pins.length === 0 && (
         <View style={styles.badge}>
-          <Text style={styles.badgeText}>No mapped routes in this view</Text>
+          <Text style={styles.badgeText}>{tx("No mapped routes in this view", "No hay rutas en esta zona del mapa")}</Text>
         </View>
       )}
     </View>

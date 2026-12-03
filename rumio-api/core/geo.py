@@ -21,34 +21,60 @@ def haversine_km(a: tuple[float, float], b: tuple[float, float]) -> float:
     return 2 * r * math.asin(math.sqrt(h))
 
 
+# A point "retraces" the track when another part of it (not its own stretch)
+# passes within RETRACE_M: GPS noise on the same path is ~5-20 m, while a
+# return along the other bank of a river or a parallel track is 40 m+ away.
+RETRACE_M = 30.0
+# Parts of the track closer than this along it are the same stretch.
+SAME_STRETCH_M = 250.0
+
+
 def classify_route_type(coords: list[tuple[float, float]]) -> str:
     """Classify a track as loop / out_and_back / point_to_point from geometry.
 
     coords: list of (lng, lat).
     - ends far apart relative to total length → point_to_point
     - ends near the start: distinguish by self-overlap. An out-and-back
-      retraces itself, so most points have a "twin" elsewhere on the track;
-      a loop visits distinct points and has overlap only at the closure.
+      retraces itself, so most points have another part of the track within a
+      few metres; a loop visits distinct ground. Distances are measured to the
+      track's *segments* (not to other sample points), with a fixed tolerance,
+      so long routes and sparse sampling don't blur the test.
+    Mirrors ``classifyKind`` in rumio-mobile/src/lib/activityStats.ts.
     """
     if len(coords) < 3:
         return ""
-    total = sum(haversine_km(coords[i - 1], coords[i]) for i in range(1, len(coords)))
+    cum = [0.0]
+    for i in range(1, len(coords)):
+        cum.append(cum[-1] + haversine_km(coords[i - 1], coords[i]) * 1000)
+    total = cum[-1]
     if total <= 0:
         return ""
-    if haversine_km(coords[0], coords[-1]) > 0.25 * total and (
-        haversine_km(coords[0], coords[-1]) > 0.5
-    ):
+    end_gap = haversine_km(coords[0], coords[-1]) * 1000
+    if end_gap > 0.25 * total and end_gap > 500:
         return "point_to_point"
 
-    # Downsample large tracks to keep the O(n^2) overlap check cheap.
-    pts = coords if len(coords) <= 120 else coords[:: max(1, len(coords) // 120)]
-    n = len(pts)
-    scale = max(haversine_km(pts[0], p) for p in pts) or 1e-9
-    threshold = 0.10 * scale
-    twins = 0
-    for i in range(n):
-        for jj in range(n):
-            if abs(jj - i) > 1 and haversine_km(pts[i], pts[jj]) < threshold:
+    cos0 = math.cos(math.radians(coords[0][1]))
+    xy = [(lng * 111320 * cos0, lat * 110540) for lng, lat in coords]
+
+    def nearest_on(px: float, py: float, k: int) -> tuple[float, float]:
+        """(distance to segment k, along-track position of the nearest point)."""
+        ax, ay = xy[k]
+        bx, by = xy[k + 1]
+        dx, dy = bx - ax, by - ay
+        len2 = dx * dx + dy * dy
+        t = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / len2)) if len2 else 0.0
+        dist = math.hypot(px - (ax + t * dx), py - (ay + t * dy))
+        return dist, cum[k] + t * (cum[k + 1] - cum[k])
+
+    stride = max(1, len(coords) // 120)
+    n = twins = 0
+    for i in range(0, len(coords), stride):
+        n += 1
+        px, py = xy[i]
+        for k in range(len(coords) - 1):
+            dist, along = nearest_on(px, py, k)
+            # The nearby ground must be a *different* stretch of the track.
+            if dist < RETRACE_M and abs(along - cum[i]) >= SAME_STRETCH_M:
                 twins += 1
                 break
     return "out_and_back" if twins / n > 0.5 else "loop"

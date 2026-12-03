@@ -551,6 +551,39 @@ class RouteAPITests(APITestCase):
         )
         self.assertEqual(bad.status_code, 400)
 
+    def test_condition_retap_updates_instead_of_duplicating(self):
+        self.authenticate()
+        rid = self._create_route("Retap")
+        url = f"/api/routes/{rid}/conditions/"
+        first = self.client.post(url, {"status": "muddy"}, format="json")
+        again = self.client.post(url, {"status": "muddy"}, format="json")
+        changed = self.client.post(url, {"status": "good"}, format="json")
+        self.assertEqual(first.status_code, 201)
+        self.assertEqual(again.status_code, 200)
+        self.assertEqual(changed.data["id"], first.data["id"])
+        listed = self.client.get(url).data
+        self.assertEqual([c["status"] for c in listed], ["good"])
+
+    def test_condition_delete_own_only(self):
+        self.authenticate()
+        rid = self._create_route("Delete cond")
+        cid = self.client.post(
+            f"/api/routes/{rid}/conditions/", {"status": "wet"}, format="json"
+        ).data["id"]
+        other = User.objects.create_user(
+            username="someone", email="someone@example.com", password="x-Long-pass-1"
+        )
+        self.client.force_authenticate(other)
+        self.assertEqual(
+            self.client.delete(f"/api/routes/{rid}/conditions/{cid}/").status_code, 403
+        )
+        self.client.force_authenticate(None)
+        self.authenticate()
+        self.assertEqual(
+            self.client.delete(f"/api/routes/{rid}/conditions/{cid}/").status_code, 204
+        )
+        self.assertEqual(self.client.get(f"/api/routes/{rid}/conditions/").data, [])
+
     def test_tags_create_validate_and_filter(self):
         self.authenticate()
         # Valid tags accepted on create.
@@ -591,6 +624,13 @@ class RouteAPITests(APITestCase):
         self.assertEqual(classify_route_type(loop), "loop")
         line = [(0, 0), (0.05, 0.05), (0.1, 0.1)]  # linear
         self.assertEqual(classify_route_type(line), "point_to_point")
+        # Down one river bank and back up the other (~45 m apart) is a loop;
+        # the same with a few metres of GPS wobble is an out-and-back.
+        bank = [(-6.21, 37.65 - i * 0.0003) for i in range(110)]
+        other_bank = [(lng + 0.0005, lat) for lng, lat in reversed(bank)]
+        self.assertEqual(classify_route_type(bank + other_bank), "loop")
+        wobble = [(lng + 0.00005, lat) for lng, lat in reversed(bank)]
+        self.assertEqual(classify_route_type(bank + wobble), "out_and_back")
 
         # End-to-end: a drawn point-to-point route is classified and filterable.
         self.authenticate()

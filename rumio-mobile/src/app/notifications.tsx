@@ -96,7 +96,7 @@ export default function NotificationsScreen() {
         ) : null
       }
       ListEmptyComponent={
-        <Text style={styles.empty}>No notifications yet.</Text>
+        <Text style={styles.empty}>{tx("No notifications yet.", "Aún no tienes notificaciones.")}</Text>
       }
     />
   );

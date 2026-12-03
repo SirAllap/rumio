@@ -1,4 +1,5 @@
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import { useInFlight } from "@/lib/useInFlight";
 import { tx } from "@/lib/i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
@@ -89,6 +90,7 @@ function UserRow({
 }) {
   const router = useRouter();
   const [following, setFollowing] = useState(user.is_following);
+  const guard = useInFlight();
 
   async function toggle() {
     if (!canFollow) {
@@ -96,12 +98,14 @@ function UserRow({
       return;
     }
     const next = !following;
-    setFollowing(next);
-    try {
-      await (next ? followUser(user.username) : unfollowUser(user.username));
-    } catch {
-      setFollowing(!next);
-    }
+    await guard.run("follow", async () => {
+      setFollowing(next);
+      try {
+        await (next ? followUser(user.username) : unfollowUser(user.username));
+      } catch {
+        setFollowing(!next);
+      }
+    });
   }
 
   return (

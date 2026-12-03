@@ -99,7 +99,7 @@ export default function FeedScreen() {
         error ? (
           <EmptyState
             icon="cloud-offline-outline"
-            title="Couldn't load your feed."
+            title={tx("Couldn't load your feed.", "No se pudo cargar tu actividad.")}
             action={{ label: "Retry", onPress: () => run(1) }}
           />
         ) : (

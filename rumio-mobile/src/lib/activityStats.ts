@@ -44,26 +44,53 @@ const MIN_MOVING_SPEED_MS = 0.3;
 // Altitude changes smaller than this are GPS noise, not climbing.
 const ALT_HYSTERESIS_M = 3;
 
+// A point "retraces" the track when another part of the track (not its own
+// neighbourhood) passes within this distance: GPS noise on the same path is
+// ~5-20 m, while a return along the other bank of a river or a parallel
+// track is 40 m+ away and makes a real loop.
+const RETRACE_M = 30;
+// Parts of the track this close along it are the same stretch, not a return.
+const SAME_STRETCH_M = 250;
+
 /** Port of the server's `classify_route_type` (core/geo.py). */
 export function classifyKind(points: { latitude: number; longitude: number }[]): RouteKind {
   if (points.length < 3) return "";
-  let total = 0;
-  for (let i = 1; i < points.length; i++) total += haversine(points[i - 1], points[i]);
+  const cum = [0];
+  for (let i = 1; i < points.length; i++) cum.push(cum[i - 1] + haversine(points[i - 1], points[i]));
+  const total = cum[cum.length - 1];
   if (total <= 0) return "";
   const endGap = haversine(points[0], points[points.length - 1]);
   if (endGap > 0.25 * total && endGap > 500) return "point_to_point";
 
-  const stride = points.length <= 120 ? 1 : Math.max(1, Math.floor(points.length / 120));
-  const pts = points.filter((_, i) => i % stride === 0);
-  const n = pts.length;
-  let scale = 0;
-  for (const p of pts) scale = Math.max(scale, haversine(pts[0], p));
-  scale = scale || 1e-9;
-  const threshold = 0.1 * scale;
+  // Local flat projection (metres) — fine at trail scale.
+  const lat0 = (points[0].latitude * Math.PI) / 180;
+  const xy = points.map((p) => [
+    p.longitude * 111320 * Math.cos(lat0),
+    p.latitude * 110540,
+  ]);
+  // [distance to segment k, along-track position of its nearest point]
+  const nearestOn = (px: number, py: number, k: number): [number, number] => {
+    const [ax, ay] = xy[k];
+    const [bx, by] = xy[k + 1];
+    const dx = bx - ax;
+    const dy = by - ay;
+    const len2 = dx * dx + dy * dy;
+    const t = len2 > 0 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2)) : 0;
+    return [Math.hypot(px - (ax + t * dx), py - (ay + t * dy)), cum[k] + t * (cum[k + 1] - cum[k])];
+  };
+
+  // Sample up to ~120 points; compare each with every segment of the full
+  // track (not just other samples, whose spacing would blur the test).
+  const stride = Math.max(1, Math.floor(points.length / 120));
+  let n = 0;
   let twins = 0;
-  for (let i = 0; i < n; i++) {
-    for (let j = 0; j < n; j++) {
-      if (Math.abs(j - i) > 1 && haversine(pts[i], pts[j]) < threshold) {
+  for (let i = 0; i < points.length; i += stride) {
+    n++;
+    const [px, py] = xy[i];
+    for (let k = 0; k < points.length - 1; k++) {
+      const [dist, along] = nearestOn(px, py, k);
+      // The nearby ground must be a *different* stretch of the track.
+      if (dist < RETRACE_M && Math.abs(along - cum[i]) >= SAME_STRETCH_M) {
         twins++;
         break;
       }

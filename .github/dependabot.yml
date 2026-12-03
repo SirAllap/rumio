@@ -26,6 +26,11 @@ updates:
     groups:
       web:
         patterns: ["*"]
+    # eslint majors wait until eslint-config-next's plugins (jsx-a11y…) support
+    # them; a grouped bump to eslint 10 broke `npm ci` with ERESOLVE.
+    ignore:
+      - dependency-name: "eslint"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: npm
     directory: /rumio-mobile
@@ -34,3 +39,15 @@ updates:
     groups:
       mobile:
         patterns: ["*"]
+    # Expo pins React / React Native and its native modules to the SDK. Moving
+    # to a new SDK is a deliberate upgrade (`npx expo install expo@^N --fix`,
+    # native rebuild, test on a phone), never a grouped bump — so skip majors
+    # and the RN/React versions the SDK owns.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "react-native"
+      - dependency-name: "react"
+      - dependency-name: "react-dom"
+      - dependency-name: "react-native-*"
+        update-types: ["version-update:semver-minor"]

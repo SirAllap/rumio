@@ -15,7 +15,8 @@ import {
 } from "react-native";
 import { MapLayerButton } from "@/components/MapLayerButton";
 import { googleMapType, useMapLayer } from "@/lib/mapLayer";
-import { displayDescription } from "@/lib/routeText";
+import { useInFlight } from "@/lib/useInFlight";
+import { authorLine, displayDescription } from "@/lib/routeText";
 import MapView, { LocalTile, Marker, Polyline, type Region } from "react-native-maps";
 
 import {
@@ -31,6 +32,7 @@ import {
   likeRoute,
   postComment,
   postCondition,
+  deleteCondition,
   postReview,
   saveRoute,
   uncompleteRoute,
@@ -115,6 +117,15 @@ export default function RouteDetailScreen() {
   const [reviews, setReviews] = useState<Review[]>([]);
   const [myRating, setMyRating] = useState(0);
   const [conditions, setConditions] = useState<ConditionReport[]>([]);
+  // One server write at a time per kind of action (likes, rating, comment…):
+  // a second tap while the first is still on its way does nothing.
+  const likeGuard = useInFlight();
+  const saveGuard = useInFlight();
+  const doneGuard = useInFlight();
+  const rateGuard = useInFlight();
+  const commentGuard = useInFlight();
+  // Status key being sent (spinner on that chip; all chips locked meanwhile).
+  const [condBusy, setCondBusy] = useState<string | null>(null);
   const [waypoints, setWaypoints] = useState<Waypoint[]>([]);
   const [offlineSaved, setOfflineSaved] = useState(false);
   const [tilesProgress, setTilesProgress] = useState<{ d: number; tot: number } | null>(null);
@@ -256,16 +267,45 @@ export default function RouteDetailScreen() {
     }
   }
 
+  // Your live report (the server keeps one per person, updated on re-tap).
+  const myCondition = user ? conditions.find((c) => c.user === user.username) : undefined;
+
   async function reportCondition(statusKey: string) {
     if (!user) {
       router.push("/login");
       return;
     }
+    if (condBusy) return; // one request at a time — no double taps
+    setCondBusy(statusKey);
     try {
-      const created = await postCondition(Number(id), statusKey);
-      setConditions((c) => [created, ...c]);
+      if (myCondition && myCondition.status === statusKey) {
+        // Tapping your current status again removes it.
+        await deleteCondition(Number(id), myCondition.id);
+        setConditions((c) => c.filter((x) => x.id !== myCondition.id));
+      } else {
+        const saved = await postCondition(Number(id), statusKey);
+        setConditions((c) => [saved, ...c.filter((x) => x.id !== saved.id)]);
+      }
     } catch (e) {
-      Alert.alert("Error", errorMessage(e, "Could not post the report."));
+      Alert.alert(
+        tx("Error", "Error"),
+        errorMessage(e, tx("Could not save the trail condition.", "No se pudo guardar el estado del camino."))
+      );
+    } finally {
+      setCondBusy(null);
+    }
+  }
+
+  async function removeCondition(c: ConditionReport) {
+    if (condBusy) return;
+    setCondBusy(`del-${c.id}`);
+    try {
+      await deleteCondition(Number(id), c.id);
+      setConditions((list) => list.filter((x) => x.id !== c.id));
+    } catch (e) {
+      Alert.alert(tx("Error", "Error"), errorMessage(e, tx("Could not remove it.", "No se pudo quitar.")));
+    } finally {
+      setCondBusy(null);
     }
   }
 
@@ -275,16 +315,18 @@ export default function RouteDetailScreen() {
       return;
     }
     const prev = myRating;
-    setMyRating(n);
-    try {
-      const saved = await postReview(Number(id), n);
-      setReviews((rs) => [saved, ...rs.filter((r) => r.user !== saved.user)]);
-      const fresh = await getRoute(id);
-      setRoute(fresh);
-    } catch (e) {
-      setMyRating(prev);
-      Alert.alert("Error", errorMessage(e, "Could not save your rating."));
-    }
+    await rateGuard.run("rate", async () => {
+      setMyRating(n);
+      try {
+        const saved = await postReview(Number(id), n);
+        setReviews((rs) => [saved, ...rs.filter((r) => r.user !== saved.user)]);
+        const fresh = await getRoute(id);
+        setRoute(fresh);
+      } catch (e) {
+        setMyRating(prev);
+        Alert.alert(tx("Error", "Error"), errorMessage(e, tx("Could not save your rating.", "No se pudo guardar tu valoración.")));
+      }
+    });
   }
 
   async function toggleLike() {
@@ -293,15 +335,17 @@ export default function RouteDetailScreen() {
       return;
     }
     const next = !liked;
-    if (next) tapLight();
-    setLiked(next);
-    setLikes((n) => n + (next ? 1 : -1));
-    try {
-      await (next ? likeRoute(Number(id)) : unlikeRoute(Number(id)));
-    } catch {
-      setLiked(!next);
-      setLikes((n) => n + (next ? -1 : 1));
-    }
+    await likeGuard.run("like", async () => {
+      if (next) tapLight();
+      setLiked(next);
+      setLikes((n) => n + (next ? 1 : -1));
+      try {
+        await (next ? likeRoute(Number(id)) : unlikeRoute(Number(id)));
+      } catch {
+        setLiked(!next);
+        setLikes((n) => n + (next ? -1 : 1));
+      }
+    });
   }
 
   async function toggleSave() {
@@ -310,13 +354,15 @@ export default function RouteDetailScreen() {
       return;
     }
     const next = !saved;
-    if (next) tapLight();
-    setSaved(next);
-    try {
-      await (next ? saveRoute(Number(id)) : unsaveRoute(Number(id)));
-    } catch {
-      setSaved(!next);
-    }
+    await saveGuard.run("save", async () => {
+      if (next) tapLight();
+      setSaved(next);
+      try {
+        await (next ? saveRoute(Number(id)) : unsaveRoute(Number(id)));
+      } catch {
+        setSaved(!next);
+      }
+    });
   }
 
   async function toggleCompleted() {
@@ -325,13 +371,15 @@ export default function RouteDetailScreen() {
       return;
     }
     const next = !completed;
-    if (next) notifySuccess();
-    setCompleted(next);
-    try {
-      await (next ? completeRoute(Number(id)) : uncompleteRoute(Number(id)));
-    } catch {
-      setCompleted(!next);
-    }
+    await doneGuard.run("done", async () => {
+      if (next) notifySuccess();
+      setCompleted(next);
+      try {
+        await (next ? completeRoute(Number(id)) : uncompleteRoute(Number(id)));
+      } catch {
+        setCompleted(!next);
+      }
+    });
   }
 
   async function removeComment(commentId: number) {
@@ -350,13 +398,15 @@ export default function RouteDetailScreen() {
       return;
     }
     if (!body.trim()) return;
-    try {
-      const c = await postComment(Number(id), body.trim());
-      setComments((prev) => [c, ...prev]);
-      setBody(""); // keep the draft on failure so the user can retry
-    } catch (e) {
-      Alert.alert("Error", errorMessage(e, "Could not post your comment."));
-    }
+    await commentGuard.run("comment", async () => {
+      try {
+        const c = await postComment(Number(id), body.trim());
+        setComments((prev) => [c, ...prev]);
+        setBody(""); // keep the draft on failure so the user can retry
+      } catch (e) {
+        Alert.alert(tx("Error", "Error"), errorMessage(e, tx("Could not post your comment.", "No se pudo publicar tu comentario.")));
+      }
+    });
   }
 
   const coords = useMemo(
@@ -597,7 +647,7 @@ export default function RouteDetailScreen() {
           accessibilityRole="link"
           accessibilityLabel={`View ${route.user}'s profile`}
         >
-          <Text style={styles.author}>{tx("by", "de")} {route.user}</Text>
+          <Text style={styles.author}>{authorLine(route.user)}</Text>
         </Pressable>
         {route.completions_count > 0 && (
           <Text style={styles.socialProof}>
@@ -865,40 +915,66 @@ export default function RouteDetailScreen() {
         <RoutePhotos routeId={Number(id)} />
 
         <Text style={styles.sectionTitle}>{tr("d.conditions")}</Text>
-        {route.latest_condition && (
-          <View style={styles.conditionBanner}>
-            <Text style={styles.conditionStatus}>
-              Latest: {route.latest_condition.status_label}
-            </Text>
-            {!!route.latest_condition.note && (
-              <Text style={styles.conditionNote}>{route.latest_condition.note}</Text>
-            )}
-          </View>
-        )}
+        <Text style={styles.condHint}>
+          {myCondition
+            ? tx("Tap your status again to remove it.", "Toca tu estado otra vez para quitarlo.")
+            : tx("How did you find it? Tap one.", "¿Cómo lo encontraste? Toca uno.")}
+        </Text>
         <View style={styles.tagRow}>
-          {Object.entries(CONDITION_LABELS).map(([key, label]) => (
-            <Pressable
-              key={key}
-              style={styles.condChip}
-              onPress={() => reportCondition(key)}
-              accessibilityRole="button"
-              accessibilityLabel={`Report condition: ${label}`}
-            >
-              <Text style={styles.condChipText}>{label}</Text>
-            </Pressable>
-          ))}
+          {Object.entries(CONDITION_LABELS).map(([key, label]) => {
+            const mine = myCondition?.status === key;
+            const sending = condBusy === key;
+            return (
+              <Pressable
+                key={key}
+                style={[styles.condChip, mine && styles.condChipMine, !!condBusy && !sending && styles.condChipLocked]}
+                onPress={() => reportCondition(key)}
+                disabled={!!condBusy}
+                accessibilityRole="button"
+                accessibilityState={{ selected: mine, busy: sending }}
+                accessibilityLabel={label}
+              >
+                {sending ? (
+                  <ActivityIndicator size="small" color={mine ? "#fff" : "#15803d"} />
+                ) : mine ? (
+                  <Ionicons name="checkmark" size={14} color="#fff" />
+                ) : null}
+                <Text style={[styles.condChipText, mine && styles.condChipTextMine]}>{label}</Text>
+              </Pressable>
+            );
+          })}
         </View>
-        {conditions.slice(0, 5).map((c) => (
-          <View key={c.id} style={styles.comment}>
-            <View style={styles.commentHead}>
-              <Text style={styles.commentUser}>{c.status_label}</Text>
-              <Text style={styles.author}>
-                {c.user} · {new Date(c.created_at).toLocaleDateString()}
-              </Text>
+        {conditions.slice(0, 5).map((c) => {
+          const own = !!user && c.user === user.username;
+          const canRemove = own || !!user?.can_moderate;
+          return (
+            <View key={c.id} style={styles.comment}>
+              <View style={styles.commentHead}>
+                <Text style={styles.commentUser}>{CONDITION_LABELS[c.status] ?? c.status_label}</Text>
+                <View style={styles.condMeta}>
+                  <Text style={styles.author}>
+                    {c.user} · {new Date(c.created_at).toLocaleDateString()}
+                  </Text>
+                  {canRemove &&
+                    (condBusy === `del-${c.id}` ? (
+                      <ActivityIndicator size="small" color="#6b7280" />
+                    ) : (
+                      <Pressable
+                        onPress={() => removeCondition(c)}
+                        disabled={!!condBusy}
+                        hitSlop={10}
+                        accessibilityRole="button"
+                        accessibilityLabel={tx("Remove", "Quitar")}
+                      >
+                        <Ionicons name="close-circle" size={20} color="#9ca3af" />
+                      </Pressable>
+                    ))}
+                </View>
+              </View>
+              {!!c.note && <Text style={styles.commentBody}>{c.note}</Text>}
             </View>
-            {!!c.note && <Text style={styles.commentBody}>{c.note}</Text>}
-          </View>
-        ))}
+          );
+        })}
 
         <TripReports routeId={Number(id)} />
 
@@ -911,6 +987,7 @@ export default function RouteDetailScreen() {
             {myRating ? tx("Your rating", "Tu valoración") : tx("Tap to rate", "Toca para valorar")}
           </Text>
           <StarsInput value={myRating} onChange={rate} size={30} />
+          {rateGuard.busy ? <ActivityIndicator size="small" color="#f59e0b" /> : null}
         </View>
         {reviews.map((rv) => (
           <View key={rv.id} style={styles.comment}>
@@ -929,15 +1006,21 @@ export default function RouteDetailScreen() {
             placeholder={user ? tr("d.addComment") : tr("d.loginComment")}
             value={body}
             onChangeText={setBody}
-            editable={!!user}
+            editable={!!user && !commentGuard.busy}
           />
           <Pressable
-            style={styles.sendBtn}
+            style={[styles.sendBtn, (!!commentGuard.busy || (!!user && !body.trim())) && { opacity: 0.5 }]}
             onPress={submitComment}
+            disabled={!!commentGuard.busy}
             accessibilityRole="button"
+            accessibilityState={{ busy: !!commentGuard.busy }}
             accessibilityLabel={tx("Post comment", "Publicar comentario")}
           >
-            <Ionicons name="send" size={16} color="#fff" />
+            {commentGuard.busy ? (
+              <ActivityIndicator size="small" color="#fff" />
+            ) : (
+              <Ionicons name="send" size={16} color="#fff" />
+            )}
           </Pressable>
         </View>
         {comments.map((c) => (
@@ -1121,13 +1204,22 @@ const styles = StyleSheet.create({
   conditionStatus: { fontWeight: "700", color: "#111827" },
   conditionNote: { color: "#4b5563", marginTop: 2 },
   condChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    minHeight: 32,
     borderWidth: 1,
     borderColor: "#d1d5db",
     borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
   },
   condChipText: { fontSize: 12, color: "#374151" },
+  condChipMine: { backgroundColor: "#15803d", borderColor: "#15803d" },
+  condChipTextMine: { color: "#fff", fontWeight: "700" },
+  condChipLocked: { opacity: 0.5 },
+  condHint: { fontSize: 12, color: "#6b7280", marginBottom: 6 },
+  condMeta: { flexDirection: "row", alignItems: "center", gap: 8 },
   tag: {
     backgroundColor: "#f3f4f6",
     color: "#4b5563",

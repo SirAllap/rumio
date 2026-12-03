@@ -11,7 +11,7 @@ import { ProfileStats } from "@/components/ProfileStats";
 import { ProfileTabs, type ProfileTabItem } from "@/components/ProfileTabs";
 import { RouteCard } from "@/components/RouteCard";
 import { Button, EmptyState, LoadingState } from "@/components/ui";
-import { createCollection, getUserRoutes, listMyCollections } from "@/lib/api";
+import { createCollection, getUserRoutes, listMyCollections, peek } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { listAllPending } from "@/lib/pendingPhotos";
 import { t, useLang, tx } from "@/lib/i18n";
@@ -31,8 +31,13 @@ export default function ProfileScreen() {
   useLang();
   const router = useRouter();
   const [tab, setTab] = useState<Tab>("routes");
-  const [routes, setRoutes] = useState<RouteListItem[]>([]);
-  const [collections, setCollections] = useState<Collection[]>([]);
+  // Draw at once from what this screen showed last time; refresh behind.
+  const cachedRoutes = user ? peek(() => getUserRoutes(user.username, 1)) : undefined;
+  const [routes, setRoutes] = useState<RouteListItem[]>(cachedRoutes?.results ?? []);
+  const [routesLoaded, setRoutesLoaded] = useState(Boolean(cachedRoutes));
+  const [collections, setCollections] = useState<Collection[]>(
+    peek(() => listMyCollections())?.results ?? [],
+  );
   const [page, setPage] = useState(1);
   const [hasNext, setHasNext] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -48,9 +53,12 @@ export default function ProfileScreen() {
       setHasNext(Boolean(d.next));
       setPage(nextPage);
     } catch {
-      if (id === reqId.current && nextPage === 1) setRoutes([]);
+      /* keep what's on screen (cached) rather than blanking the list */
     } finally {
-      if (id === reqId.current) setLoadingMore(false);
+      if (id === reqId.current) {
+        setLoadingMore(false);
+        setRoutesLoaded(true);
+      }
     }
   }, []);
 
@@ -59,7 +67,7 @@ export default function ProfileScreen() {
       const d = await listMyCollections();
       setCollections(d.results);
     } catch {
-      setCollections([]);
+      /* keep the cached lists */
     }
   }, []);
 
@@ -197,7 +205,11 @@ export default function ProfileScreen() {
         </>
       }
       ListEmptyComponent={
-        tab === "routes" ? <Text style={styles.empty}>{t("p.noRoutes")}</Text> : null
+        tab !== "routes" ? null : routesLoaded ? (
+          <Text style={styles.empty}>{t("p.noRoutes")}</Text>
+        ) : (
+          <LoadingState fill={false} />
+        )
       }
     />
   );

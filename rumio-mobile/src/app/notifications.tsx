@@ -9,7 +9,7 @@ import {
   View,
 } from "react-native";
 
-import { listNotifications, markNotificationsRead } from "@/lib/api";
+import { listNotifications, markNotificationsRead, peek } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type { Notification } from "@/lib/types";
 import { tx } from "@/lib/i18n";
@@ -29,16 +29,16 @@ function timeAgo(iso: string): string {
 export default function NotificationsScreen() {
   const { user, loading: authLoading } = useAuth();
   const router = useRouter();
-  const [items, setItems] = useState<Notification[]>([]);
-  const [loading, setLoading] = useState(true);
+  const cached = peek(() => listNotifications(1));
+  const [items, setItems] = useState<Notification[]>(cached?.results ?? []);
+  const [loading, setLoading] = useState(!cached);
   const [loadingMore, setLoadingMore] = useState(false);
   const [page, setPage] = useState(1);
   const [hasNext, setHasNext] = useState(false);
 
   const load = useCallback(async (nextPage: number) => {
     const reset = nextPage === 1;
-    if (reset) setLoading(true);
-    else setLoadingMore(true);
+    if (!reset) setLoadingMore(true);
     try {
       const data = await listNotifications(nextPage);
       setItems((prev) => (reset ? data.results : [...prev, ...data.results]));
@@ -46,7 +46,7 @@ export default function NotificationsScreen() {
       setPage(nextPage);
       if (reset) await markNotificationsRead();
     } catch {
-      if (reset) setItems([]);
+      /* keep what's on screen */
     } finally {
       setLoading(false);
       setLoadingMore(false);

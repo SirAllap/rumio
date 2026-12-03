@@ -4,7 +4,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { RefreshControl, ScrollView, StyleSheet, Text, View, Pressable } from "react-native";
 
 import { EmptyState, LoadingState } from "@/components/ui";
-import { getUserRoutes } from "@/lib/api";
+import { getUserRoutes, peek } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatDistance, formatDuration, formatElevation } from "@/lib/format";
 import { groupByMonth, personalRecords, recentMonthlyKm, totalsOf } from "@/lib/history";
@@ -27,7 +27,10 @@ export default function HistoryScreen() {
   const lang = useLang();
   const { user, loading: authLoading } = useAuth();
   const router = useRouter();
-  const [routes, setRoutes] = useState<RouteListItem[] | null>(null);
+  // First page from last time, so the screen isn't empty while it reloads.
+  const [routes, setRoutes] = useState<RouteListItem[] | null>(() =>
+    user ? (peek(() => getUserRoutes(user.username, 1))?.results ?? null) : null,
+  );
   const [error, setError] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const reqId = useRef(0);

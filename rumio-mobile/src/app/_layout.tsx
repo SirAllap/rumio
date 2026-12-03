@@ -10,6 +10,7 @@ import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { ServerWakeBar } from "@/components/ServerWakeBar";
 import { initAds } from "@/lib/ads";
 import { AuthProvider } from "@/lib/auth";
+import { startConnectivityWatch } from "@/lib/connectivity";
 import { getThemePref } from "@/lib/darkMode";
 import { darkFlag, setDark, useDark } from "@/lib/darkFlag";
 import { loadPrefs } from "@/lib/prefs";
@@ -58,6 +59,9 @@ export default function RootLayout() {
   // Initialise the ad SDK once at startup (no-op when unavailable / Premium).
   useEffect(() => {
     initAds();
+    // Know early whether there's signal, so offline screens answer from the
+    // phone at once instead of waiting for a request to time out.
+    startConnectivityWatch();
   }, []);
 
   // A route was being followed when the app closed: offer to carry on.

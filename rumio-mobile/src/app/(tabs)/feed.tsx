@@ -5,6 +5,7 @@ import { FlatList, RefreshControl, StyleSheet } from "react-native";
 import { RouteCard } from "@/components/RouteCard";
 import { EmptyState, LoadingState } from "@/components/ui";
 import { getFeed } from "@/lib/api";
+import { peek } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { colors, spacing } from "@/lib/theme";
 import type { RouteListItem } from "@/lib/types";
@@ -13,8 +14,9 @@ import { tx } from "@/lib/i18n";
 export default function FeedScreen() {
   const { user } = useAuth();
   const router = useRouter();
-  const [routes, setRoutes] = useState<RouteListItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const cached = user ? peek(() => getFeed(1)) : undefined;
+  const [routes, setRoutes] = useState<RouteListItem[]>(cached?.results ?? []);
+  const [loading, setLoading] = useState(!cached);
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [page, setPage] = useState(1);
@@ -28,10 +30,8 @@ export default function FeedScreen() {
     async (nextPage: number) => {
       const reset = nextPage === 1;
       const id = ++reqId.current;
-      if (reset) {
-        setLoading(true);
-        setError(false);
-      } else setLoadingMore(true);
+      if (reset) setError(false);
+      else setLoadingMore(true);
       try {
         const data = await getFeed(nextPage);
         if (id !== reqId.current) return;
@@ -40,10 +40,8 @@ export default function FeedScreen() {
         setPage(nextPage);
       } catch {
         if (id !== reqId.current) return;
-        if (reset) {
-          setRoutes([]);
-          setError(true);
-        }
+        // Keep what's on screen; the error only shows on an empty screen.
+        if (reset) setError(true);
       } finally {
         if (id === reqId.current) {
           setLoading(false);

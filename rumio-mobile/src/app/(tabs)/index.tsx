@@ -21,7 +21,7 @@ import { PopularRoutes } from "@/components/PopularRoutes";
 import { RouteCard } from "@/components/RouteCard";
 import { RoutesMap } from "@/components/RoutesMap";
 import { SponsoredRow } from "@/components/SponsoredRow";
-import { listRoutes, NetworkError } from "@/lib/api";
+import { listRoutes, NetworkError, peek } from "@/lib/api";
 import { geocodePlace } from "@/lib/geocode";
 import { t, useLang, tx } from "@/lib/i18n";
 import { haversine } from "@/lib/gpx";
@@ -144,7 +144,15 @@ export default function ExploreScreen() {
     async (nextPage: number) => {
       const reset = nextPage === 1;
       const id = ++reqId.current;
-      if (reset) {
+      // Same search as last time: show that list at once, refresh behind.
+      const seen = reset ? peek(() => listRoutes({ ...filters, page: 1 })) : undefined;
+      if (seen) {
+        setRoutes(seen.results);
+        setHasNext(Boolean(seen.next));
+        setTotalCount(seen.count);
+        setError(false);
+        setLoading(false);
+      } else if (reset) {
         setLoading(true);
         setError(false);
       } else setLoadingMore(true);
@@ -157,7 +165,7 @@ export default function ExploreScreen() {
         // Slow or no signal: after 4 s show the downloaded routes meanwhile, so
         // the app is usable at the trailhead; the real list replaces them if
         // the request does come back.
-        const slow = reset
+        const slow = reset && !seen
           ? setTimeout(() => {
               void listOfflineRoutes()
                 .catch(() => [])

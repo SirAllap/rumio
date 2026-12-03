@@ -9,6 +9,7 @@ import {
 
 import * as api from "./api";
 import { registerDeviceForPush, unregisterDeviceForPush } from "./push";
+import { clearApiCache, loadApiCache } from "./apiCache";
 import { cacheUser, clearCachedUser, getCachedUser } from "./session";
 import type { User } from "./types";
 
@@ -49,6 +50,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (err instanceof api.ApiError && (err.status === 401 || err.status === 403)) {
         await api.clearTokens();
         await clearCachedUser();
+        clearApiCache();
         setUser(null);
       } else if (api.hasSession()) {
         // Offline / transient: keep the user signed in by restoring the cached
@@ -61,7 +63,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     (async () => {
-      await api.loadTokens();
+      await Promise.all([api.loadTokens(), loadApiCache()]);
       // Show the last known profile at once: the free server can take up to a
       // minute to wake, and until /me answered every screen thought you were
       // logged out ("Inicia sesión…" in Community, empty Profile). hydrate()
@@ -110,6 +112,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const logout = useCallback(async () => {
+    clearApiCache();
     // Clear local session state immediately (optimistically) so the UI never
     // depends on a possibly-hanging network call. api.logout best-effort
     // blacklists the refresh token server-side and clears stored tokens.

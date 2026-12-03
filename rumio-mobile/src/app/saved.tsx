@@ -4,7 +4,8 @@ import { FlatList, StyleSheet, Text } from "react-native";
 
 import { RouteCard } from "@/components/RouteCard";
 import { LoadingState } from "@/components/ui";
-import { getSaved } from "@/lib/api";
+import { getSaved, peek } from "@/lib/api";
+import { tx } from "@/lib/i18n";
 import { useAuth } from "@/lib/auth";
 import { colors, spacing } from "@/lib/theme";
 import type { RouteListItem } from "@/lib/types";
@@ -12,23 +13,24 @@ import type { RouteListItem } from "@/lib/types";
 export default function SavedScreen() {
   const { user, loading: authLoading } = useAuth();
   const router = useRouter();
-  const [routes, setRoutes] = useState<RouteListItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const cached = peek(() => getSaved(1));
+  const [routes, setRoutes] = useState<RouteListItem[]>(cached?.results ?? []);
+  // Only a spinner when there's nothing saved on the phone to show yet.
+  const [loading, setLoading] = useState(!cached);
   const [loadingMore, setLoadingMore] = useState(false);
   const [page, setPage] = useState(1);
   const [hasNext, setHasNext] = useState(false);
 
   const load = useCallback(async (nextPage: number) => {
     const reset = nextPage === 1;
-    if (reset) setLoading(true);
-    else setLoadingMore(true);
+    if (!reset) setLoadingMore(true);
     try {
       const data = await getSaved(nextPage);
       setRoutes((prev) => (reset ? data.results : [...prev, ...data.results]));
       setHasNext(Boolean(data.next));
       setPage(nextPage);
     } catch {
-      if (reset) setRoutes([]);
+      /* keep what's on screen */
     } finally {
       setLoading(false);
       setLoadingMore(false);
@@ -59,7 +61,9 @@ export default function SavedScreen() {
       onEndReachedThreshold={0.5}
       ListFooterComponent={loadingMore ? <LoadingState fill={false} /> : null}
       ListEmptyComponent={
-        <Text style={styles.empty}>You haven&apos;t saved any routes yet.</Text>
+        <Text style={styles.empty}>
+          {tx("You haven't saved any routes yet.", "Aún no has guardado ninguna ruta.")}
+        </Text>
       }
     />
   );

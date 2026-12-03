@@ -301,8 +301,15 @@ function qs(filters: RouteFilters = {}): string {
 }
 
 // --- Routes ---
+// The free Render instance sleeps when idle and takes up to ~1 min to wake,
+// so the route list gets a longer bound than the 20 s default; otherwise a
+// cold start would look like being offline.
+const LIST_TIMEOUT_MS = 75_000;
+
 export const listRoutes = (filters?: RouteFilters) =>
-  apiFetch<Paginated<RouteListItem>>(`/api/routes/${qs(filters)}`);
+  apiFetch<Paginated<RouteListItem>>(`/api/routes/${qs(filters)}`, {
+    timeoutMs: LIST_TIMEOUT_MS,
+  });
 
 export const getRoute = (id: number | string, timeoutMs?: number) =>
   apiFetch<RouteDetail>(`/api/routes/${id}/`, timeoutMs ? { timeoutMs } : {});

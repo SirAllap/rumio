@@ -79,7 +79,7 @@ import { climbTotals, isRoundTrip, movingMinutes } from "@/lib/navigation";
 import { cumulativeDistances } from "@/lib/gpx";
 import { getPrefs } from "@/lib/prefs";
 import type { PlanRoute } from "@/components/DayPlanCard";
-import { DogsOnRoute } from "@/components/DogsOnRoute";
+import { DogBadge, DogsOnRoute } from "@/components/DogsOnRoute";
 import { routeMarkers } from "@/lib/activityStats";
 import { t as tr, useLang, tx } from "@/lib/i18n";
 import { NearbyRoutes } from "@/components/NearbyRoutes";
@@ -718,6 +718,7 @@ export default function RouteDetailScreen() {
       </Modal>
       <View style={styles.content}>
         <Text style={styles.title}>{route.title}</Text>
+        <DogBadge route={planRoute} totalKm={route.distance_km} />
         {/* Wikiloc-style pill row: activity · difficulty · rating, matching RouteCard. */}
         <View style={styles.pillRow}>
           <View style={styles.activityPill}>

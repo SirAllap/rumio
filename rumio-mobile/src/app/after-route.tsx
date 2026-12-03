@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { PlaceCard } from "@/components/PlaceCard";
+import { DogsAfter } from "@/components/DogsAfter";
 import { TypicalHere } from "@/components/TypicalHere";
 import { Chip, EmptyState, LoadingState } from "@/components/ui";
 import {
@@ -117,6 +118,8 @@ export default function AfterRouteScreen() {
         </Pressable>
         <Text style={styles.headline}>{tx(head.en, head.es)}</Text>
       </View>
+
+      <DogsAfter lat={lat} lng={lng} />
 
       <View style={styles.chips}>
         <Chip label={tx("🐕 Terrace / dogs", "🐕 Terraza / perros")} selected={withDogs} onPress={() => setWithDogs((v) => !v)} />

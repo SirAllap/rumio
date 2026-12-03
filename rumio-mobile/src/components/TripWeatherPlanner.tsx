@@ -15,6 +15,7 @@ import {
 } from "react-native";
 
 import { DayPlanSection, useTrailInfo, type PlanRoute } from "@/components/DayPlanCard";
+import { DogDayCard } from "@/components/DogDayCard";
 import { buildDayPlan } from "@/lib/dayPlan";
 import { formatDuration } from "@/lib/format";
 import { FRESH_MS, readForecast, writeForecast } from "@/lib/forecastCache";
@@ -175,8 +176,20 @@ export function TripWeatherPlanner({
   const summary = summarizeWindow(window);
   const best = forecast ? suggestBestStart(forecast, date, durationMin) : null;
   const recommendations = summary
-    ? buildRecommendations({ summary, day, date, lat: lat ?? 0, startIso, durationMin, best, dogs: getPrefs().dogs })
+    ? buildRecommendations({ summary, day, date, lat: lat ?? 0, startIso, durationMin, best, dogs: 0 })
     : [];
+
+  // The dogs: shade from woods on the route, and where the ground gets hot.
+  const dogs = getPrefs().dogsInfo;
+  const shade = trail?.terrain?.wood ? 0.5 : 0;
+  const hotSurfaces = useMemo(() => {
+    const km = (m: number) => (m / 1000).toFixed(1).replace(".", tx(".", ","));
+    const parts = (trail?.stretches ?? [])
+      .filter((s) => s.kind === "paved" || s.kind === "metal")
+      .slice(0, 4)
+      .map((s) => `${s.kind === "paved" ? tx("tarmac", "asfalto") : tx("metal", "metal")} km ${km(s.fromM)}–${km(s.toM)}`);
+    return parts.length ? parts.join(", ") : undefined;
+  }, [trail]);
 
   const endLabel = useMemo(() => {
     const [h, m] = time.split(":").map(Number);
@@ -380,6 +393,18 @@ export function TripWeatherPlanner({
                 ))}
               </View>
             )}
+
+            {forecast && dogs.length > 0 && !multiDay ? (
+              <DogDayCard
+                dogs={dogs}
+                forecast={forecast}
+                date={date}
+                window={window}
+                durationMin={durationMin}
+                shade={shade}
+                hotSurfaces={hotSurfaces}
+              />
+            ) : null}
 
             {/* Multi-day trips: a compact day-by-day breakdown of the window. */}
             {multiDay && (

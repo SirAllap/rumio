@@ -167,6 +167,12 @@ export interface HourlyPoint {
   windspeed: number; // km/h
   weathercode: number;
   isDay: boolean;
+  /** Relative humidity % (missing in forecasts cached before it was asked for). */
+  humidity?: number;
+  /** Cloud cover % (same). */
+  cloudCover?: number;
+  /** Sunshine on the ground, W/m² (same): how hot tarmac and rock get. */
+  radiation?: number;
 }
 
 export interface DayInfo {
@@ -289,7 +295,7 @@ export function forecastUrl(
     latitude: String(lat),
     longitude: String(lng),
     hourly:
-      "temperature_2m,apparent_temperature,precipitation_probability,precipitation,windspeed_10m,weathercode,is_day",
+      "temperature_2m,apparent_temperature,precipitation_probability,precipitation,windspeed_10m,weathercode,is_day,relative_humidity_2m,cloud_cover,shortwave_radiation",
     daily: "sunrise,sunset,temperature_2m_max,temperature_2m_min",
     timezone: "auto",
     start_date: startDate,
@@ -309,6 +315,9 @@ interface OpenMeteoResponse {
     windspeed_10m: number[];
     weathercode: number[];
     is_day: number[];
+    relative_humidity_2m?: (number | null)[];
+    cloud_cover?: (number | null)[];
+    shortwave_radiation?: (number | null)[];
   };
   daily?: {
     time: string[];
@@ -336,6 +345,9 @@ function parseForecast(
     windspeed: h.windspeed_10m[i],
     weathercode: h.weathercode[i],
     isDay: h.is_day[i] === 1,
+    humidity: h.relative_humidity_2m?.[i] ?? undefined,
+    cloudCover: h.cloud_cover?.[i] ?? undefined,
+    radiation: h.shortwave_radiation?.[i] ?? undefined,
   }));
   const days: DayInfo[] = (d?.time ?? []).map((date, i) => ({
     date,

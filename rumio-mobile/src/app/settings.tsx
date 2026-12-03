@@ -2,8 +2,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { File, Paths } from "expo-file-system";
 import Constants from "expo-constants";
 import { Image } from "expo-image";
-import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -49,6 +49,8 @@ export default function SettingsScreen() {
   useLang();
   const [prefs, setPrefsState] = useState(getPrefs());
   const choose = (patch: Partial<typeof prefs>) => setPrefsState(updatePrefs(patch));
+  // Back from "Tus perros": show the names just edited.
+  useFocusEffect(useCallback(() => setPrefsState(getPrefs()), []));
   useDark();
   const [name, setName] = useState(user?.name ?? "");
   const [bio, setBio] = useState(user?.bio ?? "");
@@ -330,20 +332,23 @@ export default function SettingsScreen() {
           ]}
         />
         <Text style={styles.label}>{tx("Dogs", "Perros")}</Text>
-        <Chips
-          value={String(Math.min(prefs.dogs, 3)) as "0" | "1" | "2" | "3"}
-          onChange={(v) => choose({ dogs: Number(v) })}
-          options={[
-            ["0", tx("None", "Ninguno")],
-            ["1", "1"],
-            ["2", "2"],
-            ["3", "3+"],
-          ]}
-        />
+        <Pressable
+          style={styles.linkRow}
+          onPress={() => router.push("/dogs")}
+          accessibilityRole="button"
+          accessibilityLabel={tx("Your dogs", "Tus perros")}
+        >
+          <Text style={styles.linkRowText}>
+            {prefs.dogsInfo.length
+              ? `🐾 ${prefs.dogsInfo.map((d, i) => d.name.trim() || tx(`Dog ${i + 1}`, `Perro ${i + 1}`)).join(", ")}`
+              : tx("🐾 No dogs — add yours", "🐾 Sin perros — añade los tuyos")}
+          </Text>
+          <Ionicons name="chevron-forward" size={18} color="#9ca3af" />
+        </Pressable>
         <Text style={styles.toggleHint}>
           {tx(
-            "With dogs: places to eat with a terrace or that allow dogs, and heat warnings for them on the route.",
-            "Con perros: sitios para comer con terraza o que admiten perros, y avisos de calor para ellos en la ruta.",
+            "With your dogs' details: heat warnings for each one, water to carry, alerts on the trail (cattle grids, cliffs, roads), the season's risks, vets nearby and first aid.",
+            "Con la ficha de tus perros: avisos de calor para cada uno, agua que llevar, alertas en el camino (pasos canadienses, cortados, carreteras), riesgos de temporada, veterinarios cerca y primeros auxilios.",
           )}
         </Text>
       </Block>

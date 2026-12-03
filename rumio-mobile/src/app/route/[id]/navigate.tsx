@@ -113,8 +113,13 @@ import {
 } from "@/lib/pendingPhotos";
 import { explainPermission, PhotoPermissionError, takePhoto } from "@/lib/photos";
 import { getPrefs } from "@/lib/prefs";
-import { PLACES_ENABLED, searchAround } from "@/lib/places";
-import { notifyArrival } from "@/lib/planAlerts";
+import { dogNames } from "@/lib/dogs";
+import { dogSpots, nextDogAlert, spotAdvice, type DogSpot } from "@/lib/dogsOnRoute";
+import { readForecast } from "@/lib/forecastCache";
+import { groundTemps, heatLevel, dogFeels, groupSensitivity, heatRank } from "@/lib/petCare";
+import { trailInfo } from "@/lib/trailPois";
+import { PLACES_ENABLED, searchAround, vetsNear } from "@/lib/places";
+import { notifyArrival, notifyDogCheck } from "@/lib/planAlerts";
 import { usePremium } from "@/lib/premium";
 import { colors, radius, shadows, spacing } from "@/lib/theme";
 import { speak, stopSpeaking } from "@/lib/voice";
@@ -306,6 +311,12 @@ export default function NavigateScreen() {
   const fwdRef = useRef<{ path: LatLng[]; cum: number[] }>({ path: [], cum: [] });
   const revRef = useRef<{ path: LatLng[]; cum: number[] }>({ path: [], cum: [] });
   const wpFwdRef = useRef<WaypointAlong[]>([]);
+  // Dogs: spots to warn about 200 m ahead (cattle grids, cliffs, roads…),
+  // announced once per leg; and water reminders when it's hot.
+  const dogSpotsFwdRef = useRef<DogSpot[]>([]);
+  const dogSaid = useRef<Record<number, Set<string>>>({});
+  const dogHeat = useRef<{ water: boolean; hotGround: boolean }>({ water: false, hotGround: false });
+  const lastDogWater = useRef<number | null>(null);
   const photosFwdRef = useRef<PhotoAlong[]>([]);
   const dirRef = useRef<Dir>("fwd");
   const manualDir = useRef(false);
@@ -417,6 +428,40 @@ export default function NavigateScreen() {
           .map((p) => ({ name: p.name, alongM: alongOf(p) }))
           .sort((a, b) => a.alongM - b.alongM);
         setWaypointPins(pins);
+
+        // With dogs: what's on the path for them (cached from the route page)
+        // and how hot it is today (the planner's saved forecast, if any).
+        if (getPrefs().dogs > 0) {
+          if (PLACES_ENABLED) void vetsNear(path[0].latitude, path[0].longitude).catch(() => undefined);
+          trailInfo(id, path)
+            .then((info) => {
+              if (alive) dogSpotsFwdRef.current = dogSpots(info);
+            })
+            .catch(() => undefined);
+          const now = new Date();
+          const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+          const fallback = () => {
+            const m = now.getMonth() + 1;
+            const hot = m >= 6 && m <= 9 && now.getHours() >= 11 && now.getHours() < 20;
+            dogHeat.current = { water: hot || (m >= 5 && m <= 9), hotGround: hot };
+          };
+          readForecast(path[0].latitude, path[0].longitude, today)
+            .then((f) => {
+              const hrs = (f?.hours ?? []).filter((h) => {
+                const t = Date.parse(h.time);
+                return t >= now.getTime() - 3600_000 && t <= now.getTime() + 5 * 3600_000;
+              });
+              if (!hrs.length) return fallback();
+              const dogs = getPrefs().dogsInfo;
+              const sens = groupSensitivity(dogs);
+              const worst = Math.max(...hrs.map((h) => heatRank(heatLevel(dogFeels(h, sens.deg), sens.deg > 0))));
+              dogHeat.current = {
+                water: worst >= heatRank("caution"),
+                hotGround: hrs.some((h) => groundTemps(h).tarmac >= 45),
+              };
+            })
+            .catch(fallback);
+        }
 
         // Photos other hikers pinned on the route (best effort, may be offline).
         getRoutePhotos(id)
@@ -599,6 +644,46 @@ export default function NavigateScreen() {
         }
       }
 
+      // Dogs: spots coming up (200 m), and water every 20 min when it's hot.
+      if (prefs.dogs > 0) {
+        const T = total();
+        const spots =
+          dirRef.current === "rev"
+            ? dogSpotsFwdRef.current.map((d) => ({ ...d, fromM: T - d.toM, toM: T - d.fromM })).sort((a, b) => a.fromM - b.fromM)
+            : dogSpotsFwdRef.current;
+        const said = (dogSaid.current[legRef.current] ??= new Set());
+        const next = nextDogAlert(spots, along, said, { hot: dogHeat.current.hotGround });
+        if (next) {
+          said.add(next.id);
+          const a = spotAdvice(next.spot, getPrefs().dogsInfo, prefs.dogs);
+          const dist = Math.max(0, Math.round((next.spot.fromM - along) / 10) * 10);
+          const msg =
+            dist <= 30
+              ? tx(`${a.title}: ${a.voice}`, `${a.title}: ${a.voice}`)
+              : tx(`${a.title} in ${dist} m: ${a.voice}`, `${a.title} en ${dist} m: ${a.voice}`);
+          warn();
+          flash(`${a.icon} ${msg}`);
+          say(msg);
+          notifyAway(`${a.icon} ${a.title}`, a.todo);
+        }
+        if (dogHeat.current.water && startedAt.current != null) {
+          const nowMs = Date.now();
+          const last = lastDogWater.current ?? startedAt.current;
+          if (nowMs - last >= 20 * 60_000) {
+            lastDogWater.current = nowMs;
+            const who = dogNames(getPrefs().dogsInfo, prefs.dogs);
+            const msg = tx(
+              `Water for ${who}, and a minute in the shade. If they pant hard or lag, shorten the route.`,
+              `Agua para ${who} y un minuto a la sombra. Si jadean mucho o se quedan atrás, acortad.`,
+            );
+            tapLight();
+            flash(`💧 ${msg}`);
+            say(msg);
+            notifyAway(tx("💧 Water for the dogs", "💧 Agua para los perros"), msg);
+          }
+        }
+      }
+
       // Edge-triggered off-route alert, only once the route has been joined.
       const off = near.distanceM > OFF_ROUTE_M;
       if (off && !wasOff.current) {
@@ -743,6 +828,8 @@ export default function NavigateScreen() {
           if (AppState.currentState !== "active" && spot.lat != null && spot.lng != null) {
             void notifyArrival({ lat: spot.lat, lng: spot.lng }, routeNameRef.current).catch(() => undefined);
           }
+          // With dogs: remind to check them over (awns, ticks, pads) in a while.
+          void notifyDogCheck();
         }
       }
 

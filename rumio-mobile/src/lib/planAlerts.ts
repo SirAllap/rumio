@@ -13,8 +13,10 @@ import { Platform } from "react-native";
 import { readCache, writeCache } from "./apiCache";
 import { buildSuggestions, type Suggestion } from "./afterRoute";
 import { clock, type DayPlan } from "./dayPlan";
+import { dogNames } from "./dogs";
+import { dogCheckText } from "./petCare";
 import { getPrefs } from "./prefs";
-import { cachedSearch, PLACES_ENABLED, searchAround } from "./places";
+import { cachedSearch, PLACES_ENABLED, searchAround, vetsNear } from "./places";
 
 const idsKey = (routeId: string | number) => `plan:alerts:${routeId}`;
 
@@ -104,7 +106,11 @@ export async function schedulePlanAlerts(opts: {
   const times = alertTimes(opts.plan);
   const ids: string[] = [];
   if (times.eve) {
-    const { title, body } = eveText(opts.plan, opts.routeName, opts.leave);
+    const eve = eveText(opts.plan, opts.routeName, opts.leave);
+    const title = eve.title;
+    const p = getPrefs();
+    const body =
+      p.dogs > 0 ? `${eve.body} 🐾 Agua, cuenco y botiquín para ${dogNames(p.dogsInfo, p.dogs)}.` : eve.body;
     ids.push(
       await Notifications.scheduleNotificationAsync({
         content: { title, body, data: { type: "route", route_id: opts.routeId } },
@@ -142,6 +148,21 @@ export async function schedulePlanAlerts(opts: {
       }),
     );
   }
+  // The dogs: a check-over reminder 30 min after the finish, and the vets
+  // around saved now so they're there with no signal.
+  const prefs = getPrefs();
+  if (prefs.dogs > 0) {
+    if (times.end) {
+      const { title, body } = dogCheckText(opts.plan.end, prefs.dogsInfo, prefs.dogs);
+      ids.push(
+        await Notifications.scheduleNotificationAsync({
+          content: { title, body },
+          trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(times.end.getTime() + 30 * 60_000) },
+        }),
+      );
+    }
+    if (PLACES_ENABLED) void vetsNear(opts.end.lat, opts.end.lng).catch(() => undefined);
+  }
   writeCache(idsKey(opts.routeId), ids);
   return times;
 }
@@ -168,4 +189,15 @@ export async function notifyArrival(spot: { lat: number; lng: number }, routeNam
     content: { title, body, sound: true, data: { type: "after", lat: spot.lat, lng: spot.lng, name: routeName } },
     trigger: null,
   });
+}
+
+/** After finishing with the dogs: a check-over reminder in 20 minutes. */
+export async function notifyDogCheck(): Promise<void> {
+  const p = getPrefs();
+  if (p.dogs <= 0) return;
+  const { title, body } = dogCheckText(new Date(), p.dogsInfo, p.dogs);
+  await Notifications.scheduleNotificationAsync({
+    content: { title, body },
+    trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: 20 * 60 },
+  }).catch(() => undefined);
 }

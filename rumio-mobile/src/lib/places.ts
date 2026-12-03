@@ -10,7 +10,7 @@
  */
 
 import { readCache, writeCache } from "./apiCache";
-import { haversineM, score, WALK_MAX_M, type OpenPeriod, type Place } from "./afterRoute";
+import { haversineM, openStateAt, score, WALK_MAX_M, type OpenPeriod, type OpenState, type Place } from "./afterRoute";
 
 const MATRIX_MAX = 30;
 
@@ -127,13 +127,19 @@ export function toPlace(g: GPlace): Place | null {
   };
 }
 
-async function nearby(lat: number, lng: number, radiusM: number, types: string[]): Promise<Place[]> {
+async function nearby(
+  lat: number,
+  lng: number,
+  radiusM: number,
+  types: string[],
+  rank: "POPULARITY" | "DISTANCE" = "POPULARITY",
+): Promise<Place[]> {
   const r = await post<{ places?: GPlace[] }>(
     PLACES_URL,
     {
       includedTypes: types,
       maxResultCount: 20,
-      rankPreference: "POPULARITY",
+      rankPreference: rank,
       languageCode: "es",
       regionCode: "ES",
       locationRestriction: {
@@ -420,4 +426,77 @@ export async function leaveAt(
 /** Last known driving time for a trailhead from roughly here (shown with no signal). */
 export function cachedDriveTime(from: { lat: number; lng: number }, to: { lat: number; lng: number }) {
   return readCache<DriveTime>(driveKey(from, to));
+}
+
+// ---------------------------------------------------------------------------
+// Vets (for the dogs): saved when you plan, so they're there with no signal.
+// ---------------------------------------------------------------------------
+
+export interface VetSearch {
+  places: Place[];
+  driveMin: Record<string, { min: number; m: number }>;
+  fetchedAt: number;
+}
+
+const vetKey = (lat: number, lng: number) => `google:vets:${lat.toFixed(2)},${lng.toFixed(2)}`;
+/** Opening hours come for 7 days: a 3-day-old search still answers. */
+const VET_TTL_MS = 3 * 24 * 60 * 60 * 1000;
+
+export function cachedVets(lat: number, lng: number): VetSearch | undefined {
+  return readCache<VetSearch>(vetKey(lat, lng));
+}
+
+/**
+ * Vets near the route: the nearest ones (by distance, 40 km) plus emergency /
+ * 24 h ones, with driving times. 2–3 calls; cached for 3 days per area.
+ */
+export function vetsNear(lat: number, lng: number): Promise<VetSearch> {
+  const key = vetKey(lat, lng);
+  const hit = readCache<VetSearch>(key);
+  if (hit && Date.now() - hit.fetchedAt < VET_TTL_MS) return Promise.resolve(hit);
+  const running = pending.get(key) as Promise<VetSearch> | undefined;
+  if (running) return running;
+  const p = (async () => {
+    const [near, urgent] = await Promise.allSettled([
+      nearby(lat, lng, 40000, ["veterinary_care"], "DISTANCE"),
+      textSearch("urgencias veterinarias 24 horas", lat, lng, 60),
+    ]);
+    if (near.status === "rejected" && urgent.status === "rejected") throw near.reason;
+    const byId = new Map<string, Place>();
+    for (const l of [near, urgent]) if (l.status === "fulfilled") for (const x of l.value) byId.set(x.id, x);
+    const places = [...byId.values()].filter((x) => x.operational);
+    const closest = [...places].sort((a, b) => haversineM({ lat, lng }, a) - haversineM({ lat, lng }, b)).slice(0, 15);
+    const driveMin = await driveMatrix({ lat, lng }, closest).catch(() => ({}));
+    const out: VetSearch = { places, driveMin, fetchedAt: Date.now() };
+    writeCache(key, out);
+    return out;
+  })().finally(() => pending.delete(key));
+  pending.set(key, p);
+  return p;
+}
+
+export interface VetOption {
+  place: Place;
+  open: OpenState;
+  /** Driving minutes (real if known, else estimated from distance). */
+  min: number;
+  estimated: boolean;
+  urgent: boolean;
+}
+
+/**
+ * Vets ranked for an emergency at `at`: open ones first (24 h / emergency
+ * services ahead when equally close), then by driving time. Pure (tested).
+ */
+export function rankVets(s: VetSearch, origin: { lat: number; lng: number }, at: Date, max = 5): VetOption[] {
+  const opts = s.places.map((place) => {
+    const real = s.driveMin[place.id];
+    const km = haversineM(origin, place) / 1000;
+    const urgent = /24\s*h|urgenc|emergenc/i.test(`${place.name} ${place.typeLabel ?? ""}`) || (!!place.periods?.length && place.periods.some((p) => !p.close));
+    return { place, open: openStateAt(place, at), min: real ? real.min : Math.round(km * 1.4 + 3), estimated: !real, urgent };
+  });
+  const rank = (o: VetOption) => (o.open.kind === "open" ? 0 : o.open.kind === "unknown" ? 1 : o.open.kind === "opensLater" ? 2 : 3);
+  return opts
+    .sort((a, b) => rank(a) - rank(b) || a.min - (a.urgent ? 10 : 0) - (b.min - (b.urgent ? 10 : 0)))
+    .slice(0, max);
 }

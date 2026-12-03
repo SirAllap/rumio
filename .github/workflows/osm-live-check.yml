@@ -1,0 +1,39 @@
+name: OSM live check
+
+# Runs the app's real Overpass query (dogs: water, cattle grids, cliffs,
+# roads, terrain, protected area) on real routes and prints what it finds.
+# Informative only: Overpass can be busy, so it never blocks a PR.
+on:
+  pull_request:
+    paths:
+      - "rumio-mobile/src/lib/trailPois.ts"
+      - "rumio-mobile/src/lib/dogsOnRoute.ts"
+      - "rumio-mobile/src/lib/osm.live.test.ts"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: osm-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  overpass:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: rumio-mobile
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: rumio-mobile/package-lock.json
+      - run: npm ci
+      - run: npx vitest run src/lib/osm.live.test.ts --reporter verbose
+        env:
+          OSM_LIVE: "1"

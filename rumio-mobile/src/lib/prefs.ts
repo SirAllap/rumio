@@ -1,5 +1,6 @@
 import { File, Paths } from "expo-file-system";
 
+import { newDog, parseDogs, type Dog } from "./dogs";
 import { applyThemePref, type ThemePref } from "./darkMode";
 import { detectLanguage, setLanguage, type Lang } from "./i18n";
 import { parseMapLayer, setMapLayerValue, type MapLayer } from "./mapLayer";
@@ -38,7 +39,10 @@ export interface Prefs {
   mapLayer: MapLayer;
   /** Who you usually go with: people (you included) and dogs. */
   people: number;
+  /** Number of dogs: always dogsInfo.length (kept for older code). */
   dogs: number;
+  /** Each dog's details (Settings → Tus perros). */
+  dogsInfo: Dog[];
 }
 
 const DEFAULTS: Prefs = {
@@ -57,6 +61,7 @@ const DEFAULTS: Prefs = {
   mapLayer: "standard",
   people: 1,
   dogs: 0,
+  dogsInfo: [],
 };
 const FILE_NAME = "rumio-prefs.json";
 const prefsFile = () => new File(Paths.document, FILE_NAME);
@@ -90,8 +95,18 @@ function parsePrefs(raw: Partial<Prefs>): Prefs {
     poiAlerts: raw.poiAlerts !== false,
     mapLayer: parseMapLayer(raw.mapLayer),
     people: clampInt(raw.people, 1, 10, 1),
-    dogs: clampInt(raw.dogs, 0, 6, 0),
+    ...dogsOf(raw),
   };
+}
+
+/** Dog details win; an older saved count becomes that many unnamed dogs. */
+function dogsOf(raw: Partial<Prefs>): { dogs: number; dogsInfo: Dog[] } {
+  let info = parseDogs(raw.dogsInfo);
+  if (!info.length) {
+    const n = clampInt(raw.dogs, 0, 6, 0);
+    info = Array.from({ length: n }, (_, i) => newDog(i));
+  }
+  return { dogs: info.length, dogsInfo: info };
 }
 
 function clampInt(v: unknown, min: number, max: number, def: number): number {
@@ -128,6 +143,12 @@ export async function loadPrefs(): Promise<Prefs> {
 /** Merge, apply and persist a change. */
 export function updatePrefs(patch: Partial<Prefs>): Prefs {
   current = { ...current, ...patch };
+  if (patch.dogsInfo) current.dogs = patch.dogsInfo.length;
+  else if (patch.dogs != null && patch.dogs !== current.dogsInfo.length) {
+    const n = clampInt(patch.dogs, 0, 6, 0);
+    current.dogsInfo = Array.from({ length: n }, (_, i) => current.dogsInfo[i] ?? newDog(i));
+    current.dogs = n;
+  }
   apply(current);
   try {
     const f = prefsFile();

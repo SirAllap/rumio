@@ -98,3 +98,29 @@ describe("leaveAt / text search", () => {
     expect(r.places.map((p) => p.id)).toEqual(["a", "b"]); // de-duplicated; the far one dropped
   });
 });
+
+describe("vets", () => {
+  it("searches the nearest vets and emergencies, ranks open ones first", async () => {
+    const { vetsNear, rankVets } = await load();
+    const open24 = { periods: [{ open: { day: 0, hour: 0, minute: 0 } }] };
+    fetchMock
+      .mockResolvedValueOnce(
+        json({
+          places: [
+            { ...gp("Clínica cerca", 37.91), currentOpeningHours: { periods: [] } },
+            { ...gp("Veterinario lejos", 38.1), currentOpeningHours: undefined },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(json({ places: [{ ...gp("Urgencias Veterinarias 24h", 37.95), currentOpeningHours: open24 }] }))
+      .mockResolvedValueOnce(json([]));
+    const r = await vetsNear(37.9, -3);
+    const nearBody = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(nearBody.includedTypes).toEqual(["veterinary_care"]);
+    expect(nearBody.rankPreference).toBe("DISTANCE");
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body).textQuery).toMatch(/urgencias veterinarias/);
+    const ranked = rankVets(r, { lat: 37.9, lng: -3 }, new Date(2026, 11, 5, 18));
+    expect(ranked.map((v) => v.place.name)).toEqual(["Urgencias Veterinarias 24h", "Veterinario lejos", "Clínica cerca"]);
+    expect(ranked[0]).toMatchObject({ urgent: true, estimated: true });
+  });
+});

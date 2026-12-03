@@ -10,7 +10,42 @@ import { readCache, writeCache } from "./apiCache";
 import { cumulativeDistances, haversine, nearestOnPath, type LatLng } from "./gpx";
 
 export type PoiKind = "water" | "viewpoint" | "waterfall" | "picnic" | "shelter" | "peak";
-export type StretchKind = "metal" | "tunnel" | "scramble" | "dogNo" | "dogLeashed" | "river";
+export type StretchKind =
+  | "metal"
+  | "tunnel"
+  | "scramble"
+  | "dogNo"
+  | "dogLeashed"
+  | "river"
+  | "cliff"
+  | "road"
+  | "rail"
+  | "ford"
+  | "suspension"
+  | "ladder"
+  | "paved"
+  | "rocky";
+
+/** Spots on the path a dog may not get past, or where to take care. */
+export type HazardKind = "cattleGrid" | "stile" | "ford" | "ladder";
+
+export interface TrailHazard {
+  kind: HazardKind;
+  lat: number;
+  lng: number;
+  alongM: number;
+  offM: number;
+}
+
+/** What the map says about the land the route crosses (for the dogs). */
+export interface TrailTerrain {
+  pine?: boolean;
+  wood?: boolean;
+  grass?: boolean;
+  pasture?: boolean;
+  rocky?: boolean;
+  stillWater?: boolean;
+}
 
 export interface TrailPoi {
   kind: PoiKind;
@@ -42,6 +77,9 @@ export interface TrailArea {
 export interface TrailInfo {
   pois: TrailPoi[];
   stretches: TrailStretch[];
+  /** Point hazards (cattle grids, stiles, fords, ladders). */
+  hazards: TrailHazard[];
+  terrain: TrailTerrain;
   area?: TrailArea;
   fetchedAt: number;
 }
@@ -71,32 +109,58 @@ export function overpassQuery(track: LatLng[]): string {
   const poly = pts.map((p) => `${p.latitude.toFixed(5)},${p.longitude.toFixed(5)}`).join(",");
   const s = track[0];
   const near = (r: number) => `(around:${r},${poly})`;
-  return `[out:json][timeout:40];
+  // The "around the track" search is the slow part: do it once per kind of
+  // element and filter the sets by tag (much faster than one per tag).
+  return `[out:json][timeout:60];
+node${near(200)}->.n;
 (
-node${near(150)}[amenity~"^(drinking_water|water_point|watering_place)$"];
-node${near(150)}[natural=spring];
-node${near(150)}[man_made=water_tap];
-node${near(200)}[tourism=viewpoint];
-node${near(200)}[waterway=waterfall];
-node${near(150)}[tourism=picnic_site];
-node${near(150)}[leisure=picnic_table];
-node${near(150)}[amenity=shelter];
-node${near(150)}[tourism=wilderness_hut];
-node${near(200)}[natural=peak][name];
+node.n[amenity~"^(drinking_water|water_point|watering_place)$"];
+node.n[natural=spring];
+node.n[man_made=water_tap];
+node.n[tourism=viewpoint];
+node.n[waterway=waterfall];
+node.n[tourism=picnic_site];
+node.n[leisure=picnic_table];
+node.n[amenity=shelter];
+node.n[tourism=wilderness_hut];
+node.n[natural=peak][name];
+node.n[barrier~"^(cattle_grid|stile)$"];
+node.n[ford=yes];
+node.n[highway=ladder];
 );
 out body;
+way${near(40)}->.w;
 (
-way${near(25)}[highway][surface~"^(metal|metal_grid|grating)$"];
-way${near(25)}[highway][tunnel=yes];
-way${near(25)}[highway][sac_scale~"demanding|alpine"];
-way${near(25)}[highway=via_ferrata];
-way${near(25)}[highway][dog~"^(no|leashed)$"];
-way${near(25)}[highway][access=no][!foot];
-way${near(40)}[waterway~"^(river|stream)$"];
+way.w[highway][surface~"^(metal|metal_grid|grating)$"];
+way.w[highway][tunnel=yes];
+way.w[highway][sac_scale~"demanding|alpine"];
+way.w[highway=via_ferrata];
+way.w[highway][dog~"^(no|leashed)$"];
+way.w[highway][access=no][!foot];
+way.w[waterway~"^(river|stream)$"];
+way.w[natural=cliff];
+way.w[highway~"^(trunk|primary|secondary|trunk_link|primary_link|secondary_link)$"];
+way.w[railway~"^(rail|narrow_gauge|light_rail)$"];
+way.w[highway][ford=yes];
+way.w[highway]["bridge:structure"=suspension];
+way.w[highway=steps][ladder=yes];
+way.w[highway=ladder];
+way.w[highway~"^(path|footway|track|bridleway|cycleway|unclassified|service|residential|living_street|pedestrian)$"][surface~"^(asphalt|concrete|concrete:plates|paving_stones|sett|rock|stone)$"];
 );
 out tags geom;
+rel${near(40)}->.r;
+(
+way.w[natural~"^(wood|grassland|scree|bare_rock)$"];
+way.w[landuse~"^(forest|meadow|grass|farmyard|reservoir)$"];
+way.w[natural=water][water~"^(pond|reservoir|lake|lagoon|basin)$"];
+rel.r[natural~"^(wood|grassland|scree|bare_rock)$"];
+rel.r[landuse~"^(forest|meadow|grass|reservoir)$"];
+);
+out tags;
 is_in(${s.latitude.toFixed(5)},${s.longitude.toFixed(5)})->.a;
 area.a[boundary~"^(protected_area|national_park)$"];
+out tags;
+area.a[~"^(natural|landuse)$"~"^(wood|forest|grassland|meadow)$"];
 out tags;`;
 }
 
@@ -132,18 +196,72 @@ function potable(t: Record<string, string>): boolean | undefined {
   return undefined;
 }
 
+function hazardKind(t: Record<string, string>): HazardKind | null {
+  if (t.barrier === "cattle_grid") return "cattleGrid";
+  if (t.barrier === "stile") return "stile";
+  if (t.ford === "yes") return "ford";
+  if (t.highway === "ladder") return "ladder";
+  return null;
+}
+
+const PAVED = /^(asphalt|concrete|concrete:plates|paving_stones|sett)$/;
+
 function stretchKind(t: Record<string, string>): StretchKind | null {
   if (t.waterway === "river" || t.waterway === "stream") return "river";
+  if (t.natural === "cliff") return "cliff";
+  if (t.railway) return "rail";
+  if (/^(trunk|primary|secondary)(_link)?$/.test(t.highway ?? "")) return "road";
+  if (t.ford === "yes") return "ford";
+  if (t["bridge:structure"] === "suspension") return "suspension";
+  if (t.highway === "ladder" || (t.highway === "steps" && t.ladder === "yes")) return "ladder";
   if (t.dog === "no" || (t.access === "no" && !t.foot)) return "dogNo";
   if (t.dog === "leashed") return "dogLeashed";
   if (t.highway === "via_ferrata" || /demanding|alpine/.test(t.sac_scale ?? "")) return "scramble";
   if (/^(metal|metal_grid|grating)$/.test(t.surface ?? "")) return "metal";
   if (t.tunnel === "yes") return "tunnel";
+  if (PAVED.test(t.surface ?? "")) return "paved";
+  if (t.surface === "rock" || t.surface === "stone") return "rocky";
   return null;
+}
+
+/** Land the route crosses, from tags only (no geometry). */
+function addTerrain(t: Record<string, string>, into: TrailTerrain): boolean {
+  const wood = t.natural === "wood" || t.landuse === "forest";
+  if (wood) {
+    into.wood = true;
+    if (t.leaf_type === "needleleaved" || t.wood === "coniferous" || /pin(ar|o|os|sapo)\b/i.test(t.name ?? "")) into.pine = true;
+    return true;
+  }
+  if (t.natural === "grassland" || t.landuse === "meadow" || t.landuse === "grass") {
+    into.grass = true;
+    if (t.meadow === "pasture") into.pasture = true;
+    return true;
+  }
+  if (t.landuse === "farmyard") {
+    into.pasture = true;
+    return true;
+  }
+  if (t.natural === "scree" || t.natural === "bare_rock") {
+    into.rocky = true;
+    return true;
+  }
+  if (t.natural === "water" || t.landuse === "reservoir") {
+    into.stillWater = true;
+    return true;
+  }
+  return false;
 }
 
 const RANGE_M: Record<StretchKind, number> = {
   river: 40,
+  cliff: 30,
+  road: 15,
+  rail: 15,
+  ford: 15,
+  suspension: 15,
+  ladder: 15,
+  paved: 10,
+  rocky: 10,
   dogNo: 25,
   dogLeashed: 25,
   scramble: 25,
@@ -222,8 +340,10 @@ function merge(list: TrailStretch[], gapM = 150): TrailStretch[] {
     void kind;
   }
   // A river "beside the path" for 20 m is a crossing, not a stretch along it.
+  // Paved or rocky for a few metres is a crossing or a patch, not the path.
   return out
     .filter((s) => s.kind !== "river" || s.toM - s.fromM >= 200)
+    .filter((s) => (s.kind !== "paved" && s.kind !== "rocky") || s.toM - s.fromM >= 100)
     .sort((a, b) => a.fromM - b.fromM);
 }
 
@@ -232,18 +352,25 @@ export function parseOverpass(json: { elements?: OsmEl[] }, track: LatLng[]): Om
   const cum = cumulativeDistances(track);
   const pois: TrailPoi[] = [];
   const raw: TrailStretch[] = [];
+  const hazards: TrailHazard[] = [];
+  const terrain: TrailTerrain = {};
   let area: TrailArea | undefined;
   const fine = dense(track);
   const fineCum = cumulativeDistances(fine);
   for (const e of json.elements ?? []) {
     const t = e.tags ?? {};
     if (e.type === "node" && e.lat != null && e.lon != null) {
-      const kind = poiKind(t);
-      if (!kind) continue;
       const p = { latitude: e.lat, longitude: e.lon };
       const n = nearestOnPath(p, track);
       const a = track[n.index];
       const alongM = cum[n.index] + haversine(a, n.point);
+      const hz = hazardKind(t);
+      if (hz) {
+        hazards.push({ kind: hz, lat: e.lat, lng: e.lon, alongM: Math.round(alongM), offM: Math.round(n.distanceM) });
+        continue;
+      }
+      const kind = poiKind(t);
+      if (!kind) continue;
       pois.push({
         kind,
         name: t.name,
@@ -253,6 +380,8 @@ export function parseOverpass(json: { elements?: OsmEl[] }, track: LatLng[]): Om
         offM: Math.round(n.distanceM),
         potable: kind === "water" ? potable(t) : undefined,
       });
+    } else if ((e.type === "way" || e.type === "relation") && !e.geometry) {
+      addTerrain(t, terrain);
     } else if (e.type === "way" && e.geometry) {
       const kind = stretchKind(t);
       if (!kind) continue;
@@ -260,6 +389,8 @@ export function parseOverpass(json: { elements?: OsmEl[] }, track: LatLng[]): Om
       for (const [fromM, toM] of along(fine, fineCum, way, RANGE_M[kind])) {
         raw.push({ kind, name: t.name, fromM: Math.round(fromM), toM: Math.round(toM) });
       }
+    } else if (e.type === "area" && !t.boundary) {
+      addTerrain(t, terrain);
     } else if (e.type === "area" && t.name && !area) {
       area = { name: t.name, national: t.boundary === "national_park" || t.protect_class === "2", dog: t.dog };
     }
@@ -269,10 +400,15 @@ export function parseOverpass(json: { elements?: OsmEl[] }, track: LatLng[]): Om
   const dedup = pois.filter(
     (p, i) => !pois.slice(0, i).some((q) => q.kind === p.kind && haversine({ latitude: q.lat, longitude: q.lng }, { latitude: p.lat, longitude: p.lng }) < 60),
   );
-  return { pois: dedup, stretches: merge(raw), area };
+  // Cattle grids imply livestock; the same stile mapped twice counts once.
+  hazards.sort((a, b) => a.alongM - b.alongM);
+  const hz = hazards.filter((h, i) => !hazards.slice(0, i).some((q) => q.kind === h.kind && Math.abs(q.alongM - h.alongM) < 40));
+  if (hz.some((h) => h.kind === "cattleGrid")) terrain.pasture = true;
+  if (raw.some((r) => r.kind === "rocky" || r.kind === "scramble")) terrain.rocky = true;
+  return { pois: dedup, stretches: merge(raw), hazards: hz, terrain, area };
 }
 
-const key = (routeId: string | number) => `osm:trail:v1:${routeId}`;
+const key = (routeId: string | number) => `osm:trail:v2:${routeId}`;
 const TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 export function cachedTrailInfo(routeId: string | number): TrailInfo | undefined {
@@ -299,12 +435,12 @@ export function trailInfo(routeId: string | number, track: LatLng[]): Promise<Tr
 }
 
 async function fetchTrailInfo(track: LatLng[]): Promise<TrailInfo> {
-  if (track.length < 2) return { pois: [], stretches: [], fetchedAt: Date.now() };
+  if (track.length < 2) return { pois: [], stretches: [], hazards: [], terrain: {}, fetchedAt: Date.now() };
   const body = `data=${encodeURIComponent(overpassQuery(track))}`;
   let lastErr: unknown;
   for (const url of ENDPOINTS) {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 45000);
+    const timer = setTimeout(() => ctrl.abort(), 70000); // Overpass queues requests when busy
     try {
       const res = await fetch(url, {
         method: "POST",

@@ -51,5 +51,9 @@ updates:
       - dependency-name: "react-native"
       - dependency-name: "react"
       - dependency-name: "react-dom"
+      # Native modules are pinned by the SDK (expo/bundledNativeModules.json);
+      # a newer patch than the SDK expects (e.g. screens/reanimated/svg) or a
+      # second nested copy breaks the native build. They move with
+      # `npx expo install --fix`, never on their own.
       - dependency-name: "react-native-*"
-        update-types: ["version-update:semver-minor"]
+      - dependency-name: "@react-native-community/*"

@@ -13,6 +13,9 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { MapLayerButton } from "@/components/MapLayerButton";
+import { googleMapType, useMapLayer } from "@/lib/mapLayer";
+import { displayDescription } from "@/lib/routeText";
 import MapView, { LocalTile, Marker, Polyline, type Region } from "react-native-maps";
 
 import {
@@ -96,6 +99,7 @@ const DIFFICULTY_COLOR: Record<string, string> = {
 
 export default function RouteDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const mapLayer = useMapLayer();
   const { user } = useAuth();
   const premium = usePremium();
   const router = useRouter();
@@ -448,8 +452,14 @@ export default function RouteDetailScreen() {
       />
       {region && !MAPS_ENABLED && <MapUnavailable style={styles.map} />}
       {region && MAPS_ENABLED && (
-        <MapView style={styles.map} initialRegion={region} {...mapThemeProps()}>
-          {OFFLINE_MAPS_ENABLED && offlineSaved && hasOfflineTiles(id) ? (
+        <View style={styles.map}>
+        <MapView
+          style={StyleSheet.absoluteFill}
+          initialRegion={region}
+          {...mapThemeProps()}
+          mapType={googleMapType(mapLayer)}
+        >
+          {mapLayer === "standard" && OFFLINE_MAPS_ENABLED && offlineSaved && hasOfflineTiles(id) ? (
             <LocalTile pathTemplate={localTileTemplate()} tileSize={256} zIndex={-1} />
           ) : null}
           <Polyline coordinates={coords} strokeColor="#15803d" strokeWidth={4} />
@@ -507,6 +517,8 @@ export default function RouteDetailScreen() {
             />
           ))}
         </MapView>
+        <MapLayerButton style={{ top: 10, right: 10 }} />
+        </View>
       )}
       <View style={styles.content}>
         <Text style={styles.title}>{route.title}</Text>
@@ -746,8 +758,8 @@ export default function RouteDetailScreen() {
           </>
         )}
 
-        {route.description ? (
-          <Text style={styles.description}>{route.description}</Text>
+        {displayDescription(route.description) ? (
+          <Text style={styles.description}>{displayDescription(route.description)}</Text>
         ) : null}
 
         <WeatherWidget

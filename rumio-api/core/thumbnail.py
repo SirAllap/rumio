@@ -175,9 +175,29 @@ def _draw_start(draw: ImageDraw.ImageDraw, point: tuple[float, float]) -> None:
 
 
 def _attribution(draw: ImageDraw.ImageDraw) -> None:
-    text = "© OpenStreetMap"
-    draw.rectangle([WIDTH - 132, HEIGHT - 16, WIDTH, HEIGHT], fill=(255, 255, 255))
-    draw.text((WIDTH - 128, HEIGHT - 14), text, fill=(90, 90, 90))
+    # Thunderforest's terms ask for their credit as well as OSM's.
+    if "thunderforest" in settings.MAP_TILE_URL:
+        text = "© Thunderforest, © OpenStreetMap"
+    else:
+        text = "© OpenStreetMap"
+    width = 6 * len(text) + 10
+    draw.rectangle([WIDTH - width, HEIGHT - 16, WIDTH, HEIGHT], fill=(255, 255, 255))
+    draw.text((WIDTH - width + 4, HEIGHT - 14), text, fill=(90, 90, 90))
+
+
+def is_plain_thumbnail(data: bytes) -> bool:
+    """True when ``data`` is the no-tiles fallback image (flat background).
+
+    The plain renderer paints the corners with ``BG``; a tiled thumbnail has map
+    imagery there. Used to find cards that still lack a real map behind them.
+    """
+    try:
+        img = Image.open(io.BytesIO(data)).convert("RGB")
+    except Exception:
+        return True
+    w, h = img.size
+    corners = [img.getpixel((2, 2)), img.getpixel((w - 3, 2)), img.getpixel((2, h // 2))]
+    return all(c in (BG, GRID) for c in corners)
 
 
 def _encode(img: Image.Image) -> bytes:

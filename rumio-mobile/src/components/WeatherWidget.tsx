@@ -60,7 +60,7 @@ export function WeatherWidget({
             <View style={styles.windRow}>
               <Ionicons name="navigate-outline" size={13} color="#6b7280" />
               <Text style={styles.wind}>
-                {Math.round(weather.windspeed)} km/h wind
+                {tx(`${Math.round(weather.windspeed)} km/h wind`, `Viento ${Math.round(weather.windspeed)} km/h`)}
               </Text>
             </View>
           </View>

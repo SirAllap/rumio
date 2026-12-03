@@ -62,6 +62,18 @@ export default function ProfileScreen() {
     }
   }, []);
 
+  // The profile can mount before the session is restored: once the user is
+  // known, draw what's saved on the phone instead of waiting for the server.
+  const [peekedFor, setPeekedFor] = useState(user?.username);
+  if (user && peekedFor !== user.username) {
+    setPeekedFor(user.username);
+    const saved = routesLoaded ? undefined : peek(() => getUserRoutes(user.username, 1));
+    if (saved) {
+      setRoutes(saved.results);
+      setRoutesLoaded(true);
+    }
+  }
+
   const loadCollections = useCallback(async () => {
     try {
       const d = await listMyCollections();

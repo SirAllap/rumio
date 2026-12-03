@@ -10,6 +10,7 @@ import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { ServerWakeBar } from "@/components/ServerWakeBar";
 import { initAds } from "@/lib/ads";
 import { AuthProvider } from "@/lib/auth";
+import { flushApiCache } from "@/lib/apiCache";
 import { startConnectivityWatch } from "@/lib/connectivity";
 import { getThemePref } from "@/lib/darkMode";
 import { darkFlag, setDark, useDark } from "@/lib/darkFlag";
@@ -100,6 +101,8 @@ export default function RootLayout() {
     const t0 = setTimeout(sync, 3000);
     const sub = AppState.addEventListener("change", (st) => {
       if (st === "active") sync();
+      // Leaving the app: save the phone's copy now, it may be closed for good.
+      else flushApiCache();
     });
     return () => {
       clearTimeout(t0);

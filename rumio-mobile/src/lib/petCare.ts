@@ -170,7 +170,8 @@ export function bestDogStart(
   let best: { time: string; level: HeatLevel; feels: number } | null = null;
   for (let i = 0; i + span <= day.length; i++) {
     const hr = hourOf(day[i].time);
-    if (hr < 6 || hr > 17) continue;
+    // From 6:00, and back by 21:00 (no walking them home in the dark).
+    if (hr < 6 || hr + durationMin / 60 > 21) continue;
     const src = hours.find((h) => h.time === day[i].time);
     if (src && src.isDay === false && hr < 8) continue;
     const win = day.slice(i, i + span + 1);

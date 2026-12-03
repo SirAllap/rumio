@@ -156,7 +156,7 @@ function DogCard({
             placeholder={tx("Mixed, podenco…", "Mestizo, podenco…")}
             placeholderTextColor={colors.textFaint}
             onChangeText={(v) => onChange({ breed: v || undefined })}
-            onEndEditing={() => {
+            onBlur={() => {
               const h = breedHints(d.breed ?? "");
               if (h.brachy && !d.brachy) onChange({ brachy: true });
               else if (h.double && d.coat === "short") onChange({ coat: "double" });

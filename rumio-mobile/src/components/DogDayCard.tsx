@@ -46,6 +46,7 @@ export function DogDayCard({
   durationMin,
   shade,
   hotSurfaces,
+  waterOnRoute,
 }: {
   dogs: Dog[];
   forecast: TripForecast;
@@ -56,6 +57,8 @@ export function DogDayCard({
   shade: number;
   /** Km of tarmac, concrete or metal on the route, if the map knows. */
   hotSurfaces?: string;
+  /** Fountains or a river along the way (the map says). */
+  waterOnRoute?: boolean;
 }) {
   if (!dogs.length || !window.length) return null;
   const who = dogNames(dogs);
@@ -103,7 +106,15 @@ export function DogDayCard({
         </ScrollView>
       )}
 
-      {better && best ? (
+      {best && heatRank(best.level) >= heatRank("high") && heatRank(level) >= heatRank("high") ? (
+        <Text style={[styles.text, styles.warn]}>
+          ⏰{" "}
+          {tx(
+            `No good time today for a walk this long with ${who}: pick a shorter, shady one or let them stay home.`,
+            `Hoy no hay buena hora para una ruta tan larga con ${who}: elige una más corta y con sombra, o que se queden en casa.`,
+          )}
+        </Text>
+      ) : better && best ? (
         <Text style={styles.text}>
           ⏰{" "}
           {tx(
@@ -128,7 +139,15 @@ export function DogDayCard({
         </Text>
       ) : null}
 
-      <Text style={styles.text}>💧 {waterText(water, dogs)}</Text>
+      <Text style={styles.text}>
+        💧 {waterText(water, dogs)}
+        {waterOnRoute
+          ? tx(
+              " There's water on the way: you can carry part and refill (in summer some fountains run dry).",
+              " Hay agua por el camino: puedes llevar parte y rellenar (en verano alguna fuente se seca).",
+            )
+          : ""}
+      </Text>
       {level !== "ok" ? (
         <Text style={styles.text}>
           🚗{" "}

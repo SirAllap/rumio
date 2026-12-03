@@ -403,6 +403,7 @@ export function TripWeatherPlanner({
                 durationMin={durationMin}
                 shade={shade}
                 hotSurfaces={hotSurfaces}
+                waterOnRoute={!!trail && (trail.pois.some((x) => x.kind === "water" && x.offM <= 120) || trail.stretches.some((x) => x.kind === "river"))}
               />
             ) : null}
 

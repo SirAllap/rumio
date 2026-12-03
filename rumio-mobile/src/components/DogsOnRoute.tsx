@@ -86,11 +86,13 @@ export function DogsOnRoute({ route, totalKm }: { route?: PlanRoute; totalKm: nu
     for (const s of d.spots) {
       const a = spotAdvice(s, dogs, count);
       const where = span(s.fromM / 1000, s.toM / 1000);
-      lines.push({ icon: a.icon, warn: s.kind !== "paved" && s.kind !== "rocky", text: `${a.title}${s.name ? ` (${s.name})` : ""}, ${where}: ${a.todo}` });
+      lines.push({ icon: a.icon, warn: s.kind !== "paved" && s.kind !== "rocky", text: `${a.title}${s.name ? ` (${s.name})` : ""}, ${where}: ${a.todo.charAt(0).toLowerCase()}${a.todo.slice(1)}` });
     }
     if (d.terrain.pasture) lines.push({ icon: "🐄", warn: true, text: livestockAdvice(dogs, count) });
 
-    for (const r of seasonRisks(now, { ...d.terrain, maxEleM: max }))
+    // The route's own name often says it ("Pinar de…") when the map has no forest drawn.
+    const named = /\bpin(ar|o|os|sapo|sapar)\b/i.test(route.name);
+    for (const r of seasonRisks(now, { ...d.terrain, pine: d.terrain.pine || named, maxEleM: max }))
       season.push({ icon: r.level === "warn" ? "⚠️" : "📅", warn: r.level === "warn", text: `${r.title}: ${r.why} ${r.todo}` });
   }
 

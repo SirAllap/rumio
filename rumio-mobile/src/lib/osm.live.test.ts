@@ -143,9 +143,27 @@ describe.skipIf(!process.env.OSM_LIVE)("Overpass live (real routes)", () => {
     console.log("pine detected:", d.terrain.pine, "wood:", d.terrain.wood);
   }, 180_000);
 
+  it("diagnostics: time of each block, and areas the pine route is inside", async () => {
+    const track = await relationTrack(11980548);
+    const q = overpassQuery(track);
+    const blocks = q.split(/\n(?=\()/);
+    const head = "[out:json][timeout:60];";
+    for (const [i, b] of blocks.entries()) {
+      if (i === 0) continue;
+      const t0 = Date.now();
+      const j = await overpass(head + "\n" + b.replace(/is_in[\s\S]*$/, "")).catch((e) => ({ elements: [], err: String(e) }));
+      console.log(`block ${i}: ${Date.now() - t0} ms, ${j.elements?.length} elements`, (j as any).err ?? "");
+    }
+    for (const k of [0, 0.25, 0.5, 0.75, 1]) {
+      const p = track[Math.min(track.length - 1, Math.floor(k * track.length))];
+      const j = await overpass(`[out:json][timeout:30];is_in(${p.latitude},${p.longitude})->.a;area.a;out tags;`);
+      console.log(`is_in @${k}:`, JSON.stringify((j.elements ?? []).map((e) => e.tags).filter((t) => t && !t.admin_level)));
+    }
+  }, 300_000);
+
   it("a route with a cattle grid", async () => {
     const r = await findRoute(
-      `[out:json][timeout:90];rel[route=hiking](36.4,-6.0,37.3,-5.0)->.r;way(r.r)->.w;node(w.w)[barrier=cattle_grid]->.c;way(bn.c)->.cw;rel(bw.cw)[route=hiking];out ids tags 3;`,
+      `[out:json][timeout:90];rel[route=hiking][network~"^(lwn|rwn)$"](36.5,-5.8,37.0,-5.1)->.r;way(r.r)->.w;node(w.w)[barrier=cattle_grid]->.c;way(bn.c)->.cw;rel(bw.cw)[route=hiking][network~"^(lwn|rwn)$"];out ids tags 3;`,
     );
     console.log("cattle-grid route found:", r);
     expect(r).not.toBeNull();

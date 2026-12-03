@@ -113,6 +113,7 @@ import {
 } from "@/lib/pendingPhotos";
 import { explainPermission, PhotoPermissionError, takePhoto } from "@/lib/photos";
 import { getPrefs } from "@/lib/prefs";
+import { PLACES_ENABLED, searchAround } from "@/lib/places";
 import { usePremium } from "@/lib/premium";
 import { colors, radius, shadows, spacing } from "@/lib/theme";
 import { speak, stopSpeaking } from "@/lib/voice";
@@ -832,6 +833,15 @@ export default function NavigateScreen() {
     setStarted(true);
     flash(tx("Route recovered — carrying on where you left off", "Ruta recuperada: seguimos donde lo dejaste"), 6000);
   };
+
+  // While there's still signal at the start, prepare "¿Y ahora qué?" so it's
+  // ready at the end even if the trailhead has no coverage.
+  const startLat = coords[0]?.latitude;
+  const startLng = coords[0]?.longitude;
+  useEffect(() => {
+    if (!started || !PLACES_ENABLED || startLat == null || startLng == null) return;
+    void searchAround(startLat, startLng, 30).catch(() => undefined);
+  }, [started, startLat, startLng]);
 
   // Turn around right here: follow the same way back to where you started.
   const turnHere = () => {
@@ -1965,6 +1975,25 @@ export default function NavigateScreen() {
               </View>
             )}
 
+            {PLACES_ENABLED && coords.length > 0 && (
+              <Button
+                title={tx("What now? Eat or have a drink nearby", "¿Y ahora qué? Comer o tomar algo cerca")}
+                icon="restaurant-outline"
+                fullWidth
+                onPress={() =>
+                  // The car is at the trailhead (out-and-back and loops end there).
+                  router.push({
+                    pathname: "/after-route",
+                    params: {
+                      lat: String(coords[0].latitude),
+                      lng: String(coords[0].longitude),
+                      at: String(Date.now()),
+                      name: routeName,
+                    },
+                  })
+                }
+              />
+            )}
             {doneMsg ? (
               <Text style={[styles.preSub, { fontWeight: "700" }]}>✓ {doneMsg}</Text>
             ) : (

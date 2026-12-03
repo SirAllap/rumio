@@ -67,6 +67,8 @@ import { formatDistance, formatElevation, formatRouteTime, routeMinutes } from "
 import { Image } from "expo-image";
 
 import { Button } from "@/components/ui";
+import { DriveTime } from "@/components/DriveTime";
+import { PLACES_ENABLED } from "@/lib/places";
 import { MapUnavailable } from "@/components/MapUnavailable";
 import { MAPS_ENABLED } from "@/lib/maps";
 import { AddToListModal } from "@/components/AddToListModal";
@@ -830,6 +832,29 @@ export default function RouteDetailScreen() {
             }}
             style={{ marginTop: 8 }}
           />
+        )}
+        {coords.length > 1 && PLACES_ENABLED && (
+          <>
+            <DriveTime to={{ lat: coords[0].latitude, lng: coords[0].longitude }} />
+            <Button
+              title={tx("After the walk: eat or a drink", "Después: comer o tomar algo")}
+              icon="restaurant-outline"
+              variant="secondary"
+              fullWidth
+              onPress={() =>
+                router.push({
+                  pathname: "/after-route",
+                  params: {
+                    lat: String(coords[0].latitude),
+                    lng: String(coords[0].longitude),
+                    at: String(Date.now() + routeMinutes(route) * 60_000),
+                    name: route.title,
+                  },
+                })
+              }
+              style={{ marginTop: 8 }}
+            />
+          </>
         )}
 
         {pendingPhotos > 0 && (

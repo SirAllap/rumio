@@ -48,6 +48,10 @@ jobs:
       # Free Thunderforest key (thunderforest.com → Hobby plan) for offline
       # topographic maps; without it the feature stays off.
       EXPO_PUBLIC_THUNDERFOREST_KEY: ${{ secrets.THUNDERFOREST_KEY || vars.THUNDERFOREST_KEY || '' }}
+      # Google Places (New) + Routes key for "drive time to the trailhead" and
+      # "¿Y ahora qué?" (where to eat/drink after the walk). Restrict it to those
+      # two APIs and cap daily quotas in Google Cloud; without it both stay off.
+      EXPO_PUBLIC_GOOGLE_PLACES_API_KEY: ${{ secrets.GOOGLE_PLACES_API_KEY || '' }}
     steps:
       # Every `uses:` is pinned to the action's 40-char commit SHA (tags are
       # mutable). This workflow has contents:write and reads

@@ -1,0 +1,305 @@
+/**
+ * Google Places (New) + Routes calls, straight from the phone (no wait for our
+ * sleeping free server). Key: EXPO_PUBLIC_GOOGLE_PLACES_API_KEY, restricted to
+ * these two APIs and capped with daily quotas in Google Cloud so it stays free.
+ *
+ * Cost notes (Google's free monthly caps): Nearby Search with ratings, hours,
+ * terrace and dogs is "Enterprise + Atmosphere" — 1,000 calls/month free — so a
+ * search costs 5 calls and is cached on the phone; the route matrix and
+ * a driving route are "Essentials"/"Pro" (10,000 / 5,000 free).
+ */
+
+import { readCache, writeCache } from "./apiCache";
+import { haversineM, score, WALK_MAX_M, type OpenPeriod, type Place } from "./afterRoute";
+
+const MATRIX_MAX = 30;
+
+const KEY = process.env.EXPO_PUBLIC_GOOGLE_PLACES_API_KEY || "";
+export const PLACES_ENABLED = !!KEY;
+
+const PLACES_URL = "https://places.googleapis.com/v1/places:searchNearby";
+const MATRIX_URL = "https://routes.googleapis.com/distanceMatrix/v2:computeRouteMatrix";
+const ROUTE_URL = "https://routes.googleapis.com/directions/v2:computeRoutes";
+
+const PLACE_FIELDS = [
+  "id",
+  "displayName",
+  "primaryType",
+  "primaryTypeDisplayName",
+  "types",
+  "location",
+  "rating",
+  "userRatingCount",
+  "priceLevel",
+  "nationalPhoneNumber",
+  "googleMapsUri",
+  "shortFormattedAddress",
+  "outdoorSeating",
+  "allowsDogs",
+  "currentOpeningHours",
+  "utcOffsetMinutes",
+  "businessStatus",
+]
+  .map((f) => `places.${f}`)
+  .join(",");
+
+async function post<T>(url: string, body: unknown, fieldMask: string, timeoutMs = 15000): Promise<T> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Goog-Api-Key": KEY,
+        "X-Goog-FieldMask": fieldMask,
+      },
+      body: JSON.stringify(body),
+      signal: ctrl.signal,
+    });
+    if (!res.ok) {
+      const txt = await res.text().catch(() => "");
+      throw new Error(`Google ${res.status}: ${txt.slice(0, 200)}`);
+    }
+    return (await res.json()) as T;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const PRICE: Record<string, number> = {
+  PRICE_LEVEL_INEXPENSIVE: 1,
+  PRICE_LEVEL_MODERATE: 2,
+  PRICE_LEVEL_EXPENSIVE: 3,
+  PRICE_LEVEL_VERY_EXPENSIVE: 4,
+};
+
+interface GPlace {
+  id: string;
+  displayName?: { text: string };
+  primaryType?: string;
+  primaryTypeDisplayName?: { text: string };
+  types?: string[];
+  location?: { latitude: number; longitude: number };
+  rating?: number;
+  userRatingCount?: number;
+  priceLevel?: string;
+  nationalPhoneNumber?: string;
+  googleMapsUri?: string;
+  shortFormattedAddress?: string;
+  outdoorSeating?: boolean;
+  allowsDogs?: boolean;
+  currentOpeningHours?: { periods?: OpenPeriod[] };
+  utcOffsetMinutes?: number;
+  businessStatus?: string;
+}
+
+export function toPlace(g: GPlace): Place | null {
+  if (!g.location) return null;
+  return {
+    id: g.id,
+    name: g.displayName?.text ?? "",
+    typeLabel: g.primaryTypeDisplayName?.text,
+    primaryType: g.primaryType,
+    types: g.types ?? [],
+    lat: g.location.latitude,
+    lng: g.location.longitude,
+    rating: g.rating,
+    ratings: g.userRatingCount,
+    price: g.priceLevel ? PRICE[g.priceLevel] : undefined,
+    phone: g.nationalPhoneNumber,
+    mapsUri: g.googleMapsUri,
+    address: g.shortFormattedAddress,
+    terrace: g.outdoorSeating,
+    dogs: g.allowsDogs,
+    periods: g.currentOpeningHours ? g.currentOpeningHours.periods ?? [] : undefined,
+    utcOffset: g.utcOffsetMinutes,
+    operational: !g.businessStatus || g.businessStatus === "OPERATIONAL",
+  };
+}
+
+async function nearby(lat: number, lng: number, radiusM: number, types: string[]): Promise<Place[]> {
+  const r = await post<{ places?: GPlace[] }>(
+    PLACES_URL,
+    {
+      includedTypes: types,
+      maxResultCount: 20,
+      rankPreference: "POPULARITY",
+      languageCode: "es",
+      regionCode: "ES",
+      locationRestriction: {
+        circle: { center: { latitude: lat, longitude: lng }, radius: Math.min(radiusM, 50000) },
+      },
+    },
+    PLACE_FIELDS,
+  );
+  return (r.places ?? []).map(toPlace).filter((p): p is Place => !!p);
+}
+
+/** Rough radius (m) reachable in `min` minutes on Spanish country roads. */
+export const radiusForMinutes = (min: number) => Math.round(Math.min(50000, min * 800));
+
+export interface PlacesSearch {
+  places: Place[];
+  driveMin: Record<string, { min: number; m: number }>;
+  fetchedAt: number;
+}
+
+/**
+ * Google returns at most 20 places per search, ranked by popularity, so the
+ * search is split into groups (somewhere to eat / a beer / a coffee / something
+ * sweet) plus one just around you, so a bar 300 m away isn't crowded out by
+ * famous ones 20 km away. 5 calls per search; cached on the phone.
+ */
+const GROUPS: string[][] = [
+  ["restaurant", "spanish_restaurant", "bar_and_grill"],
+  ["bar", "pub", "wine_bar"],
+  ["cafe", "coffee_shop", "cafeteria"],
+  ["bakery", "confectionery", "dessert_shop", "chocolate_shop", "ice_cream_shop"],
+];
+const NEAR_M = 1500;
+
+const cacheKey = (lat: number, lng: number, maxMin: number) =>
+  `google:after:${lat.toFixed(3)},${lng.toFixed(3)}:${maxMin}`;
+
+/** The last search for this spot, if any (works with no signal). */
+export function cachedSearch(lat: number, lng: number, maxMin: number) {
+  return readCache<PlacesSearch>(cacheKey(lat, lng, maxMin));
+}
+
+/**
+ * Opening hours come for the next 7 days, so an older search still answers
+ * "open when I get there?"; refresh after 3 hours for new/closed places.
+ */
+export const SEARCH_TTL_MS = 3 * 60 * 60 * 1000;
+
+const pending = new Map<string, Promise<PlacesSearch>>();
+
+/** Places to eat, drink or have a coffee around (lat,lng), with driving times. */
+export function searchAround(lat: number, lng: number, maxMin: number): Promise<PlacesSearch> {
+  const key = cacheKey(lat, lng, maxMin);
+  const hit = readCache<PlacesSearch>(key);
+  if (hit && Date.now() - hit.fetchedAt < SEARCH_TTL_MS) return Promise.resolve(hit);
+  // Same search already running (e.g. started at the trailhead): share it, don't pay twice.
+  const running = pending.get(key);
+  if (running) return running;
+  const p = doSearch(lat, lng, maxMin, key).finally(() => pending.delete(key));
+  pending.set(key, p);
+  return p;
+}
+
+async function doSearch(lat: number, lng: number, maxMin: number, key: string): Promise<PlacesSearch> {
+  const radius = radiusForMinutes(maxMin);
+  const lists = await Promise.allSettled([
+    ...GROUPS.map((types) => nearby(lat, lng, radius, types)),
+    nearby(lat, lng, NEAR_M, GROUPS.flat()),
+  ]);
+  const ok = lists.filter((l): l is PromiseFulfilledResult<Place[]> => l.status === "fulfilled");
+  if (!ok.length) throw (lists[0] as PromiseRejectedResult).reason;
+  const byId = new Map<string, Place>();
+  for (const l of ok) for (const p of l.value) byId.set(p.id, p);
+  const places = [...byId.values()];
+
+  // Real driving times for the best-rated places you'd drive to (walkable ones
+  // don't need it; the rest get an estimate). Keeps the matrix ≤ 30 elements so
+  // the free monthly allowance is never reached.
+  const toDrive = places
+    .filter((p) => haversineM({ lat, lng }, p) > WALK_MAX_M)
+    .sort((a, b) => score(b) - score(a))
+    .slice(0, MATRIX_MAX);
+  const driveMin = await driveMatrix({ lat, lng }, toDrive).catch(() => ({}));
+  const result: PlacesSearch = { places, driveMin, fetchedAt: Date.now() };
+  writeCache(key, result);
+  return result;
+}
+
+interface MatrixEl {
+  originIndex?: number;
+  destinationIndex?: number;
+  duration?: string;
+  distanceMeters?: number;
+  condition?: string;
+}
+
+const latLng = (lat: number, lng: number) => ({
+  waypoint: { location: { latLng: { latitude: lat, longitude: lng } } },
+});
+
+/** Driving minutes from one origin to every place (one matrix call, ≤ 625 elements). */
+export async function driveMatrix(
+  origin: { lat: number; lng: number },
+  places: Place[],
+): Promise<Record<string, { min: number; m: number }>> {
+  const dest = places.slice(0, MATRIX_MAX);
+  if (!dest.length) return {};
+  const els = await post<MatrixEl[]>(
+    MATRIX_URL,
+    {
+      origins: [latLng(origin.lat, origin.lng)],
+      destinations: dest.map((p) => latLng(p.lat, p.lng)),
+      travelMode: "DRIVE",
+      routingPreference: "TRAFFIC_UNAWARE",
+    },
+    "originIndex,destinationIndex,duration,distanceMeters,condition",
+    20000,
+  );
+  const out: Record<string, { min: number; m: number }> = {};
+  for (const e of Array.isArray(els) ? els : []) {
+    if (e.condition !== "ROUTE_EXISTS" || e.destinationIndex == null) continue;
+    const p = dest[e.destinationIndex];
+    if (!p) continue;
+    out[p.id] = { min: Math.max(1, Math.round(parseSeconds(e.duration) / 60)), m: e.distanceMeters ?? 0 };
+  }
+  return out;
+}
+
+export function parseSeconds(d?: string): number {
+  if (!d) return 0;
+  const n = parseFloat(d.replace(/s$/, ""));
+  return Number.isFinite(n) ? n : 0;
+}
+
+export interface DriveTime {
+  min: number;
+  km: number;
+  at: number;
+}
+
+/** Driving time now (with traffic) from where you are to the trailhead. */
+export async function driveTime(
+  from: { lat: number; lng: number },
+  to: { lat: number; lng: number },
+): Promise<DriveTime> {
+  // Moving a couple of km or a quarter of an hour doesn't change the answer.
+  const key = `google:drive:${from.lat.toFixed(2)},${from.lng.toFixed(2)}>${to.lat.toFixed(4)},${to.lng.toFixed(4)}`;
+  const hit = readCache<DriveTime>(key);
+  if (hit && Date.now() - hit.at < 15 * 60_000) return hit;
+  const r = await post<{ routes?: { duration?: string; distanceMeters?: number }[] }>(
+    ROUTE_URL,
+    {
+      origin: { location: { latLng: { latitude: from.lat, longitude: from.lng } } },
+      destination: { location: { latLng: { latitude: to.lat, longitude: to.lng } } },
+      travelMode: "DRIVE",
+      routingPreference: "TRAFFIC_AWARE",
+      languageCode: "es",
+      units: "METRIC",
+    },
+    "routes.duration,routes.distanceMeters",
+  );
+  const route = r.routes?.[0];
+  if (!route) throw new Error("no route");
+  const out: DriveTime = {
+    min: Math.max(1, Math.round(parseSeconds(route.duration) / 60)),
+    km: Math.round((route.distanceMeters ?? 0) / 100) / 10,
+    at: Date.now(),
+  };
+  writeCache(key, out);
+  return out;
+}
+
+/** Last known driving time for a trailhead from roughly here (shown with no signal). */
+export function cachedDriveTime(from: { lat: number; lng: number }, to: { lat: number; lng: number }) {
+  return readCache<DriveTime>(
+    `google:drive:${from.lat.toFixed(2)},${from.lng.toFixed(2)}>${to.lat.toFixed(4)},${to.lng.toFixed(4)}`,
+  );
+}

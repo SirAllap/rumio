@@ -202,7 +202,9 @@ describe("whereAt and anyKind", () => {
     const near = base({ lat: 37.9001, town: "Cazorla", province: "Jaén" });
     const far = base({ lat: 37.92, town: "La Iruela", province: "Jaén" });
     expect(whereAt([far, near], { lat: 37.9, lng: -2.9 })?.town).toBe("Cazorla");
-    expect(whereAt([base({ lat: 38.5, town: "Lejos", province: "Jaén" })], { lat: 37.9, lng: -2.9 })).toMatchObject({ province: "Jaén", town: undefined });
+    const far2 = whereAt([base({ lat: 38.5, town: "Lejos", province: "Jaén" })], { lat: 37.9, lng: -2.9 });
+    expect(far2?.province).toBe("Jaén");
+    expect(far2?.town).toBeUndefined();
     expect(whereAt([], { lat: 37.9, lng: -2.9 })).toBeNull();
   });
   it("anyKind keeps shops (a cheese shop) and skips the slot/terrace filters", () => {

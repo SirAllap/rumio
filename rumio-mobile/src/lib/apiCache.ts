@@ -30,19 +30,32 @@ export async function loadApiCache(): Promise<void> {
   }
 }
 
-function scheduleSave() {
-  if (saveTimer) return;
-  saveTimer = setTimeout(() => {
+/** Write the cache to disk now (also called when the app goes to background). */
+export function flushApiCache(): void {
+  if (saveTimer) {
+    clearTimeout(saveTimer);
     saveTimer = null;
-    try {
-      const f = file();
-      f.create({ overwrite: true });
-      f.write(JSON.stringify([...mem.entries()]));
-    } catch {
-      /* best-effort */
-    }
-  }, 1000);
+  }
+  if (!dirty) return;
+  dirty = false;
+  try {
+    const f = file();
+    f.create({ overwrite: true });
+    f.write(JSON.stringify([...mem.entries()]));
+  } catch {
+    /* best-effort */
+  }
 }
+
+let dirty = false;
+function scheduleSave() {
+  dirty = true;
+  if (saveTimer) return;
+  saveTimer = setTimeout(flushApiCache, 1000);
+}
+
+/** Answers bigger than this aren't kept (a huge one would slow every launch). */
+const MAX_VALUE_CHARS = 400_000;
 
 export function readCache<T>(key: string): T | undefined {
   return mem.get(key) as T | undefined;
@@ -53,6 +66,12 @@ export function hasCache(key: string): boolean {
 }
 
 export function writeCache(key: string, value: unknown): void {
+  if (value === undefined) return;
+  try {
+    if (JSON.stringify(value).length > MAX_VALUE_CHARS) return;
+  } catch {
+    return;
+  }
   mem.delete(key); // re-insert = most recent
   mem.set(key, value);
   while (mem.size > MAX_ENTRIES) mem.delete(mem.keys().next().value as string);
@@ -61,6 +80,11 @@ export function writeCache(key: string, value: unknown): void {
 
 export function clearApiCache(): void {
   mem.clear();
+  dirty = false;
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
   try {
     const f = file();
     if (f.exists) f.delete();

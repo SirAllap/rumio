@@ -30,6 +30,18 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+function warmCache(username: string) {
+  const calls: (() => Promise<unknown>)[] = [
+    () => api.getUserRoutes(username, 1),
+    () => api.getUserStats(username),
+    () => api.getUserBadges(username),
+    () => api.listMyCollections(),
+    () => api.getSaved(1),
+  ];
+  // One after another: never compete with what the screen on display asks for.
+  void calls.reduce<Promise<unknown>>((p, c) => p.then(() => c().catch(() => undefined)), Promise.resolve());
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
@@ -43,6 +55,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Register this device for push so the web's "send to phone" can reach
       // it. Best-effort and idempotent — never blocks or fails hydration.
       void registerDeviceForPush();
+      // Fill the phone's copy of the screens you use most, so they open at
+      // once next time (and with no signal) even if you didn't visit them.
+      warmCache(me.username);
     } catch (err) {
       // Only treat a genuine auth failure (401/403) as an invalid session and
       // wipe tokens. A transient network/timeout error at launch (common for

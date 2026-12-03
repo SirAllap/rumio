@@ -40,6 +40,10 @@ export interface Place {
   /** Place's UTC offset in minutes (Spain: 60 or 120). */
   utcOffset?: number;
   operational: boolean;
+  /** Town ("Cazorla"), province ("Jaén") and region, from Google's address. */
+  town?: string;
+  province?: string;
+  region?: string;
 }
 
 /** Minutes of the day, in the place's local time. */
@@ -245,6 +249,12 @@ export interface BuildOptions {
   maxDriveMin: number;
   /** Only places with a terrace or that allow dogs (unknown ones still shown, last). */
   withDogs: boolean;
+  /**
+   * Looking for something specific (a local sweet, a cheese): any kind of
+   * place that sells it counts — shops too — at any time of day, and the
+   * terrace filter doesn't apply (you buy it and go).
+   */
+  anyKind?: boolean;
 }
 
 /**
@@ -269,13 +279,13 @@ export function buildSuggestions(places: Place[], o: BuildOptions): Suggestion[]
     const arrival = new Date(o.readyAt.getTime() + travelMin * 60_000);
     const open = openStateAt(p, arrival);
     const df = dogFriendly(p);
-    if (o.withDogs && df === false) continue;
+    if (o.withDogs && !o.anyKind && df === false) continue;
     const kinds = kindsOf(p);
-    if (!kinds.length) continue;
+    if (!kinds.length && !o.anyKind) continue;
     const arrMin = localMinutes(arrival, p.utcOffset);
     const slot = slotAt(arrMin);
     const wanted = kindsFor(slot);
-    if (!kinds.some((k) => wanted.includes(k)) && open.kind !== "opensLater") continue;
+    if (!o.anyKind && !kinds.some((k) => wanted.includes(k)) && open.kind !== "opensLater") continue;
     // Closed all day for your arrival → useless today.
     if (open.kind === "closed") continue;
     // Opens later only matters if it's soon (dinner at 20:30 when you finish at 17:30).
@@ -302,6 +312,33 @@ export function buildSuggestions(places: Place[], o: BuildOptions): Suggestion[]
   const slot = slotAt(localMinutes(o.readyAt));
   const best = kindsFor(slot)[0];
   return out.sort((a, b) => rank(b, o.withDogs, best) - rank(a, o.withDogs, best));
+}
+
+/**
+ * The town you're at (or nearest to): that of the nearest place Google knows,
+ * so "lo típico" is Cazorla's when you finish in Cazorla. Its comarca's
+ * specialities still apply up to 20 km away (a trailhead in the sierra);
+ * further than that, only the province counts.
+ */
+export function whereAt(
+  places: Place[],
+  origin: { lat: number; lng: number },
+): { town?: string; province?: string; region?: string; km?: number } | null {
+  let best: Place | null = null;
+  let bestD = Infinity;
+  for (const p of places) {
+    if (!p.town && !p.province) continue;
+    const d = haversineM(origin, p);
+    if (d < bestD) {
+      best = p;
+      bestD = d;
+    }
+  }
+  if (!best) return null;
+  const km = Math.round(bestD / 100) / 10;
+  return bestD <= 20000
+    ? { town: best.town, province: best.province, region: best.region, km }
+    : { province: best.province, region: best.region, km };
 }
 
 function rank(s: Suggestion, withDogs: boolean, best: Kind): number {

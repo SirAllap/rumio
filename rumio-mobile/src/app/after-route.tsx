@@ -1,18 +1,20 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
+import { PlaceCard } from "@/components/PlaceCard";
+import { TypicalHere } from "@/components/TypicalHere";
 import { Chip, EmptyState, LoadingState } from "@/components/ui";
 import {
   buildSuggestions,
   localMinutes,
   minutesToClock,
   partyAsk,
+  whereAt,
   slotAt,
   slotHeadline,
   type Kind,
-  type Suggestion,
 } from "@/lib/afterRoute";
 import { useOffline } from "@/lib/connectivity";
 import { tx } from "@/lib/i18n";
@@ -44,27 +46,23 @@ export default function AfterRouteScreen() {
   const [withDogs, setWithDogs] = useState(party.dogs > 0);
   const ask = partyAsk(party.people, party.dogs);
   const [filter, setFilter] = useState<Filter>("all");
-  const [data, setData] = useState<PlacesSearch | undefined>(() => cachedSearch(lat, lng, 30));
-  const [loading, setLoading] = useState(!data);
-  const [error, setError] = useState(false);
+  const [result, setResult] = useState<{ key: string; data: PlacesSearch } | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
   const [tries, setTries] = useState(0);
 
   // Search on open, when the range changes, and again once the signal returns.
+  // Meanwhile (or with no signal) show the last search saved for this spot.
+  const spot = `${lat},${lng},${maxMin}`;
+  const data = (result?.key === spot ? result.data : undefined) ?? cachedSearch(lat, lng, maxMin);
+  const error = failed === `${spot}:${tries}`;
+  const loading = PLACES_ENABLED && !data && !error && !offline;
   useEffect(() => {
-    if (!PLACES_ENABLED || !Number.isFinite(lat)) return;
+    if (!PLACES_ENABLED || !Number.isFinite(lat) || offline) return;
     let alive = true;
-    const cached = cachedSearch(lat, lng, maxMin);
-    if (cached) setData(cached);
-    if (offline) {
-      setLoading(false);
-      return;
-    }
-    setLoading(!cached);
-    setError(false);
+    const key = `${lat},${lng},${maxMin}`;
     searchAround(lat, lng, maxMin)
-      .then((r) => alive && setData(r))
-      .catch(() => alive && setError(true))
-      .finally(() => alive && setLoading(false));
+      .then((r) => alive && setResult({ key, data: r }))
+      .catch(() => alive && setFailed(`${key}:${tries}`));
     return () => {
       alive = false;
     };
@@ -88,6 +86,8 @@ export default function AfterRouteScreen() {
   const drive = shown.filter((s) => !s.walk);
   const slot = slotAt(localMinutes(readyAt));
   const head = slotHeadline(slot);
+  const here = useMemo(() => (data ? whereAt(data.places, { lat, lng }) : null), [data, lat, lng]);
+  const origin = useMemo(() => ({ lat, lng }), [lat, lng]);
   const openNow = all.filter((s) => s.open.kind === "open").length;
 
   const shift = (min: number) => setReadyAt((d) => new Date(d.getTime() + min * 60_000));
@@ -183,6 +183,18 @@ export default function AfterRouteScreen() {
               {tx(`📞 When you call: ${ask.en}`, `📞 Al llamar: ${ask.es.charAt(0).toLowerCase()}${ask.es.slice(1)}`)}
             </Text>
           )}
+          {here && (
+            <TypicalHere
+              town={here.town}
+              km={here.km}
+              province={here.province}
+              region={here.region}
+              origin={origin}
+              readyAt={readyAt}
+              maxMin={maxMin}
+              offline={offline}
+            />
+          )}
           {walk.length > 0 && (
             <>
               <Text style={styles.section}>{tx("On foot", "Andando")}</Text>
@@ -211,78 +223,6 @@ export default function AfterRouteScreen() {
   );
 }
 
-function openText(s: Suggestion): { text: string; color: string } {
-  const o = s.open;
-  const arr = minutesToClock(localMinutes(s.arrival, s.place.utcOffset));
-  if (o.kind === "open") {
-    if (o.closesAt == null) return { text: tx("Open 24 h", "Abierto 24 h"), color: colors.primary };
-    const close = minutesToClock(o.closesAt);
-    return s.closingSoon
-      ? { text: tx(`Closes at ${close} — you arrive ${arr}`, `Cierra a las ${close}; llegas a las ${arr}`), color: "#b45309" }
-      : { text: tx(`Open until ${close}`, `Abierto hasta las ${close}`), color: colors.primary };
-  }
-  if (o.kind === "opensLater") return { text: tx(`Opens at ${minutesToClock(o.opensAt)}`, `Abre a las ${minutesToClock(o.opensAt)}`), color: "#b45309" };
-  return { text: tx("Hours unknown: call first", "Horario no disponible: llama antes"), color: colors.textFaint };
-}
-
-function PlaceCard({ s }: { s: Suggestion }) {
-  const p = s.place;
-  const open = openText(s);
-  const travel = s.walk
-    ? tx(`🚶 ${s.travelMin} min walk`, `🚶 ${s.travelMin} min andando`)
-    : tx(`🚗 ${s.travelMin} min · ${(s.distanceM / 1000).toFixed(1)} km`, `🚗 ${s.travelMin} min · ${(s.distanceM / 1000).toFixed(1).replace(".", ",")} km`);
-  const dogs =
-    p.dogs ? tx("🐕 Dogs welcome", "🐕 Admite perros") : p.terrace ? tx("☀️ Terrace", "☀️ Terraza") : s.dogFriendly === null ? tx("Terrace: no data", "Terraza: sin datos") : null;
-  const directions = `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}&destination_place_id=${p.id}`;
-  return (
-    <View style={styles.place}>
-      <View style={{ flexDirection: "row", justifyContent: "space-between", gap: spacing.md }}>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.name}>{p.name}</Text>
-          <Text style={styles.meta} numberOfLines={1}>
-            {[p.typeLabel, p.address].filter(Boolean).join(" · ")}
-          </Text>
-        </View>
-        {p.rating != null && (
-          <View style={{ alignItems: "flex-end" }}>
-            <Text style={styles.rating}>★ {p.rating.toFixed(1).replace(".", ",")}</Text>
-            <Text style={styles.meta}>
-              {tx(`${p.ratings ?? 0} reviews`, `${p.ratings ?? 0} reseñas`)}
-              {p.price ? ` · ${"€".repeat(p.price)}` : ""}
-            </Text>
-          </View>
-        )}
-      </View>
-      <Text style={[styles.open, { color: open.color }]}>{open.text}</Text>
-      {s.callFirst && (
-        <Text style={styles.callFirst}>
-          {tx("Late for lunch: call to check they're still serving.", "Vas justo para comer: llama para confirmar que aún dan de comer.")}
-        </Text>
-      )}
-      <Text style={styles.meta}>
-        {travel}
-        {dogs ? `   ${dogs}` : ""}
-      </Text>
-      <View style={styles.actions}>
-        {p.phone ? (
-          <Action icon="call-outline" label={tx("Call", "Llamar")} onPress={() => Linking.openURL(`tel:${p.phone!.replace(/\s/g, "")}`)} />
-        ) : null}
-        <Action icon="navigate-outline" label={tx("Directions", "Cómo llegar")} onPress={() => Linking.openURL(directions)} />
-        {p.mapsUri ? <Action icon="map-outline" label={tx("See in Maps", "Ver en Maps")} onPress={() => Linking.openURL(p.mapsUri!)} /> : null}
-      </View>
-    </View>
-  );
-}
-
-function Action({ icon, label, onPress }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void }) {
-  return (
-    <Pressable style={styles.action} onPress={() => void Promise.resolve(onPress()).catch(() => undefined)} accessibilityRole="button" accessibilityLabel={label}>
-      <Ionicons name={icon} size={16} color={colors.primary} />
-      <Text style={styles.actionText}>{label}</Text>
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
   content: { padding: spacing.xl, gap: spacing.lg, paddingBottom: 48 },
@@ -300,14 +240,5 @@ const styles = StyleSheet.create({
   note: { fontSize: 12, color: colors.textMuted },
   warn: { fontSize: 13, color: "#b45309", fontWeight: "600" },
   section: { fontSize: 12, fontWeight: "800", color: colors.textMuted, textTransform: "uppercase", letterSpacing: 0.6, marginTop: spacing.md },
-  place: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: spacing.xl, borderWidth: 1, borderColor: colors.border, gap: 4 },
-  name: { fontSize: 16, fontWeight: "700", color: colors.text },
-  meta: { fontSize: 12, color: colors.textMuted },
-  rating: { fontSize: 16, fontWeight: "800", color: "#b45309" },
-  open: { fontSize: 13, fontWeight: "700", marginTop: 2 },
-  callFirst: { fontSize: 12, color: "#b45309" },
-  actions: { flexDirection: "row", flexWrap: "wrap", gap: spacing.md, marginTop: spacing.md },
-  action: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.primaryBorder },
-  actionText: { color: colors.primary, fontWeight: "700", fontSize: 13 },
   footer: { fontSize: 11, color: colors.textFaint, marginTop: spacing.lg, textAlign: "center" },
 });

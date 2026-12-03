@@ -195,3 +195,20 @@ describe("partyAsk", () => {
     expect(partyAsk(1, 0)).toBeNull();
   });
 });
+
+describe("whereAt and anyKind", () => {
+  it("takes the town of the nearest place", async () => {
+    const { whereAt } = await import("./afterRoute");
+    const near = base({ lat: 37.9001, town: "Cazorla", province: "Jaén" });
+    const far = base({ lat: 37.92, town: "La Iruela", province: "Jaén" });
+    expect(whereAt([far, near], { lat: 37.9, lng: -2.9 })?.town).toBe("Cazorla");
+    expect(whereAt([base({ lat: 38.5, town: "Lejos", province: "Jaén" })], { lat: 37.9, lng: -2.9 })).toMatchObject({ province: "Jaén", town: undefined });
+    expect(whereAt([], { lat: 37.9, lng: -2.9 })).toBeNull();
+  });
+  it("anyKind keeps shops (a cheese shop) and skips the slot/terrace filters", () => {
+    const shop = base({ id: "q", primaryType: "food_store", types: ["food_store"], terrace: false, periods: [period(6, 10, 0, 19, 0)] });
+    const o = { origin: { lat: 37.9, lng: -2.9 }, readyAt: at(17, 30), driveMin: {}, maxDriveMin: 30, withDogs: true };
+    expect(buildSuggestions([shop], o)).toHaveLength(0);
+    expect(buildSuggestions([shop], { ...o, anyKind: true })).toHaveLength(1);
+  });
+});

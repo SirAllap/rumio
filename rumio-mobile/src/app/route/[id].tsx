@@ -15,6 +15,7 @@ import {
 } from "react-native";
 import { MapLayerButton } from "@/components/MapLayerButton";
 import { googleMapType, useMapLayer } from "@/lib/mapLayer";
+import { displayDescription } from "@/lib/routeText";
 import MapView, { LocalTile, Marker, Polyline, type Region } from "react-native-maps";
 
 import {
@@ -757,8 +758,8 @@ export default function RouteDetailScreen() {
           </>
         )}
 
-        {route.description ? (
-          <Text style={styles.description}>{route.description}</Text>
+        {displayDescription(route.description) ? (
+          <Text style={styles.description}>{displayDescription(route.description)}</Text>
         ) : null}
 
         <WeatherWidget

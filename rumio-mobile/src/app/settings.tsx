@@ -191,7 +191,7 @@ export default function SettingsScreen() {
         <View style={styles.banner}>
           <Text style={styles.bannerTitle}>{t("set.verifyTitle")}</Text>
           <Text style={styles.bannerBody}>{t("set.verifyBody")}</Text>
-          <Pressable style={styles.bannerBtn} onPress={resendVerify} disabled={resending}>
+          <Pressable accessibilityRole="button" style={styles.bannerBtn} onPress={resendVerify} disabled={resending}>
             <Text style={styles.bannerBtnText}>
               {resending ? t("set.sending") : t("set.verifyBtn")}
             </Text>
@@ -245,7 +245,7 @@ export default function SettingsScreen() {
               onChangeText={setBio}
               multiline
             />
-            <Pressable style={styles.btn} onPress={saveProfile} disabled={busy}>
+            <Pressable accessibilityRole="button" style={styles.btn} onPress={saveProfile} disabled={busy}>
               <Text style={styles.btnText}>{t("set.saveProfile")}</Text>
             </Pressable>
           </View>
@@ -262,7 +262,7 @@ export default function SettingsScreen() {
             <TextInput style={styles.input} value={oldPw} onChangeText={setOldPw} secureTextEntry />
             <Text style={styles.label}>{t("set.newPw")}</Text>
             <TextInput style={styles.input} value={newPw} onChangeText={setNewPw} secureTextEntry />
-            <Pressable style={styles.btn} onPress={savePassword} disabled={busy}>
+            <Pressable accessibilityRole="button" style={styles.btn} onPress={savePassword} disabled={busy}>
               <Text style={styles.btnText}>{t("set.changePw")}</Text>
             </Pressable>
           </View>
@@ -326,6 +326,7 @@ export default function SettingsScreen() {
           <Switch
             value={prefs.voice}
             onValueChange={(v) => choose({ voice: v })}
+            accessibilityLabel={t("set.voice")}
             trackColor={{ true: "#15803d" }}
           />
         </View>
@@ -440,6 +441,7 @@ export default function SettingsScreen() {
               </Text>
             </View>
             <Switch
+              accessibilityLabel={tx("Premium preview", "Vista previa Premium")}
               value={devPremium}
               onValueChange={(v) => {
                 setDevPremium(v);
@@ -454,7 +456,7 @@ export default function SettingsScreen() {
         </Block>
       )}
 
-      <Pressable onPress={() => router.back()} style={styles.back}>
+      <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.back}>
         <Text style={styles.backText}>{t("set.done")}</Text>
       </Pressable>
     </ScrollView>
@@ -517,7 +519,12 @@ function Toggle({
         <Text style={styles.toggleLabel}>{label}</Text>
         {hint ? <Text style={styles.toggleHint}>{hint}</Text> : null}
       </View>
-      <Switch value={value} onValueChange={onChange} trackColor={{ true: "#15803d" }} />
+      <Switch
+        value={value}
+        onValueChange={onChange}
+        trackColor={{ true: "#15803d" }}
+        accessibilityLabel={label}
+      />
     </View>
   );
 }

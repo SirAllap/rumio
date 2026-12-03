@@ -62,6 +62,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     (async () => {
       await api.loadTokens();
+      // Show the last known profile at once: the free server can take up to a
+      // minute to wake, and until /me answered every screen thought you were
+      // logged out ("Inicia sesión…" in Community, empty Profile). hydrate()
+      // then refreshes it, or logs out if the server rejects the session.
+      if (api.hasSession()) {
+        const cached = await getCachedUser().catch(() => null);
+        if (cached) {
+          setUser(cached);
+          setLoading(false);
+        }
+      }
       await hydrate();
       setLoading(false);
     })();

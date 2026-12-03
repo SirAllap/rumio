@@ -192,11 +192,12 @@ export default function EditRouteScreen() {
         <Switch
           value={isPublic}
           onValueChange={setIsPublic}
+          accessibilityLabel={tx("Public route", "Ruta pública")}
           trackColor={{ true: "#15803d" }}
         />
       </View>
 
-      <Pressable
+      <Pressable accessibilityRole="button"
         style={[styles.saveBtn, saving && styles.off]}
         onPress={save}
         disabled={saving}
@@ -208,7 +209,7 @@ export default function EditRouteScreen() {
         )}
       </Pressable>
 
-      <Pressable
+      <Pressable accessibilityRole="button"
         style={[styles.deleteBtn, deleting && styles.off]}
         onPress={confirmDelete}
         disabled={deleting || saving}

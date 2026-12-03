@@ -31,7 +31,7 @@ export function TagPrivacyFields({
               style={[styles.chip, on && styles.chipActive]}
               accessibilityRole="button"
               accessibilityState={{ selected: on }}
-              accessibilityLabel={`Tag: ${label}`}
+              accessibilityLabel={tx(`Tag: ${label}`, `Etiqueta: ${label}`)}
             >
               <Text style={[styles.chipText, on && styles.chipTextActive]}>
                 {label}
@@ -53,6 +53,7 @@ export function TagPrivacyFields({
         <Switch
           value={isPublic}
           onValueChange={onChangePublic}
+          accessibilityLabel={tx("Public route", "Ruta pública")}
           trackColor={{ true: "#15803d" }}
         />
       </View>

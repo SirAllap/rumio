@@ -92,7 +92,7 @@ export function TripReports({ routeId }: { routeId: number }) {
             onChangeText={setNote}
             multiline
           />
-          <Pressable
+          <Pressable accessibilityRole="button"
             style={[styles.shareBtn, (pending || !note.trim()) && styles.off]}
             disabled={pending || !note.trim()}
             onPress={share}
@@ -101,7 +101,7 @@ export function TripReports({ routeId }: { routeId: number }) {
           </Pressable>
         </View>
       ) : (
-        <Pressable onPress={() => router.push("/login")}>
+        <Pressable accessibilityRole="button" onPress={() => router.push("/login")}>
           <Text style={styles.loginHint}>{tx("Log in to share a trip report.", "Inicia sesión para contar tu salida.")}</Text>
         </Pressable>
       )}

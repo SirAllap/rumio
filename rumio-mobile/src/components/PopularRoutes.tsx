@@ -33,7 +33,7 @@ export function PopularRoutes() {
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false}>
         {routes.map((r) => (
-          <Pressable
+          <Pressable accessibilityRole="button"
             key={r.id}
             style={styles.card}
             onPress={() => router.push(`/route/${r.id}`)}

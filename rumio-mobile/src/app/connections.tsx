@@ -114,7 +114,7 @@ function UserRow({
         style={styles.rowMain}
         onPress={() => router.push(`/user/${user.username}`)}
         accessibilityRole="link"
-        accessibilityLabel={`View ${user.username}'s profile`}
+        accessibilityLabel={tx(`View ${user.username}'s profile`, `Ver perfil de ${user.username}`)}
       >
         <Avatar uri={user.avatar} name={user.username} size={44} />
         <View style={styles.names}>

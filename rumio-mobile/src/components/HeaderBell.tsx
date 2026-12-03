@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { getUnreadCount } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { tx } from "@/lib/i18n";
 
 export function HeaderBell() {
   const { user } = useAuth();
@@ -33,10 +34,10 @@ export function HeaderBell() {
   if (!user) return null;
 
   return (
-    <Pressable
+    <Pressable accessibilityRole="button"
       onPress={() => router.push("/notifications")}
       style={styles.btn}
-      accessibilityLabel="Notifications"
+      accessibilityLabel={tx("Notifications", "Notificaciones")}
     >
       <Ionicons name="notifications-outline" size={24} color="#15803d" />
       {count > 0 && (

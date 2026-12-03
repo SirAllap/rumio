@@ -246,7 +246,7 @@ export function TripWeatherPlanner({
               onChange={onChangeDate}
             />
             {Platform.OS === "ios" && (
-              <Pressable style={styles.pickerDone} onPress={() => setPicker(null)}>
+              <Pressable accessibilityRole="button" style={styles.pickerDone} onPress={() => setPicker(null)}>
                 <Text style={styles.pickerDoneText}>{tx("Done", "Listo")}</Text>
               </Pressable>
             )}
@@ -261,7 +261,7 @@ export function TripWeatherPlanner({
               onChange={onChangeTime}
             />
             {Platform.OS === "ios" && (
-              <Pressable style={styles.pickerDone} onPress={() => setPicker(null)}>
+              <Pressable accessibilityRole="button" style={styles.pickerDone} onPress={() => setPicker(null)}>
                 <Text style={styles.pickerDoneText}>{tx("Done", "Listo")}</Text>
               </Pressable>
             )}
@@ -373,7 +373,7 @@ export function TripWeatherPlanner({
                     )}
                   </Text>
                 ) : (
-                  <Pressable onPress={() => setShowHourly((v) => !v)}>
+                  <Pressable accessibilityRole="button" onPress={() => setShowHourly((v) => !v)}>
                     <Text style={styles.toggle}>
                       {showHourly ? tx("Hide hour-by-hour", "Ocultar hora a hora") : tx("Show hour-by-hour", "Ver hora a hora")}
                     </Text>

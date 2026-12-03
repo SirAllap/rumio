@@ -37,7 +37,7 @@ export default function OfflineScreen() {
           icon="cloud-download-outline"
           title={tx("No downloads yet", "Aún no hay descargas")}
           subtitle={tx("Open a route and tap “Download for offline” to keep it here for no-signal trips.", "Abre una ruta y pulsa «Descargar para usar sin conexión» para tenerla aquí cuando no haya cobertura.")}
-          action={{ label: "Explore routes", onPress: () => router.push("/") }}
+          action={{ label: tx("Explore routes", "Explorar rutas"), onPress: () => router.push("/") }}
         />
       }
     />

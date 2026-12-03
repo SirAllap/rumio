@@ -98,7 +98,7 @@ export default function ProfileScreen() {
       <View style={styles.center}>
         <Text style={styles.gateText}>{tx("Log in to see your profile and routes.", "Inicia sesión para ver tu perfil y tus rutas.")}</Text>
         <Button title={t("p.login")} onPress={() => router.push("/login")} />
-        <Pressable onPress={() => router.push("/register")}>
+        <Pressable accessibilityRole="button" onPress={() => router.push("/register")}>
           <Text style={styles.link}>{tx("Create an account", "Crear una cuenta")}</Text>
         </Pressable>
       </View>
@@ -143,7 +143,7 @@ export default function ProfileScreen() {
               router.push(`/connections?username=${user.username}&mode=following`)
             }
             rightSlot={
-              <Pressable style={styles.editBtn} onPress={() => router.push("/settings")}>
+              <Pressable accessibilityRole="button" style={styles.editBtn} onPress={() => router.push("/settings")}>
                 <Text style={styles.editText}>{t("p.edit")}</Text>
               </Pressable>
             }

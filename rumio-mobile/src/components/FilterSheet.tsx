@@ -357,6 +357,7 @@ export function FilterSheet({ visible, initial, onClose, onApply }: Props) {
             <View style={styles.switchRow}>
               <Text style={styles.switchLabel}>{t("f.onlyFollowed")}</Text>
               <Switch
+                accessibilityLabel={t("f.onlyFollowed")}
                 value={Boolean(draft.following)}
                 onValueChange={(on) => {
                   if (!on) return patch({ following: undefined });

@@ -15,6 +15,7 @@ import {
 } from "react-native";
 import { MapLayerButton } from "@/components/MapLayerButton";
 import { googleMapType, useMapLayer } from "@/lib/mapLayer";
+import { toast } from "@/lib/toast";
 import { useInFlight } from "@/lib/useInFlight";
 import { authorLine, displayDescription } from "@/lib/routeText";
 import MapView, { LocalTile, Marker, Polyline, type Region } from "react-native-maps";
@@ -344,6 +345,7 @@ export default function RouteDetailScreen() {
       } catch {
         setLiked(!next);
         setLikes((n) => n + (next ? -1 : 1));
+        toast(tx("Couldn't save it — check your connection and try again.", "No se pudo guardar; revisa la conexión y vuelve a intentarlo."));
       }
     });
   }
@@ -361,6 +363,7 @@ export default function RouteDetailScreen() {
         await (next ? saveRoute(Number(id)) : unsaveRoute(Number(id)));
       } catch {
         setSaved(!next);
+        toast(tx("Couldn't save it — check your connection and try again.", "No se pudo guardar; revisa la conexión y vuelve a intentarlo."));
       }
     });
   }
@@ -378,6 +381,7 @@ export default function RouteDetailScreen() {
         await (next ? completeRoute(Number(id)) : uncompleteRoute(Number(id)));
       } catch {
         setCompleted(!next);
+        toast(tx("Couldn't save it — check your connection and try again.", "No se pudo guardar; revisa la conexión y vuelve a intentarlo."));
       }
     });
   }
@@ -389,6 +393,7 @@ export default function RouteDetailScreen() {
       await deleteComment(commentId);
     } catch {
       setComments(prev);
+      toast(tx("Couldn't save it — check your connection and try again.", "No se pudo guardar; revisa la conexión y vuelve a intentarlo."));
     }
   }
 
@@ -645,7 +650,7 @@ export default function RouteDetailScreen() {
         <Pressable
           onPress={() => router.push(`/user/${route.user}`)}
           accessibilityRole="link"
-          accessibilityLabel={`View ${route.user}'s profile`}
+          accessibilityLabel={tx(`View ${route.user}'s profile`, `Ver perfil de ${route.user}`)}
         >
           <Text style={styles.author}>{authorLine(route.user)}</Text>
         </Pressable>
@@ -843,7 +848,7 @@ export default function RouteDetailScreen() {
             style={styles.exportBtn}
             onPress={() => Linking.openURL(`${API_URL}/api/routes/${id}/gpx/`)}
             accessibilityRole="button"
-            accessibilityLabel="Download GPX"
+            accessibilityLabel={tx("Download GPX", "Descargar GPX")}
           >
             <Ionicons name="download-outline" size={16} color="#15803d" />
             <Text style={styles.exportText}>GPX</Text>
@@ -852,7 +857,7 @@ export default function RouteDetailScreen() {
             style={styles.exportBtn}
             onPress={() => Linking.openURL(`${API_URL}/api/routes/${id}/kml/`)}
             accessibilityRole="button"
-            accessibilityLabel="Download KML"
+            accessibilityLabel={tx("Download KML", "Descargar KML")}
           >
             <Ionicons name="download-outline" size={16} color="#15803d" />
             <Text style={styles.exportText}>KML</Text>
@@ -1029,7 +1034,7 @@ export default function RouteDetailScreen() {
               <Pressable
                 onPress={() => router.push(`/user/${c.user}`)}
                 accessibilityRole="link"
-                accessibilityLabel={`View ${c.user}'s profile`}
+                accessibilityLabel={tx(`View ${c.user}'s profile`, `Ver perfil de ${c.user}`)}
               >
                 <Text style={styles.commentUser}>{c.user}</Text>
               </Pressable>

@@ -435,7 +435,7 @@ export default function ExploreScreen() {
                 style={styles.pill}
                 onPress={() => removePill(p)}
                 accessibilityRole="button"
-                accessibilityLabel={`Remove filter ${p.label}`}
+                accessibilityLabel={tx(`Remove filter ${p.label}`, `Quitar filtro ${p.label}`)}
               >
                 <Text style={styles.pillText}>{p.label}</Text>
                 <Ionicons name="close" size={13} color={colors.primary} />
@@ -516,7 +516,7 @@ export default function ExploreScreen() {
             error ? (
               <View style={styles.emptyBox}>
                 <Text style={styles.empty}>{t("x.loadError")}</Text>
-                <Pressable style={styles.retry} onPress={() => run(1)}>
+                <Pressable accessibilityRole="button" style={styles.retry} onPress={() => run(1)}>
                   <Text style={styles.retryText}>{t("x.retry")}</Text>
                 </Pressable>
               </View>
@@ -621,7 +621,7 @@ function Chip({
       style={[styles.chip, active && styles.chipActive]}
       accessibilityRole="button"
       accessibilityState={{ selected: active }}
-      accessibilityLabel={`Filter by ${label}`}
+      accessibilityLabel={tx(`Filter by ${label}`, `Filtrar por ${label}`)}
     >
       {icon ? (
         <Ionicons name={icon} size={13} color={active ? colors.primary : colors.textMuted} />

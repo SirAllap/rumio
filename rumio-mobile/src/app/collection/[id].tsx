@@ -84,7 +84,7 @@ export default function CollectionScreen() {
               <Text style={styles.desc}>{collection.description}</Text>
             ) : null}
             {isOwner && (
-              <Pressable
+              <Pressable accessibilityRole="button"
                 style={[styles.deleteBtn, deleting && { opacity: 0.6 }]}
                 onPress={confirmDelete}
                 disabled={deleting}

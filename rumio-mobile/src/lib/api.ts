@@ -1,5 +1,6 @@
 import { File } from "expo-file-system";
 import { hasCache, readCache, writeCache } from "./apiCache";
+import { isOffline, setOffline } from "./connectivity";
 import { tx } from "./i18n";
 import { trackRequest } from "./netActivity";
 import * as SecureStore from "expo-secure-store";
@@ -293,6 +294,9 @@ function writeKey(path: string, options: FetchOptions): string | null {
   return `${method} ${path} ${options.body ? JSON.stringify(options.body) : ""}`;
 }
 
+// While offline, how long a request may try before giving up.
+const OFFLINE_TRY_MS = 8000;
+
 // Set while peek() runs a getter: apiFetch then only records the path.
 let peekPath: string | null | undefined;
 
@@ -318,10 +322,41 @@ export function apiFetch<T>(path: string, options: FetchOptions = {}): Promise<T
     peekPath = path;
     return Promise.resolve(undefined as T);
   }
+  // No internet: don't make anyone wait for a timeout. Answer from the phone
+  // (or fail at once, so the screen can say so) — the probe in
+  // connectivity.ts flips this back as soon as there's signal again.
+  const offlineNow = isOffline();
+  if (offlineNow && isGet(options) && hasCache(path)) {
+    // Saved copy right now; quietly try the server too, so the next visit is
+    // fresh and a wrong "offline" can't stick (any answer flips it back).
+    void doFetch<T>(path, { ...options, timeoutMs: OFFLINE_TRY_MS })
+      .then((data) => {
+        setOffline(false);
+        writeCache(path, data);
+      })
+      .catch(() => undefined);
+    return Promise.resolve(readCache<T>(path) as T);
+  }
+  // Nothing saved: still try, but don't hang for the full timeout.
+  const opts = offlineNow
+    ? { ...options, timeoutMs: Math.min(options.timeoutMs ?? OFFLINE_TRY_MS, OFFLINE_TRY_MS) }
+    : options;
+  const sent = trackedFetch<T>(path, opts).then(
+    (data) => {
+      setOffline(false);
+      return data;
+    },
+    (err) => {
+      // A hard failure (not our timeout) means no connection at all.
+      if (err instanceof NetworkError && !err.timeout) setOffline(true);
+      if (err instanceof ApiError) setOffline(false);
+      throw err;
+    },
+  );
   if (isGet(options)) {
     // Remember every good answer; with no signal (or a server that won't
     // wake) give back the last one instead of an error.
-    return trackedFetch<T>(path, options).then(
+    return sent.then(
       (data) => {
         writeCache(path, data);
         return data;
@@ -332,7 +367,7 @@ export function apiFetch<T>(path: string, options: FetchOptions = {}): Promise<T
       },
     );
   }
-  return trackedFetch<T>(path, options);
+  return sent;
 }
 
 function trackedFetch<T>(path: string, options: FetchOptions): Promise<T> {

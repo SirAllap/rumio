@@ -1,6 +1,7 @@
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useOffline } from "@/lib/connectivity";
 import { tx } from "@/lib/i18n";
 import { useServerSlow } from "@/lib/netActivity";
 import { colors, spacing } from "@/lib/theme";
@@ -12,8 +13,23 @@ import { colors, spacing } from "@/lib/theme";
  */
 export function ServerWakeBar() {
   const slow = useServerSlow();
+  const offline = useOffline();
   const insets = useSafeAreaInsets();
-  if (!slow) return null;
+  if (!slow && !offline) return null;
+  if (offline) {
+    return (
+      <View pointerEvents="none" style={[styles.wrap, { bottom: insets.bottom + 72 }]}>
+        <View style={[styles.bar, styles.offline]} accessibilityLiveRegion="polite">
+          <Text style={styles.text}>
+            {tx(
+              "No connection — showing what's saved on your phone.",
+              "Sin conexión: mostrando lo guardado en el móvil."
+            )}
+          </Text>
+        </View>
+      </View>
+    );
+  }
   return (
     <View pointerEvents="none" style={[styles.wrap, { bottom: insets.bottom + 72 }]}>
       <View style={styles.bar} accessibilityLiveRegion="polite">
@@ -40,5 +56,6 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     backgroundColor: "rgba(17,24,39,0.92)",
   },
+  offline: { paddingVertical: spacing.sm, backgroundColor: "rgba(17,24,39,0.8)" },
   text: { color: colors.white, fontSize: 13, fontWeight: "600", flexShrink: 1 },
 });

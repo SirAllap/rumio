@@ -30,6 +30,7 @@ import {
   loadTokens,
   setTokens,
 } from "./api";
+import { isOffline, setOffline } from "./connectivity";
 
 const ACCESS_KEY = "rumio_access";
 const REFRESH_KEY = "rumio_refresh";
@@ -53,6 +54,7 @@ const fetchMock = vi.fn();
 
 beforeEach(async () => {
   store.clear();
+  setOffline(false);
   fetchMock.mockReset();
   vi.stubGlobal("fetch", fetchMock);
   // Seed valid tokens for the authenticated paths.
@@ -254,5 +256,30 @@ describe("GET cache", () => {
     fetchMock.mockResolvedValueOnce(makeResponse({ status: 201, body: { ok: true } }));
     await apiFetch("/api/x/", { method: "POST", body: { a: 1 } });
     expect(peek(() => apiFetch("/api/x/"))).toBeUndefined();
+  });
+
+  it("while offline, answers from the phone at once and refreshes quietly", async () => {
+    const { getFeed } = await import("./api");
+    fetchMock.mockResolvedValueOnce(makeResponse({ status: 200, body: { count: 1, next: null, previous: null, results: [{ id: 5 }] } }));
+    await getFeed(5);
+    setOffline(true);
+    // The background refresh never settles: the answer must not wait for it.
+    let release: (r: Response) => void = () => undefined;
+    fetchMock.mockReturnValueOnce(new Promise<Response>((r) => (release = r)));
+    const t0 = Date.now();
+    const page = await getFeed(5);
+    expect(Date.now() - t0).toBeLessThan(200);
+    expect(page.results[0]).toEqual({ id: 5 });
+    expect(isOffline()).toBe(true);
+    // Signal comes back: the quiet refresh flips us online.
+    release(makeResponse({ status: 200, body: { count: 1, next: null, previous: null, results: [{ id: 6 }] } }));
+    await vi.waitFor(() => expect(isOffline()).toBe(false));
+  });
+
+  it("a hard network failure marks the app offline", async () => {
+    const { getFeed } = await import("./api");
+    fetchMock.mockRejectedValueOnce(new TypeError("Network request failed"));
+    await expect(getFeed(77)).rejects.toThrow();
+    expect(isOffline()).toBe(true);
   });
 });

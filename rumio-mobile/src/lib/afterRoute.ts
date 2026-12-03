@@ -310,6 +310,7 @@ function rank(s: Suggestion, withDogs: boolean, best: Kind): number {
   if (s.open.kind === "opensLater") v -= 1.5; // open now first
   if (s.open.kind === "unknown") v -= 0.6; // unverified hours below known ones
   if (withDogs && s.dogFriendly === null) v -= 0.4; // unknown terrace after known ones
+  if (withDogs && s.place.dogs === true) v += 0.15; // explicitly welcomes dogs
   if (s.closingSoon) v -= 0.2;
   v -= Math.min(s.travelMin, 60) / 200; // nearer wins on ties
   return v;
@@ -338,6 +339,18 @@ export function slotHeadline(slot: Slot): { es: string; en: string } {
         en: "It's late: what's still open.",
       };
   }
+}
+
+/** What to ask for when calling: "mesa en terraza para 2 con 2 perros". */
+export function partyAsk(people: number, dogs: number): { es: string; en: string } | null {
+  if (people <= 1 && dogs <= 0) return null;
+  const pe = Math.max(1, people);
+  if (dogs > 0) {
+    const d = dogs === 1 ? "1 perro" : `${dogs} perros`;
+    const de = dogs === 1 ? "1 dog" : `${dogs} dogs`;
+    return { es: `Pide mesa en terraza para ${pe} con ${d}.`, en: `Ask for a terrace table for ${pe} with ${de}.` };
+  }
+  return { es: `Mesa para ${pe}.`, en: `Table for ${pe}.` };
 }
 
 export function minutesToClock(min: number): string {

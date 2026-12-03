@@ -8,6 +8,7 @@ import {
   buildSuggestions,
   localMinutes,
   minutesToClock,
+  partyAsk,
   slotAt,
   slotHeadline,
   type Kind,
@@ -15,6 +16,7 @@ import {
 } from "@/lib/afterRoute";
 import { useOffline } from "@/lib/connectivity";
 import { tx } from "@/lib/i18n";
+import { getPrefs } from "@/lib/prefs";
 import { cachedSearch, PLACES_ENABLED, searchAround, type PlacesSearch } from "@/lib/places";
 import { colors, radius, spacing } from "@/lib/theme";
 
@@ -37,7 +39,10 @@ export default function AfterRouteScreen() {
     return Number.isFinite(at) && at > 0 ? new Date(at) : new Date();
   });
   const [maxMin, setMaxMin] = useState(30);
-  const [withDogs, setWithDogs] = useState(true);
+  // You set who you go with in Settings: with dogs, terrace/dogs filter on.
+  const party = getPrefs();
+  const [withDogs, setWithDogs] = useState(party.dogs > 0);
+  const ask = partyAsk(party.people, party.dogs);
   const [filter, setFilter] = useState<Filter>("all");
   const [data, setData] = useState<PlacesSearch | undefined>(() => cachedSearch(lat, lng, 30));
   const [loading, setLoading] = useState(!data);
@@ -171,6 +176,11 @@ export default function AfterRouteScreen() {
                 "Nothing of this is open when you'd arrive. Below, what opens later.",
                 "A la hora a la que llegarías no hay nada abierto de esto. Abajo, lo que abre más tarde.",
               )}
+            </Text>
+          )}
+          {ask && (
+            <Text style={styles.note}>
+              {tx(`📞 When you call: ${ask.en}`, `📞 Al llamar: ${ask.es.charAt(0).toLowerCase()}${ask.es.slice(1)}`)}
             </Text>
           )}
           {walk.length > 0 && (

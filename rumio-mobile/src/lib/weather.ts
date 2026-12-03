@@ -613,8 +613,10 @@ export function buildRecommendations(opts: {
   startIso: string;
   durationMin: number;
   best?: BestStart | null;
+  /** Dogs coming along: they suffer heat far earlier than people. */
+  dogs?: number;
 }): Recommendation[] {
-  const { summary, day, date, lat, startIso, durationMin, best } = opts;
+  const { summary, day, date, lat, startIso, durationMin, best, dogs = 0 } = opts;
   const recs: Recommendation[] = [];
   const startMs = parseLocal(startIso);
   const endMs = startMs + durationMin * 60_000;
@@ -634,6 +636,25 @@ export function buildRecommendations(opts: {
       text: tx(
         `Hot going — feels like up to ${Math.round(summary.apparentMax)}°C. An earlier start and plenty of water will make it far more pleasant.`,
         `Hará calor: sensación de hasta ${Math.round(summary.apparentMax)} °C. Salir antes y llevar mucha agua lo hará mucho más llevadero.`,
+      ),
+    });
+  }
+  // Dogs: heatstroke risk starts around 25 °C in the sun, and hot ground
+  // (tarmac, rock, metal walkways) burns paws well before that feels hot to us.
+  if (dogs > 0 && summary.tempMax >= 28) {
+    recs.push({
+      level: "danger",
+      text: tx(
+        `Too hot for the dogs (up to ${Math.round(summary.tempMax)}°C): heatstroke risk. Go at first light or pick a shady route by water, carry water for them and avoid hot ground.`,
+        `Demasiado calor para los perros (hasta ${Math.round(summary.tempMax)} °C): riesgo de golpe de calor. Sal al amanecer o elige ruta con sombra y agua, lleva agua para ellos y evita suelo caliente.`,
+      ),
+    });
+  } else if (dogs > 0 && summary.tempMax >= 24) {
+    recs.push({
+      level: "warn",
+      text: tx(
+        `Warm for the dogs (up to ${Math.round(summary.tempMax)}°C): bring water for them, rest in the shade and watch for hot rock or metal walkways.`,
+        `Calor para los perros (hasta ${Math.round(summary.tempMax)} °C): lleva agua para ellos, para a la sombra y ojo con la roca o las pasarelas metálicas calientes.`,
       ),
     });
   }

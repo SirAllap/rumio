@@ -186,3 +186,12 @@ describe("buildSuggestions", () => {
     ).toHaveLength(0);
   });
 });
+
+describe("partyAsk", () => {
+  it("asks for a terrace table for the party with the dogs", async () => {
+    const { partyAsk } = await import("./afterRoute");
+    expect(partyAsk(2, 2)?.es).toBe("Pide mesa en terraza para 2 con 2 perros.");
+    expect(partyAsk(1, 1)?.es).toBe("Pide mesa en terraza para 1 con 1 perro.");
+    expect(partyAsk(1, 0)).toBeNull();
+  });
+});

@@ -1,3 +1,4 @@
+import { getPrefs } from "@/lib/prefs";
 import { Ionicons } from "@expo/vector-icons";
 import DateTimePicker, {
   type DateTimePickerEvent,
@@ -147,7 +148,7 @@ export function TripWeatherPlanner({
   const summary = summarizeWindow(window);
   const best = forecast ? suggestBestStart(forecast, date, durationMin) : null;
   const recommendations = summary
-    ? buildRecommendations({ summary, day, date, lat: lat ?? 0, startIso, durationMin, best })
+    ? buildRecommendations({ summary, day, date, lat: lat ?? 0, startIso, durationMin, best, dogs: getPrefs().dogs })
     : [];
 
   const endLabel = useMemo(() => {

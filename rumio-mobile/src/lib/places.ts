@@ -345,7 +345,7 @@ const driveKey = (from: { lat: number; lng: number }, to: { lat: number; lng: nu
  * Driving time (with traffic) from where you are to the trailhead: now, or
  * leaving at `departAt` (Google's predicted traffic for that day and hour).
  */
-export async function driveTime(
+export function driveTime(
   from: { lat: number; lng: number },
   to: { lat: number; lng: number },
   departAt?: Date,
@@ -356,7 +356,21 @@ export async function driveTime(
   // Moving a couple of km or a quarter of an hour doesn't change the answer.
   const key = driveKey(from, to, slot);
   const hit = readCache<DriveTime>(key);
-  if (hit && (slot || Date.now() - hit.at < 15 * 60_000)) return hit;
+  if (hit && (slot || Date.now() - hit.at < 15 * 60_000)) return Promise.resolve(hit);
+  // The route screen and the day plan ask at the same time: one call.
+  const running = pending.get(key) as Promise<DriveTime> | undefined;
+  if (running) return running;
+  const p = fetchDrive(from, to, slot, key).finally(() => pending.delete(key));
+  pending.set(key, p);
+  return p;
+}
+
+async function fetchDrive(
+  from: { lat: number; lng: number },
+  to: { lat: number; lng: number },
+  slot: number | undefined,
+  key: string,
+): Promise<DriveTime> {
   const r = await post<{ routes?: { duration?: string; distanceMeters?: number }[] }>(
     ROUTE_URL,
     {

@@ -144,7 +144,7 @@ export default function PendingPhotosScreen() {
                       </Text>
                     </Pressable>
                   </View>
-                  <Pressable onPress={() => remove(p)} style={styles.del} accessibilityLabel={tx("Delete", "Borrar")}>
+                  <Pressable accessibilityRole="button" onPress={() => remove(p)} style={styles.del} accessibilityLabel={tx("Delete", "Borrar")}>
                     <Ionicons name="trash-outline" size={20} color={colors.danger} />
                   </Pressable>
                 </View>

@@ -163,7 +163,7 @@ export default function ImportGpxScreen() {
         {tx("Import one or more .gpx files from your phone (e.g. downloaded from AllTrails or Komoot).", "Importa uno o varios archivos .gpx del móvil (por ejemplo, descargados de Wikiloc, AllTrails o Komoot).")}
         {tx(" Distance, elevation and difficulty are calculated for you.", " La distancia, el desnivel y la dificultad se calculan solos.")}
       </Text>
-      <Pressable style={styles.pick} onPress={pick} disabled={saving}>
+      <Pressable accessibilityRole="button" style={styles.pick} onPress={pick} disabled={saving}>
         <Text style={styles.pickText}>
           {picked.length === 0
             ? tx("Choose GPX file(s)", "Elegir archivo(s) GPX")
@@ -224,7 +224,7 @@ export default function ImportGpxScreen() {
         isPublic={isPublic}
         onChangePublic={setIsPublic}
       />
-      <Pressable style={styles.save} onPress={save} disabled={saving}>
+      <Pressable accessibilityRole="button" style={styles.save} onPress={save} disabled={saving}>
         {saving && !progress ? (
           <ActivityIndicator color="#fff" />
         ) : (

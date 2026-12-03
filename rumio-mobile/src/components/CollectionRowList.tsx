@@ -89,7 +89,7 @@ export function CollectionRowList({
               onSubmitEditing={() => void submit()}
               returnKeyType="done"
             />
-            <Pressable
+            <Pressable accessibilityRole="button"
               style={[styles.addBtn, (!name.trim() || creating) && styles.addBtnOff]}
               disabled={!name.trim() || creating}
               onPress={() => void submit()}

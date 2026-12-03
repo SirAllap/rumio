@@ -3,6 +3,7 @@ import * as TaskManager from "expo-task-manager";
 
 import { appendBgPoints, hasActiveNavSync } from "./activeNav";
 import type { TrackPoint } from "./gpx";
+import { tx } from "./i18n";
 
 // Background location task name. Registered with TaskManager at module load so
 // the OS can resume delivery into our JS even after the app is backgrounded.
@@ -99,8 +100,11 @@ export async function requestBackgroundPermission(): Promise<boolean> {
  */
 export async function startBackgroundUpdates(
   notification: { title: string; body: string } = {
-    title: "Rumio is recording your route",
-    body: "Tracking continues while your phone is locked.",
+    title: tx("Rumio is recording your route", "Rumio está grabando tu ruta"),
+    body: tx(
+      "Tracking continues while your phone is locked.",
+      "Sigue grabando aunque bloquees el móvil.",
+    ),
   },
 ): Promise<boolean> {
   try {

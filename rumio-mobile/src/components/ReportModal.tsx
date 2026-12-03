@@ -1,19 +1,26 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
-import { Alert, Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Alert, Modal, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { reportContent } from "@/lib/api";
 import { colors, radius, spacing, typography } from "@/lib/theme";
 import type { ReportReason, ReportTargetType } from "@/lib/types";
 import { tx } from "@/lib/i18n";
 
-const REASONS: { reason: ReportReason; label: string }[] = [
-  { reason: "spam", label: "Spam or misleading" },
-  { reason: "inappropriate", label: "Inappropriate or offensive" },
-  { reason: "harassment", label: "Harassment or abuse" },
-  { reason: "dangerous", label: "Dangerous or unsafe" },
-  { reason: "other", label: "Other" },
+// Built on render so the labels follow the current app language.
+const reasons = (): { reason: ReportReason; label: string }[] => [
+  { reason: "spam", label: tx("Spam or misleading", "Spam o engañoso") },
+  { reason: "inappropriate", label: tx("Inappropriate or offensive", "Inapropiado u ofensivo") },
+  { reason: "harassment", label: tx("Harassment or abuse", "Acoso o abuso") },
+  { reason: "dangerous", label: tx("Dangerous or unsafe", "Peligroso") },
+  { reason: "other", label: tx("Other", "Otro motivo") },
 ];
+
+const TITLES: Record<string, () => string> = {
+  route: () => tx("Report route", "Denunciar ruta"),
+  user: () => tx("Report user", "Denunciar usuario"),
+  comment: () => tx("Report comment", "Denunciar comentario"),
+};
 
 /** Bottom-sheet reason picker for reporting a route, comment, or user. */
 export function ReportModal({
@@ -29,10 +36,11 @@ export function ReportModal({
   targetId: number;
   label?: string;
 }) {
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<ReportReason | null>(null);
 
   async function submit(reason: ReportReason) {
-    setBusy(true);
+    if (busy) return;
+    setBusy(reason);
     try {
       await reportContent(targetType, targetId, reason);
       onClose();
@@ -40,31 +48,35 @@ export function ReportModal({
     } catch {
       Alert.alert(tx("Couldn't submit", "No se pudo enviar"), tx("Please try again in a moment.", "Inténtalo de nuevo en un momento."));
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose}>
-        <Pressable style={styles.sheet} onPress={(e) => e.stopPropagation()}>
+      <Pressable accessible={false} style={styles.backdrop} onPress={onClose}>
+        <Pressable accessible={false} style={styles.sheet} onPress={(e) => e.stopPropagation()}>
           <View style={styles.header}>
-            <Text style={styles.title}>Report {label}</Text>
-            <Pressable onPress={onClose} accessibilityLabel="Close">
+            <Text style={styles.title}>{(TITLES[label] ?? (() => tx("Report", "Denunciar")))()}</Text>
+            <Pressable accessibilityRole="button" onPress={onClose} accessibilityLabel={tx("Close", "Cerrar")}>
               <Ionicons name="close" size={22} color={colors.textFaint} />
             </Pressable>
           </View>
           <Text style={styles.subtitle}>{tx("Why are you reporting this?", "¿Por qué lo denuncias?")}</Text>
-          {REASONS.map((r) => (
+          {reasons().map((r) => (
             <Pressable
               key={r.reason}
               style={styles.row}
-              disabled={busy}
+              disabled={busy !== null}
               onPress={() => submit(r.reason)}
               accessibilityRole="button"
             >
-              <Text style={styles.rowText}>{r.label}</Text>
-              <Ionicons name="chevron-forward" size={16} color={colors.icon} />
+              <Text style={[styles.rowText, busy && busy !== r.reason && { opacity: 0.4 }]}>{r.label}</Text>
+              {busy === r.reason ? (
+                <ActivityIndicator size="small" color={colors.primary} />
+              ) : (
+                <Ionicons name="chevron-forward" size={16} color={colors.icon} />
+              )}
             </Pressable>
           ))}
         </Pressable>

@@ -91,7 +91,7 @@ export default function HeatmapScreen() {
       <View style={styles.center}>
         <Ionicons name="cloud-offline-outline" size={36} color="#9ca3af" />
         <Text style={styles.muted}>Couldn&apos;t load the heatmap.</Text>
-        <Pressable
+        <Pressable accessibilityRole="button"
           style={styles.retry}
           onPress={() => {
             setError(false);

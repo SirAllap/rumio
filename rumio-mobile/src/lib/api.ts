@@ -1,4 +1,5 @@
 import { File } from "expo-file-system";
+import { tx } from "./i18n";
 import { trackRequest } from "./netActivity";
 import * as SecureStore from "expo-secure-store";
 
@@ -102,8 +103,21 @@ const UPLOAD_TIMEOUT_MS = 120_000;
 /** Flatten a DRF error response into a readable sentence for the user. */
 export function errorMessage(
   err: unknown,
-  fallback = "Something went wrong. Please try again."
+  fallback = tx("Something went wrong. Please try again.", "Algo ha fallado. Inténtalo de nuevo."),
 ): string {
+  // No signal, or the free server took too long to wake: say so plainly rather
+  // than a vague "couldn't save", so the user knows a retry will likely work.
+  if (err instanceof NetworkError) {
+    return err.timeout
+      ? tx(
+          "The server is taking too long to answer. Try again in a moment.",
+          "El servidor está tardando demasiado. Vuelve a intentarlo en un momento.",
+        )
+      : tx(
+          "No connection. Check your signal and try again.",
+          "Sin conexión. Revisa la cobertura y vuelve a intentarlo.",
+        );
+  }
   if (err instanceof ApiError && err.data && typeof err.data === "object") {
     const values = Object.values(err.data as Record<string, unknown>).flat();
     const msg = values.map(String).filter(Boolean).join(" ");

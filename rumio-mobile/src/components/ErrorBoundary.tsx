@@ -30,7 +30,7 @@ export class ErrorBoundary extends Component<Props, State> {
         <View style={styles.wrap}>
           <Text style={styles.title}>{tx("Something went wrong", "Algo ha fallado")}</Text>
           <Text style={styles.body}>{this.state.error.message}</Text>
-          <Pressable style={styles.btn} onPress={this.reset}>
+          <Pressable accessibilityRole="button" style={styles.btn} onPress={this.reset}>
             <Text style={styles.btnText}>{tx("Try again", "Reintentar")}</Text>
           </Pressable>
         </View>

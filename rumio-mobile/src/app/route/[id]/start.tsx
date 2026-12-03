@@ -249,7 +249,12 @@ export default function StartRouteScreen() {
                   )}
                 </Text>
               </View>
-              <Switch value={roundTrip} onValueChange={setRoundTrip} trackColor={{ true: "#15803d" }} />
+              <Switch
+                value={roundTrip}
+                onValueChange={setRoundTrip}
+                trackColor={{ true: "#15803d" }}
+                accessibilityLabel={tx("Come back the same way", "Volver por el mismo camino")}
+              />
             </View>
           </View>
         )}
@@ -387,11 +392,11 @@ export default function StartRouteScreen() {
               <Text style={styles.rowLabel}>{t("set.recordFollow")}</Text>
               <Text style={styles.hint}>{t("set.recordFollowHint")}</Text>
             </View>
-            <Switch value={record} onValueChange={setRecord} trackColor={{ true: "#15803d" }} />
+            <Switch value={record} onValueChange={setRecord} trackColor={{ true: "#15803d" }} accessibilityLabel={t("set.recordFollow")} />
           </View>
           <View style={styles.row}>
             <Text style={[styles.rowLabel, { flex: 1 }]}>{t("set.voice")}</Text>
-            <Switch value={voice} onValueChange={setVoice} trackColor={{ true: "#15803d" }} />
+            <Switch value={voice} onValueChange={setVoice} trackColor={{ true: "#15803d" }} accessibilityLabel={t("set.voice")} />
           </View>
           <Pressable style={styles.row} onPress={() => router.push("/settings")} accessibilityRole="button">
             <Text style={[styles.rowLabel, { flex: 1 }]}>{t("prep.moreSettings")}</Text>

@@ -78,7 +78,7 @@ function GoogleButton({ onError, onSuccess }: Props) {
         void promptAsync();
       }}
       accessibilityRole="button"
-      accessibilityLabel="Continue with Google"
+      accessibilityLabel={tx("Continue with Google", "Continuar con Google")}
     >
       {pending ? (
         <ActivityIndicator color={colors.text} />

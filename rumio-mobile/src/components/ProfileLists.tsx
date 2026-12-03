@@ -40,7 +40,7 @@ export function ProfileLists({ username }: { username: string }) {
           style={styles.row}
           onPress={() => router.push(`/collection/${c.id}`)}
           accessibilityRole="button"
-          accessibilityLabel={`Open list ${c.name}`}
+          accessibilityLabel={tx(`Open list ${c.name}`, `Abrir lista ${c.name}`)}
         >
           <View style={styles.cover}>
             {c.cover ? (

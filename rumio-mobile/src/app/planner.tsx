@@ -106,10 +106,10 @@ export default function PlannerScreen() {
         </Text>
         <View style={styles.row}>
           <Text style={styles.count}>{points.length} {tx("point(s)", "punto(s)")}</Text>
-          <Pressable onPress={() => setPoints((p) => p.slice(0, -1))} disabled={!points.length}>
+          <Pressable accessibilityRole="button" onPress={() => setPoints((p) => p.slice(0, -1))} disabled={!points.length}>
             <Text style={styles.action}>{tx("Undo", "Deshacer")}</Text>
           </Pressable>
-          <Pressable onPress={() => setPoints([])} disabled={!points.length}>
+          <Pressable accessibilityRole="button" onPress={() => setPoints([])} disabled={!points.length}>
             <Text style={styles.action}>{tx("Clear", "Borrar")}</Text>
           </Pressable>
         </View>
@@ -127,7 +127,7 @@ export default function PlannerScreen() {
               style={[styles.chip, activity === k && styles.chipActive]}
               accessibilityRole="button"
               accessibilityState={{ selected: activity === k }}
-              accessibilityLabel={`Activity: ${label}`}
+              accessibilityLabel={tx(`Activity: ${label}`, `Actividad: ${label}`)}
             >
               <Text style={[styles.chipText, activity === k && styles.chipTextActive]}>
                 {label}
@@ -145,7 +145,7 @@ export default function PlannerScreen() {
           isPublic={isPublic}
           onChangePublic={setIsPublic}
         />
-        <Pressable style={styles.save} onPress={save} disabled={saving}>
+        <Pressable accessibilityRole="button" style={styles.save} onPress={save} disabled={saving}>
           {saving ? (
             <ActivityIndicator color="#fff" />
           ) : (

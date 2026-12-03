@@ -1576,7 +1576,7 @@ export default function NavigateScreen() {
   if (!MAPS_ENABLED) {
     return (
       <View style={styles.center}>
-        <Stack.Screen options={{ title: "Navigate" }} />
+        <Stack.Screen options={{ title: tx("Navigate", "Navegar") }} />
         <MapUnavailable message={t("nav.noMaps")} />
         <Button title={t("nav.exit.short")} variant="secondary" onPress={() => router.back()} />
       </View>
@@ -1752,7 +1752,7 @@ export default function NavigateScreen() {
 
       {menuOpen && (
         <>
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => setMenuOpen(false)} />
+          <Pressable accessibilityRole="button" style={StyleSheet.absoluteFill} onPress={() => setMenuOpen(false)} />
           <View style={[styles.menu, { top: insets.top + 64 }]}>
             <MenuItem icon={paused ? "play" : "pause"} label={paused ? t("nav.resume") : t("nav.pause")} onPress={togglePause} />
             <MenuItem
@@ -1807,7 +1807,7 @@ export default function NavigateScreen() {
       )}
 
       <Modal visible={reportOpen} transparent animationType="slide" onRequestClose={() => setReportOpen(false)}>
-        <Pressable style={styles.modalBack} onPress={() => setReportOpen(false)} />
+        <Pressable accessibilityRole="button" style={styles.modalBack} onPress={() => setReportOpen(false)} />
         <View style={[styles.sheet, { paddingBottom: insets.bottom + 16, marginBottom: kbH }]}>
           <Text style={styles.preTitle}>{tx("How is the trail here?", "¿Cómo está el camino aquí?")}</Text>
           <View style={styles.kindWrap}>
@@ -1845,7 +1845,7 @@ export default function NavigateScreen() {
       </Modal>
 
       <Modal visible={poiOpen} transparent animationType="slide" onRequestClose={() => setPoiOpen(false)}>
-        <Pressable style={styles.modalBack} onPress={() => setPoiOpen(false)} />
+        <Pressable accessibilityRole="button" style={styles.modalBack} onPress={() => setPoiOpen(false)} />
         <View style={[styles.sheet, { paddingBottom: insets.bottom + 16, marginBottom: kbH }]}>
           <Text style={styles.preTitle}>{tx("Add a point here", "Añadir un punto aquí")}</Text>
           <View style={styles.kindWrap}>

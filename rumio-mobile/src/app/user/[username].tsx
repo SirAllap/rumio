@@ -157,7 +157,7 @@ export default function UserProfileScreen() {
         style: blocked ? "default" : "destructive",
         onPress: toggleBlock,
       },
-      { text: "Cancel", style: "cancel" },
+      { text: tx("Cancel", "Cancelar"), style: "cancel" },
     ]);
   }
 
@@ -203,7 +203,7 @@ export default function UserProfileScreen() {
               title: profile.username,
               headerRight: () => (
                 <View style={styles.headerActions}>
-                  <Pressable
+                  <Pressable accessibilityRole="button"
                     onPress={shareProfile}
                     hitSlop={8}
                     accessibilityLabel={tx("Share profile", "Compartir perfil")}
@@ -211,7 +211,7 @@ export default function UserProfileScreen() {
                     <Ionicons name="share-social-outline" size={22} color={colors.primary} />
                   </Pressable>
                   {!isSelf && (
-                    <Pressable
+                    <Pressable accessibilityRole="button"
                       onPress={openActions}
                       hitSlop={8}
                       accessibilityLabel={tx("More actions", "Más acciones")}

@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { colors, radius, spacing, typography } from "@/lib/theme";
 import { ACTIVITY_GROUPS, ACTIVITY_ICONS, ACTIVITY_LABELS } from "@/lib/types";
+import { tx } from "@/lib/i18n";
 
 /**
  * Categorised grid of activity types, modelled on Wikiloc's "Select an activity"
@@ -19,7 +20,7 @@ export function ActivityPicker({
   recent?: string;
 }) {
   const sections = [
-    ...(recent ? [{ title: "Recent", keys: [recent] }] : []),
+    ...(recent ? [{ title: tx("Recent", "Recientes"), keys: [recent] }] : []),
     ...ACTIVITY_GROUPS,
   ];
 

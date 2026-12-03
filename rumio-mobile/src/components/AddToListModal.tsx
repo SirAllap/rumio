@@ -78,11 +78,11 @@ export function AddToListModal({
       animationType="slide"
       onRequestClose={onClose}
     >
-      <Pressable style={styles.backdrop} onPress={onClose}>
-        <Pressable style={styles.sheet} onPress={(e) => e.stopPropagation()}>
+      <Pressable accessible={false} style={styles.backdrop} onPress={onClose}>
+        <Pressable accessible={false} style={styles.sheet} onPress={(e) => e.stopPropagation()}>
           <View style={styles.headerRow}>
             <Text style={styles.title}>{tx("Add to list", "Añadir a una lista")}</Text>
-            <Pressable onPress={onClose} accessibilityLabel={tx("Close", "Cerrar")}>
+            <Pressable accessibilityRole="button" onPress={onClose} accessibilityLabel={tx("Close", "Cerrar")}>
               <Ionicons name="close" size={22} color="#6b7280" />
             </Pressable>
           </View>
@@ -93,7 +93,7 @@ export function AddToListModal({
             <Text style={styles.empty}>{tx("No lists yet — create one below.", "Aún no hay listas: crea una abajo.")}</Text>
           ) : (
             collections.map((c) => (
-              <Pressable
+              <Pressable accessibilityRole="button"
                 key={c.id}
                 style={styles.row}
                 disabled={busy || added.has(c.id)}
@@ -114,7 +114,7 @@ export function AddToListModal({
               value={newName}
               onChangeText={setNewName}
             />
-            <Pressable
+            <Pressable accessibilityRole="button"
               style={[styles.addBtn, (busy || !newName.trim()) && styles.addBtnOff]}
               disabled={busy || !newName.trim()}
               onPress={createAndAdd}

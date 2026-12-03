@@ -709,7 +709,7 @@ export default function RecordScreen() {
       <View style={styles.center}>
         <Ionicons name="lock-closed-outline" size={40} color="#9ca3af" />
         <Text style={styles.gateText}>{tx("Log in to record and upload routes.", "Inicia sesión para grabar y subir rutas.")}</Text>
-        <Pressable style={styles.primaryBtn} onPress={() => router.push("/login")}>
+        <Pressable accessibilityRole="button" style={styles.primaryBtn} onPress={() => router.push("/login")}>
           <Text style={styles.primaryBtnText}>{tx("Log in", "Entrar")}</Text>
         </Pressable>
       </View>
@@ -869,27 +869,28 @@ export default function RecordScreen() {
                 <Switch
                   value={shareLive}
                   onValueChange={setShareLive}
+                  accessibilityLabel={t("r.shareLive")}
                   trackColor={{ true: "#15803d" }}
                 />
               ) : (
                 <Ionicons name="lock-closed" size={18} color="#6b7280" />
               )}
             </Pressable>
-            <Pressable style={styles.primaryBtn} onPress={start}>
+            <Pressable accessibilityRole="button" style={styles.primaryBtn} onPress={start}>
               <Ionicons name="play" size={18} color="#fff" />
               <Text style={styles.primaryBtnText}>{t("r.start")}</Text>
             </Pressable>
-            <Pressable onPress={() => router.push("/planner")}>
+            <Pressable accessibilityRole="button" onPress={() => router.push("/planner")}>
               <Text style={styles.planLink}>{t("r.orPlan")}</Text>
             </Pressable>
-            <Pressable onPress={() => router.push("/import-gpx")}>
+            <Pressable accessibilityRole="button" onPress={() => router.push("/import-gpx")}>
               <Text style={styles.planLink}>{t("r.orImport")}</Text>
             </Pressable>
           </>
         )}
 
         {recording && liveUrl && (
-          <Pressable
+          <Pressable accessibilityRole="button"
             style={[styles.primaryBtn, styles.waypointBtn]}
             onPress={shareLiveLink}
           >
@@ -900,7 +901,7 @@ export default function RecordScreen() {
 
         {recording && (
           <View style={styles.recordRow}>
-            <Pressable
+            <Pressable accessibilityRole="button"
               style={[styles.primaryBtn, styles.waypointBtn]}
               onPress={openWaypoint}
             >
@@ -920,7 +921,7 @@ export default function RecordScreen() {
                 {paused ? t("rec.resume") : t("rec.pause")}
               </Text>
             </Pressable>
-            <Pressable style={[styles.primaryBtn, styles.stopBtn]} onPress={stop}>
+            <Pressable accessibilityRole="button" style={[styles.primaryBtn, styles.stopBtn]} onPress={stop}>
               <Ionicons name="stop" size={18} color="#fff" />
               <Text style={styles.primaryBtnText}>{t("rec.stop")}</Text>
             </Pressable>
@@ -971,7 +972,7 @@ export default function RecordScreen() {
               style={styles.activitySelect}
               onPress={() => setActPicker(true)}
               accessibilityRole="button"
-              accessibilityLabel={`Activity: ${ACTIVITY_LABELS[activity]}. Tap to change.`}
+              accessibilityLabel={tx(`Activity: ${ACTIVITY_LABELS[activity]}. Tap to change.`, `Actividad: ${ACTIVITY_LABELS[activity]}. Pulsa para cambiarla.`)}
             >
               <View style={styles.activitySelectLeft}>
                 <Ionicons name={ACTIVITY_ICONS[activity]} size={20} color="#15803d" />
@@ -991,7 +992,7 @@ export default function RecordScreen() {
               isPublic={isPublic}
               onChangePublic={setIsPublic}
             />
-            <Pressable style={styles.primaryBtn} onPress={upload} disabled={uploading}>
+            <Pressable accessibilityRole="button" style={styles.primaryBtn} onPress={upload} disabled={uploading}>
               {uploading ? (
                 <ActivityIndicator color="#fff" />
               ) : (
@@ -1001,7 +1002,7 @@ export default function RecordScreen() {
                 </>
               )}
             </Pressable>
-            <Pressable onPress={discard}>
+            <Pressable accessibilityRole="button" onPress={discard}>
               <Text style={styles.discard}>{t("r.discard")}</Text>
             </Pressable>
           </View>
@@ -1031,17 +1032,17 @@ export default function RecordScreen() {
             {wpPhoto ? (
               <Image source={{ uri: wpPhoto.uri }} style={styles.wpPhotoPreview} contentFit="cover" />
             ) : null}
-            <Pressable style={styles.wpPhotoBtn} onPress={pickWaypointPhoto}>
+            <Pressable accessibilityRole="button" style={styles.wpPhotoBtn} onPress={pickWaypointPhoto}>
               <Ionicons name="camera-outline" size={16} color="#15803d" />
               <Text style={styles.wpPhotoBtnText}>
                 {wpPhoto ? tx("Change photo", "Cambiar foto") : tx("Add photo", "Añadir foto")}
               </Text>
             </Pressable>
             <View style={styles.modalActions}>
-              <Pressable onPress={() => setWpModal(false)}>
+              <Pressable accessibilityRole="button" onPress={() => setWpModal(false)}>
                 <Text style={styles.modalCancel}>{t("r.cancel")}</Text>
               </Pressable>
-              <Pressable style={styles.modalSave} onPress={saveWaypoint}>
+              <Pressable accessibilityRole="button" style={styles.modalSave} onPress={saveWaypoint}>
                 <Text style={styles.primaryBtnText}>{t("r.save")}</Text>
               </Pressable>
             </View>
@@ -1055,11 +1056,11 @@ export default function RecordScreen() {
         animationType="slide"
         onRequestClose={() => setActPicker(false)}
       >
-        <Pressable style={styles.actBackdrop} onPress={() => setActPicker(false)}>
-          <Pressable style={styles.actSheet} onPress={(e) => e.stopPropagation()}>
+        <Pressable accessibilityRole="button" style={styles.actBackdrop} onPress={() => setActPicker(false)}>
+          <Pressable accessibilityRole="button" style={styles.actSheet} onPress={(e) => e.stopPropagation()}>
             <View style={styles.actHeader}>
               <Text style={styles.modalTitle}>{t("r.selectActivity")}</Text>
-              <Pressable onPress={() => setActPicker(false)} accessibilityLabel="Close">
+              <Pressable accessibilityRole="button" onPress={() => setActPicker(false)} accessibilityLabel={tx("Close", "Cerrar")}>
                 <Ionicons name="close" size={22} color="#6b7280" />
               </Pressable>
             </View>

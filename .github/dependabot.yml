@@ -10,6 +10,11 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+    # action-gh-release 3.0.3 fails to update the existing preview-apk release
+    # ("Resource not accessible by integration", looks it up as refs/heads/main).
+    ignore:
+      - dependency-name: "softprops/action-gh-release"
+        versions: ["3.0.3"]
 
   - package-ecosystem: pip
     directory: /rumio-api

@@ -60,7 +60,7 @@ export function StarsInput({
           disabled={disabled}
           onPress={() => onChange(n)}
           accessibilityRole="button"
-          accessibilityLabel={`${n} star${n > 1 ? "s" : ""}`}
+          accessibilityLabel={tx(`${n} star${n > 1 ? "s" : ""}`, `${n} estrella${n > 1 ? "s" : ""}`)}
           accessibilityState={{ selected: value === n }}
         >
           <Ionicons

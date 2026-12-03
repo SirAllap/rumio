@@ -16,6 +16,15 @@ import { errorMessage, joinChallenge, listChallenges } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { ACTIVITY_LABELS, type Challenge } from "@/lib/types";
 
+/** "2026-11-01" → "1 nov" / "Nov 1" (raw ISO dates read like a database dump). */
+function shortDay(iso: string): string {
+  const [, m, d] = iso.split("-").map(Number);
+  if (!m || !d) return iso;
+  const es = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+  const en = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  return tx(`${en[m - 1]} ${d}`, `${d} ${es[m - 1]}`);
+}
+
 export default function ChallengesScreen() {
   const { user } = useAuth();
   const router = useRouter();
@@ -79,7 +88,7 @@ export default function ChallengesScreen() {
           )}
           {!!item.description && <Text style={styles.desc}>{item.description}</Text>}
           <Text style={styles.meta}>
-            {item.start_date} → {item.end_date} · {item.participants_count} {tx("joined", "apuntados")}
+            {shortDay(item.start_date)} – {shortDay(item.end_date)} · {item.participants_count} {tx("joined", "apuntados")}
           </Text>
           {item.joined && (
             <View style={styles.progressWrap}>
@@ -108,7 +117,7 @@ export default function ChallengesScreen() {
               </View>
             </View>
           )}
-          <Pressable
+          <Pressable accessibilityRole="button"
             style={[styles.btn, item.joined && styles.btnJoined]}
             onPress={() => join(item.id)}
             disabled={item.joined || joining === item.id}
@@ -116,11 +125,11 @@ export default function ChallengesScreen() {
             <Text style={[styles.btnText, item.joined && styles.btnTextJoined]}>
               {item.joined
                 ? item.completed
-                  ? "Completed"
-                  : "Joined"
+                  ? tx("Completed", "Completado")
+                  : tx("Joined", "Te has unido")
                 : joining === item.id
-                  ? "Joining…"
-                  : "Join challenge"}
+                  ? tx("Joining…", "Uniéndote…")
+                  : tx("Join challenge", "Unirme al reto")}
             </Text>
           </Pressable>
         </View>

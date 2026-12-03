@@ -72,7 +72,7 @@ export function SponsoredRow() {
             style={styles.card}
             onPress={() => Linking.openURL(s.url).catch(() => {})}
             accessibilityRole="link"
-            accessibilityLabel={`Promoted: ${s.name}, ${s.tagline}`}
+            accessibilityLabel={tx(`Promoted: ${s.name}, ${s.tagline}`, `Destacado: ${s.name}, ${s.tagline}`)}
           >
             <Image source={{ uri: s.image }} style={styles.image} contentFit="cover" />
             <View style={styles.cardBody}>

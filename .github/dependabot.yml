@@ -26,6 +26,11 @@ updates:
     groups:
       web:
         patterns: ["*"]
+    # eslint majors wait until eslint-config-next's plugins (jsx-a11y…) support
+    # them; a grouped bump to eslint 10 broke `npm ci` with ERESOLVE.
+    ignore:
+      - dependency-name: "eslint"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: npm
     directory: /rumio-mobile

@@ -326,6 +326,18 @@ describe("buildRecommendations", () => {
     );
   });
 
+  it("warns about heat for dogs well before it's hot for people", () => {
+    const fc = calmForecast();
+    const hours = [
+      hour(`${DATE}T11:00`, { temperature: 25, apparentTemperature: 24 }),
+      hour(`${DATE}T12:00`, { temperature: 26, apparentTemperature: 25 }),
+    ];
+    const summary = summarizeWindow(hours)!;
+    const base = { summary, day: fc.days[0], date: DATE, lat: 41, startIso: `${DATE}T11:00`, durationMin: 60 };
+    expect(buildRecommendations(base).some((r) => /dogs/i.test(r.text))).toBe(false);
+    expect(buildRecommendations({ ...base, dogs: 2 }).some((r) => r.level === "warn" && /dogs/i.test(r.text))).toBe(true);
+  });
+
   it("warns when the trip ends after sunset", () => {
     const hours = [
       hour(`${DATE}T20:00`, { isDay: true }),

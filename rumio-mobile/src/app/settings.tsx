@@ -317,6 +317,37 @@ export default function SettingsScreen() {
         </Text>
       </Block>
 
+      <Block title={tx("Who you go with", "Con quién sales")}>
+        <Text style={styles.label}>{tx("People (you included)", "Personas (contándote a ti)")}</Text>
+        <Chips
+          value={String(Math.min(prefs.people, 4)) as "1" | "2" | "3" | "4"}
+          onChange={(v) => choose({ people: Number(v) })}
+          options={[
+            ["1", tx("Just me", "Solo yo")],
+            ["2", "2"],
+            ["3", "3"],
+            ["4", "4+"],
+          ]}
+        />
+        <Text style={styles.label}>{tx("Dogs", "Perros")}</Text>
+        <Chips
+          value={String(Math.min(prefs.dogs, 3)) as "0" | "1" | "2" | "3"}
+          onChange={(v) => choose({ dogs: Number(v) })}
+          options={[
+            ["0", tx("None", "Ninguno")],
+            ["1", "1"],
+            ["2", "2"],
+            ["3", "3+"],
+          ]}
+        />
+        <Text style={styles.toggleHint}>
+          {tx(
+            "With dogs: places to eat with a terrace or that allow dogs, and heat warnings for them on the route.",
+            "Con perros: sitios para comer con terraza o que admiten perros, y avisos de calor para ellos en la ruta.",
+          )}
+        </Text>
+      </Block>
+
       <Block title={t("set.navAlerts")}>
         <View style={styles.toggleRow}>
           <View style={styles.toggleText}>

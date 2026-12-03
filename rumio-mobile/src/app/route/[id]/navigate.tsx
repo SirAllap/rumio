@@ -113,6 +113,8 @@ import {
 } from "@/lib/pendingPhotos";
 import { explainPermission, PhotoPermissionError, takePhoto } from "@/lib/photos";
 import { getPrefs } from "@/lib/prefs";
+import { PLACES_ENABLED, searchAround } from "@/lib/places";
+import { notifyArrival } from "@/lib/planAlerts";
 import { usePremium } from "@/lib/premium";
 import { colors, radius, shadows, spacing } from "@/lib/theme";
 import { speak, stopSpeaking } from "@/lib/voice";
@@ -232,6 +234,21 @@ export default function NavigateScreen() {
   const [roundTrip, setRoundTrip] = useState(rt === "1");
   const roundTripRef = useRef(rt === "1");
   roundTripRef.current = roundTrip;
+
+  // Where "¿Y ahora qué?" looks: back at the start for loops and there-and-back
+  // walks (the car is there), at the far end for one-way routes.
+  const afterSpot = (): { lat?: number; lng?: number } => {
+    const n = coords.length;
+    if (!n) return {};
+    const a = coords[0];
+    const b = coords[n - 1];
+    const p = roundTrip || haversine(a, b) < 1000 ? a : b;
+    return { lat: p.latitude, lng: p.longitude };
+  };
+  const afterSpotRef = useRef(afterSpot);
+  afterSpotRef.current = afterSpot;
+  const routeNameRef = useRef(routeName);
+  routeNameRef.current = routeName;
   // Planned moving minutes of the first leg (for the arrival estimate on the way back).
   const leg1DoneMin = useRef(0);
   const allowLeave = useRef(false);
@@ -721,6 +738,11 @@ export default function NavigateScreen() {
           notifySuccess();
           say(t("nav.say.arrived"));
           notifyAway(t("nav.say.arrived"));
+          // Phone in the pocket: tell them where to go now.
+          const spot = afterSpotRef.current();
+          if (AppState.currentState !== "active" && spot.lat != null && spot.lng != null) {
+            void notifyArrival({ lat: spot.lat, lng: spot.lng }, routeNameRef.current).catch(() => undefined);
+          }
         }
       }
 
@@ -832,6 +854,14 @@ export default function NavigateScreen() {
     setStarted(true);
     flash(tx("Route recovered — carrying on where you left off", "Ruta recuperada: seguimos donde lo dejaste"), 6000);
   };
+
+  // While there's still signal at the start, prepare "¿Y ahora qué?" so it's
+  // ready at the end even if the trailhead has no coverage.
+  const after = afterSpot();
+  useEffect(() => {
+    if (!started || !PLACES_ENABLED || after.lat == null || after.lng == null) return;
+    void searchAround(after.lat, after.lng, 30).catch(() => undefined);
+  }, [started, after.lat, after.lng]);
 
   // Turn around right here: follow the same way back to where you started.
   const turnHere = () => {
@@ -1965,6 +1995,24 @@ export default function NavigateScreen() {
               </View>
             )}
 
+            {PLACES_ENABLED && coords.length > 0 && (
+              <Button
+                title={tx("What now? Eat or have a drink nearby", "¿Y ahora qué? Comer o tomar algo cerca")}
+                icon="restaurant-outline"
+                fullWidth
+                onPress={() =>
+                  router.push({
+                    pathname: "/after-route",
+                    params: {
+                      lat: String(after.lat),
+                      lng: String(after.lng),
+                      at: String(Date.now()),
+                      name: routeName,
+                    },
+                  })
+                }
+              />
+            )}
             {doneMsg ? (
               <Text style={[styles.preSub, { fontWeight: "700" }]}>✓ {doneMsg}</Text>
             ) : (

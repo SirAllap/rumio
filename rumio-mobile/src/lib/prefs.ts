@@ -36,6 +36,9 @@ export interface Prefs {
   poiAlerts: boolean;
   /** Base layer for maps: standard, terrain (relief) or satellite. */
   mapLayer: MapLayer;
+  /** Who you usually go with: people (you included) and dogs. */
+  people: number;
+  dogs: number;
 }
 
 const DEFAULTS: Prefs = {
@@ -52,6 +55,8 @@ const DEFAULTS: Prefs = {
   pace: "normal",
   poiAlerts: true,
   mapLayer: "standard",
+  people: 1,
+  dogs: 0,
 };
 const FILE_NAME = "rumio-prefs.json";
 const prefsFile = () => new File(Paths.document, FILE_NAME);
@@ -84,7 +89,13 @@ function parsePrefs(raw: Partial<Prefs>): Prefs {
     pace: raw.pace === "relaxed" || raw.pace === "fast" ? raw.pace : "normal",
     poiAlerts: raw.poiAlerts !== false,
     mapLayer: parseMapLayer(raw.mapLayer),
+    people: clampInt(raw.people, 1, 10, 1),
+    dogs: clampInt(raw.dogs, 0, 6, 0),
   };
+}
+
+function clampInt(v: unknown, min: number, max: number, def: number): number {
+  return typeof v === "number" && Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v))) : def;
 }
 
 // Language and units are applied synchronously when this module loads — i.e.

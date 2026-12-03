@@ -1,12 +1,15 @@
 from django.conf import settings
+from django.contrib.gis.geos import Point
 from django.core.files.base import ContentFile
 from django.db.models import Avg
 from rest_framework import serializers
 from rest_framework_gis.fields import GeometryField
 
 from core.difficulty import calculate_difficulty
+from core.elevation import lookup_elevations
 from core.geo import classify_route_type, metrics_from_coords
-from core.gpx import GPXParseError, parse_gpx
+from core.gpx import GPXParseError, build_gpx_track, parse_gpx
+from core.regions import region_for_point
 from core.thumbnail import render_track_thumbnail, validate_image_size
 
 from .models import ROUTE_TAGS, Route, RoutePhoto, Waypoint
@@ -61,6 +64,9 @@ class RoutePhotoSerializer(serializers.ModelSerializer):
 
 
 class RouteListSerializer(serializers.ModelSerializer):
+    # Curated by import_featured_routes only; never client-editable.
+    featured_rank = serializers.IntegerField(read_only=True)
+    featured_blurb = serializers.CharField(read_only=True)
     """Lightweight serializer for list endpoints."""
 
     user = serializers.ReadOnlyField(source="user.username")
@@ -91,6 +97,10 @@ class RouteListSerializer(serializers.ModelSerializer):
             "activity_type",
             "difficulty",
             "route_type",
+            "region",
+            "province",
+            "featured_rank",
+            "featured_blurb",
             "tags",
             "distance_km",
             "elevation_gain_m",
@@ -105,7 +115,13 @@ class RouteListSerializer(serializers.ModelSerializer):
 
 
 class RouteDetailSerializer(serializers.ModelSerializer):
+    # Curated by import_featured_routes only; never client-editable.
+    featured_rank = serializers.IntegerField(read_only=True)
+    featured_blurb = serializers.CharField(read_only=True)
     user = serializers.ReadOnlyField(source="user.username")
+    # Derived from the start point on creation; never client-editable.
+    region = serializers.CharField(read_only=True)
+    province = serializers.CharField(read_only=True)
     path = GeometryField(read_only=True)
     start_point = GeometryField(read_only=True)
     bbox = GeometryField(read_only=True)
@@ -149,6 +165,10 @@ class RouteDetailSerializer(serializers.ModelSerializer):
             "activity_type",
             "difficulty",
             "route_type",
+            "region",
+            "province",
+            "featured_rank",
+            "featured_blurb",
             "tags",
             "distance_km",
             "elevation_gain_m",
@@ -320,10 +340,19 @@ class RouteCreateSerializer(serializers.ModelSerializer):
         gpx_file.seek(0)
 
         coords = list(parsed.path.coords)
+        gpx_waypoints = parsed.waypoints
+        # Many exported GPX files carry no altitude, which leaves 0 m of climb and
+        # an empty profile. Fill it in from an elevation service, best-effort.
+        if not parsed.elevation_profile and settings.ELEVATION_LOOKUP_ON_UPLOAD:
+            elevations = lookup_elevations(coords)
+            if elevations is not None:
+                title = validated_data.get("title") or "Route"
+                parsed = parse_gpx(build_gpx_track(title, coords, elevations))
         route = Route.objects.create(
             user=self.context["request"].user,
             difficulty=calculate_difficulty(parsed.elevation_gain_m, parsed.distance_km),
             route_type=classify_route_type(coords),
+            region=region_for_point(*coords[0]),
             distance_km=parsed.distance_km,
             elevation_gain_m=parsed.elevation_gain_m,
             duration_min=parsed.duration_min,
@@ -333,6 +362,16 @@ class RouteCreateSerializer(serializers.ModelSerializer):
             bbox=parsed.bbox,
             **validated_data,
         )
+        if gpx_waypoints:
+            Waypoint.objects.bulk_create(
+                Waypoint(
+                    route=route,
+                    name=w["name"],
+                    description=w["description"],
+                    point=Point(w["lng"], w["lat"], srid=4326),
+                )
+                for w in gpx_waypoints
+            )
         if not route.thumbnail:
             attach_track_thumbnail(route, coords)
         return route
@@ -357,6 +396,7 @@ class RouteCreateSerializer(serializers.ModelSerializer):
             user=self.context["request"].user,
             difficulty=difficulty,
             route_type=classify_route_type(coords),
+            region=region_for_point(*coords[0]),
             distance_km=m["distance_km"],
             elevation_gain_m=m["elevation_gain_m"],
             duration_min=m["duration_min"],

@@ -1,6 +1,7 @@
 import * as Location from "expo-location";
 import * as TaskManager from "expo-task-manager";
 
+import { appendBgPoints, hasActiveNavSync } from "./activeNav";
 import type { TrackPoint } from "./gpx";
 
 // Background location task name. Registered with TaskManager at module load so
@@ -41,6 +42,9 @@ function emit(points: TrackPoint[]) {
   } else {
     // No subscriber right now — hold the points until one attaches.
     buffer.push(...points);
+    // While a route is being followed, also write them to disk: if the app was
+    // closed, the in-memory buffer dies with it but the walk must not.
+    if (hasActiveNavSync()) appendBgPoints(points);
   }
 }
 
@@ -93,7 +97,12 @@ export async function requestBackgroundPermission(): Promise<boolean> {
  * Start background location updates. Safe to call when already started.
  * Returns true if updates are running after the call.
  */
-export async function startBackgroundUpdates(): Promise<boolean> {
+export async function startBackgroundUpdates(
+  notification: { title: string; body: string } = {
+    title: "Rumio is recording your route",
+    body: "Tracking continues while your phone is locked.",
+  },
+): Promise<boolean> {
   try {
     const already =
       await Location.hasStartedLocationUpdatesAsync(RECORDING_TASK).catch(
@@ -110,8 +119,8 @@ export async function startBackgroundUpdates(): Promise<boolean> {
       // Android: a foreground service is required to keep delivering location
       // while the app is backgrounded or the screen is locked.
       foregroundService: {
-        notificationTitle: "Rumio is recording your route",
-        notificationBody: "Tracking continues while your phone is locked.",
+        notificationTitle: notification.title,
+        notificationBody: notification.body,
         notificationColor: "#15803d",
       },
     });
@@ -134,4 +143,9 @@ export async function stopBackgroundUpdates(): Promise<void> {
   } finally {
     buffer = [];
   }
+}
+
+/** True while background location updates are running (e.g. a recording). */
+export async function backgroundUpdatesRunning(): Promise<boolean> {
+  return Location.hasStartedLocationUpdatesAsync(RECORDING_TASK).catch(() => false);
 }

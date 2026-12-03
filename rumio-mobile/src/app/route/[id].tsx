@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
-import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useMemo, useState } from "react";
+import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -13,13 +13,17 @@ import {
   TextInput,
   View,
 } from "react-native";
-import MapView, { Marker, Polyline, type Region } from "react-native-maps";
+import { MapLayerButton } from "@/components/MapLayerButton";
+import { googleMapType, useMapLayer } from "@/lib/mapLayer";
+import { displayDescription } from "@/lib/routeText";
+import MapView, { LocalTile, Marker, Polyline, type Region } from "react-native-maps";
 
 import {
   deleteComment,
   errorMessage,
   getComments,
   completeRoute,
+  getRoutePhotos,
   getConditions,
   getReviews,
   getRoute,
@@ -33,7 +37,16 @@ import {
   unlikeRoute,
   unsaveRoute,
 } from "@/lib/api";
+import { mapThemeProps } from "@/lib/mapStyle";
 import { useAuth } from "@/lib/auth";
+import { listPending, markRouteReady, uploadRoutePhotos } from "@/lib/pendingPhotos";
+import {
+  downloadRouteTiles,
+  hasOfflineTiles,
+  localTileTemplate,
+  OFFLINE_MAPS_ENABLED,
+  removeRouteTilesMarker,
+} from "@/lib/offlineTiles";
 import { usePremium } from "@/lib/premium";
 import {
   getOfflineRoute,
@@ -43,7 +56,7 @@ import {
 } from "@/lib/offline";
 import { API_URL, WEB_URL } from "@/lib/config";
 import { notifySuccess, tapLight } from "@/lib/haptics";
-import { formatDistance, formatDuration, formatElevation } from "@/lib/format";
+import { formatDistance, formatElevation, formatRouteTime, routeMinutes } from "@/lib/format";
 import { Image } from "expo-image";
 
 import { Button } from "@/components/ui";
@@ -51,7 +64,11 @@ import { MapUnavailable } from "@/components/MapUnavailable";
 import { MAPS_ENABLED } from "@/lib/maps";
 import { AddToListModal } from "@/components/AddToListModal";
 import { ReportModal } from "@/components/ReportModal";
+import { ArrowMarker } from "@/components/ArrowMarker";
 import { ElevationProfile } from "@/components/ElevationProfile";
+import { climbTotals } from "@/lib/navigation";
+import { routeMarkers } from "@/lib/activityStats";
+import { t as tr, useLang, tx } from "@/lib/i18n";
 import { NearbyRoutes } from "@/components/NearbyRoutes";
 import { RoutePhotos } from "@/components/RoutePhotos";
 import { StarsDisplay, StarsInput } from "@/components/Stars";
@@ -63,8 +80,8 @@ import {
   ACTIVITY_LABELS,
   CONDITION_LABELS,
   DIFFICULTY_LABELS,
-  ROUTE_TAGS,
   ROUTE_TYPE_LABELS,
+  ROUTE_TAGS,
   type Comment,
   type ConditionReport,
   type Review,
@@ -82,6 +99,7 @@ const DIFFICULTY_COLOR: Record<string, string> = {
 
 export default function RouteDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const mapLayer = useMapLayer();
   const { user } = useAuth();
   const premium = usePremium();
   const router = useRouter();
@@ -99,10 +117,90 @@ export default function RouteDetailScreen() {
   const [conditions, setConditions] = useState<ConditionReport[]>([]);
   const [waypoints, setWaypoints] = useState<Waypoint[]>([]);
   const [offlineSaved, setOfflineSaved] = useState(false);
+  const [tilesProgress, setTilesProgress] = useState<{ d: number; tot: number } | null>(null);
+  // Photos taken while following this route that aren't uploaded yet.
+  const [pendingPhotos, setPendingPhotos] = useState(0);
+  const [photoPins, setPhotoPins] = useState<
+    { key: string; lat: number; lng: number; title: string; desc: string; pending: boolean }[]
+  >([]);
+  const [photoProgress, setPhotoProgress] = useState<{ d: number; tot: number } | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      let alive = true;
+      void (async () => {
+        const mine = await listPending(Number(id));
+        const pins = mine.map((p) => ({
+          key: `p-${p.takenAt}`,
+          lat: p.lat,
+          lng: p.lng,
+          title: tx("Your photo (not uploaded yet)", "Tu foto (aún sin subir)"),
+          desc: `km ${(p.alongM / 1000).toFixed(1)}`,
+          pending: true,
+        }));
+        const remote = await getRoutePhotos(id).catch(() => []);
+        for (const r of remote) {
+          const c = r.point?.coordinates;
+          if (!c) continue;
+          pins.push({
+            key: `r-${r.id}`,
+            lat: c[1],
+            lng: c[0],
+            title: tx(`Photo by @${r.user}`, `Foto de @${r.user}`),
+            desc: new Date(r.created_at).toLocaleDateString(),
+            pending: false,
+          });
+        }
+        if (alive) setPhotoPins(pins);
+      })();
+      return () => {
+        alive = false;
+      };
+    }, [id]),
+  );
+  const [uploadingPhotos, setUploadingPhotos] = useState(false);
+  useFocusEffect(
+    useCallback(() => {
+      void listPending(Number(id)).then((l) => setPendingPhotos(l.length));
+    }, [id]),
+  );
+  const uploadPendingPhotos = async () => {
+    if (!user) {
+      router.push("/login");
+      return;
+    }
+    setUploadingPhotos(true);
+    try {
+      // Photos can be added by people who did the route: mark it as done first.
+      await markRouteReady(Number(id));
+      const sent = await uploadRoutePhotos(Number(id), (d, tot) => setPhotoProgress({ d, tot }));
+      setCompleted(true);
+      const left = (await listPending(Number(id))).length;
+      setPendingPhotos(left);
+      Alert.alert(
+        tx("Photos", "Fotos"),
+        left === 0
+          ? tx(`${sent} photo(s) uploaded.`, `${sent} foto(s) subidas.`)
+          : tx(
+              `${sent} uploaded, ${left} still waiting (no signal?). Try again later.`,
+              `${sent} subidas y ${left} pendientes (¿sin cobertura?). Prueba más tarde.`,
+            ),
+      );
+    } finally {
+      setUploadingPhotos(false);
+      setPhotoProgress(null);
+    }
+  };
   const [reportVisible, setReportVisible] = useState(false);
 
   useEffect(() => {
     setOfflineSaved(isRouteOffline(id));
+    // Offline first: a downloaded route shows at once, then the network copy
+    // (likes, reviews…) replaces it when it arrives.
+    void getOfflineRoute(id).then((cached) => {
+      if (!cached) return;
+      setRoute((cur) => cur ?? cached.route);
+      setWaypoints((cur) => (cur.length ? cur : cached.waypoints));
+    });
     getRoute(id)
       .then((r) => {
         setRoute(r);
@@ -143,10 +241,18 @@ export default function RouteDetailScreen() {
     if (!route) return;
     if (offlineSaved) {
       await removeRouteOffline(id);
+      removeRouteTilesMarker(id);
       setOfflineSaved(false);
     } else {
       await saveRouteOffline(route, waypoints);
       setOfflineSaved(true);
+      // The topographic map around the route, so it shows without signal.
+      if (OFFLINE_MAPS_ENABLED) {
+        setTilesProgress({ d: 0, tot: 1 });
+        const n = await downloadRouteTiles(id, coords, (d, tot) => setTilesProgress({ d, tot }));
+        setTilesProgress(null);
+        if (n === 0) Alert.alert(tx("Map", "Mapa"), tx("Couldn't download the map (no signal?).", "No se pudo descargar el mapa (¿sin cobertura?)."));
+      }
     }
   }
 
@@ -262,6 +368,24 @@ export default function RouteDetailScreen() {
     [route]
   );
 
+  useLang();
+  const markers = useMemo(
+    () => routeMarkers(coords, route?.route_type || undefined),
+    [coords, route?.route_type],
+  );
+  const facts = useMemo(() => {
+    const prof = route?.elevation_profile ?? [];
+    if (prof.length < 2) return { up: route?.elevation_gain_m ?? 0, down: 0, max: null as number | null, min: null as number | null };
+    const c = climbTotals(prof);
+    let max = -Infinity;
+    let min = Infinity;
+    for (const [, e] of prof) {
+      max = Math.max(max, e);
+      min = Math.min(min, e);
+    }
+    return { up: c.upM, down: c.downM, max, min };
+  }, [route]);
+
   const region = useMemo<Region | undefined>(() => {
     if (coords.length === 0) return undefined;
     // Single-pass min/max. Spreading a long track into Math.min/max(...arr)
@@ -290,7 +414,7 @@ export default function RouteDetailScreen() {
   if (!route) {
     return (
       <View style={styles.center}>
-        <Text>Route not found.</Text>
+        <Text>{tr("d.notFound")}</Text>
       </View>
     );
   }
@@ -307,7 +431,7 @@ export default function RouteDetailScreen() {
                     onPress={() => router.push(`/route/${id}/edit`)}
                     style={{ marginRight: 12, padding: 2 }}
                     accessibilityRole="button"
-                    accessibilityLabel="Edit route"
+                    accessibilityLabel={tx("Edit route", "Editar ruta")}
                   >
                     <Ionicons name="create-outline" size={24} color="#15803d" />
                   </Pressable>
@@ -319,7 +443,7 @@ export default function RouteDetailScreen() {
                     }
                     style={{ marginRight: 12, padding: 2 }}
                     accessibilityRole="button"
-                    accessibilityLabel="Report route"
+                    accessibilityLabel={tx("Report route", "Denunciar ruta")}
                   >
                     <Ionicons name="ellipsis-horizontal" size={24} color="#15803d" />
                   </Pressable>
@@ -328,9 +452,46 @@ export default function RouteDetailScreen() {
       />
       {region && !MAPS_ENABLED && <MapUnavailable style={styles.map} />}
       {region && MAPS_ENABLED && (
-        <MapView style={styles.map} initialRegion={region}>
+        <View style={styles.map}>
+        <MapView
+          style={StyleSheet.absoluteFill}
+          initialRegion={region}
+          {...mapThemeProps()}
+          mapType={googleMapType(mapLayer)}
+        >
+          {mapLayer === "standard" && OFFLINE_MAPS_ENABLED && offlineSaved && hasOfflineTiles(id) ? (
+            <LocalTile pathTemplate={localTileTemplate()} tileSize={256} zIndex={-1} />
+          ) : null}
           <Polyline coordinates={coords} strokeColor="#15803d" strokeWidth={4} />
-          {coords.length > 0 && <Marker coordinate={coords[0]} title="Start" />}
+          {coords.length > 0 && (
+            <Marker
+              coordinate={coords[0]}
+              title={markers.separateFinish ? tr("map.start") : tr("map.startFinish")}
+              pinColor="#15803d"
+            />
+          )}
+          {markers.separateFinish && coords.length > 1 && (
+            <Marker
+              coordinate={coords[coords.length - 1]}
+              title={tr("map.finish")}
+              pinColor="#dc2626"
+            />
+          )}
+          {markers.kind === "out_and_back" && (
+            <Marker
+              coordinate={coords[markers.turnIndex]}
+              title={tr("map.turnAt", { km: markers.turnKm.toFixed(1) })}
+              pinColor="#f59e0b"
+            />
+          )}
+          {markers.arrows.map((a, i) => (
+            <ArrowMarker
+              key={`arrow-${i}`}
+              latitude={a.latitude}
+              longitude={a.longitude}
+              bearing={a.bearing}
+            />
+          ))}
           {waypoints
             .filter((w) => w.point?.coordinates?.length === 2)
             .map((w) => (
@@ -345,7 +506,19 @@ export default function RouteDetailScreen() {
                 pinColor="#f59e0b"
               />
             ))}
+          {/* Where each photo was taken (community uploads + your pending ones). */}
+          {photoPins.map((ph) => (
+            <Marker
+              key={ph.key}
+              coordinate={{ latitude: ph.lat, longitude: ph.lng }}
+              title={ph.title}
+              description={ph.desc}
+              pinColor={ph.pending ? "orange" : "azure"}
+            />
+          ))}
         </MapView>
+        <MapLayerButton style={{ top: 10, right: 10 }} />
+        </View>
       )}
       <View style={styles.content}>
         <Text style={styles.title}>{route.title}</Text>
@@ -381,10 +554,34 @@ export default function RouteDetailScreen() {
             <StarsDisplay value={route.rating_avg} count={route.reviews_count} size={13} />
           )}
         </View>
-        {!!route.route_type && (
-          <Text style={styles.routeType}>
-            {ROUTE_TYPE_LABELS[route.route_type] ?? route.route_type}
-          </Text>
+        {markers.kind !== "" && (
+          <View style={styles.kindChip}>
+            <Ionicons
+              name={
+                markers.kind === "loop"
+                  ? "refresh"
+                  : markers.kind === "out_and_back"
+                    ? "swap-horizontal"
+                    : "arrow-forward"
+              }
+              size={14}
+              color="#0e5e2b"
+            />
+            <Text style={styles.kindChipText}>
+              {tr(`map.kind.${markers.kind}`)}
+              {markers.kind === "out_and_back"
+                ? ` · ${tr("map.turnAt", { km: markers.turnKm.toFixed(1) })}`
+                : markers.kind === "point_to_point"
+                  ? tx(" · both directions · out and back optional", " · en los dos sentidos · ida y vuelta opcional")
+                  : ""}
+            </Text>
+          </View>
+        )}
+        {route.featured_rank != null && (
+          <View style={styles.featuredBox}>
+            <Text style={styles.featuredTitle}>★ {tx("Emblematic route", "Ruta emblemática")}</Text>
+            {route.featured_blurb ? <Text style={styles.featuredText}>{route.featured_blurb}</Text> : null}
+          </View>
         )}
         {route.tags.length > 0 && (
           <View style={styles.tagRow}>
@@ -400,24 +597,24 @@ export default function RouteDetailScreen() {
           accessibilityRole="link"
           accessibilityLabel={`View ${route.user}'s profile`}
         >
-          <Text style={styles.author}>by {route.user}</Text>
+          <Text style={styles.author}>{tx("by", "de")} {route.user}</Text>
         </Pressable>
         {route.completions_count > 0 && (
           <Text style={styles.socialProof}>
             <Ionicons name="checkmark-circle" size={13} color="#15803d" />{" "}
-            Completed by {route.completions_count}{" "}
-            {route.completions_count === 1 ? "explorer" : "explorers"}
+            {tx("Completed by", "Completada por")} {route.completions_count}{" "}
+            {route.completions_count === 1 ? tx("explorer", "persona") : tx("explorers", "personas")}
           </Text>
         )}
 
         {coords.length > 1 && (
           <Button
-            title={premium ? "Follow this trail" : "Follow this trail (Premium)"}
+            title={premium ? tr("d.follow") : `${tr("d.follow")} (Premium)`}
             icon={premium ? "navigate" : "lock-closed"}
             size="lg"
             fullWidth
             onPress={() =>
-              router.push(premium ? `/route/${id}/navigate` : "/premium")
+              router.push(premium ? `/route/${id}/start` : "/premium")
             }
             style={styles.followCta}
           />
@@ -427,10 +624,10 @@ export default function RouteDetailScreen() {
           <Button
             title={
               offlineSaved
-                ? "Downloaded for offline"
+                ? tr("d.dlDone")
                 : premium
-                  ? "Download for offline"
-                  : "Download for offline (Premium)"
+                  ? tr("d.dlOffline")
+                  : `${tr("d.dlOffline")} (Premium)`
             }
             icon={
               offlineSaved
@@ -442,6 +639,50 @@ export default function RouteDetailScreen() {
             variant="secondary"
             fullWidth
             onPress={toggleOffline}
+            loading={tilesProgress != null}
+          />
+        )}
+        {tilesProgress && (
+          <Text style={{ fontSize: 12, color: "#6b7280", textAlign: "center" }}>
+            {tx(
+              `Downloading the map for offline use… ${Math.round((tilesProgress.d / tilesProgress.tot) * 100)}%`,
+              `Descargando el mapa para usarlo sin conexión… ${Math.round((tilesProgress.d / tilesProgress.tot) * 100)} %`,
+            )}
+          </Text>
+        )}
+
+        {coords.length > 1 && (
+          <Button
+            title={tx("Directions to the start", "Cómo llegar al inicio")}
+            icon="car-outline"
+            variant="secondary"
+            fullWidth
+            onPress={() => {
+              const st = coords[0];
+              void Linking.openURL(
+                `https://www.google.com/maps/dir/?api=1&destination=${st.latitude},${st.longitude}`,
+              ).catch(() => undefined);
+            }}
+            style={{ marginTop: 8 }}
+          />
+        )}
+
+        {pendingPhotos > 0 && (
+          <Button
+            title={
+              photoProgress
+                ? tx(
+                    `Uploading ${Math.min(photoProgress.d + 1, photoProgress.tot)} of ${photoProgress.tot}…`,
+                    `Subiendo ${Math.min(photoProgress.d + 1, photoProgress.tot)} de ${photoProgress.tot}…`,
+                  )
+                : tx(`Upload ${pendingPhotos} photo(s) from your walk`, `Subir ${pendingPhotos} foto(s) de tu ruta`)
+            }
+            icon="cloud-upload-outline"
+            fullWidth
+            loading={uploadingPhotos && !photoProgress}
+            disabled={uploadingPhotos}
+            onPress={uploadPendingPhotos}
+            style={{ marginTop: 8 }}
           />
         )}
 
@@ -451,7 +692,7 @@ export default function RouteDetailScreen() {
             onPress={toggleLike}
             accessibilityRole="button"
             accessibilityState={{ selected: liked }}
-            accessibilityLabel={liked ? "Unlike this route" : "Like this route"}
+            accessibilityLabel={liked ? tr("d.unlike") : tr("d.like")}
           >
             <Ionicons
               name={liked ? "heart" : "heart-outline"}
@@ -466,7 +707,7 @@ export default function RouteDetailScreen() {
             accessibilityRole="button"
             accessibilityState={{ selected: completed }}
             accessibilityLabel={
-              completed ? "Remove completion" : "Mark as done"
+              completed ? tx("Remove completion", "Quitar hecha") : tx("Mark as done", "Marcar como hecha")
             }
           >
             <Ionicons
@@ -474,44 +715,51 @@ export default function RouteDetailScreen() {
               size={20}
               color="#15803d"
             />
-            <Text style={styles.likeText}>{completed ? "Done" : "Mark done"}</Text>
+            <Text style={styles.likeText}>{completed ? tx("Done", "Hecha") : tx("Mark done", "Marcar hecha")}</Text>
           </Pressable>
           <Pressable
             style={styles.likeBtn}
             onPress={toggleSave}
             accessibilityRole="button"
             accessibilityState={{ selected: saved }}
-            accessibilityLabel={saved ? "Remove from saved" : "Save this route"}
+            accessibilityLabel={saved ? tx("Remove from saved", "Quitar de guardadas") : tx("Save this route", "Guardar ruta")}
           >
             <Ionicons
               name={saved ? "bookmark" : "bookmark-outline"}
               size={20}
               color="#15803d"
             />
-            <Text style={styles.likeText}>{saved ? "Saved" : "Save"}</Text>
+            <Text style={styles.likeText}>{saved ? tx("Saved", "Guardada") : tx("Save", "Guardar")}</Text>
           </Pressable>
         </View>
 
-        <View style={styles.statsRow}>
-          <Stat icon="navigate-outline" label="Distance" value={formatDistance(route.distance_km)} />
-          <Stat icon="trending-up-outline" label="Elevation" value={formatElevation(route.elevation_gain_m)} />
-          <Stat icon="time-outline" label="Duration" value={formatDuration(route.duration_min)} />
-          <Stat
-            icon="speedometer-outline"
-            label="Difficulty"
-            value={DIFFICULTY_LABELS[route.difficulty] ?? route.difficulty}
-          />
+        {/* Route facts, like the web's "Trail stats" card. */}
+        <View style={styles.factsCard}>
+          <Text style={styles.factsTitle}>{tx("ROUTE FACTS", "DATOS DE LA RUTA")}</Text>
+          <View style={styles.factsGrid}>
+            <Fact label={tr("d.distance")} value={formatDistance(route.distance_km)} />
+            <Fact label={tx("Time", "Tiempo")} value={formatRouteTime(route)} />
+            <Fact label={tx("Climb", "Desnivel +")} value={`+${formatElevation(facts.up)}`} />
+            <Fact label={tx("Descent", "Desnivel −")} value={`−${formatElevation(facts.down)}`} />
+            {facts.max != null && <Fact label={tx("Highest point", "Altitud máx.")} value={formatElevation(facts.max)} />}
+            {facts.min != null && <Fact label={tx("Lowest point", "Altitud mín.")} value={formatElevation(facts.min)} />}
+            <Fact label={tr("d.difficulty")} value={DIFFICULTY_LABELS[route.difficulty] ?? route.difficulty ?? "—"} />
+            <Fact
+              label={tx("Type", "Tipo")}
+              value={ROUTE_TYPE_LABELS[route.route_type] ?? (route.route_type || "—")}
+            />
+          </View>
         </View>
 
         {route.elevation_profile?.length > 1 && (
           <>
-            <Text style={styles.sectionTitle}>Elevation</Text>
+            <Text style={styles.sectionTitle}>{tx("ELEVATION PROFILE", "PERFIL DE ALTURA")}</Text>
             <ElevationProfile profile={route.elevation_profile} />
           </>
         )}
 
-        {route.description ? (
-          <Text style={styles.description}>{route.description}</Text>
+        {displayDescription(route.description) ? (
+          <Text style={styles.description}>{displayDescription(route.description)}</Text>
         ) : null}
 
         <WeatherWidget
@@ -522,7 +770,7 @@ export default function RouteDetailScreen() {
         <TripWeatherPlanner
           lat={route.start_point?.coordinates[1] ?? null}
           lng={route.start_point?.coordinates[0] ?? null}
-          durationMin={route.duration_min}
+          durationMin={routeMinutes(route)}
         />
 
         <View style={styles.exportRow}>
@@ -536,10 +784,10 @@ export default function RouteDetailScreen() {
               setListModal(true);
             }}
             accessibilityRole="button"
-            accessibilityLabel="Add to list"
+            accessibilityLabel={tx("Add to list", "Añadir a una lista")}
           >
             <Ionicons name="list-outline" size={16} color="#15803d" />
-            <Text style={styles.exportText}>Add to list</Text>
+            <Text style={styles.exportText}>{tr("d.addToList")}</Text>
           </Pressable>
           <Pressable
             style={styles.exportBtn}
@@ -567,10 +815,10 @@ export default function RouteDetailScreen() {
               })
             }
             accessibilityRole="button"
-            accessibilityLabel="Share this route"
+            accessibilityLabel={tx("Share this route", "Compartir ruta")}
           >
             <Ionicons name="share-outline" size={16} color="#15803d" />
-            <Text style={styles.exportText}>Share</Text>
+            <Text style={styles.exportText}>{tx("Share", "Compartir")}</Text>
           </Pressable>
         </View>
         <AddToListModal
@@ -589,7 +837,7 @@ export default function RouteDetailScreen() {
         {waypoints.length > 0 && (
           <>
             <Text style={styles.sectionTitle}>
-              Waypoints ({waypoints.length})
+              {tr("d.waypoints", { n: waypoints.length })}
             </Text>
             {waypoints.map((w, i) => (
               <View key={w.id} style={styles.waypoint}>
@@ -616,7 +864,7 @@ export default function RouteDetailScreen() {
 
         <RoutePhotos routeId={Number(id)} />
 
-        <Text style={styles.sectionTitle}>Trail conditions</Text>
+        <Text style={styles.sectionTitle}>{tr("d.conditions")}</Text>
         {route.latest_condition && (
           <View style={styles.conditionBanner}>
             <Text style={styles.conditionStatus}>
@@ -655,12 +903,12 @@ export default function RouteDetailScreen() {
         <TripReports routeId={Number(id)} />
 
         <View style={styles.reviewHead}>
-          <Text style={styles.sectionTitle}>Reviews ({route.reviews_count})</Text>
+          <Text style={styles.sectionTitle}>{tr("d.reviews", { n: route.reviews_count })}</Text>
           <StarsDisplay value={route.rating_avg} count={route.reviews_count} />
         </View>
         <View style={styles.rateRow}>
           <Text style={styles.rateLabel}>
-            {myRating ? "Your rating" : "Tap to rate"}
+            {myRating ? tx("Your rating", "Tu valoración") : tx("Tap to rate", "Toca para valorar")}
           </Text>
           <StarsInput value={myRating} onChange={rate} size={30} />
         </View>
@@ -674,11 +922,11 @@ export default function RouteDetailScreen() {
           </View>
         ))}
 
-        <Text style={styles.sectionTitle}>Comments ({comments.length})</Text>
+        <Text style={styles.sectionTitle}>{tr("d.comments", { n: comments.length })}</Text>
         <View style={styles.commentForm}>
           <TextInput
             style={styles.commentInput}
-            placeholder={user ? "Add a comment…" : "Log in to comment"}
+            placeholder={user ? tr("d.addComment") : tr("d.loginComment")}
             value={body}
             onChangeText={setBody}
             editable={!!user}
@@ -687,7 +935,7 @@ export default function RouteDetailScreen() {
             style={styles.sendBtn}
             onPress={submitComment}
             accessibilityRole="button"
-            accessibilityLabel="Post comment"
+            accessibilityLabel={tx("Post comment", "Publicar comentario")}
           >
             <Ionicons name="send" size={16} color="#fff" />
           </Pressable>
@@ -706,7 +954,7 @@ export default function RouteDetailScreen() {
                 <Pressable
                   onPress={() => removeComment(c.id)}
                   accessibilityRole="button"
-                  accessibilityLabel="Delete comment"
+                  accessibilityLabel={tx("Delete comment", "Borrar comentario")}
                 >
                   <Ionicons name="trash-outline" size={16} color="#dc2626" />
                 </Pressable>
@@ -719,6 +967,15 @@ export default function RouteDetailScreen() {
         <NearbyRoutes routeId={Number(id)} />
       </View>
     </ScrollView>
+  );
+}
+
+function Fact({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.fact}>
+      <Text style={styles.factLabel}>{label}</Text>
+      <Text style={styles.factValue}>{value}</Text>
+    </View>
   );
 }
 
@@ -770,6 +1027,28 @@ const styles = StyleSheet.create({
   difficultyPillText: { fontSize: 12, fontWeight: "700" },
   author: { color: "#6b7280" },
   statsRow: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 10 },
+  featuredBox: {
+    marginTop: 10,
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: "#fef3c7",
+    gap: 4,
+  },
+  featuredTitle: { fontSize: 13, fontWeight: "800", color: "#92400e" },
+  featuredText: { fontSize: 13.5, color: "#78350f", lineHeight: 19 },
+  factsCard: {
+    marginTop: 16,
+    padding: 16,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "#e5e7eb",
+    backgroundColor: "#fff",
+  },
+  factsTitle: { fontSize: 12, fontWeight: "800", color: "#6b7280", letterSpacing: 0.8, marginBottom: 10 },
+  factsGrid: { flexDirection: "row", flexWrap: "wrap", rowGap: 14 },
+  fact: { width: "50%" },
+  factLabel: { fontSize: 12, color: "#6b7280" },
+  factValue: { fontSize: 19, fontWeight: "800", color: "#111827", marginTop: 2 },
   stat: {
     flexGrow: 1,
     minWidth: "45%",
@@ -781,7 +1060,7 @@ const styles = StyleSheet.create({
   statLabel: { fontSize: 12, color: "#6b7280", marginTop: 2 },
   statValue: { fontSize: 16, fontWeight: "700", color: "#111827" },
   description: { marginTop: 12, fontSize: 14, lineHeight: 20, color: "#374151" },
-  exportRow: { flexDirection: "row", gap: 10, marginTop: 14 },
+  exportRow: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 14 },
   exportBtn: {
     flexDirection: "row",
     alignItems: "center",
@@ -808,7 +1087,27 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   likeText: { fontWeight: "700", color: "#111827" },
-  sectionTitle: { fontSize: 16, fontWeight: "700", color: "#111827", marginTop: 18 },
+  sectionTitle: {
+    fontSize: 12,
+    fontWeight: "800",
+    color: "#6b7280",
+    letterSpacing: 0.8,
+    textTransform: "uppercase",
+    marginTop: 22,
+    marginBottom: 8,
+  },
+  kindChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    alignSelf: "flex-start",
+    backgroundColor: "#dcfce7",
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    marginTop: 6,
+  },
+  kindChipText: { color: "#0e5e2b", fontWeight: "700", fontSize: 12 },
   routeType: { fontSize: 13, color: "#15803d", fontWeight: "600", marginTop: 2 },
   tagRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 8 },
   conditionBanner: {

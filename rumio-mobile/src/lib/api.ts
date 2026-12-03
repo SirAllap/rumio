@@ -301,11 +301,18 @@ function qs(filters: RouteFilters = {}): string {
 }
 
 // --- Routes ---
-export const listRoutes = (filters?: RouteFilters) =>
-  apiFetch<Paginated<RouteListItem>>(`/api/routes/${qs(filters)}`);
+// The free Render instance sleeps when idle and takes up to ~1 min to wake,
+// so the route list gets a longer bound than the 20 s default; otherwise a
+// cold start would look like being offline.
+const LIST_TIMEOUT_MS = 75_000;
 
-export const getRoute = (id: number | string) =>
-  apiFetch<RouteDetail>(`/api/routes/${id}/`);
+export const listRoutes = (filters?: RouteFilters) =>
+  apiFetch<Paginated<RouteListItem>>(`/api/routes/${qs(filters)}`, {
+    timeoutMs: LIST_TIMEOUT_MS,
+  });
+
+export const getRoute = (id: number | string, timeoutMs?: number) =>
+  apiFetch<RouteDetail>(`/api/routes/${id}/`, timeoutMs ? { timeoutMs } : {});
 
 // Accepts a factory so the body is rebuilt per attempt (a FormData file stream
 // can be consumed by the first request; the 401-retry must send a fresh one).
@@ -646,8 +653,12 @@ export const followUser = (username: string) =>
 export const unfollowUser = (username: string) =>
   apiFetch<void>(`/api/users/${username}/follow/`, { method: "DELETE", auth: true });
 
+// Sent with the session when there is one: the server only includes a user's
+// PRIVATE routes when the requester is that user.
 export const getUserRoutes = (username: string, page = 1) =>
-  apiFetch<Paginated<RouteListItem>>(`/api/users/${username}/routes/?page=${page}`);
+  apiFetch<Paginated<RouteListItem>>(`/api/users/${username}/routes/?page=${page}`, {
+    auth: true,
+  });
 
 export const getUserStats = (username: string) =>
   apiFetch<UserStats>(`/api/users/${username}/stats/`);
@@ -703,8 +714,8 @@ export const getFeed = (page = 1) =>
 // Weighted, grid-snapped [lat, lng, weight] points of public-route starts.
 export const getHeatmap = () => apiFetch<HeatPoint[]>(`/api/routes/heatmap/`);
 
-export const getWaypoints = (id: number | string) =>
-  apiFetch<Waypoint[]>(`/api/routes/${id}/waypoints/`);
+export const getWaypoints = (id: number | string, timeoutMs?: number) =>
+  apiFetch<Waypoint[]>(`/api/routes/${id}/waypoints/`, timeoutMs ? { timeoutMs } : {});
 
 // Add a waypoint to a route the caller owns. `point` is [lng, lat].
 export const createWaypoint = (

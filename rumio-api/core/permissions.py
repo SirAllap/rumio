@@ -1,3 +1,4 @@
+from django.conf import settings
 from rest_framework.permissions import BasePermission
 
 
@@ -13,12 +14,14 @@ class IsPremium(BasePermission):
 
     def has_permission(self, request, view):
         user = request.user
-        return bool(
-            user
-            and user.is_authenticated
-            # Effective premium: permanent grant OR an active time-limited promo.
-            and getattr(user, "has_premium", False)
-        )
+        if not (user and user.is_authenticated):
+            return False
+        # Launch switch: while PREMIUM_FREE_FOR_ALL is on, every signed-in user
+        # gets the premium features. Turn it off to enforce the paywall again.
+        if getattr(settings, "PREMIUM_FREE_FOR_ALL", False):
+            return True
+        # Effective premium: permanent grant OR an active time-limited promo.
+        return bool(getattr(user, "has_premium", False))
 
 
 class IsModerator(BasePermission):

@@ -12,12 +12,14 @@ import {
 } from "react-native";
 import MapView, { Marker, Polyline, type MapPressEvent } from "react-native-maps";
 
+import { mapThemeProps } from "@/lib/mapStyle";
 import { createRouteFromPath, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { MAPS_ENABLED } from "@/lib/maps";
 import { ACTIVITY_LABELS } from "@/lib/types";
 import { MapUnavailable } from "@/components/MapUnavailable";
 import { TagPrivacyFields } from "@/components/TagPrivacyFields";
+import { tx } from "@/lib/i18n";
 
 type Coord = { latitude: number; longitude: number };
 
@@ -70,6 +72,7 @@ export default function PlannerScreen() {
     <View style={styles.container}>
       {MAPS_ENABLED ? (
         <MapView
+          {...mapThemeProps()}
           style={styles.map}
           onPress={addPoint}
           initialRegion={{
@@ -99,20 +102,20 @@ export default function PlannerScreen() {
         keyboardShouldPersistTaps="handled"
       >
         <Text style={styles.hint}>
-          Tap the map to draw. Drawn routes have no elevation data.
+          {tx("Tap the map to draw. Drawn routes have no elevation data.", "Toca el mapa para dibujar. Las rutas dibujadas no tienen alturas.")}
         </Text>
         <View style={styles.row}>
-          <Text style={styles.count}>{points.length} point(s)</Text>
+          <Text style={styles.count}>{points.length} {tx("point(s)", "punto(s)")}</Text>
           <Pressable onPress={() => setPoints((p) => p.slice(0, -1))} disabled={!points.length}>
-            <Text style={styles.action}>Undo</Text>
+            <Text style={styles.action}>{tx("Undo", "Deshacer")}</Text>
           </Pressable>
           <Pressable onPress={() => setPoints([])} disabled={!points.length}>
-            <Text style={styles.action}>Clear</Text>
+            <Text style={styles.action}>{tx("Clear", "Borrar")}</Text>
           </Pressable>
         </View>
         <TextInput
           style={styles.input}
-          placeholder="Route title"
+          placeholder={tx("Route title", "Título de la ruta")}
           value={title}
           onChangeText={setTitle}
         />
@@ -146,7 +149,7 @@ export default function PlannerScreen() {
           {saving ? (
             <ActivityIndicator color="#fff" />
           ) : (
-            <Text style={styles.saveText}>Save route</Text>
+            <Text style={styles.saveText}>{tx("Save route", "Guardar ruta")}</Text>
           )}
         </Pressable>
       </ScrollView>

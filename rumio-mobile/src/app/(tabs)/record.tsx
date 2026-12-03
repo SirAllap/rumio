@@ -7,7 +7,7 @@ import {
 } from "expo-keep-awake";
 import * as Location from "expo-location";
 import { useRouter } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -23,6 +23,8 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { MapLayerButton } from "@/components/MapLayerButton";
+import { googleMapType, useMapLayer } from "@/lib/mapLayer";
 import MapView, { Marker, Polyline } from "react-native-maps";
 
 import {
@@ -32,6 +34,7 @@ import {
   errorMessage,
   NetworkError,
 } from "@/lib/api";
+import { mapThemeProps } from "@/lib/mapStyle";
 import { API_URL } from "@/lib/config";
 import { useAuth } from "@/lib/auth";
 import {
@@ -40,8 +43,12 @@ import {
   saveDraft,
   type RecordingDraft,
 } from "@/lib/drafts";
-import { formatClock, formatDistance, formatPace } from "@/lib/format";
+import { formatClock, formatDistance, formatElevation, formatPace, formatSpeed } from "@/lib/format";
 import { tapMedium } from "@/lib/haptics";
+import { RecordingSummary } from "@/components/RecordingSummary";
+import { computeActivityStats, trimPoints } from "@/lib/activityStats";
+import { RangeSlider } from "@/components/RangeSlider";
+import { t, useLang, tx } from "@/lib/i18n";
 import { buildGpx, haversine, type TrackPoint } from "@/lib/gpx";
 import {
   choosePhoto,
@@ -84,6 +91,7 @@ const ELEVATION_NOISE_M = 1;
 const MIN_ROUTE_DISTANCE_M = 100;
 
 export default function RecordScreen() {
+  const mapLayer = useMapLayer();
   const { user } = useAuth();
   const premium = usePremium();
   const router = useRouter();
@@ -98,6 +106,21 @@ export default function RecordScreen() {
   const [distanceM, setDistanceM] = useState(0);
   const [elevationM, setElevationM] = useState(0);
   const [elapsed, setElapsed] = useState(0); // seconds
+  useLang(); // re-render when the language changes
+  // Pause: while paused, fixes are dropped and the clock is frozen.
+  const [paused, setPaused] = useState(false);
+  const pausedRef = useRef(false);
+  // Moving time (stops excluded), a running km counter and the km toast.
+  const [movingS, setMovingS] = useState(0);
+  const movingRef = useRef(0);
+  const lastFixAt = useRef<number | null>(null);
+  const distRef = useRef(0);
+  const nextKm = useRef(1);
+  const lastKmElapsed = useRef(0);
+  // Optional crop of the finished track, in metres along it: [start, end].
+  const [trim, setTrim] = useState<[number, number] | null>(null);
+  const [kmAlert, setKmAlert] = useState<string | null>(null);
+  const kmAlertTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [coords, setCoords] = useState<Coord[]>([]);
   // When true, the map camera tracks the latest fix live. Turned off when the
   // user pans the map away, and back on via the follow toggle.
@@ -186,13 +209,22 @@ export default function RecordScreen() {
   // Ingest a batch of fixes (from foreground or background delivery) into the
   // live distance/elevation/track state.
   function ingestPoints(batch: TrackPoint[]) {
-    if (batch.length === 0) return;
+    if (batch.length === 0 || pausedRef.current) return;
     let addedDistance = 0;
     let addedElevation = 0;
+    let addedMoving = 0;
     const newCoords: Coord[] = [];
     for (const p of batch) {
       const c = { latitude: p.latitude, longitude: p.longitude };
-      if (lastCoord.current) addedDistance += haversine(lastCoord.current, c);
+      const segD = lastCoord.current ? haversine(lastCoord.current, c) : 0;
+      addedDistance += segD;
+      if (p.timestamp != null) {
+        if (lastFixAt.current != null && lastCoord.current) {
+          const dt = (p.timestamp - lastFixAt.current) / 1000;
+          if (dt > 0 && dt <= 60 && segD / dt >= 0.3) addedMoving += dt;
+        }
+        lastFixAt.current = p.timestamp;
+      }
       lastCoord.current = c;
       if (p.altitude != null) {
         if (lastAltitude.current != null) {
@@ -203,12 +235,73 @@ export default function RecordScreen() {
       }
       newCoords.push(c);
     }
-    if (addedDistance > 0) setDistanceM((d) => d + addedDistance);
+    if (addedMoving > 0) {
+      movingRef.current += addedMoving;
+      setMovingS(movingRef.current);
+    }
+    if (addedDistance > 0) {
+      distRef.current += addedDistance;
+      setDistanceM((d) => d + addedDistance);
+      checkKm();
+    }
     if (addedElevation > 0) setElevationM((e) => e + addedElevation);
     setCoords((prev) => [...prev, ...newCoords]);
     setPoints((prev) => [...prev, ...batch]);
     // Forward fixes to the live-share session (no-op when not sharing).
     liveTracker.current?.push(batch);
+  }
+
+  // Announce each completed kilometre with a short toast and a vibration.
+  function checkKm() {
+    while (distRef.current >= nextKm.current * 1000) {
+      const now =
+        baseElapsed.current +
+        (startedAt.current ? Math.floor((Date.now() - startedAt.current) / 1000) : 0);
+      const split = now - lastKmElapsed.current;
+      lastKmElapsed.current = now;
+      const km = nextKm.current;
+      nextKm.current += 1;
+      setKmAlert(`${t("rec.kmAlert", { km })} · ${formatClock(split)}`);
+      tapMedium();
+      if (kmAlertTimer.current) clearTimeout(kmAlertTimer.current);
+      kmAlertTimer.current = setTimeout(() => setKmAlert(null), 6000);
+    }
+  }
+
+  function resetLiveCounters() {
+    setTrim(null);
+    pausedRef.current = false;
+    setPaused(false);
+    movingRef.current = 0;
+    setMovingS(0);
+    lastFixAt.current = null;
+    distRef.current = 0;
+    nextKm.current = 1;
+    lastKmElapsed.current = 0;
+    setKmAlert(null);
+  }
+
+  function pause() {
+    if (!recording || pausedRef.current) return;
+    if (startedAt.current != null) {
+      baseElapsed.current += Math.floor((Date.now() - startedAt.current) / 1000);
+    }
+    startedAt.current = null;
+    pausedRef.current = true;
+    setPaused(true);
+    setElapsed(baseElapsed.current);
+    tapMedium();
+  }
+
+  function resume() {
+    if (!pausedRef.current) return;
+    pausedRef.current = false;
+    // Don't count the distance walked while paused: restart from the next fix.
+    lastCoord.current = null;
+    lastFixAt.current = null;
+    startedAt.current = Date.now();
+    setPaused(false);
+    tapMedium();
   }
 
   // Mirror live state into a ref so the mount-time AppState handler can read the
@@ -311,21 +404,14 @@ export default function RecordScreen() {
       await Location.requestForegroundPermissionsAsync();
     if (status !== "granted") {
       if (canAskAgain) {
-        Alert.alert(
-          "Permission needed",
-          "Location access is required to record a route."
-        );
+        Alert.alert(t("r.permission"), t("r.permissionBody"));
       } else {
         // Permanently denied: the OS won't show the prompt again, so send the
         // user to the app settings to enable it manually.
-        Alert.alert(
-          "Location is off",
-          "Enable location access for Rumio in Settings to record a route.",
-          [
-            { text: "Not now", style: "cancel" },
-            { text: "Open settings", onPress: () => Linking.openSettings() },
-          ]
-        );
+        Alert.alert(t("r.locOff"), t("r.locOffBody"), [
+          { text: t("r.notNow"), style: "cancel" },
+          { text: t("r.openSettings"), onPress: () => Linking.openSettings() },
+        ]);
       }
       return;
     }
@@ -336,14 +422,10 @@ export default function RecordScreen() {
     // is best-effort rather than blocking.
     const background = await requestBackgroundPermission();
     if (!background) {
-      Alert.alert(
-        "Background location off",
-        "For accurate tracking with your phone locked or in your pocket, allow location access “All the time” in Settings. Recording will continue while the app is open.",
-        [
-          { text: "Continue", style: "cancel" },
-          { text: "Open settings", onPress: () => Linking.openSettings() },
-        ]
-      );
+      Alert.alert(t("r.bgOff"), t("r.bgOffBody"), [
+        { text: t("r.continue"), style: "cancel" },
+        { text: t("r.openSettings"), onPress: () => Linking.openSettings() },
+      ]);
     }
 
     setPoints([]);
@@ -354,6 +436,7 @@ export default function RecordScreen() {
     setWaypoints([]);
     setRestored(false);
     clearDraft();
+    resetLiveCounters();
     lastCoord.current = null;
     lastAltitude.current = null;
     startedAt.current = Date.now();
@@ -368,10 +451,7 @@ export default function RecordScreen() {
     const ok = await startBackgroundUpdates();
     if (!ok) {
       await stop();
-      Alert.alert(
-        "Couldn't start GPS",
-        "Location tracking is unavailable right now. Please try again.",
-      );
+      Alert.alert(t("r.gpsFail"), t("r.gpsFailBody"));
       return;
     }
 
@@ -379,12 +459,12 @@ export default function RecordScreen() {
     if (shareLive && premium) {
       try {
         const tracker = new LiveTracker();
-        const session = await tracker.start(title.trim() || "Live activity");
+        const session = await tracker.start(title.trim() || tx("Live activity", "Actividad en directo"));
         liveTracker.current = tracker;
         setLiveUrl(session.share_url);
       } catch {
         Alert.alert(
-          "Live sharing unavailable",
+          tx("Live sharing unavailable", "Compartir en directo no disponible"),
           "Couldn't start live sharing, but your recording is running normally.",
         );
       }
@@ -412,6 +492,7 @@ export default function RecordScreen() {
   }
 
   function discard() {
+    resetLiveCounters();
     setPoints([]);
     setCoords([]);
     setDistanceM(0);
@@ -430,7 +511,7 @@ export default function RecordScreen() {
 
   function openWaypoint() {
     if (!lastCoord.current) {
-      Alert.alert("No fix yet", "Wait for a GPS fix before dropping a waypoint.");
+      Alert.alert(t("r.noFix"), t("r.noFixBody"));
       return;
     }
     setWpName("");
@@ -467,23 +548,21 @@ export default function RecordScreen() {
 
   async function upload() {
     if (points.length < 2) {
-      Alert.alert("Not enough data", "Record at least a few seconds of movement.");
+      Alert.alert(t("r.notEnough"), t("r.notEnoughBody"));
       return;
     }
-    if (distanceM < MIN_ROUTE_DISTANCE_M) {
+    const uploadDistanceM = summary?.distanceM ?? distanceM;
+    if (uploadDistanceM < MIN_ROUTE_DISTANCE_M) {
       // Keep the draft — the user can resume and keep recording.
-      Alert.alert(
-        "Route too short",
-        `Keep recording — a route needs at least ${MIN_ROUTE_DISTANCE_M} m before you can save it.`,
-      );
+      Alert.alert(t("r.tooShort"), t("r.tooShortBody", { m: MIN_ROUTE_DISTANCE_M }));
       return;
     }
     if (!title.trim()) {
-      Alert.alert("Title required", "Give your route a title.");
+      Alert.alert(t("r.titleRequired"), t("r.titleRequiredBody"));
       return;
     }
     setUploading(true);
-    const gpx = buildGpx(points, title.trim());
+    const gpx = buildGpx(effectivePoints, title.trim());
     const file = new File(Paths.cache, `rumio-${Date.now()}.gpx`);
     try {
       file.create();
@@ -528,18 +607,18 @@ export default function RecordScreen() {
         // The server responded — surface the real reason instead of "offline".
         if (err.status === 401) {
           Alert.alert(
-            "Session expired",
+            tx("Session expired", "La sesión ha caducado"),
             "Please log out and back in (Profile → Log out), then tap Upload again — your recording is saved.",
           );
         } else if (err.status >= 500 || err.status === 502 || err.status === 503) {
           Alert.alert(
-            "Server is waking up",
+            tx("Server is waking up", "El servidor se está despertando"),
             "The Rumio server didn't respond (it may be starting up). Your recording is saved — tap Upload again in a moment.",
           );
         } else {
           Alert.alert(
-            "Upload failed",
-            errorMessage(err, "The server rejected the upload."),
+            tx("Upload failed", "No se pudo subir"),
+            errorMessage(err, tx("The server rejected the upload.", "El servidor rechazó la subida.")),
           );
         }
       } else {
@@ -571,13 +650,67 @@ export default function RecordScreen() {
     }
   }
 
+  // --- Derived live values ---
+  const lastPt = points[points.length - 1];
+  const liveAltitude =
+    lastPt?.altitude != null ? formatElevation(lastPt.altitude) : "—";
+  const liveSpeed = (() => {
+    // Average over the last few fixes so a single noisy fix doesn't jump around.
+    const win = points.slice(-5);
+    if (win.length < 2) return "—";
+    const t0 = win[0].timestamp;
+    const t1 = win[win.length - 1].timestamp;
+    if (t0 == null || t1 == null || t1 <= t0) return "—";
+    let d = 0;
+    for (let i = 1; i < win.length; i++) d += haversine(win[i - 1], win[i]);
+    return formatSpeed((d / ((t1 - t0) / 1000)) * 3.6);
+  })();
+  const toStart =
+    coords.length > 1
+      ? formatDistance(haversine(coords[0], coords[coords.length - 1]) / 1000)
+      : "—";
+
+  // --- Summary values (hooks must stay above the login gate) ---
+  const isStopped = !recording && points.length > 0;
+  // The track as it will be saved: the recording with any crop applied.
+  const effectivePoints = useMemo(
+    () => (isStopped && trim ? trimPoints(points, trim[0], trim[1]) : points),
+    [isStopped, trim, points],
+  );
+  const effectiveCoords = useMemo(
+    () =>
+      isStopped && trim
+        ? effectivePoints.map((p) => ({ latitude: p.latitude, longitude: p.longitude }))
+        : coords,
+    [isStopped, trim, effectivePoints, coords],
+  );
+  const summary = useMemo(
+    () => (isStopped ? computeActivityStats(effectivePoints) : null),
+    [isStopped, effectivePoints],
+  );
+  // Length of the whole recording measured the same way trimPoints measures it
+  // (fix to fix). The live counter skips distance covered while paused, so it
+  // can be shorter and must not be used for the crop slider.
+  const trackM = useMemo(
+    () => (isStopped ? computeActivityStats(points).distanceM : 0),
+    [isStopped, points],
+  );
+  // Frame the whole track on the map once the recording is stopped.
+  useEffect(() => {
+    if (!isStopped || coords.length < 2) return;
+    mapRef.current?.fitToCoordinates(coords, {
+      edgePadding: { top: 60, right: 40, bottom: 40, left: 40 },
+      animated: true,
+    });
+  }, [isStopped, coords]);
+
   if (!user) {
     return (
       <View style={styles.center}>
         <Ionicons name="lock-closed-outline" size={40} color="#9ca3af" />
-        <Text style={styles.gateText}>Log in to record and upload routes.</Text>
+        <Text style={styles.gateText}>{tx("Log in to record and upload routes.", "Inicia sesión para grabar y subir rutas.")}</Text>
         <Pressable style={styles.primaryBtn} onPress={() => router.push("/login")}>
-          <Text style={styles.primaryBtnText}>Log in</Text>
+          <Text style={styles.primaryBtnText}>{tx("Log in", "Entrar")}</Text>
         </Pressable>
       </View>
     );
@@ -595,6 +728,8 @@ export default function RecordScreen() {
       {MAPS_ENABLED ? (
         <>
           <MapView
+            {...mapThemeProps()}
+            mapType={googleMapType(mapLayer)}
             ref={mapRef}
             style={styles.map}
             showsUserLocation
@@ -613,8 +748,31 @@ export default function RecordScreen() {
               longitudeDelta: 0.02,
             }}
           >
-            <Polyline coordinates={coords} strokeColor="#15803d" strokeWidth={4} />
-            {coords.length > 0 && <Marker coordinate={coords[coords.length - 1]} />}
+            <Polyline coordinates={effectiveCoords} strokeColor="#15803d" strokeWidth={4} />
+            {!stopped && coords.length > 0 && (
+              <Marker coordinate={coords[coords.length - 1]} />
+            )}
+            {stopped && effectiveCoords.length > 1 && (
+              <Marker
+                coordinate={effectiveCoords[0]}
+                title={t("map.start")}
+                pinColor="#15803d"
+              />
+            )}
+            {stopped && summary && effectiveCoords.length > 1 && summary.kind === "out_and_back" && (
+              <Marker
+                coordinate={effectiveCoords[summary.turnIndex]}
+                title={t("map.turnAt", { km: (summary.turnDistanceM / 1000).toFixed(1) })}
+                pinColor="#f59e0b"
+              />
+            )}
+            {stopped && effectiveCoords.length > 1 && (
+              <Marker
+                coordinate={effectiveCoords[effectiveCoords.length - 1]}
+                title={t("map.finish")}
+                pinColor="#dc2626"
+              />
+            )}
             {waypointCoords.map((w, i) => (
               <Marker
                 key={`${w.latitude},${w.longitude},${i}`}
@@ -624,13 +782,20 @@ export default function RecordScreen() {
               />
             ))}
           </MapView>
+          <MapLayerButton style={{ top: recording ? 64 : 12, right: 12 }} />
+          {recording && kmAlert && (
+            <View style={styles.kmToast} pointerEvents="none">
+              <Ionicons name="flag" size={14} color="#fff" />
+              <Text style={styles.kmToastText}>{kmAlert}</Text>
+            </View>
+          )}
           {recording && (
             <Pressable
               style={styles.followBtn}
               onPress={() => setFollow((f) => !f)}
               accessibilityRole="button"
               accessibilityLabel={
-                follow ? "Stop following my location" : "Follow my location"
+                follow ? tx("Stop following my location", "Dejar de seguirme") : tx("Follow my location", "Seguir mi posición")
               }
             >
               <Ionicons
@@ -644,7 +809,7 @@ export default function RecordScreen() {
       ) : (
         <MapUnavailable
           style={styles.map}
-          message="Map preview unavailable — recording still works."
+          message={t("r.mapUnavailable")}
         />
       )}
 
@@ -657,16 +822,32 @@ export default function RecordScreen() {
           <View style={styles.restoredBanner}>
             <Ionicons name="save-outline" size={16} color="#15803d" />
             <Text style={styles.restoredText}>
-              Restored your last recording — finish and upload it below.
+              {t("r.restored")}
             </Text>
           </View>
         )}
+        {recording && paused && (
+          <View style={styles.pausedBanner}>
+            <Ionicons name="pause-circle" size={16} color="#b45309" />
+            <Text style={styles.pausedText}>{t("rec.paused")}</Text>
+          </View>
+        )}
         <View style={styles.metrics}>
-          <Metric label="Distance" value={formatDistance(distanceM / 1000)} />
-          <Metric label="Time" value={formatClock(elapsed)} />
-          <Metric label="Pace" value={formatPace(distanceM, elapsed)} />
-          <Metric label="Elev. gain" value={`${Math.round(elevationM)} m`} />
+          <Metric label={t("rec.distance")} value={formatDistance(distanceM / 1000)} />
+          <Metric label={t("rec.time")} value={formatClock(elapsed)} />
+          <Metric label={t("rec.moving")} value={formatClock(movingS)} />
         </View>
+        <View style={styles.metrics}>
+          <Metric label={t("rec.speed")} value={liveSpeed} />
+          <Metric label={t("rec.altitude")} value={liveAltitude} />
+          <Metric label={t("rec.gain")} value={formatElevation(elevationM)} />
+        </View>
+        {recording && (
+          <View style={styles.metrics}>
+            <Metric label={t("rec.toStart")} value={toStart} />
+            <Metric label={t("rec.pace")} value={formatPace(distanceM, movingS || elapsed)} />
+          </View>
+        )}
 
         {!recording && points.length === 0 && (
           <>
@@ -678,10 +859,10 @@ export default function RecordScreen() {
             >
               <View style={styles.liveRowText}>
                 <Text style={styles.liveLabel}>
-                  Share live location{premium ? "" : " (Premium)"}
+                  {t("r.shareLive")}{premium ? "" : " (Premium)"}
                 </Text>
                 <Text style={styles.liveHint}>
-                  Friends can follow your activity on a live map.
+                  {t("r.shareLiveHint")}
                 </Text>
               </View>
               {premium ? (
@@ -696,10 +877,13 @@ export default function RecordScreen() {
             </Pressable>
             <Pressable style={styles.primaryBtn} onPress={start}>
               <Ionicons name="play" size={18} color="#fff" />
-              <Text style={styles.primaryBtnText}>Start recording</Text>
+              <Text style={styles.primaryBtnText}>{t("r.start")}</Text>
             </Pressable>
             <Pressable onPress={() => router.push("/planner")}>
-              <Text style={styles.planLink}>Or plan a route on the map</Text>
+              <Text style={styles.planLink}>{t("r.orPlan")}</Text>
+            </Pressable>
+            <Pressable onPress={() => router.push("/import-gpx")}>
+              <Text style={styles.planLink}>{t("r.orImport")}</Text>
             </Pressable>
           </>
         )}
@@ -710,7 +894,7 @@ export default function RecordScreen() {
             onPress={shareLiveLink}
           >
             <Ionicons name="share-social-outline" size={18} color="#15803d" />
-            <Text style={styles.waypointBtnText}>Share live link</Text>
+            <Text style={styles.waypointBtnText}>{t("r.shareLink")}</Text>
           </Pressable>
         )}
 
@@ -722,13 +906,51 @@ export default function RecordScreen() {
             >
               <Ionicons name="flag" size={18} color="#15803d" />
               <Text style={styles.waypointBtnText}>
-                Waypoint{waypoints.length > 0 ? ` (${waypoints.length})` : ""}
+                {t("rec.waypoint")}{waypoints.length > 0 ? ` (${waypoints.length})` : ""}
+              </Text>
+            </Pressable>
+            <Pressable
+              style={[styles.primaryBtn, styles.waypointBtn]}
+              onPress={paused ? resume : pause}
+              accessibilityRole="button"
+              accessibilityLabel={paused ? t("rec.resume") : t("rec.pause")}
+            >
+              <Ionicons name={paused ? "play" : "pause"} size={18} color="#15803d" />
+              <Text style={styles.waypointBtnText}>
+                {paused ? t("rec.resume") : t("rec.pause")}
               </Text>
             </Pressable>
             <Pressable style={[styles.primaryBtn, styles.stopBtn]} onPress={stop}>
               <Ionicons name="stop" size={18} color="#fff" />
-              <Text style={styles.primaryBtnText}>Stop</Text>
+              <Text style={styles.primaryBtnText}>{t("rec.stop")}</Text>
             </Pressable>
+          </View>
+        )}
+
+        {stopped && <RecordingSummary points={effectivePoints} elapsedS={elapsed} />}
+
+        {stopped && trackM > 2 * MIN_ROUTE_DISTANCE_M && (
+          <View style={styles.trimCard}>
+            <Text style={styles.trimTitle}>{t("trim.title")}</Text>
+            <Text style={styles.trimHint}>{t("trim.hint")}</Text>
+            <RangeSlider
+              min={0}
+              max={Math.round(trackM)}
+              step={10}
+              lower={trim ? trim[0] : 0}
+              upper={trim ? trim[1] : Math.round(trackM)}
+              formatValue={(v) => formatDistance(v / 1000)}
+              onChange={(lo, up) => {
+                // Always keep at least the minimum route length.
+                if (up - lo < MIN_ROUTE_DISTANCE_M) return;
+                setTrim(lo <= 0 && up >= Math.round(trackM) ? null : [lo, up]);
+              }}
+            />
+            {trim && (
+              <Pressable onPress={() => setTrim(null)} accessibilityRole="button">
+                <Text style={styles.trimReset}>{t("trim.reset")}</Text>
+              </Pressable>
+            )}
           </View>
         )}
 
@@ -736,13 +958,12 @@ export default function RecordScreen() {
           <View style={styles.form}>
             {waypoints.length > 0 && (
               <Text style={styles.waypointNote}>
-                {waypoints.length} waypoint{waypoints.length > 1 ? "s" : ""} will be
-                saved with this route.
+                {t("r.wpNote", { n: waypoints.length })}
               </Text>
             )}
             <TextInput
               style={styles.input}
-              placeholder="Route title"
+              placeholder={t("r.routeTitle")}
               value={title}
               onChangeText={setTitle}
             />
@@ -776,12 +997,12 @@ export default function RecordScreen() {
               ) : (
                 <>
                   <Ionicons name="cloud-upload-outline" size={18} color="#fff" />
-                  <Text style={styles.primaryBtnText}>Upload route</Text>
+                  <Text style={styles.primaryBtnText}>{t("r.upload")}</Text>
                 </>
               )}
             </Pressable>
             <Pressable onPress={discard}>
-              <Text style={styles.discard}>Discard</Text>
+              <Text style={styles.discard}>{t("r.discard")}</Text>
             </Pressable>
           </View>
         )}
@@ -790,7 +1011,7 @@ export default function RecordScreen() {
       <Modal visible={wpModal} transparent animationType="fade" onRequestClose={() => setWpModal(false)}>
         <View style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>Name this waypoint</Text>
+            <Text style={styles.modalTitle}>{t("r.wpTitle")}</Text>
             <TextInput
               style={styles.input}
               placeholder="e.g. Summit, Water source, Junction"
@@ -813,15 +1034,15 @@ export default function RecordScreen() {
             <Pressable style={styles.wpPhotoBtn} onPress={pickWaypointPhoto}>
               <Ionicons name="camera-outline" size={16} color="#15803d" />
               <Text style={styles.wpPhotoBtnText}>
-                {wpPhoto ? "Change photo" : "Add photo"}
+                {wpPhoto ? tx("Change photo", "Cambiar foto") : tx("Add photo", "Añadir foto")}
               </Text>
             </Pressable>
             <View style={styles.modalActions}>
               <Pressable onPress={() => setWpModal(false)}>
-                <Text style={styles.modalCancel}>Cancel</Text>
+                <Text style={styles.modalCancel}>{t("r.cancel")}</Text>
               </Pressable>
               <Pressable style={styles.modalSave} onPress={saveWaypoint}>
-                <Text style={styles.primaryBtnText}>Save</Text>
+                <Text style={styles.primaryBtnText}>{t("r.save")}</Text>
               </Pressable>
             </View>
           </View>
@@ -837,7 +1058,7 @@ export default function RecordScreen() {
         <Pressable style={styles.actBackdrop} onPress={() => setActPicker(false)}>
           <Pressable style={styles.actSheet} onPress={(e) => e.stopPropagation()}>
             <View style={styles.actHeader}>
-              <Text style={styles.modalTitle}>Select an activity</Text>
+              <Text style={styles.modalTitle}>{t("r.selectActivity")}</Text>
               <Pressable onPress={() => setActPicker(false)} accessibilityLabel="Close">
                 <Ionicons name="close" size={22} color="#6b7280" />
               </Pressable>
@@ -900,6 +1121,42 @@ const styles = StyleSheet.create({
   },
   restoredText: { flex: 1, color: "#15803d", fontSize: 13, fontWeight: "600" },
   metrics: { flexDirection: "row", justifyContent: "space-between" },
+  trimCard: {
+    backgroundColor: "#fff",
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "#e5e7eb",
+    padding: 14,
+    gap: 6,
+  },
+  trimTitle: { fontSize: 14, fontWeight: "700", color: "#111827" },
+  trimHint: { fontSize: 12, color: "#6b7280" },
+  trimReset: { color: "#15803d", fontWeight: "700", fontSize: 13 },
+  pausedBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    alignSelf: "center",
+    backgroundColor: "#fef3c7",
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+  },
+  pausedText: { color: "#b45309", fontWeight: "700", fontSize: 12 },
+  kmToast: {
+    position: "absolute",
+    top: 12,
+    left: 12,
+    right: 64,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "rgba(17,24,39,0.92)",
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  kmToastText: { color: "#fff", fontWeight: "700", fontSize: 13 },
   metric: { alignItems: "center", flex: 1 },
   metricLabel: { fontSize: 12, color: "#6b7280", textAlign: "center" },
   metricValue: { fontSize: 19, fontWeight: "800", color: "#111827", textAlign: "center" },

@@ -31,7 +31,9 @@ from apps.social.serializers import (
 )
 from core.gpx import build_gpx_track
 from core.kml import build_kml
+from core.provinces import match_province
 from core.push import send_push
+from core.regions import match_region
 from core.throttles import (
     CommentRateThrottle,
     CompletionRateThrottle,
@@ -106,6 +108,15 @@ class RouteViewSet(viewsets.ModelViewSet):
     def _apply_filters(self, qs):
         params = self.request.query_params
 
+        # featured=1 → the curated emblematic routes, in their curated order
+        # (optionally per region, e.g. featured=1&region=andalucia).
+        if params.get("featured") in ("1", "true"):
+            qs = qs.filter(featured_rank__isnull=False)
+            region_param = params.get("region")
+            if region_param:
+                qs = qs.filter(region=region_param)
+            return qs.order_by("featured_rank", "id")
+
         activity_type = params.get("activity_type")
         if activity_type:
             qs = qs.filter(activity_type=activity_type)
@@ -113,6 +124,11 @@ class RouteViewSet(viewsets.ModelViewSet):
         difficulty = params.get("difficulty")
         if difficulty:
             qs = qs.filter(difficulty=difficulty)
+
+        # province=sevilla → routes starting in that province.
+        province_param = params.get("province")
+        if province_param:
+            qs = qs.filter(province=province_param)
 
         route_type = params.get("route_type")
         if route_type:
@@ -127,9 +143,17 @@ class RouteViewSet(viewsets.ModelViewSet):
 
         search = params.get("search")
         if search:
-            qs = qs.filter(
-                Q(title__icontains=search) | Q(description__icontains=search)
-            )
+            text_match = Q(title__icontains=search) | Q(description__icontains=search)
+            # Typing a region name ("Andalucía", "madrid") also matches the
+            # routes that start inside that region, not just the title text.
+            region = match_region(search)
+            if region:
+                text_match |= Q(region=region)
+            # Same for a province ("Sevilla", "Malaga", "Cádiz").
+            province = match_province(search)
+            if province:
+                text_match |= Q(province=province)
+            qs = qs.filter(text_match)
 
         # Numeric range filters (ignored when not parseable).
         for param, lookup in (

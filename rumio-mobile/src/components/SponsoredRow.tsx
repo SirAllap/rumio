@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
-import { usePremium } from "@/lib/premium";
+import { useAdFree } from "@/lib/premium";
 import { colors, radius, shadows, spacing } from "@/lib/theme";
 
 /**
@@ -51,7 +51,7 @@ const SPONSORS: Sponsor[] = [
 ];
 
 export function SponsoredRow() {
-  const isPremium = usePremium();
+  const isPremium = useAdFree();
   if (isPremium) return null;
 
   return (

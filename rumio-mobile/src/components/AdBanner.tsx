@@ -2,7 +2,7 @@ import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { bannerUnitId, getAds } from "@/lib/ads";
-import { usePremium } from "@/lib/premium";
+import { useAdFree } from "@/lib/premium";
 import { colors, spacing } from "@/lib/theme";
 
 /**
@@ -11,7 +11,7 @@ import { colors, spacing } from "@/lib/theme";
  * load — so it never leaves an empty grey gap or crashes a screen.
  */
 export function AdBanner() {
-  const isPremium = usePremium();
+  const isPremium = useAdFree();
   const [failed, setFailed] = useState(false);
   const ads = getAds();
 

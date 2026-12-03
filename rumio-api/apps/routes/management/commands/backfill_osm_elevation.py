@@ -1,10 +1,11 @@
-"""Backfill elevation onto already-imported OpenStreetMap routes.
+"""Backfill elevation onto routes that were saved without any.
 
 The OSM import is best-effort about elevation: if the Open-Meteo elevation API
 is rate-limiting, routes are still imported but with a flat profile (so every
 route looks "easy" and the elevation chart is empty). Re-running the import
 won't fix those — it skips routes that already exist — so this command enriches
-them in place: it looks up elevation along each stored track, recomputes the
+them in place (and likewise routes uploaded from a GPX with no altitude): it
+looks up elevation along each stored track, recomputes the
 elevation gain, profile and difficulty, and saves.
 
 Targets only routes whose ``elevation_profile`` is still empty, so it never
@@ -16,51 +17,63 @@ run on each boot and spread the API load across cold starts until done.
 """
 from __future__ import annotations
 
-from django.contrib.auth import get_user_model
+import time
+
 from django.core.management.base import BaseCommand
 
+from apps.routes.management.commands.import_osm_routes import fresh_db_connection
 from apps.routes.models import Route
 from core import osm
 from core.difficulty import calculate_difficulty
 from core.gpx import build_gpx_track, parse_gpx
 
-from .import_osm_routes import IMPORT_USERNAME
-
-User = get_user_model()
-
 
 class Command(BaseCommand):
-    help = "Backfill elevation for OpenStreetMap routes imported without it."
+    help = "Backfill elevation for routes (OSM imports and GPX uploads) saved without it."
 
     def add_arguments(self, parser):
         parser.add_argument(
             "--limit",
             type=int,
             default=20,
-            help="Max routes to process this run (default: 20).",
+            help="Max routes to process this run (default: 20; 0 = all).",
         )
+        parser.add_argument(
+            "--cooldowns",
+            type=int,
+            default=0,
+            help="When rate-limited, wait --cooldown seconds and retry up to this many times before stopping (default: 0 = stop at once).",
+        )
+        parser.add_argument("--cooldown", type=float, default=90.0)
 
     def handle(self, *args, **options):
-        owner = User.objects.filter(username=IMPORT_USERNAME).first()
-        if owner is None:
-            self.stdout.write("No OpenStreetMap account — nothing to backfill.")
-            return
-
-        pending = Route.objects.filter(user=owner, elevation_profile=[]).order_by(
-            "id"
-        )[: options["limit"]]
+        pending = Route.objects.filter(elevation_profile=[]).order_by("id")
+        if options["limit"]:
+            pending = pending[: options["limit"]]
+        pending = list(pending)
         if not pending:
             self.stdout.write("No routes need elevation backfill.")
             return
 
         done, skipped = 0, 0
+        cooldowns_left = options["cooldowns"]
+        stopped = False
         for route in pending:
             coords = list(route.path.coords)
-            try:
-                elevations = osm.fetch_elevations(coords)
-            except osm.OSMError as exc:
-                self.stdout.write(self.style.WARNING(f"  ✗ {route.title}: {exc}"))
-                break  # rate-limited again — stop and let a later run retry
+            while True:
+                try:
+                    elevations = osm.fetch_elevations(coords)
+                    break
+                except osm.OSMError as exc:
+                    self.stdout.write(self.style.WARNING(f"  ✗ {route.title}: {exc}"))
+                    if cooldowns_left <= 0:
+                        stopped = True  # rate-limited again — let a later run retry
+                        break
+                    cooldowns_left -= 1
+                    time.sleep(options["cooldown"])
+            if stopped:
+                break
+            fresh_db_connection()
             if not any(e is not None for e in elevations):
                 skipped += 1
                 continue

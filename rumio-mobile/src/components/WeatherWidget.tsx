@@ -8,6 +8,7 @@ import {
   weatherDescription,
   weatherIcon,
 } from "@/lib/weather";
+import { tx } from "@/lib/i18n";
 
 /** Current conditions at a route's start point. Silent if there's no point. */
 export function WeatherWidget({
@@ -40,7 +41,7 @@ export function WeatherWidget({
     <View style={styles.card}>
       <View style={styles.header}>
         <Ionicons name="cloud-outline" size={15} color="#15803d" />
-        <Text style={styles.headerText}>Weather at the start</Text>
+        <Text style={styles.headerText}>{tx("Weather at the start", "Tiempo en el inicio")}</Text>
       </View>
       {loading ? (
         <ActivityIndicator style={styles.body} color="#15803d" />
@@ -59,14 +60,14 @@ export function WeatherWidget({
             <View style={styles.windRow}>
               <Ionicons name="navigate-outline" size={13} color="#6b7280" />
               <Text style={styles.wind}>
-                {Math.round(weather.windspeed)} km/h wind
+                {tx(`${Math.round(weather.windspeed)} km/h wind`, `Viento ${Math.round(weather.windspeed)} km/h`)}
               </Text>
             </View>
           </View>
         </View>
       ) : (
         <Text style={styles.unavailable}>
-          Weather unavailable for this location.
+          {tx("Weather unavailable for this location.", "No hay previsión del tiempo para este lugar.")}
         </Text>
       )}
     </View>

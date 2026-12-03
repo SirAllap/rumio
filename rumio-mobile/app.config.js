@@ -17,5 +17,10 @@ export default ({ config }) => {
       googleMaps: { apiKey },
     };
   }
+  // Developer-only browser preview (see metro.config.js): render on the client
+  // like a phone does, instead of pre-rendering static HTML on the server.
+  if (process.env.RUMIO_WEB_PREVIEW === "1") {
+    config.web = { ...(config.web || {}), output: "single" };
+  }
   return config;
 };

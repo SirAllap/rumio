@@ -21,8 +21,14 @@ import { PopularRoutes } from "@/components/PopularRoutes";
 import { RouteCard } from "@/components/RouteCard";
 import { RoutesMap } from "@/components/RoutesMap";
 import { SponsoredRow } from "@/components/SponsoredRow";
-import { listRoutes } from "@/lib/api";
+import { listRoutes, NetworkError } from "@/lib/api";
+import { geocodePlace } from "@/lib/geocode";
+import { t, useLang, tx } from "@/lib/i18n";
+import { haversine } from "@/lib/gpx";
 import { listOfflineRoutes } from "@/lib/offline";
+import { TodayCard } from "@/components/TodayCard";
+import { FeaturedRoutes } from "@/components/FeaturedRoutes";
+import { PROVINCE_LABELS } from "@/lib/regions";
 import { colors, radius, spacing } from "@/lib/theme";
 import {
   ACTIVITY_LABELS,
@@ -38,6 +44,7 @@ import {
 const AD_INTERVAL = 8;
 
 export default function ExploreScreen() {
+  useLang();
   const [routes, setRoutes] = useState<RouteListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -45,12 +52,22 @@ export default function ExploreScreen() {
   const [page, setPage] = useState(1);
   const [hasNext, setHasNext] = useState(false);
   const [error, setError] = useState(false);
-  const [offlineMode, setOfflineMode] = useState(false);
+  // Why downloaded routes are showing instead of the live list: the server is
+  // still waking up (free tier cold start), or there's really no connection.
+  const [offlineMode, setOfflineMode] = useState<false | "waking" | "offline">(false);
   const [totalCount, setTotalCount] = useState<number | null>(null);
 
   // Monotonic request id: lets us ignore responses from superseded queries so a
   // slow earlier request can't clobber the results of a newer one.
   const reqId = useRef(0);
+
+  // When a text search finds nothing we try it as a place name ("Andalucía") and
+  // list the routes inside that area. Kept in a ref so "load more" keeps
+  // paging the same area query.
+  // The same mechanism widens "near me" when nothing is within 25 km, so the
+  // button never leaves an empty list/map.
+  const fallback = useRef<{ override: Partial<RouteFilters>; note: string } | null>(null);
+  const [areaNote, setAreaNote] = useState<string | null>(null);
 
   const [searchText, setSearchText] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -58,7 +75,31 @@ export default function ExploreScreen() {
   const [filters, setFilters] = useState<RouteFilters>({ ordering: "recent" });
   const [mapView, setMapView] = useState(false);
   const [nearMe, setNearMe] = useState(false);
+  // Where the user is (when they've already allowed location), used to show how
+  // far each route is. Read silently: asking is left to the "near me" button.
+  const [myPos, setMyPos] = useState<{ latitude: number; longitude: number } | null>(null);
   const [locating, setLocating] = useState(false);
+
+  // Pick up the user's last known position if location is already allowed, so
+  // route cards can show a distance without asking for permission again.
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const { status } = await Location.getForegroundPermissionsAsync();
+        if (status !== "granted") return;
+        const last = await Location.getLastKnownPositionAsync();
+        if (active && last) {
+          setMyPos({ latitude: last.coords.latitude, longitude: last.coords.longitude });
+        }
+      } catch {
+        /* no position available: cards simply omit the distance */
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function toggleNearMe() {
     if (nearMe) {
@@ -75,14 +116,10 @@ export default function ExploreScreen() {
         await Location.requestForegroundPermissionsAsync();
       if (status !== "granted") {
         if (!canAskAgain) {
-          Alert.alert(
-            "Location is off",
-            "Enable location access for Rumio in Settings to find trails near you.",
-            [
-              { text: "Not now", style: "cancel" },
-              { text: "Open settings", onPress: () => Linking.openSettings() },
-            ],
-          );
+          Alert.alert(t("r.locOff"), t("x.locOffNear"), [
+            { text: t("r.notNow"), style: "cancel" },
+            { text: t("r.openSettings"), onPress: () => Linking.openSettings() },
+          ]);
         }
         return;
       }
@@ -90,13 +127,14 @@ export default function ExploreScreen() {
         accuracy: Location.Accuracy.Balanced,
       });
       setNearMe(true);
+      setMyPos({ latitude: loc.coords.latitude, longitude: loc.coords.longitude });
       setFilters((f) => ({
         ...f,
         near: `${loc.coords.longitude},${loc.coords.latitude}`,
         radius_km: 25,
       }));
     } catch {
-      Alert.alert("Location error", "Couldn't get your location. Try again.");
+      Alert.alert(t("x.locError"), t("x.locErrorBody"));
     } finally {
       setLocating(false);
     }
@@ -111,15 +149,77 @@ export default function ExploreScreen() {
         setError(false);
       } else setLoadingMore(true);
       try {
-        const data = await listRoutes({ ...filters, page: nextPage });
+        if (reset) {
+          fallback.current = null;
+          setAreaNote(null);
+        }
+        const fb = fallback.current;
+        // Slow or no signal: after 4 s show the downloaded routes meanwhile, so
+        // the app is usable at the trailhead; the real list replaces them if
+        // the request does come back.
+        const slow = reset
+          ? setTimeout(() => {
+              void listOfflineRoutes()
+                .catch(() => [])
+                .then((downloads) => {
+                  if (id !== reqId.current || downloads.length === 0) return;
+                  setRoutes(downloads);
+                  setOfflineMode("waking");
+                  setHasNext(false);
+                  setLoading(false);
+                });
+            }, 4000)
+          : null;
+        let data;
+        try {
+          data = await listRoutes({ ...filters, ...(fb?.override ?? {}), page: nextPage });
+        } finally {
+          if (slow) clearTimeout(slow);
+        }
         if (id !== reqId.current) return; // superseded by a newer query
+        if (reset && data.count === 0) {
+          let found: { override: Partial<RouteFilters>; note: string } | null = null;
+          let result = data;
+          if (filters.search && !filters.bbox) {
+            const place = await geocodePlace(filters.search);
+            if (id !== reqId.current) return;
+            if (place) {
+              const override = { search: undefined, bbox: place.bbox };
+              const inArea = await listRoutes({ ...filters, ...override, page: 1 });
+              if (id !== reqId.current) return;
+              if (inArea.count > 0) {
+                found = { override, note: `in ${place.label}` };
+                result = inArea;
+              }
+            }
+          } else if (filters.near) {
+            // Nothing within the default radius: widen until something shows up.
+            for (const radius_km of [100, 300, 1000]) {
+              const wider = await listRoutes({ ...filters, radius_km, page: 1 });
+              if (id !== reqId.current) return;
+              if (wider.count > 0) {
+                found = { override: { radius_km }, note: `within ${radius_km} km` };
+                result = wider;
+                break;
+              }
+            }
+          }
+          if (found) {
+            fallback.current = found;
+            setAreaNote(found.note);
+            data = result;
+          }
+        }
         setRoutes((prev) => (reset ? data.results : [...prev, ...data.results]));
         setHasNext(Boolean(data.next));
         setTotalCount(data.count);
         setPage(nextPage);
         setOfflineMode(false);
-      } catch {
+      } catch (err) {
         if (id !== reqId.current) return;
+        // A timeout means we reached nothing in time (server asleep or very
+        // slow); a hard network failure means the phone has no connection.
+        const hardOffline = err instanceof NetworkError && !err.timeout;
         if (reset) {
           // Offline fallback: show downloaded routes so the app stays useful
           // and the user can reach their offline-saved trails with no signal.
@@ -127,7 +227,7 @@ export default function ExploreScreen() {
           if (id !== reqId.current) return;
           if (downloads.length > 0) {
             setRoutes(downloads);
-            setOfflineMode(true);
+            setOfflineMode(hardOffline ? "offline" : "waking");
             setError(false);
             setHasNext(false);
           } else {
@@ -150,8 +250,27 @@ export default function ExploreScreen() {
     run(1);
   }, [run]);
 
-  function applySearch() {
-    setFilters((f) => ({ ...f, search: searchText || undefined }));
+  function applySearch(text: string = searchText) {
+    const next = text.trim() || undefined;
+    // No-op when unchanged so we don't re-query (and re-render) needlessly.
+    setFilters((f) => (f.search === next ? f : { ...f, search: next }));
+  }
+
+  // Apply the quick search as the user types (debounced). Clearing the box
+  // applies at once, so deleting the text always brings the full list back
+  // instead of leaving the previous (possibly empty) result on screen.
+  useEffect(() => {
+    if (!searchText.trim()) {
+      applySearch("");
+      return;
+    }
+    const t = setTimeout(() => applySearch(searchText), 400);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchText]);
+
+  function setProvince(value: string) {
+    setFilters((f) => ({ ...f, province: f.province === value ? undefined : value }));
   }
 
   function setActivity(value: string) {
@@ -189,14 +308,28 @@ export default function ExploreScreen() {
   // Interleave banner ads into the route list (free users) without disturbing
   // the underlying route data shape.
   type Row = { type: "route"; route: RouteListItem } | { type: "ad"; key: string };
+  const distanceFromMe = useCallback(
+    (r: RouteListItem): number | null => {
+      const c = r.start_point?.coordinates;
+      if (!myPos || !c) return null;
+      return haversine(myPos, { latitude: c[1], longitude: c[0] }) / 1000;
+    },
+    [myPos],
+  );
   const rows: Row[] = useMemo(() => {
     const out: Row[] = [];
-    routes.forEach((r, i) => {
+    // With "near me" on, the nearest routes come first.
+    const ordered = nearMe && myPos
+      ? [...routes].sort(
+          (a, b) => (distanceFromMe(a) ?? Infinity) - (distanceFromMe(b) ?? Infinity),
+        )
+      : routes;
+    ordered.forEach((r, i) => {
       out.push({ type: "route", route: r });
       if ((i + 1) % AD_INTERVAL === 0) out.push({ type: "ad", key: `ad-${i}` });
     });
     return out;
-  }, [routes]);
+  }, [routes, nearMe, myPos, distanceFromMe]);
 
   const noFilters = advancedCount === 0 && !filters.search && !nearMe;
 
@@ -208,11 +341,11 @@ export default function ExploreScreen() {
             <Ionicons name="search" size={18} color={colors.textFaint} />
             <TextInput
               style={styles.search}
-              placeholder="Find trails"
+              placeholder={t("x.find")}
               placeholderTextColor={colors.textFaint}
               value={searchText}
               onChangeText={setSearchText}
-              onSubmitEditing={applySearch}
+              onSubmitEditing={() => applySearch()}
               returnKeyType="search"
             />
           </View>
@@ -220,7 +353,7 @@ export default function ExploreScreen() {
             style={[styles.filterBtn, advancedCount > 0 && styles.filterBtnActive]}
             onPress={() => setFiltersOpen(true)}
             accessibilityRole="button"
-            accessibilityLabel="Open filters"
+            accessibilityLabel={t("x.openFilters")}
           >
             <Ionicons
               name="options-outline"
@@ -233,7 +366,7 @@ export default function ExploreScreen() {
                 advancedCount > 0 && styles.filterBtnTextActive,
               ]}
             >
-              Filters{advancedCount > 0 ? ` ${advancedCount}` : ""}
+              {tx("Filters", "Filtros")}{advancedCount > 0 ? ` ${advancedCount}` : ""}
             </Text>
           </Pressable>
         </View>
@@ -241,7 +374,8 @@ export default function ExploreScreen() {
         <View style={styles.toolRow}>
           {totalCount != null && (
             <Text style={styles.count}>
-              {totalCount.toLocaleString()} trails
+              {t("x.trails", { n: totalCount.toLocaleString() })}
+              {areaNote ? ` ${areaNote}` : ""}
             </Text>
           )}
           <View style={styles.toolBtns}>
@@ -250,7 +384,7 @@ export default function ExploreScreen() {
               onPress={toggleNearMe}
               accessibilityRole="button"
               accessibilityState={{ selected: nearMe }}
-              accessibilityLabel="Trails near me"
+              accessibilityLabel={t("x.nearMe")}
             >
               {locating ? (
                 <ActivityIndicator size="small" color={colors.primary} />
@@ -266,7 +400,7 @@ export default function ExploreScreen() {
               style={styles.iconBtn}
               onPress={() => setMapView((m) => !m)}
               accessibilityRole="button"
-              accessibilityLabel={mapView ? "Show list view" : "Show map view"}
+              accessibilityLabel={mapView ? t("x.showList") : t("x.showMap")}
             >
               <Ionicons
                 name={mapView ? "list" : "map"}
@@ -289,6 +423,23 @@ export default function ExploreScreen() {
               label={label}
               active={filters.activity_type === k}
               onPress={() => setActivity(k)}
+            />
+          ))}
+        </ScrollView>
+
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={[styles.chips, styles.chipsSecond]}
+          contentContainerStyle={styles.chipsContent}
+        >
+          {Object.entries(PROVINCE_LABELS).map(([k, label]) => (
+            <Chip
+              key={k}
+              label={label}
+              icon="location-outline"
+              active={filters.province === k}
+              onPress={() => setProvince(k)}
             />
           ))}
         </ScrollView>
@@ -316,10 +467,19 @@ export default function ExploreScreen() {
         )}
       </View>
 
-      {offlineMode && (
-        <Text style={styles.offlineBanner}>
-          You&apos;re offline — showing your downloaded routes.
-        </Text>
+      {offlineMode === "offline" && (
+        <Text style={styles.offlineBanner}>{t("x.offline")}</Text>
+      )}
+      {offlineMode === "waking" && (
+        <View style={styles.wakingBanner}>
+          <ActivityIndicator size="small" color={colors.primary} />
+          <Text style={styles.wakingText}>
+            {tx(
+              "Waking up the server (can take up to a minute) — your downloaded routes meanwhile.",
+              "Despertando el servidor (puede tardar hasta un minuto). Mientras, tus rutas descargadas."
+            )}
+          </Text>
+        </View>
       )}
 
       {loading ? (
@@ -336,14 +496,20 @@ export default function ExploreScreen() {
             item.type === "ad" ? (
               <AdBanner />
             ) : (
-              <RouteCard route={item.route} />
+              <RouteCard route={item.route} distanceFromMeKm={distanceFromMe(item.route)} />
             )
           }
           contentContainerStyle={styles.list}
           ListHeaderComponent={
-            <View>
+            <View style={styles.listHeader}>
               <SponsoredRow />
-              {noFilters ? <PopularRoutes /> : null}
+              {noFilters ? (
+                <>
+                  <TodayCard />
+                  <FeaturedRoutes />
+                  <PopularRoutes />
+                </>
+              ) : null}
             </View>
           }
           onEndReached={loadMore}
@@ -365,13 +531,13 @@ export default function ExploreScreen() {
           ListEmptyComponent={
             error ? (
               <View style={styles.emptyBox}>
-                <Text style={styles.empty}>Couldn&apos;t load routes.</Text>
+                <Text style={styles.empty}>{t("x.loadError")}</Text>
                 <Pressable style={styles.retry} onPress={() => run(1)}>
-                  <Text style={styles.retryText}>Retry</Text>
+                  <Text style={styles.retryText}>{t("x.retry")}</Text>
                 </Pressable>
               </View>
             ) : (
-              <Text style={styles.empty}>No routes match these filters.</Text>
+              <Text style={styles.empty}>{t("x.noMatch")}</Text>
             )
           }
         />
@@ -405,7 +571,7 @@ function buildPills(f: RouteFilters): Pill[] {
       clear: { difficulty: undefined },
     });
   if (f.route_type === "loop")
-    pills.push({ key: "loop", label: "Loops", clear: { route_type: undefined } });
+    pills.push({ key: "loop", label: t("x.loops"), clear: { route_type: undefined } });
   if (f.min_distance != null || f.max_distance != null)
     pills.push({
       key: "dist",
@@ -441,7 +607,7 @@ function buildPills(f: RouteFilters): Pill[] {
   if (f.following)
     pills.push({
       key: "following",
-      label: "Authors you follow",
+      label: t("x.following"),
       clear: { following: undefined },
     });
   if (f.month) {
@@ -458,10 +624,12 @@ function Chip({
   label,
   active,
   onPress,
+  icon,
 }: {
   label: string;
   active: boolean;
   onPress: () => void;
+  icon?: keyof typeof Ionicons.glyphMap;
 }) {
   return (
     <Pressable
@@ -471,6 +639,9 @@ function Chip({
       accessibilityState={{ selected: active }}
       accessibilityLabel={`Filter by ${label}`}
     >
+      {icon ? (
+        <Ionicons name={icon} size={13} color={active ? colors.primary : colors.textMuted} />
+      ) : null}
       <Text style={[styles.chipText, active && styles.chipTextActive]}>{label}</Text>
     </Pressable>
   );
@@ -538,8 +709,12 @@ const styles = StyleSheet.create({
   },
   iconBtnActive: { backgroundColor: colors.primary },
   chips: { paddingVertical: spacing.md },
+  chipsSecond: { paddingTop: 0 },
   chipsContent: { paddingHorizontal: spacing.lg, gap: spacing.sm },
   chip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
     borderRadius: radius.pill,
@@ -563,6 +738,18 @@ const styles = StyleSheet.create({
   },
   pillText: { color: colors.primary, fontSize: 13, fontWeight: "700" },
   list: { padding: spacing.lg },
+  // Keeps the header blocks (e.g. the "on your phone" carousel) off the first route card.
+  listHeader: { marginBottom: spacing.lg },
+  wakingBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.sm,
+    backgroundColor: colors.primarySurfaceFaint,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.xl,
+  },
+  wakingText: { flexShrink: 1, color: colors.primary, fontSize: 13, fontWeight: "600" },
   offlineBanner: {
     backgroundColor: "#fef3c7",
     color: "#92400e",

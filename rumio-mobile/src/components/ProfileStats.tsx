@@ -4,6 +4,7 @@ import { StyleSheet, Text, View } from "react-native";
 import { getUserStats } from "@/lib/api";
 import { formatDistance, formatElevation } from "@/lib/format";
 import type { UserStats } from "@/lib/types";
+import { tx } from "@/lib/i18n";
 
 export function ProfileStats({ username }: { username: string }) {
   const [stats, setStats] = useState<UserStats | null>(null);
@@ -21,10 +22,10 @@ export function ProfileStats({ username }: { username: string }) {
   if (!stats || stats.total_activities === 0) return null;
 
   const cards = [
-    { label: "Routes done", value: String(stats.routes_completed) },
-    { label: "Activities", value: String(stats.total_activities) },
-    { label: "Distance", value: formatDistance(stats.total_distance_km) },
-    { label: "Elevation", value: formatElevation(stats.total_elevation_m) },
+    { label: tx("Routes done", "Rutas hechas"), value: String(stats.routes_completed) },
+    { label: tx("Activities", "Actividades"), value: String(stats.total_activities) },
+    { label: tx("Distance", "Distancia"), value: formatDistance(stats.total_distance_km) },
+    { label: tx("Elevation", "Desnivel"), value: formatElevation(stats.total_elevation_m) },
   ];
 
   return (

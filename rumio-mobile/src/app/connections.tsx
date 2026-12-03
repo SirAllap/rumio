@@ -1,4 +1,5 @@
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import { tx } from "@/lib/i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 
@@ -22,7 +23,7 @@ export default function ConnectionsScreen() {
   const reqId = useRef(0);
 
   const fetchPage = mode === "following" ? getFollowing : getFollowers;
-  const title = mode === "following" ? "Following" : "Followers";
+  const title = mode === "following" ? tx("Following", "Siguiendo") : tx("Followers", "Seguidores");
 
   const load = useCallback(
     async (nextPage: number) => {
@@ -69,7 +70,7 @@ export default function ConnectionsScreen() {
         ListFooterComponent={loadingMore ? <LoadingState fill={false} /> : null}
         ListEmptyComponent={
           <Text style={styles.empty}>
-            {mode === "following" ? "Not following anyone yet." : "No followers yet."}
+            {mode === "following" ? tx("Not following anyone yet.", "Aún no sigues a nadie.") : tx("No followers yet.", "Aún no tienes seguidores.")}
           </Text>
         }
       />
@@ -128,7 +129,7 @@ function UserRow({
           }
         >
           <Text style={[styles.followText, following && styles.followingText]}>
-            {following ? "Following" : "Follow"}
+            {following ? tx("Following", "Siguiendo") : tx("Follow", "Seguir")}
           </Text>
         </Pressable>
       )}

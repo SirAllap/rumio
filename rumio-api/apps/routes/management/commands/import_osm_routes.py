@@ -28,7 +28,7 @@ from __future__ import annotations
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management.base import BaseCommand, CommandError
-from django.db import transaction
+from django.db import connection, transaction
 
 from apps.routes.models import Route
 from apps.routes.serializers import attach_track_thumbnail
@@ -36,12 +36,33 @@ from core import osm
 from core.difficulty import calculate_difficulty
 from core.geo import classify_route_type
 from core.gpx import build_gpx_track, parse_gpx
+from core.regions import region_for_point
 
 User = get_user_model()
 
 IMPORT_USERNAME = "openstreetmap"
 IMPORT_DISPLAY_NAME = "OpenStreetMap"
 IMPORT_EMAIL = "osm-import@rumio.app"
+
+
+# Relations whose geometry is fetched (and imported) per Overpass request.
+GEOM_BATCH = 20
+
+
+def fresh_db_connection():
+    """Drop the DB connection so the next query reconnects.
+
+    Overpass queries can take minutes and hosted Postgres (Neon) closes idle
+    connections meanwhile ("SSL connection has been closed unexpectedly"),
+    which used to abort a whole province. Reconnecting costs a few ms. Never
+    inside a transaction (e.g. tests): closing there would break it.
+    """
+    if not connection.in_atomic_block:
+        connection.close()
+
+
+# Consecutive elevation failures after which an import stops asking for altitude.
+ELEVATION_GIVE_UP_AFTER = 3
 
 
 class Command(BaseCommand):
@@ -63,6 +84,15 @@ class Command(BaseCommand):
             type=int,
             default=25,
             help="Maximum number of routes to import (default: 25).",
+        )
+        parser.add_argument(
+            "--add",
+            type=int,
+            default=0,
+            metavar="N",
+            help="Import up to N NEW routes in this area, however many the "
+            "OpenStreetMap account already has (instead of topping the total "
+            "up to --limit). Used to fill region after region.",
         )
         parser.add_argument(
             "--activities",
@@ -120,61 +150,74 @@ class Command(BaseCommand):
             metas = osm.relations_meta_from_overpass(
                 osm.fetch_overpass(meta_query, endpoint=endpoint)
             )
-            if not metas:
-                self.stdout.write(self.style.WARNING("No route relations found."))
-                return
-
-            # Balanced spread across activity types so every filter has content.
-            selected = osm.interleave_by_activity(metas, options["limit"])
-
-            # Phase 2: fetch geometry only for the selected handful.
-            self.stdout.write(
-                f"Fetching geometry for {len(selected)} selected route(s)…"
-            )
-            geom_query = osm.build_overpass_geom_query([m.osm_id for m in selected])
-            candidates = osm.relations_from_overpass(
-                osm.fetch_overpass(geom_query, endpoint=endpoint)
-            )
         except osm.OSMError as exc:
             raise CommandError(str(exc)) from exc
-
-        if not candidates:
-            self.stdout.write(self.style.WARNING("No usable route geometry found."))
+        if not metas:
+            self.stdout.write(self.style.WARNING("No route relations found."))
             return
 
-        self.stdout.write(
-            f"Found {len(candidates)} candidate route(s) to import."
-        )
-
-        if dry_run:
-            for route in candidates:
-                self.stdout.write(
-                    f"  • [{route.activity_type}] {route.name} "
-                    f"({len(route.coords)} pts)"
-                )
-            self.stdout.write(self.style.SUCCESS("Dry run — nothing written."))
+        # Resume where a previous (interrupted) run stopped: leave out routes
+        # already imported and only top up to --limit.
+        want = options["add"] or options["limit"]
+        if owner is not None:
+            existing = set(owner.routes.values_list("title", flat=True))
+            metas = [m for m in metas if m.name[:200] not in existing]
+            if not options["add"]:
+                want = max(0, options["limit"] - len(existing))
+        if want == 0 or not metas:
+            self.stdout.write("Nothing new to import.")
             return
+
+        # Balanced spread across activity types so every filter has content.
+        selected = osm.interleave_by_activity(metas, want)
+        self.stdout.write(f"Importing {len(selected)} route(s) in batches of {GEOM_BATCH}…")
 
         created, skipped, failed = 0, 0, 0
-        for route in candidates:
-            if Route.objects.filter(user=owner, title=route.name).exists():
-                skipped += 1
-                continue
+        # Phase 2: geometry in small batches, each imported (and committed)
+        # before the next is fetched. One giant query for hundreds of routes
+        # times out or runs out of memory, and a free instance can be stopped
+        # at any time — this way every finished batch is kept.
+        for start in range(0, len(selected), GEOM_BATCH):
+            batch = selected[start : start + GEOM_BATCH]
             try:
-                with transaction.atomic():
-                    self._import_one(owner, route, options["no_elevation"])
-                created += 1
-                self.stdout.write(f"  ✓ {route.name}")
-            except Exception as exc:  # noqa: BLE001
-                # An unattended import over messy real-world OSM data must not
-                # let one bad record (bad geometry, over-long field, DB error)
-                # abort the whole batch — the atomic() block rolls back just
-                # this route, and we move on.
-                failed += 1
-                self.stdout.write(
-                    self.style.WARNING(f"  ✗ {route.name}: {exc}")
+                geom_query = osm.build_overpass_geom_query([m.osm_id for m in batch])
+                candidates = osm.relations_from_overpass(
+                    osm.fetch_overpass(geom_query, endpoint=endpoint)
                 )
+            except osm.OSMError as exc:
+                failed += len(batch)
+                self.stdout.write(self.style.WARNING(f"  batch skipped: {exc}"))
+                continue
 
+            fresh_db_connection()
+            if dry_run:
+                for route in candidates:
+                    self.stdout.write(
+                        f"  • [{route.activity_type}] {route.name} "
+                        f"({len(route.coords)} pts)"
+                    )
+                continue
+
+            for route in candidates:
+                if Route.objects.filter(user=owner, title=route.name[:200]).exists():
+                    skipped += 1
+                    continue
+                try:
+                    with transaction.atomic():
+                        self._import_one(owner, route, options["no_elevation"])
+                    created += 1
+                    self.stdout.write(f"  ✓ {route.name}")
+                except Exception as exc:  # noqa: BLE001
+                    # An unattended import over messy real-world OSM data must
+                    # not let one bad record abort the whole batch — atomic()
+                    # rolls back just this route, and we move on.
+                    failed += 1
+                    self.stdout.write(self.style.WARNING(f"  ✗ {route.name}: {exc}"))
+            self.stdout.write(f"  … {created} imported so far")
+
+        if dry_run:
+            self.stdout.write(self.style.SUCCESS("Dry run — nothing written."))
+            return
         self.stdout.write(
             self.style.SUCCESS(
                 f"Done: {created} imported, {skipped} skipped (already present), "
@@ -222,16 +265,29 @@ class Command(BaseCommand):
     def _import_one(self, owner, osm_route, no_elevation):
         coords = osm_route.coords
         elevations = None
-        if not no_elevation:
+        failures = getattr(self, "_elevation_failures", 0)
+        if not no_elevation and failures < ELEVATION_GIVE_UP_AFTER:
             try:
                 elevations = osm.fetch_elevations(coords)
+                self._elevation_failures = 0
             except osm.OSMError as exc:
                 # Elevation is best-effort; metrics still work without it.
+                self._elevation_failures = failures + 1
                 self.stdout.write(
                     self.style.WARNING(
                         f"    (no elevation for {osm_route.name}: {exc})"
                     )
                 )
+                if self._elevation_failures >= ELEVATION_GIVE_UP_AFTER:
+                    # The elevation API is rate-limiting us: each further try
+                    # waits ~90 s for nothing. Import the rest without
+                    # altitude (backfill_osm_elevation fills it in later).
+                    self.stdout.write(
+                        self.style.WARNING(
+                            "    elevation service keeps failing — importing the "
+                            "rest without altitude (backfill later)"
+                        )
+                    )
 
         # Title is a CharField(max_length=200); real OSM names can exceed it.
         title = osm_route.name[:200]
@@ -251,6 +307,7 @@ class Command(BaseCommand):
                 parsed.elevation_gain_m, parsed.distance_km
             ),
             route_type=classify_route_type(list(parsed.path.coords)),
+            region=region_for_point(*parsed.path.coords[0]),
             tags=osm_route.tags,
             distance_km=parsed.distance_km,
             elevation_gain_m=parsed.elevation_gain_m,

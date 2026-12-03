@@ -1,3 +1,4 @@
+import { getLanguage, tx } from "./i18n";
 export interface CurrentWeather {
   temperature: number;
   windspeed: number;
@@ -29,7 +30,32 @@ const WEATHER_CODES: Record<number, string> = {
   99: "Thunderstorm w/ hail",
 };
 
+const WEATHER_CODES_ES: Record<number, string> = {
+  0: "Despejado",
+  1: "Casi despejado",
+  2: "Parcialmente nublado",
+  3: "Nublado",
+  45: "Niebla",
+  48: "Niebla con escarcha",
+  51: "Llovizna débil",
+  53: "Llovizna",
+  55: "Llovizna intensa",
+  61: "Lluvia débil",
+  63: "Lluvia",
+  65: "Lluvia fuerte",
+  71: "Nieve débil",
+  73: "Nieve",
+  75: "Nieve intensa",
+  80: "Chubascos",
+  81: "Chubascos",
+  82: "Chubascos fuertes",
+  95: "Tormenta",
+  96: "Tormenta con granizo",
+  99: "Tormenta con granizo",
+};
+
 export function weatherDescription(code: number): string {
+  if (getLanguage() === "es") return WEATHER_CODES_ES[code] ?? "Desconocido";
   return WEATHER_CODES[code] ?? "Unknown";
 }
 
@@ -470,13 +496,25 @@ export function seasonFor(date: string, lat: number): Season {
 function seasonalTip(season: Season): string {
   switch (season) {
     case "summer":
-      return "Summer: heat peaks early-to-mid afternoon and storms often build then too — an early-morning start is cooler and safer.";
+      return tx(
+        "Summer: heat peaks early-to-mid afternoon and storms often build then too — an early-morning start is cooler and safer.",
+        "Verano: el calor aprieta a primera hora de la tarde y las tormentas suelen formarse entonces. Salir temprano es más fresco y seguro.",
+      );
     case "winter":
-      return "Winter: days are short and mornings icy. A late-morning start gives you the warmest, brightest hours and a safe daylight margin.";
+      return tx(
+        "Winter: days are short and mornings icy. A late-morning start gives you the warmest, brightest hours and a safe daylight margin.",
+        "Invierno: días cortos y mañanas heladas. Salir a media mañana te da las horas más templadas y con luz de sobra.",
+      );
     case "spring":
-      return "Spring: weather flips fast and afternoons can turn wet. Start earlier and keep an eye on the hourly trend.";
+      return tx(
+        "Spring: weather flips fast and afternoons can turn wet. Start earlier and keep an eye on the hourly trend.",
+        "Primavera: el tiempo cambia rápido y las tardes pueden traer lluvia. Sal antes y vigila la evolución por horas.",
+      );
     case "autumn":
-      return "Autumn: comfortable temps but light fades early. Start mid-morning so you finish well before dusk.";
+      return tx(
+        "Autumn: comfortable temps but light fades early. Start mid-morning so you finish well before dusk.",
+        "Otoño: temperaturas agradables pero oscurece pronto. Sal a media mañana para terminar antes del anochecer.",
+      );
   }
 }
 
@@ -585,23 +623,35 @@ export function buildRecommendations(opts: {
   if (summary.apparentMax >= 32) {
     recs.push({
       level: "danger",
-      text: `Dangerous heat — feels like ${Math.round(summary.apparentMax)}°C. Start at first light, carry extra water, and consider postponing the midday hours.`,
+      text: tx(
+        `Dangerous heat — feels like ${Math.round(summary.apparentMax)}°C. Start at first light, carry extra water, and consider postponing the midday hours.`,
+        `Calor peligroso: sensación de ${Math.round(summary.apparentMax)} °C. Sal al amanecer, lleva agua de sobra y evita las horas centrales.`,
+      ),
     });
   } else if (summary.apparentMax >= 27) {
     recs.push({
       level: "warn",
-      text: `Hot going — feels like up to ${Math.round(summary.apparentMax)}°C. An earlier start and plenty of water will make it far more pleasant.`,
+      text: tx(
+        `Hot going — feels like up to ${Math.round(summary.apparentMax)}°C. An earlier start and plenty of water will make it far more pleasant.`,
+        `Hará calor: sensación de hasta ${Math.round(summary.apparentMax)} °C. Salir antes y llevar mucha agua lo hará mucho más llevadero.`,
+      ),
     });
   }
   if (summary.apparentMin <= -5) {
     recs.push({
       level: "danger",
-      text: `Bitterly cold — feels like ${Math.round(summary.apparentMin)}°C. Insulating layers, gloves and a hat are essential.`,
+      text: tx(
+        `Bitterly cold — feels like ${Math.round(summary.apparentMin)}°C. Insulating layers, gloves and a hat are essential.`,
+        `Mucho frío: sensación de ${Math.round(summary.apparentMin)} °C. Imprescindibles capas de abrigo, guantes y gorro.`,
+      ),
     });
   } else if (summary.apparentMin <= 2) {
     recs.push({
       level: "warn",
-      text: `Near-freezing at times (feels like ${Math.round(summary.apparentMin)}°C). Dress in warm layers and watch for ice underfoot.`,
+      text: tx(
+        `Near-freezing at times (feels like ${Math.round(summary.apparentMin)}°C). Dress in warm layers and watch for ice underfoot.`,
+        `Cerca de cero a ratos (sensación de ${Math.round(summary.apparentMin)} °C). Abrígate por capas y ojo con el hielo.`,
+      ),
     });
   }
 
@@ -609,12 +659,18 @@ export function buildRecommendations(opts: {
   if (summary.precipProbMax >= 70 || summary.precipTotal >= 4) {
     recs.push({
       level: "warn",
-      text: `Rain likely (up to ${summary.precipProbMax}% chance, ~${summary.precipTotal}mm). Pack a waterproof shell and expect slick, muddy trail.`,
+      text: tx(
+        `Rain likely (up to ${summary.precipProbMax}% chance, ~${summary.precipTotal}mm). Pack a waterproof shell and expect slick, muddy trail.`,
+        `Probable lluvia (hasta un ${summary.precipProbMax} %, ~${summary.precipTotal} mm). Lleva chubasquero y cuenta con barro y piedras resbaladizas.`,
+      ),
     });
   } else if (summary.precipProbMax >= 40) {
     recs.push({
       level: "info",
-      text: `A chance of showers (up to ${summary.precipProbMax}%). Worth carrying a light rain layer just in case.`,
+      text: tx(
+        `A chance of showers (up to ${summary.precipProbMax}%). Worth carrying a light rain layer just in case.`,
+        `Posibles chubascos (hasta un ${summary.precipProbMax} %). Conviene llevar un impermeable ligero por si acaso.`,
+      ),
     });
   }
 
@@ -622,12 +678,18 @@ export function buildRecommendations(opts: {
   if (summary.windMax >= 45) {
     recs.push({
       level: "danger",
-      text: `Very strong winds (gusts to ${summary.windMax} km/h). Exposed ridges and summits will be hazardous.`,
+      text: tx(
+        `Very strong winds (gusts to ${summary.windMax} km/h). Exposed ridges and summits will be hazardous.`,
+        `Viento muy fuerte (rachas de ${summary.windMax} km/h). Crestas y cumbres expuestas serán peligrosas.`,
+      ),
     });
   } else if (summary.windMax >= 28) {
     recs.push({
       level: "warn",
-      text: `Breezy (up to ${summary.windMax} km/h) — it'll feel colder on exposed sections, so bring a windproof layer.`,
+      text: tx(
+        `Breezy (up to ${summary.windMax} km/h) — it'll feel colder on exposed sections, so bring a windproof layer.`,
+        `Viento (hasta ${summary.windMax} km/h): en zonas expuestas se notará más frío, lleva cortavientos.`,
+      ),
     });
   }
 
@@ -635,7 +697,10 @@ export function buildRecommendations(opts: {
   if (summary.codes.some((c) => c >= 95)) {
     recs.push({
       level: "danger",
-      text: "Thunderstorms in the forecast — avoid exposed ground and summits, and have a bail-out plan.",
+      text: tx(
+        "Thunderstorms in the forecast — avoid exposed ground and summits, and have a bail-out plan.",
+        "Hay tormentas previstas: evita zonas expuestas y cumbres, y ten un plan para volver.",
+      ),
     });
   }
 
@@ -647,17 +712,26 @@ export function buildRecommendations(opts: {
       const overMin = Math.round((endMs - sunset) / 60_000);
       recs.push({
         level: "warn",
-        text: `You'd finish about ${overMin} min after sunset (${localTimeLabel(day.sunset)}). Start earlier or pack a headlamp.`,
+        text: tx(
+        `You'd finish about ${overMin} min after sunset (${localTimeLabel(day.sunset)}). Start earlier or pack a headlamp.`,
+        `Terminarías unos ${overMin} min después de la puesta de sol (${localTimeLabel(day.sunset)}). Sal antes o lleva frontal.`,
+      ),
       });
     } else if (startMs < sunrise) {
       recs.push({
         level: "info",
-        text: `You'd set off before sunrise (${localTimeLabel(day.sunrise)}) — bring a headlamp for the first stretch.`,
+        text: tx(
+        `You'd set off before sunrise (${localTimeLabel(day.sunrise)}) — bring a headlamp for the first stretch.`,
+        `Saldrías antes del amanecer (${localTimeLabel(day.sunrise)}): lleva frontal para el primer tramo.`,
+      ),
       });
     } else if (summary.allDaylight) {
       recs.push({
         level: "good",
-        text: `The whole trip falls within daylight (sunrise ${localTimeLabel(day.sunrise)}, sunset ${localTimeLabel(day.sunset)}).`,
+        text: tx(
+        `The whole trip falls within daylight (sunrise ${localTimeLabel(day.sunrise)}, sunset ${localTimeLabel(day.sunset)}).`,
+        `Toda la ruta es de día (amanece a las ${localTimeLabel(day.sunrise)}, anochece a las ${localTimeLabel(day.sunset)}).`,
+      ),
       });
     }
   }
@@ -666,7 +740,10 @@ export function buildRecommendations(opts: {
   if (summary.highVariation) {
     recs.push({
       level: "info",
-      text: "Conditions shift noticeably during the trip — check the hour-by-hour breakdown below.",
+      text: tx(
+        "Conditions shift noticeably during the trip — check the hour-by-hour breakdown below.",
+        "El tiempo cambia bastante durante la ruta: mira el detalle hora a hora abajo.",
+      ),
     });
   }
 
@@ -677,7 +754,10 @@ export function buildRecommendations(opts: {
     if (best.time !== startHHMM && best.score < chosenScore - 0.75) {
       recs.push({
         level: "info",
-        text: `Conditions look noticeably kinder starting around ${best.time} — feels like ${Math.round(best.summary.apparentAvg)}°C with ${best.summary.precipProbMax}% rain chance over that window.`,
+        text: tx(
+        `Conditions look noticeably kinder starting around ${best.time} — feels like ${Math.round(best.summary.apparentAvg)}°C with ${best.summary.precipProbMax}% rain chance over that window.`,
+        `Saliendo hacia las ${best.time} el tiempo es bastante mejor: sensación de ${Math.round(best.summary.apparentAvg)} °C y ${best.summary.precipProbMax} % de probabilidad de lluvia.`,
+      ),
       });
     }
   }
@@ -690,9 +770,37 @@ export function buildRecommendations(opts: {
   if (!hasConcern) {
     recs.unshift({
       level: "good",
-      text: `Great conditions for it — around ${Math.round(summary.apparentAvg)}°C and ${weatherDescription(summary.dominantCode).toLowerCase()} across the trip.`,
+      text: tx(
+        `Great conditions for it — around ${Math.round(summary.apparentAvg)}°C and ${weatherDescription(summary.dominantCode).toLowerCase()} across the trip.`,
+        `Buen tiempo para ir: unos ${Math.round(summary.apparentAvg)} °C y ${weatherDescription(summary.dominantCode).toLowerCase()} durante la ruta.`,
+      ),
     });
   }
 
   return recs;
+}
+
+/** Highest chance of rain (%) over the next `hours`, and when. Null if unknown. */
+export async function getRainOutlook(
+  lat: number,
+  lng: number,
+  hours: number,
+): Promise<{ maxProb: number; atIso: string } | null> {
+  try {
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&hourly=precipitation_probability&forecast_hours=${Math.max(1, Math.min(24, Math.ceil(hours)))}&timezone=auto`;
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      hourly?: { time?: string[]; precipitation_probability?: (number | null)[] };
+    };
+    const times = data.hourly?.time ?? [];
+    const probs = data.hourly?.precipitation_probability ?? [];
+    let best: { maxProb: number; atIso: string } | null = null;
+    probs.forEach((p, i) => {
+      if (p != null && (!best || p > best.maxProb)) best = { maxProb: p, atIso: times[i] ?? "" };
+    });
+    return best;
+  } catch {
+    return null;
+  }
 }

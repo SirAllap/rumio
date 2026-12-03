@@ -1,3 +1,4 @@
+import { Ionicons } from "@expo/vector-icons";
 import { useRouter, useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import { FlatList, Pressable, Share, StyleSheet, Text, View } from "react-native";
@@ -12,13 +13,22 @@ import { RouteCard } from "@/components/RouteCard";
 import { Button, EmptyState, LoadingState } from "@/components/ui";
 import { createCollection, getUserRoutes, listMyCollections } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { listAllPending } from "@/lib/pendingPhotos";
+import { t, useLang, tx } from "@/lib/i18n";
 import { colors, radius, spacing } from "@/lib/theme";
 import type { Collection, RouteListItem } from "@/lib/types";
 
 type Tab = "routes" | "lists" | "planned";
 
 export default function ProfileScreen() {
-  const { user, loading, logout } = useAuth();
+  const { user, loading } = useAuth();
+  const [pendingPhotos, setPendingPhotos] = useState(0);
+  useFocusEffect(
+    useCallback(() => {
+      void listAllPending().then((l) => setPendingPhotos(l.length));
+    }, []),
+  );
+  useLang();
   const router = useRouter();
   const [tab, setTab] = useState<Tab>("routes");
   const [routes, setRoutes] = useState<RouteListItem[]>([]);
@@ -85,19 +95,19 @@ export default function ProfileScreen() {
   if (!user) {
     return (
       <View style={styles.center}>
-        <Text style={styles.gateText}>Log in to see your profile and routes.</Text>
-        <Button title="Log in" onPress={() => router.push("/login")} />
+        <Text style={styles.gateText}>{tx("Log in to see your profile and routes.", "Inicia sesión para ver tu perfil y tus rutas.")}</Text>
+        <Button title={t("p.login")} onPress={() => router.push("/login")} />
         <Pressable onPress={() => router.push("/register")}>
-          <Text style={styles.link}>Create an account</Text>
+          <Text style={styles.link}>{tx("Create an account", "Crear una cuenta")}</Text>
         </Pressable>
       </View>
     );
   }
 
   const tabs: ProfileTabItem<Tab>[] = [
-    { key: "routes", label: "Your Routes", count: user.routes_count },
-    { key: "lists", label: "Lists", count: collections.length },
-    { key: "planned", label: "Planned", count: 0 },
+    { key: "routes", label: t("p.yourRoutes"), count: user.routes_count },
+    { key: "lists", label: t("p.lists"), count: collections.length },
+    { key: "planned", label: t("p.planned"), count: 0 },
   ];
 
   return (
@@ -133,18 +143,37 @@ export default function ProfileScreen() {
             }
             rightSlot={
               <Pressable style={styles.editBtn} onPress={() => router.push("/settings")}>
-                <Text style={styles.editText}>Edit</Text>
+                <Text style={styles.editText}>{t("p.edit")}</Text>
               </Pressable>
             }
           />
           <View style={styles.section}>
+            {pendingPhotos > 0 && (
+              <Pressable style={styles.pendingBanner} onPress={() => router.push("/pending-photos")} accessibilityRole="button">
+                <Ionicons name="images" size={20} color="#92400e" />
+                <Text style={styles.pendingText}>
+                  {tx(
+                    `${pendingPhotos} photo(s) waiting to upload — see them`,
+                    `${pendingPhotos} foto(s) pendientes de subir: verlas`,
+                  )}
+                </Text>
+                <Ionicons name="chevron-forward" size={18} color="#92400e" />
+              </Pressable>
+            )}
             <View style={styles.quickActions}>
-              <Pressable style={styles.quickBtn} onPress={() => router.push("/saved")}>
-                <Text style={styles.quickText}>Saved routes</Text>
-              </Pressable>
-              <Pressable onPress={logout} accessibilityRole="button">
-                <Text style={styles.logoutText}>Log out</Text>
-              </Pressable>
+              {SHORTCUTS.map((sc) => (
+                <Pressable
+                  key={sc.href}
+                  style={styles.quickBtn}
+                  onPress={() => router.push(sc.href)}
+                  accessibilityRole="button"
+                >
+                  <Ionicons name={sc.icon} size={22} color={colors.primary} />
+                  <Text style={styles.quickText} numberOfLines={1}>
+                    {tx(sc.en, sc.es)}
+                  </Text>
+                </Pressable>
+              ))}
             </View>
             <ProfileStats username={user.username} />
             <BadgeShelf username={user.username} />
@@ -158,20 +187,34 @@ export default function ProfileScreen() {
             {tab === "planned" && (
               <EmptyState
                 icon="map-outline"
-                title="Plan your first route"
-                subtitle="Create your personalized route safely"
-                action={{ label: "Plan Route", onPress: () => router.push("/planner") }}
+                title={t("p.planFirst")}
+                subtitle={t("p.planFirstSub")}
+                action={{ label: t("p.planRoute"), onPress: () => router.push("/planner") }}
               />
             )}
           </View>
         </>
       }
       ListEmptyComponent={
-        tab === "routes" ? <Text style={styles.empty}>No routes yet.</Text> : null
+        tab === "routes" ? <Text style={styles.empty}>{t("p.noRoutes")}</Text> : null
       }
     />
   );
 }
+
+const SHORTCUTS: {
+  href: "/saved" | "/history" | "/import-gpx" | "/offline" | "/planner" | "/heatmap";
+  icon: keyof typeof Ionicons.glyphMap;
+  en: string;
+  es: string;
+}[] = [
+  { href: "/saved", icon: "bookmark-outline", en: "Saved", es: "Guardadas" },
+  { href: "/history", icon: "stats-chart-outline", en: "History", es: "Historial" },
+  { href: "/import-gpx", icon: "cloud-upload-outline", en: "Import GPX", es: "Importar GPX" },
+  { href: "/offline", icon: "download-outline", en: "Downloaded", es: "Descargadas" },
+  { href: "/planner", icon: "create-outline", en: "Plan", es: "Planificar" },
+  { href: "/heatmap", icon: "flame-outline", en: "Heatmap", es: "Mapa de calor" },
+];
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
@@ -188,18 +231,31 @@ const styles = StyleSheet.create({
   routeItem: { paddingHorizontal: spacing.xl },
   quickActions: {
     flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
+    flexWrap: "wrap",
+    gap: spacing.sm,
     marginTop: spacing.lg,
   },
   quickBtn: {
+    width: "31.5%",
+    alignItems: "center",
+    gap: 4,
+    paddingVertical: 12,
+    borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: colors.primary,
-    borderRadius: radius.sm,
-    paddingHorizontal: 14,
-    paddingVertical: 6,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
   },
-  quickText: { color: colors.primary, fontWeight: "600" },
+  pendingBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginTop: spacing.lg,
+    padding: spacing.md,
+    borderRadius: radius.md,
+    backgroundColor: "#fef3c7",
+  },
+  pendingText: { flex: 1, color: "#92400e", fontWeight: "700" },
+  quickText: { color: colors.text, fontWeight: "600", fontSize: 12 },
   logoutText: { color: colors.danger, fontWeight: "600" },
   editBtn: {
     borderWidth: 1,

@@ -93,3 +93,19 @@ left (photos, following feed, route edit/delete, heatmap, weather, …).
 
 - Background GPS (`expo-task-manager`) so recording continues with the screen off.
 - Offline maps (MapLibre) and on-trail navigation with off-route alerts.
+
+## Browser preview (developer-only)
+
+For screenshots and quick UI checks without a phone, the app can be exported for
+the web with its native-only modules (ads, maps, notifications, secure store)
+replaced by empty stubs (`scripts/web-stubs/`, wired in `metro.config.js`). It
+only activates with `RUMIO_WEB_PREVIEW=1`; normal builds are unaffected.
+
+```bash
+EXPO_PUBLIC_API_URL=https://example.test RUMIO_WEB_PREVIEW=1 \
+  npx expo export --platform web --clear --output-dir /tmp/rumio-web
+```
+
+It renders on the client (single-page output) so it behaves like the phone, but
+it is not a substitute for testing on a device: maps, GPS and the camera are not
+exercised.

@@ -1,3 +1,4 @@
+from datetime import UTC
 from unittest import mock
 
 from django.contrib.auth import get_user_model
@@ -18,7 +19,7 @@ from core.difficulty import (
 )
 from core.gpx import GPXParseError, parse_gpx
 
-from .models import Route
+from .models import Route, Waypoint
 
 User = get_user_model()
 
@@ -50,6 +51,16 @@ class ThumbnailTests(SimpleTestCase):
             data = thumbnail.render_track_thumbnail(_TRACK)
         # Still produces a valid PNG rather than raising.
         self.assertTrue(self._png(data))
+
+    @override_settings(THUMBNAIL_TILES=False)
+    def test_detects_plain_vs_map_thumbnail(self):
+        self.assertTrue(thumbnail.is_plain_thumbnail(thumbnail.render_track_thumbnail(_TRACK)))
+        tile = Image.new("RGB", (thumbnail.TILE_SIZE, thumbnail.TILE_SIZE), (200, 180, 150))
+        with override_settings(THUMBNAIL_TILES=True), mock.patch.object(
+            thumbnail, "_fetch_tile", return_value=tile
+        ):
+            tiled = thumbnail.render_track_thumbnail(_TRACK)
+        self.assertFalse(thumbnail.is_plain_thumbnail(tiled))
 
 # Small GPX track near Seville with elevation and timestamps.
 SAMPLE_GPX = """<?xml version="1.0" encoding="UTF-8"?>
@@ -219,6 +230,28 @@ class RouteAPITests(APITestCase):
         self.assertEqual(resp.data["elevation_gain_m"], 0)
         self.assertEqual(resp.data["path"]["type"], "LineString")
         self.assertTrue(resp.data["thumbnail"])
+
+    def test_gpx_waypoints_become_route_waypoints(self):
+        self.authenticate()
+        gpx = SAMPLE_GPX.replace(
+            "<trk>",
+            '<wpt lat="37.315" lon="-5.885"><name>Fuente</name><desc>Agua potable</desc></wpt>'
+            '<wpt lat="37.335" lon="-5.865"><name>Mirador</name></wpt><trk>',
+        )
+        resp = self.client.post(
+            "/api/routes/",
+            {
+                "title": "With POIs",
+                "activity_type": "hiking",
+                "gpx_file": SimpleUploadedFile("p.gpx", gpx.encode(), content_type="application/gpx+xml"),
+            },
+            format="multipart",
+        )
+        self.assertEqual(resp.status_code, 201, resp.data)
+        names = sorted(Waypoint.objects.filter(route_id=resp.data["id"]).values_list("name", flat=True))
+        self.assertEqual(names, ["Fuente", "Mirador"])
+        fuente = Waypoint.objects.get(route_id=resp.data["id"], name="Fuente")
+        self.assertEqual(fuente.description, "Agua potable")
 
     def test_oversized_gpx_rejected(self):
         from django.test import override_settings
@@ -452,6 +485,52 @@ class RouteAPITests(APITestCase):
         resp = self.client.get("/api/routes/?search=waterfall")
         self.assertEqual(resp.data["count"], 1)
 
+    def test_region_is_derived_from_the_start_point(self):
+        self.authenticate()
+        resp = self.client.post(
+            "/api/routes/",
+            {"title": "Near Sevilla", "activity_type": "hiking", "gpx_file": gpx_upload()},
+            format="multipart",
+        )
+        self.assertEqual(resp.status_code, 201, resp.data)
+        # SAMPLE_GPX starts at 37.31, -5.89 (Sevilla province).
+        self.assertEqual(resp.data["region"], "andalucia")
+        # The region is never client-editable.
+        patched = self.client.patch(
+            f"/api/routes/{resp.data['id']}/", {"region": "galicia"}, format="json"
+        )
+        self.assertEqual(patched.data["region"], "andalucia")
+
+    def test_search_by_region_name_ignores_accents(self):
+        self.authenticate()
+        self.client.post(
+            "/api/routes/",
+            {"title": "Quiet trail", "activity_type": "hiking", "gpx_file": gpx_upload()},
+            format="multipart",
+        )
+        # The title and description never mention the region.
+        for query in ("Andalucía", "andalucia", "ANDALUCIA"):
+            resp = self.client.get("/api/routes/", {"search": query})
+            self.assertEqual(resp.data["count"], 1, query)
+        self.assertEqual(self.client.get("/api/routes/?search=Madrid").data["count"], 0)
+
+    def test_province_search_and_filter(self):
+        self.authenticate()
+        resp = self.client.post(
+            "/api/routes/",
+            {"title": "Quiet trail", "activity_type": "hiking", "gpx_file": gpx_upload()},
+            format="multipart",
+        )
+        # SAMPLE_GPX starts at 37.31, -5.89 (Sevilla province).
+        self.assertEqual(resp.data["province"], "sevilla")
+        for query in ("Sevilla", "sevilla", "Seville"):
+            self.assertEqual(
+                self.client.get("/api/routes/", {"search": query}).data["count"], 1, query
+            )
+        self.assertEqual(self.client.get("/api/routes/?search=Málaga").data["count"], 0)
+        self.assertEqual(self.client.get("/api/routes/?province=sevilla").data["count"], 1)
+        self.assertEqual(self.client.get("/api/routes/?province=cadiz").data["count"], 0)
+
     def test_condition_report_post_and_latest(self):
         self.authenticate()
         rid = self._create_route("Conditions")
@@ -552,16 +631,16 @@ class RouteAPITests(APITestCase):
         self.assertNotIn(mine, ids)
 
     def test_month_filter(self):
-        from datetime import datetime, timezone as dt_timezone
+        from datetime import datetime
 
         self.authenticate()
         june = Route.objects.get(pk=self._create_route("June"))
         august = Route.objects.get(pk=self._create_route("August"))
         Route.objects.filter(pk=june.pk).update(
-            created_at=datetime(2025, 6, 15, tzinfo=dt_timezone.utc)
+            created_at=datetime(2025, 6, 15, tzinfo=UTC)
         )
         Route.objects.filter(pk=august.pk).update(
-            created_at=datetime(2025, 8, 15, tzinfo=dt_timezone.utc)
+            created_at=datetime(2025, 8, 15, tzinfo=UTC)
         )
         # Single month.
         only_june = self.client.get("/api/routes/?month=6").data
@@ -1138,6 +1217,28 @@ class ImportOSMCommandTests(TestCase):
         route = Route.objects.get(title="Test Trail")
         self.assertEqual(route.elevation_gain_m, 0)
 
+    def test_gives_up_on_elevation_after_repeated_failures(self):
+        from apps.routes.management.commands import import_osm_routes as cmd
+        from core import osm
+
+        command = cmd.Command()
+        failing = mock.patch.object(
+            osm, "fetch_elevations", side_effect=osm.OSMError("429")
+        )
+        owner = get_user_model().objects.create_user(username="openstreetmap")
+        with failing as elev:
+            for i in range(cmd.ELEVATION_GIVE_UP_AFTER + 2):
+                route = osm.OSMRoute(
+                    osm_id=i,
+                    name=f"R{i}",
+                    activity_type="hiking",
+                    coords=[(-5.5, 36.7), (-5.49, 36.71), (-5.48, 36.72)],
+                )
+                command._import_one(owner, route, no_elevation=False)
+        # Stops calling the rate-limited service instead of waiting on it.
+        self.assertEqual(elev.call_count, cmd.ELEVATION_GIVE_UP_AFTER)
+        self.assertEqual(Route.objects.filter(user=owner).count(), cmd.ELEVATION_GIVE_UP_AFTER + 2)
+
     def test_skip_if_populated_avoids_network(self):
         from core import osm
 
@@ -1148,6 +1249,61 @@ class ImportOSMCommandTests(TestCase):
             )
         # Already populated → never touches the network on a cold start.
         overpass.assert_not_called()
+
+
+    def test_failed_geometry_batch_does_not_abort_the_import(self):
+        from core import osm
+
+        with mock.patch.object(
+            osm,
+            "fetch_overpass",
+            side_effect=[_overpass_relation(), osm.OSMError("timeout")],
+        ):
+            call_command("import_osm_routes", region="andalucia", no_elevation=True)
+        self.assertEqual(Route.objects.count(), 0)
+
+    def test_resumes_and_only_tops_up_to_the_limit(self):
+        from core import osm
+
+        self._run()  # one route imported
+        with mock.patch.object(osm, "fetch_overpass", return_value=_overpass_relation()) as op:
+            call_command("import_osm_routes", region="andalucia", limit=5, no_elevation=True)
+        # The only relation is already imported: metadata is read, no geometry fetch.
+        self.assertEqual(op.call_count, 1)
+        self.assertEqual(Route.objects.count(), 1)
+
+
+    def test_add_imports_new_routes_regardless_of_the_total(self):
+        from core import osm
+
+        self._run()  # one route already
+        with mock.patch.object(osm, "fetch_overpass", return_value=_overpass_relation()) as op:
+            call_command("import_osm_routes", region="cadiz", add=5, limit=1, no_elevation=True)
+        # The only relation is already imported, so nothing new — but the run
+        # wasn't skipped just because the total (1) reached --limit.
+        self.assertEqual(op.call_count, 1)
+
+
+class FeaturedRoutesTests(APITestCase):
+    def test_import_marks_featured_and_api_lists_them_in_order(self):
+        import json
+        import tempfile
+
+        from core import osm
+
+        entries = [{"name": "Test", "match": "Test Trail", "bbox": [-6, 36, -5, 37], "blurb": "Imprescindible.", "min_km": 0}]
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+            json.dump(entries, f)
+        with mock.patch.object(osm, "fetch_overpass", return_value=_overpass_relation()):
+            call_command("import_featured_routes", file=f.name, no_elevation=True)
+        route = Route.objects.get(title="Test Trail")
+        self.assertEqual(route.featured_rank, 1)
+        self.assertEqual(route.featured_blurb, "Imprescindible.")
+
+        resp = self.client.get("/api/routes/?featured=1")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual([r["id"] for r in resp.data["results"]], [route.id])
+        self.assertEqual(resp.data["results"][0]["featured_blurb"], "Imprescindible.")
 
 
 class BackfillElevationCommandTests(TestCase):
@@ -1181,9 +1337,54 @@ class BackfillElevationCommandTests(TestCase):
             call_command("backfill_osm_elevation", limit=10)
         elev.assert_not_called()
 
+    def test_backfill_cools_down_and_retries_when_rate_limited(self):
+        from core import osm
+
+        route = self._seed_flat_route()
+        calls = mock.Mock(side_effect=[osm.OSMError("429"), [820.0, 1010.0, 1180.0]])
+        with mock.patch.object(osm, "fetch_elevations", calls), mock.patch(
+            "apps.routes.management.commands.backfill_osm_elevation.time.sleep"
+        ) as sleep:
+            call_command("backfill_osm_elevation", limit=0, cooldowns=2, cooldown=1)
+        sleep.assert_called_once_with(1)
+        route.refresh_from_db()
+        self.assertGreater(route.elevation_gain_m, 0)
+
     def test_backfill_safe_without_osm_account(self):
         # No OpenStreetMap user yet → must not error.
         call_command("backfill_osm_elevation", limit=10)
+
+
+class RegenerateThumbnailsTests(TestCase):
+    def _route(self, png):
+        user = User.objects.create_user(username="thumbs", email="t@example.com", password="x-Long-pass-1")
+        track = LineString(*_TRACK, srid=4326)
+        route = Route.objects.create(
+            user=user,
+            title="Plain",
+            path=track,
+            start_point=Point(_TRACK[0], srid=4326),
+            bbox=track.envelope,
+            gpx_file=SimpleUploadedFile("plain.gpx", b"<gpx/>"),
+        )
+        route.thumbnail.save("route-plain.png", SimpleUploadedFile("p.png", png), save=True)
+        return route
+
+    @override_settings(THUMBNAIL_TILES=True)
+    def test_redraws_plain_thumbnails_over_map_tiles(self):
+        with override_settings(THUMBNAIL_TILES=False):
+            plain = thumbnail.render_track_thumbnail(_TRACK)
+        route = self._route(plain)
+        tile = Image.new("RGB", (thumbnail.TILE_SIZE, thumbnail.TILE_SIZE), (200, 180, 150))
+        with mock.patch.object(thumbnail, "_fetch_tile", return_value=tile):
+            call_command("regenerate_thumbnails", limit=0, pause=0)
+        route.refresh_from_db()
+        with route.thumbnail.open("rb") as fh:
+            self.assertFalse(thumbnail.is_plain_thumbnail(fh.read()))
+        # Already has a map now → a second pass leaves it alone.
+        with mock.patch.object(thumbnail, "_fetch_tile") as fetch:
+            call_command("regenerate_thumbnails", limit=0, pause=0)
+        fetch.assert_not_called()
 
 
 class SendToPhoneTests(APITestCase):

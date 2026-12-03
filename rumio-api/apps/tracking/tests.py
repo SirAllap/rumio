@@ -1,4 +1,5 @@
 from django.contrib.auth import get_user_model
+from django.test import override_settings
 from rest_framework.test import APITestCase
 
 User = get_user_model()
@@ -21,12 +22,21 @@ class TrackingTests(APITestCase):
         )
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {resp.data['access']}")
 
+    @override_settings(PREMIUM_FREE_FOR_ALL=False)
     def test_free_user_cannot_start_session(self):
         self.auth("free")
         resp = self.client.post(
             "/api/tracking/sessions/", {"title": "Hike"}, format="json"
         )
         self.assertEqual(resp.status_code, 403)
+
+    @override_settings(PREMIUM_FREE_FOR_ALL=True)
+    def test_free_user_can_start_session_while_everything_is_free(self):
+        self.auth("free")
+        resp = self.client.post(
+            "/api/tracking/sessions/", {"title": "Hike"}, format="json"
+        )
+        self.assertEqual(resp.status_code, 201)
 
     def test_anonymous_cannot_start_session(self):
         resp = self.client.post("/api/tracking/sessions/", {}, format="json")

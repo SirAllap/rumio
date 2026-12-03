@@ -32,6 +32,7 @@ import { useAuth } from "@/lib/auth";
 import { tapLight } from "@/lib/haptics";
 import { colors, radius, spacing } from "@/lib/theme";
 import type { RouteListItem, User } from "@/lib/types";
+import { tx } from "@/lib/i18n";
 
 type Tab = "routes" | "completed" | "lists";
 
@@ -143,9 +144,9 @@ export default function UserProfileScreen() {
       return;
     }
     Alert.alert(username, undefined, [
-      { text: "Report user", onPress: () => setReportVisible(true) },
+      { text: tx("Report user", "Denunciar usuario"), onPress: () => setReportVisible(true) },
       {
-        text: blocked ? "Unblock user" : "Block user",
+        text: blocked ? tx("Unblock user", "Desbloquear") : tx("Block user", "Bloquear"),
         style: blocked ? "default" : "destructive",
         onPress: toggleBlock,
       },
@@ -157,16 +158,16 @@ export default function UserProfileScreen() {
   if (!profile) {
     return (
       <View style={styles.center}>
-        <Text>User not found.</Text>
+        <Text>{tx("User not found.", "Usuario no encontrado.")}</Text>
       </View>
     );
   }
 
   const isSelf = me?.username === profile.username;
   const tabs: ProfileTabItem<Tab>[] = [
-    { key: "routes", label: "Routes", count: profile.routes_count },
-    { key: "completed", label: "Completed" },
-    { key: "lists", label: "Lists" },
+    { key: "routes", label: tx("Routes", "Rutas"), count: profile.routes_count },
+    { key: "completed", label: tx("Completed", "Hechas") },
+    { key: "lists", label: tx("Lists", "Listas") },
   ];
 
   return (
@@ -198,7 +199,7 @@ export default function UserProfileScreen() {
                   <Pressable
                     onPress={shareProfile}
                     hitSlop={8}
-                    accessibilityLabel="Share profile"
+                    accessibilityLabel={tx("Share profile", "Compartir perfil")}
                   >
                     <Ionicons name="share-social-outline" size={22} color={colors.primary} />
                   </Pressable>
@@ -206,7 +207,7 @@ export default function UserProfileScreen() {
                     <Pressable
                       onPress={openActions}
                       hitSlop={8}
-                      accessibilityLabel="More actions"
+                      accessibilityLabel={tx("More actions", "Más acciones")}
                     >
                       <Ionicons name="ellipsis-horizontal" size={22} color={colors.primary} />
                     </Pressable>
@@ -235,7 +236,7 @@ export default function UserProfileScreen() {
                   }
                 >
                   <Text style={[styles.followText, following && styles.followingText]}>
-                    {following ? "Following" : "Follow"}
+                    {following ? tx("Following", "Siguiendo") : tx("Follow", "Seguir")}
                   </Text>
                 </Pressable>
               ) : undefined
@@ -252,7 +253,7 @@ export default function UserProfileScreen() {
       ListEmptyComponent={
         tab === "lists" ? null : (
           <Text style={styles.empty}>
-            {tab === "completed" ? "No completed routes yet." : "No public routes yet."}
+            {tab === "completed" ? tx("No completed routes yet.", "Aún no hay rutas hechas.") : tx("No public routes yet.", "Aún no hay rutas públicas.")}
           </Text>
         )
       }

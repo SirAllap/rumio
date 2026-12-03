@@ -55,6 +55,9 @@ class ParsedGPX:
     bbox: Polygon | None = None
     # [[cumulative_distance_km, elevation_m], ...] for the elevation chart.
     elevation_profile: list[list[float]] = field(default_factory=list)
+    # Named points of interest from <wpt> (springs, viewpoints, bridges…):
+    # [{"name", "description", "lat", "lng"}], capped at MAX_GPX_WAYPOINTS.
+    waypoints: list[dict] = field(default_factory=list)
 
     def as_dict(self) -> dict:
         return {
@@ -66,6 +69,7 @@ class ParsedGPX:
             "path": self.path,
             "bbox": self.bbox,
             "elevation_profile": self.elevation_profile,
+            "waypoints": self.waypoints,
         }
 
 
@@ -131,6 +135,7 @@ def parse_gpx(gpx_file) -> ParsedGPX:
     bbox.srid = 4326
 
     elevation_profile = _elevation_profile(points)
+    waypoints = _waypoints(gpx)
 
     return ParsedGPX(
         coordinates=coordinates,
@@ -141,6 +146,7 @@ def parse_gpx(gpx_file) -> ParsedGPX:
         path=path,
         bbox=bbox,
         elevation_profile=elevation_profile,
+        waypoints=waypoints,
     )
 
 
@@ -173,6 +179,30 @@ def _elevation_gain(
         elif ele < reference:
             reference = ele
     return round(gain, 1)
+
+
+MAX_GPX_WAYPOINTS = 200
+
+
+def _waypoints(gpx) -> list[dict]:
+    """Named <wpt> points of interest, trimmed to fit the Waypoint model."""
+    out = []
+    for w in gpx.waypoints[:MAX_GPX_WAYPOINTS]:
+        if w.latitude is None or w.longitude is None:
+            continue
+        name = (w.name or w.description or w.symbol or "").strip() or "Punto de interés"
+        description = (w.description or w.comment or "").strip()
+        if description == name:
+            description = ""
+        out.append(
+            {
+                "name": name[:200],
+                "description": description[:2000],
+                "lat": float(w.latitude),
+                "lng": float(w.longitude),
+            }
+        )
+    return out
 
 
 def _elevation_profile(points) -> list[list[float]]:

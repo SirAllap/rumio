@@ -45,6 +45,9 @@ jobs:
       # GOOGLE_MAPS_API_KEY repo secret (or variable) to enable maps; without it
       # the app still runs and map screens show a graceful placeholder.
       EXPO_PUBLIC_GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY || vars.GOOGLE_MAPS_API_KEY || '' }}
+      # Free Thunderforest key (thunderforest.com → Hobby plan) for offline
+      # topographic maps; without it the feature stays off.
+      EXPO_PUBLIC_THUNDERFOREST_KEY: ${{ secrets.THUNDERFOREST_KEY || vars.THUNDERFOREST_KEY || '' }}
     steps:
       # Every `uses:` is pinned to the action's 40-char commit SHA (tags are
       # mutable). This workflow has contents:write and reads
@@ -68,6 +71,24 @@ jobs:
       # Ensures the Android SDK + cmdline-tools are present and licenses are
       # accepted; Gradle/Expo auto-provision the pinned NDK from here.
       - uses: android-actions/setup-android@40fd30fb8d7440372e1316f5d1809ec01dcd3699 # v4.0.1
+        with:
+          # The default packages ("tools platform-tools") now fail with
+          # "Failed to find package 'tools'" (the legacy `tools` package no
+          # longer exists). Skip installing any; we only need cmdline-tools +
+          # accepted licenses, and Gradle provisions the rest.
+          packages: ""
+
+      # Cache Gradle's downloads + build cache across runs (keyed on the lockfile,
+      # which determines the native dependency set) so repeat builds skip
+      # re-downloading and re-compiling unchanged native modules.
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('rumio-mobile/package-lock.json', 'rumio-mobile/app.json') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
 
       - run: npm ci
 
@@ -76,7 +97,11 @@ jobs:
 
       - name: Build release APK
         working-directory: rumio-mobile/android
-        run: ./gradlew assembleRelease --no-daemon
+        # arm64-v8a only: every modern Android phone is arm64, and compiling the
+        # native C++ for 4 ABIs (armeabi-v7a, x86, x86_64 too) is what made builds
+        # take ~50 min. The APK is also ~3x smaller. (Emulators on x86 and very old
+        # 32-bit phones need a full build: drop the -P flag.)
+        run: ./gradlew assembleRelease --no-daemon --build-cache -PreactNativeArchitectures=arm64-v8a
 
       - name: Stage APK for upload
         run: |

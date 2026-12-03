@@ -3,7 +3,7 @@ from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
-from django.test import SimpleTestCase, TestCase
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
@@ -613,6 +613,7 @@ class PremiumPromoTests(APITestCase):
         )
         self.assertEqual(resp.status_code, 201, resp.data)
 
+    @override_settings(PREMIUM_FREE_FOR_ALL=False)
     def test_expired_promo_is_not_premium(self):
         from datetime import timedelta
 
@@ -914,3 +915,24 @@ class BootstrapAdminTests(TestCase):
         )
         created = User.objects.get(username="new")
         self.assertTrue(created.is_superuser and created.is_moderator)
+
+    def test_password_is_not_reset_on_an_existing_account(self):
+        # Regression: the env password used to overwrite the owner's own
+        # password on every boot, undoing any change they had made.
+        u = User.objects.create_user(username="dave2", email="d2@x.com", password="mine-123")
+        call_command(
+            "bootstrap_admin", username="dave2", password="from-the-env-var"
+        )
+        u.refresh_from_db()
+        self.assertTrue(u.is_superuser)
+        self.assertTrue(u.check_password("mine-123"))
+        self.assertFalse(u.check_password("from-the-env-var"))
+
+    def test_explicit_reset_sets_the_password_on_an_existing_account(self):
+        u = User.objects.create_user(username="dave3", email="d3@x.com", password="forgotten")
+        call_command(
+            "bootstrap_admin", username="dave3", password="new-pass-123", reset_password=True
+        )
+        u.refresh_from_db()
+        self.assertTrue(u.check_password("new-pass-123"))
+        self.assertTrue(u.is_superuser)

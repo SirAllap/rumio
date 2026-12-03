@@ -6,6 +6,7 @@ import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { colors, radius, spacing, typography } from "@/lib/theme";
 import type { Collection } from "@/lib/types";
+import { tx } from "@/lib/i18n";
 
 /**
  * Vertical list of a user's collections rendered as full-width rows (cover, name,
@@ -57,7 +58,7 @@ export function CollectionRowList({
       ))}
 
       {collections.length === 0 && !adding && (
-        <Text style={styles.empty}>No lists yet — create one to organise routes.</Text>
+        <Text style={styles.empty}>{tx("No lists yet — create one to organise routes.", "Aún no hay listas: crea una para organizar tus rutas.")}</Text>
       )}
 
       {onCreate &&
@@ -65,7 +66,7 @@ export function CollectionRowList({
           <View style={styles.createRow}>
             <TextInput
               style={styles.input}
-              placeholder="New list name"
+              placeholder={tx("New list name", "Nombre de la lista")}
               value={name}
               onChangeText={setName}
               autoFocus
@@ -77,7 +78,7 @@ export function CollectionRowList({
               disabled={!name.trim()}
               onPress={submit}
             >
-              <Text style={styles.addBtnText}>Create</Text>
+              <Text style={styles.addBtnText}>{tx("Create", "Crear")}</Text>
             </Pressable>
           </View>
         ) : (
@@ -85,10 +86,10 @@ export function CollectionRowList({
             style={styles.createPill}
             onPress={() => setAdding(true)}
             accessibilityRole="button"
-            accessibilityLabel="Create new list"
+            accessibilityLabel={tx("Create new list", "Crear lista")}
           >
             <Ionicons name="add" size={18} color={colors.primary} />
-            <Text style={styles.createPillText}>Create new list</Text>
+            <Text style={styles.createPillText}>{tx("Create new list", "Crear lista")}</Text>
           </Pressable>
         ))}
     </View>

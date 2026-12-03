@@ -1,4 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
+import { tx } from "@/lib/i18n";
 import { Link, useRouter } from "expo-router";
 import { useState } from "react";
 import {
@@ -41,7 +42,7 @@ export default function LoginScreen() {
       await login(username.trim(), password);
       afterLogin();
     } catch {
-      setError("Invalid username or password.");
+      setError(tx("Invalid username or password.", "Usuario o contraseña incorrectos."));
     } finally {
       setPending(false);
     }
@@ -65,7 +66,7 @@ export default function LoginScreen() {
               onPress={() => router.back()}
               style={styles.back}
               accessibilityRole="button"
-              accessibilityLabel="Go back"
+              accessibilityLabel={tx("Go back", "Volver")}
               hitSlop={10}
             >
               <Ionicons name="chevron-back" size={24} color={colors.white} />
@@ -75,16 +76,16 @@ export default function LoginScreen() {
             <Ionicons name="trail-sign" size={30} color={colors.white} />
           </View>
           <Text style={styles.brand}>Rumio</Text>
-          <Text style={styles.tagline}>Find your next trail.</Text>
+          <Text style={styles.tagline}>{tx("Find your next trail.", "Encuentra tu próxima ruta.")}</Text>
         </View>
 
         {/* Form sheet */}
         <View style={styles.sheet}>
-          <Text style={styles.title}>Welcome back</Text>
-          <Text style={styles.subtitle}>Log in to pick up where you left off.</Text>
+          <Text style={styles.title}>{tx("Welcome back", "Hola de nuevo")}</Text>
+          <Text style={styles.subtitle}>{tx("Log in to pick up where you left off.", "Inicia sesión para seguir donde lo dejaste.")}</Text>
 
           <Input
-            placeholder="Username or email"
+            placeholder={tx("Username or email", "Usuario o correo")}
             autoCapitalize="none"
             autoCorrect={false}
             value={username}
@@ -92,7 +93,7 @@ export default function LoginScreen() {
             returnKeyType="next"
           />
           <Input
-            placeholder="Password"
+            placeholder={tx("Password", "Contraseña")}
             secureTextEntry
             value={password}
             onChangeText={setPassword}
@@ -102,10 +103,10 @@ export default function LoginScreen() {
 
           {error && <Text style={styles.error}>{error}</Text>}
 
-          <Button title="Log in" onPress={submit} loading={pending} size="lg" fullWidth />
+          <Button title={tx("Log in", "Entrar")} onPress={submit} loading={pending} size="lg" fullWidth />
 
           <Link href="/forgot-password" style={styles.forgot}>
-            Forgot your password?
+            {tx("Forgot your password?", "¿Has olvidado la contraseña?")}
           </Link>
 
           <View style={styles.divider}>
@@ -117,9 +118,9 @@ export default function LoginScreen() {
           <GoogleSignInButton onError={setError} onSuccess={afterLogin} />
 
           <View style={styles.footer}>
-            <Text style={styles.footerText}>No account? </Text>
+            <Text style={styles.footerText}>{tx("No account? ", "¿No tienes cuenta? ")}</Text>
             <Link href="/register" style={styles.footerLink}>
-              Sign up — it&apos;s free
+              {tx("Sign up — it's free", "Regístrate gratis")}
             </Link>
           </View>
         </View>

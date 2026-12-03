@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import {
   formatClock,
@@ -7,7 +7,9 @@ import {
   formatElevation,
   formatMonthYear,
   formatPace,
+  formatSpeed,
 } from "./format";
+import { setUnits } from "./units";
 
 describe("formatDuration", () => {
   it("formats minutes under an hour", () => {
@@ -28,6 +30,8 @@ describe("formatDistance", () => {
   });
   it("uses km at or above 1 km", () => {
     expect(formatDistance(5.689)).toBe("5.69 km");
+    expect(formatDistance(59.004)).toBe("59 km");
+    expect(formatDistance(12.46)).toBe("12.5 km");
   });
 });
 
@@ -73,5 +77,24 @@ describe("formatPace", () => {
     expect(formatPace(1000, 300)).toBe("5:00 /km");
     // 2 km in 600 s = 5:00 /km
     expect(formatPace(2000, 600)).toBe("5:00 /km");
+  });
+});
+
+describe("imperial units", () => {
+  afterEach(() => setUnits("metric"));
+
+  it("formats distance, elevation, speed and pace in miles and feet", () => {
+    setUnits("imperial");
+    expect(formatDistance(10)).toBe("6.21 mi");
+    expect(formatDistance(0.05)).toBe("164 ft");
+    expect(formatElevation(100)).toBe("328 ft");
+    expect(formatSpeed(10)).toBe("6.2 mph");
+    expect(formatPace(1609.344, 600)).toBe("10:00 /mi");
+  });
+
+  it("stays metric by default", () => {
+    expect(formatDistance(10)).toBe("10 km");
+    expect(formatElevation(100)).toBe("100 m");
+    expect(formatSpeed(10)).toBe("10.0 km/h");
   });
 });

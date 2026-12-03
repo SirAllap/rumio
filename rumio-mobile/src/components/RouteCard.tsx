@@ -4,7 +4,9 @@ import { Link } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { StarsDisplay } from "@/components/Stars";
-import { formatDistance, formatDuration, formatElevation } from "@/lib/format";
+import { formatDistance, formatElevation, formatRouteTime } from "@/lib/format";
+import { t, useLang, tx } from "@/lib/i18n";
+import { provinceLabel, regionLabel } from "@/lib/regions";
 import { colors, radius, shadows, spacing } from "@/lib/theme";
 import {
   ACTIVITY_ICONS,
@@ -21,7 +23,16 @@ const DIFFICULTY_COLOR: Record<string, string> = {
   very_hard: colors.danger,
 };
 
-export function RouteCard({ route }: { route: RouteListItem }) {
+export function RouteCard({
+  route,
+  distanceFromMeKm,
+}: {
+  route: RouteListItem;
+  /** Straight-line distance from the user to the route start, when known. */
+  distanceFromMeKm?: number | null;
+}) {
+  useLang();
+  const region = provinceLabel(route.province) || regionLabel(route.region);
   const activityIcon = ACTIVITY_ICONS[route.activity_type] ?? "navigate-outline";
   const activityLabel = ACTIVITY_LABELS[route.activity_type] ?? route.activity_type;
   const difficultyLabel = DIFFICULTY_LABELS[route.difficulty] ?? route.difficulty;
@@ -64,7 +75,11 @@ export function RouteCard({ route }: { route: RouteListItem }) {
           </Text>
           <View style={styles.authorRow}>
             <Text style={styles.author} numberOfLines={1}>
-              by {route.user}
+              {tx("by", "de")} {route.user}
+              {region ? ` · ${region}` : ""}
+              {distanceFromMeKm != null
+                ? ` · ${t("card.away", { km: formatDistance(distanceFromMeKm) })}`
+                : ""}
             </Text>
             {route.rating_avg != null && (
               <StarsDisplay value={route.rating_avg} count={route.rating_count} size={12} />
@@ -73,11 +88,11 @@ export function RouteCard({ route }: { route: RouteListItem }) {
 
           {/* Metrics strip */}
           <View style={styles.metrics}>
-            <Metric icon="navigate-outline" value={formatDistance(route.distance_km)} label="Distance" />
+            <Metric icon="navigate-outline" value={formatDistance(route.distance_km)} label={tx("Distance", "Distancia")} />
             <View style={styles.metricDivider} />
-            <Metric icon="trending-up-outline" value={formatElevation(route.elevation_gain_m)} label="Climb" />
+            <Metric icon="trending-up-outline" value={formatElevation(route.elevation_gain_m)} label={tx("Climb", "Desnivel")} />
             <View style={styles.metricDivider} />
-            <Metric icon="time-outline" value={formatDuration(route.duration_min)} label="Time" />
+            <Metric icon="time-outline" value={formatRouteTime(route)} label={tx("Time", "Tiempo")} />
           </View>
         </View>
       </Pressable>

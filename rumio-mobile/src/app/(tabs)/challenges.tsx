@@ -54,7 +54,7 @@ export default function ChallengesScreen() {
         )
       );
     } catch (e) {
-      Alert.alert("Error", errorMessage(e, "Could not join the challenge."));
+      Alert.alert(tx("Error", "Error"), errorMessage(e, tx("Could not join the challenge.", "No se pudo unir al reto.")));
     } finally {
       setJoining(null);
     }
@@ -68,7 +68,7 @@ export default function ChallengesScreen() {
       data={challenges}
       keyExtractor={(c) => String(c.id)}
       contentContainerStyle={{ padding: 12 }}
-      ListEmptyComponent={<Text style={styles.empty}>No challenges right now.</Text>}
+      ListEmptyComponent={<Text style={styles.empty}>{tx("No challenges right now.", "No hay retos ahora mismo.")}</Text>}
       renderItem={({ item }) => (
         <View style={styles.card}>
           <Text style={styles.title}>{item.title}</Text>

@@ -465,7 +465,7 @@ export default function RecordScreen() {
       } catch {
         Alert.alert(
           tx("Live sharing unavailable", "Compartir en directo no disponible"),
-          "Couldn't start live sharing, but your recording is running normally.",
+          tx("Couldn't start live sharing, but your recording is running normally.", "No se pudo empezar a compartir en directo, pero tu grabación sigue normalmente."),
         );
       }
     }
@@ -608,12 +608,12 @@ export default function RecordScreen() {
         if (err.status === 401) {
           Alert.alert(
             tx("Session expired", "La sesión ha caducado"),
-            "Please log out and back in (Profile → Log out), then tap Upload again — your recording is saved.",
+            tx("Please log out and back in (Profile → Log out), then tap Upload again — your recording is saved.", "Cierra sesión y vuelve a entrar (Perfil → Cerrar sesión) y pulsa Subir otra vez: tu grabación está guardada."),
           );
         } else if (err.status >= 500 || err.status === 502 || err.status === 503) {
           Alert.alert(
             tx("Server is waking up", "El servidor se está despertando"),
-            "The Rumio server didn't respond (it may be starting up). Your recording is saved — tap Upload again in a moment.",
+            tx("The Rumio server didn't respond (it may be starting up). Your recording is saved — tap Upload again in a moment.", "El servidor de Rumio no respondió (puede estar arrancando). Tu grabación está guardada: pulsa Subir otra vez en un momento."),
           );
         } else {
           Alert.alert(
@@ -1014,7 +1014,7 @@ export default function RecordScreen() {
             <Text style={styles.modalTitle}>{t("r.wpTitle")}</Text>
             <TextInput
               style={styles.input}
-              placeholder="e.g. Summit, Water source, Junction"
+              placeholder={tx("e.g. Summit, Water source, Junction", "p. ej. Cima, Fuente, Cruce")}
               value={wpName}
               onChangeText={setWpName}
               autoFocus
@@ -1023,7 +1023,7 @@ export default function RecordScreen() {
             />
             <TextInput
               style={[styles.input, styles.wpDescInput]}
-              placeholder="Description (optional)"
+              placeholder={tx("Description (optional)", "Descripción (opcional)")}
               value={wpDesc}
               onChangeText={setWpDesc}
               multiline

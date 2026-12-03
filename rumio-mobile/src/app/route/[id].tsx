@@ -15,6 +15,7 @@ import {
 } from "react-native";
 import { MapLayerButton } from "@/components/MapLayerButton";
 import { googleMapType, useMapLayer } from "@/lib/mapLayer";
+import { useInFlight } from "@/lib/useInFlight";
 import { authorLine, displayDescription } from "@/lib/routeText";
 import MapView, { LocalTile, Marker, Polyline, type Region } from "react-native-maps";
 
@@ -116,6 +117,13 @@ export default function RouteDetailScreen() {
   const [reviews, setReviews] = useState<Review[]>([]);
   const [myRating, setMyRating] = useState(0);
   const [conditions, setConditions] = useState<ConditionReport[]>([]);
+  // One server write at a time per kind of action (likes, rating, comment…):
+  // a second tap while the first is still on its way does nothing.
+  const likeGuard = useInFlight();
+  const saveGuard = useInFlight();
+  const doneGuard = useInFlight();
+  const rateGuard = useInFlight();
+  const commentGuard = useInFlight();
   // Status key being sent (spinner on that chip; all chips locked meanwhile).
   const [condBusy, setCondBusy] = useState<string | null>(null);
   const [waypoints, setWaypoints] = useState<Waypoint[]>([]);
@@ -307,16 +315,18 @@ export default function RouteDetailScreen() {
       return;
     }
     const prev = myRating;
-    setMyRating(n);
-    try {
-      const saved = await postReview(Number(id), n);
-      setReviews((rs) => [saved, ...rs.filter((r) => r.user !== saved.user)]);
-      const fresh = await getRoute(id);
-      setRoute(fresh);
-    } catch (e) {
-      setMyRating(prev);
-      Alert.alert("Error", errorMessage(e, "Could not save your rating."));
-    }
+    await rateGuard.run("rate", async () => {
+      setMyRating(n);
+      try {
+        const saved = await postReview(Number(id), n);
+        setReviews((rs) => [saved, ...rs.filter((r) => r.user !== saved.user)]);
+        const fresh = await getRoute(id);
+        setRoute(fresh);
+      } catch (e) {
+        setMyRating(prev);
+        Alert.alert(tx("Error", "Error"), errorMessage(e, tx("Could not save your rating.", "No se pudo guardar tu valoración.")));
+      }
+    });
   }
 
   async function toggleLike() {
@@ -325,15 +335,17 @@ export default function RouteDetailScreen() {
       return;
     }
     const next = !liked;
-    if (next) tapLight();
-    setLiked(next);
-    setLikes((n) => n + (next ? 1 : -1));
-    try {
-      await (next ? likeRoute(Number(id)) : unlikeRoute(Number(id)));
-    } catch {
-      setLiked(!next);
-      setLikes((n) => n + (next ? -1 : 1));
-    }
+    await likeGuard.run("like", async () => {
+      if (next) tapLight();
+      setLiked(next);
+      setLikes((n) => n + (next ? 1 : -1));
+      try {
+        await (next ? likeRoute(Number(id)) : unlikeRoute(Number(id)));
+      } catch {
+        setLiked(!next);
+        setLikes((n) => n + (next ? -1 : 1));
+      }
+    });
   }
 
   async function toggleSave() {
@@ -342,13 +354,15 @@ export default function RouteDetailScreen() {
       return;
     }
     const next = !saved;
-    if (next) tapLight();
-    setSaved(next);
-    try {
-      await (next ? saveRoute(Number(id)) : unsaveRoute(Number(id)));
-    } catch {
-      setSaved(!next);
-    }
+    await saveGuard.run("save", async () => {
+      if (next) tapLight();
+      setSaved(next);
+      try {
+        await (next ? saveRoute(Number(id)) : unsaveRoute(Number(id)));
+      } catch {
+        setSaved(!next);
+      }
+    });
   }
 
   async function toggleCompleted() {
@@ -357,13 +371,15 @@ export default function RouteDetailScreen() {
       return;
     }
     const next = !completed;
-    if (next) notifySuccess();
-    setCompleted(next);
-    try {
-      await (next ? completeRoute(Number(id)) : uncompleteRoute(Number(id)));
-    } catch {
-      setCompleted(!next);
-    }
+    await doneGuard.run("done", async () => {
+      if (next) notifySuccess();
+      setCompleted(next);
+      try {
+        await (next ? completeRoute(Number(id)) : uncompleteRoute(Number(id)));
+      } catch {
+        setCompleted(!next);
+      }
+    });
   }
 
   async function removeComment(commentId: number) {
@@ -382,13 +398,15 @@ export default function RouteDetailScreen() {
       return;
     }
     if (!body.trim()) return;
-    try {
-      const c = await postComment(Number(id), body.trim());
-      setComments((prev) => [c, ...prev]);
-      setBody(""); // keep the draft on failure so the user can retry
-    } catch (e) {
-      Alert.alert("Error", errorMessage(e, "Could not post your comment."));
-    }
+    await commentGuard.run("comment", async () => {
+      try {
+        const c = await postComment(Number(id), body.trim());
+        setComments((prev) => [c, ...prev]);
+        setBody(""); // keep the draft on failure so the user can retry
+      } catch (e) {
+        Alert.alert(tx("Error", "Error"), errorMessage(e, tx("Could not post your comment.", "No se pudo publicar tu comentario.")));
+      }
+    });
   }
 
   const coords = useMemo(
@@ -969,6 +987,7 @@ export default function RouteDetailScreen() {
             {myRating ? tx("Your rating", "Tu valoración") : tx("Tap to rate", "Toca para valorar")}
           </Text>
           <StarsInput value={myRating} onChange={rate} size={30} />
+          {rateGuard.busy ? <ActivityIndicator size="small" color="#f59e0b" /> : null}
         </View>
         {reviews.map((rv) => (
           <View key={rv.id} style={styles.comment}>
@@ -987,15 +1006,21 @@ export default function RouteDetailScreen() {
             placeholder={user ? tr("d.addComment") : tr("d.loginComment")}
             value={body}
             onChangeText={setBody}
-            editable={!!user}
+            editable={!!user && !commentGuard.busy}
           />
           <Pressable
-            style={styles.sendBtn}
+            style={[styles.sendBtn, (!!commentGuard.busy || (!!user && !body.trim())) && { opacity: 0.5 }]}
             onPress={submitComment}
+            disabled={!!commentGuard.busy}
             accessibilityRole="button"
+            accessibilityState={{ busy: !!commentGuard.busy }}
             accessibilityLabel={tx("Post comment", "Publicar comentario")}
           >
-            <Ionicons name="send" size={16} color="#fff" />
+            {commentGuard.busy ? (
+              <ActivityIndicator size="small" color="#fff" />
+            ) : (
+              <Ionicons name="send" size={16} color="#fff" />
+            )}
           </Pressable>
         </View>
         {comments.map((c) => (

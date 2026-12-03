@@ -34,3 +34,15 @@ updates:
     groups:
       mobile:
         patterns: ["*"]
+    # Expo pins React / React Native and its native modules to the SDK. Moving
+    # to a new SDK is a deliberate upgrade (`npx expo install expo@^N --fix`,
+    # native rebuild, test on a phone), never a grouped bump — so skip majors
+    # and the RN/React versions the SDK owns.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "react-native"
+      - dependency-name: "react"
+      - dependency-name: "react-dom"
+      - dependency-name: "react-native-*"
+        update-types: ["version-update:semver-minor"]

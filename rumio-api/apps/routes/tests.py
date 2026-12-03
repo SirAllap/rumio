@@ -578,6 +578,7 @@ class RouteAPITests(APITestCase):
             self.client.delete(f"/api/routes/{rid}/conditions/{cid}/").status_code, 403
         )
         self.client.force_authenticate(None)
+        self.authenticate()
         self.assertEqual(
             self.client.delete(f"/api/routes/{rid}/conditions/{cid}/").status_code, 204
         )

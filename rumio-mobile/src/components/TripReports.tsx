@@ -73,7 +73,7 @@ export function TripReports({ routeId }: { routeId: number }) {
       );
     } catch (e) {
       if (e instanceof PhotoPermissionError) explainPermission(e);
-      else Alert.alert("Error", errorMessage(e, "Could not add the photo."));
+      else Alert.alert(tx("Error", "Error"), errorMessage(e, tx("Could not add the photo.", "No se pudo añadir la foto.")));
     } finally {
       setPhotoPending(null);
     }

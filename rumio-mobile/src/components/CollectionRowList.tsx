@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { colors, radius, spacing, typography } from "@/lib/theme";
 import type { Collection } from "@/lib/types";
@@ -18,18 +18,28 @@ export function CollectionRowList({
   onCreate,
 }: {
   collections: Collection[];
-  onCreate?: (name: string) => void;
+  /** Create the list; resolve true on success (false keeps the form open). */
+  onCreate?: (name: string) => Promise<boolean>;
 }) {
   const router = useRouter();
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [failed, setFailed] = useState(false);
 
-  function submit() {
+  async function submit() {
     const trimmed = name.trim();
-    if (!trimmed) return;
-    onCreate?.(trimmed);
-    setName("");
-    setAdding(false);
+    if (!trimmed || creating || !onCreate) return;
+    setCreating(true);
+    setFailed(false);
+    const ok = await onCreate(trimmed);
+    setCreating(false);
+    if (ok) {
+      setName("");
+      setAdding(false);
+    } else {
+      setFailed(true);
+    }
   }
 
   return (
@@ -61,6 +71,11 @@ export function CollectionRowList({
         <Text style={styles.empty}>{tx("No lists yet — create one to organise routes.", "Aún no hay listas: crea una para organizar tus rutas.")}</Text>
       )}
 
+      {failed && (
+        <Text style={styles.empty}>
+          {tx("Couldn't create the list. Check your connection and try again.", "No se pudo crear la lista. Revisa la conexión y vuelve a intentarlo.")}
+        </Text>
+      )}
       {onCreate &&
         (adding ? (
           <View style={styles.createRow}>
@@ -70,15 +85,21 @@ export function CollectionRowList({
               value={name}
               onChangeText={setName}
               autoFocus
-              onSubmitEditing={submit}
+              editable={!creating}
+              onSubmitEditing={() => void submit()}
               returnKeyType="done"
             />
             <Pressable
-              style={[styles.addBtn, !name.trim() && styles.addBtnOff]}
-              disabled={!name.trim()}
-              onPress={submit}
+              style={[styles.addBtn, (!name.trim() || creating) && styles.addBtnOff]}
+              disabled={!name.trim() || creating}
+              onPress={() => void submit()}
+              accessibilityState={{ busy: creating }}
             >
-              <Text style={styles.addBtnText}>{tx("Create", "Crear")}</Text>
+              {creating ? (
+                <ActivityIndicator size="small" color={colors.white} />
+              ) : (
+                <Text style={styles.addBtnText}>{tx("Create", "Crear")}</Text>
+              )}
             </Pressable>
           </View>
         ) : (

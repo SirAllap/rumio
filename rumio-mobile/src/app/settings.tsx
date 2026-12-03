@@ -64,7 +64,7 @@ export default function SettingsScreen() {
   if (!user) {
     return (
       <View style={styles.center}>
-        <Text>Log in to edit your profile.</Text>
+        <Text>{tx("Log in to edit your profile.", "Inicia sesión para editar tu perfil.")}</Text>
       </View>
     );
   }
@@ -78,7 +78,7 @@ export default function SettingsScreen() {
       await refreshUser();
     } catch (e) {
       if (e instanceof PhotoPermissionError) explainPermission(e);
-      else Alert.alert("Error", errorMessage(e, "Could not update your photo."));
+      else Alert.alert(tx("Error", "Error"), errorMessage(e, tx("Could not update your photo.", "No se pudo cambiar tu foto.")));
     } finally {
       setAvatarBusy(false);
     }
@@ -88,9 +88,9 @@ export default function SettingsScreen() {
     setResending(true);
     try {
       await resendVerification();
-      Alert.alert("Sent", "Verification email sent. Check your inbox.");
+      Alert.alert(tx("Sent", "Enviado"), tx("Verification email sent. Check your inbox.", "Te hemos enviado el correo de verificación. Revisa tu bandeja de entrada."));
     } catch {
-      Alert.alert("Error", "Could not send the email. Please try again later.");
+      Alert.alert(tx("Error", "Error"), tx("Could not send the email. Please try again later.", "No se pudo enviar el correo. Inténtalo más tarde."));
     } finally {
       setResending(false);
     }
@@ -109,7 +109,7 @@ export default function SettingsScreen() {
           : { message: file.uri, title: "rumio-data-export.json" },
       );
     } catch (e) {
-      Alert.alert("Error", errorMessage(e, "Could not export your data."));
+      Alert.alert(tx("Error", "Error"), errorMessage(e, tx("Could not export your data.", "No se pudieron exportar tus datos.")));
     } finally {
       setExporting(false);
     }
@@ -117,12 +117,12 @@ export default function SettingsScreen() {
 
   function confirmDelete() {
     Alert.alert(
-      "Delete account?",
-      "This permanently anonymizes your account and signs you out. Your username, email and profile are erased and cannot be recovered. Routes and comments you shared remain but are no longer linked to you.",
+      tx("Delete account?", "¿Borrar la cuenta?"),
+      tx("This permanently anonymizes your account and signs you out. Your username, email and profile are erased and cannot be recovered. Routes and comments you shared remain but are no longer linked to you.", "Tu cuenta se anonimiza para siempre y se cierra la sesión. Tu usuario, correo y perfil se borran y no se pueden recuperar. Las rutas y comentarios que compartiste se quedan, pero ya no van unidos a ti."),
       [
-        { text: "Cancel", style: "cancel" },
+        { text: tx("Cancel", "Cancelar"), style: "cancel" },
         {
-          text: "Delete",
+          text: tx("Delete", "Borrar"),
           style: "destructive",
           onPress: async () => {
             try {
@@ -130,7 +130,7 @@ export default function SettingsScreen() {
               await logout();
               router.replace("/login");
             } catch (e) {
-              Alert.alert("Error", errorMessage(e, "Could not delete your account."));
+              Alert.alert(tx("Error", "Error"), errorMessage(e, tx("Could not delete your account.", "No se pudo borrar tu cuenta.")));
             }
           },
         },
@@ -143,9 +143,9 @@ export default function SettingsScreen() {
     try {
       await updateMe({ name, bio });
       await refreshUser();
-      Alert.alert("Saved", "Your profile was updated.");
+      Alert.alert(tx("Saved", "Guardado"), tx("Your profile was updated.", "Tu perfil se ha actualizado."));
     } catch {
-      Alert.alert("Error", "Could not save your profile.");
+      Alert.alert(tx("Error", "Error"), tx("Could not save your profile.", "No se pudo guardar tu perfil."));
     } finally {
       setBusy(false);
     }
@@ -153,7 +153,7 @@ export default function SettingsScreen() {
 
   async function savePassword() {
     if (newPw.length < 8) {
-      Alert.alert("Too short", "New password must be at least 8 characters.");
+      Alert.alert(tx("Too short", "Demasiado corta"), tx("New password must be at least 8 characters.", "La contraseña nueva debe tener al menos 8 caracteres."));
       return;
     }
     setBusy(true);
@@ -161,9 +161,9 @@ export default function SettingsScreen() {
       await changePassword(oldPw, newPw);
       setOldPw("");
       setNewPw("");
-      Alert.alert("Done", "Password changed.");
+      Alert.alert(tx("Done", "Hecho"), tx("Password changed.", "Contraseña cambiada."));
     } catch {
-      Alert.alert("Error", "Current password is incorrect.");
+      Alert.alert(tx("Error", "Error"), tx("Current password is incorrect.", "La contraseña actual no es correcta."));
     } finally {
       setBusy(false);
     }
@@ -430,10 +430,10 @@ export default function SettingsScreen() {
       </Block>
 
       {__DEV__ && (
-        <Block title="Developer">
+        <Block title={tx("Developer", "Desarrollo")}>
           <View style={styles.toggleRow}>
             <View style={styles.toggleText}>
-              <Text style={styles.toggleLabel}>Premium preview</Text>
+              <Text style={styles.toggleLabel}>{tx("Premium preview", "Vista previa Premium")}</Text>
               <Text style={styles.toggleHint}>
                 Unlock premium features locally (dev builds only — the server
                 still enforces premium).

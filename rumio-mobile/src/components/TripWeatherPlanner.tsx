@@ -247,7 +247,7 @@ export function TripWeatherPlanner({
             />
             {Platform.OS === "ios" && (
               <Pressable style={styles.pickerDone} onPress={() => setPicker(null)}>
-                <Text style={styles.pickerDoneText}>Done</Text>
+                <Text style={styles.pickerDoneText}>{tx("Done", "Listo")}</Text>
               </Pressable>
             )}
           </View>
@@ -262,7 +262,7 @@ export function TripWeatherPlanner({
             />
             {Platform.OS === "ios" && (
               <Pressable style={styles.pickerDone} onPress={() => setPicker(null)}>
-                <Text style={styles.pickerDoneText}>Done</Text>
+                <Text style={styles.pickerDoneText}>{tx("Done", "Listo")}</Text>
               </Pressable>
             )}
           </View>

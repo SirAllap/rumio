@@ -1,6 +1,7 @@
 import { File } from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";
 import { ActionSheetIOS, Alert, Linking, Platform } from "react-native";
+import { tx } from "./i18n";
 
 /** A picked image, shaped for React Native's FormData file descriptor. */
 export interface PickedPhoto {
@@ -54,7 +55,7 @@ export function choosePhoto(): Promise<PickedPhoto | null> {
     return new Promise((resolve, reject) => {
       ActionSheetIOS.showActionSheetWithOptions(
         {
-          options: ["Take photo", "Choose from library", "Cancel"],
+          options: [tx("Take photo", "Hacer foto"), tx("Choose from library", "Elegir de la galería"), tx("Cancel", "Cancelar")],
           cancelButtonIndex: 2,
         },
         (index) => {
@@ -67,13 +68,13 @@ export function choosePhoto(): Promise<PickedPhoto | null> {
   }
   // Android / web: a simple alert with the same choices.
   return new Promise((resolve, reject) => {
-    Alert.alert("Add a photo", undefined, [
-      { text: "Take photo", onPress: () => takePhoto().then(resolve, reject) },
+    Alert.alert(tx("Add a photo", "Añadir una foto"), undefined, [
+      { text: tx("Take photo", "Hacer foto"), onPress: () => takePhoto().then(resolve, reject) },
       {
-        text: "Choose from library",
+        text: tx("Choose from library", "Elegir de la galería"),
         onPress: () => fromLibrary().then(resolve, reject),
       },
-      { text: "Cancel", style: "cancel", onPress: () => resolve(null) },
+      { text: tx("Cancel", "Cancelar"), style: "cancel", onPress: () => resolve(null) },
     ]);
   });
 }
@@ -90,13 +91,15 @@ export function photoFormData(photo: PickedPhoto, field = "photo"): FormData {
 
 /** Show a friendly prompt that sends the user to app settings to grant access. */
 export function explainPermission(err: PhotoPermissionError): void {
-  const what = err.kind === "camera" ? "camera" : "photo library";
+  const camera = err.kind === "camera";
   Alert.alert(
-    `${err.kind === "camera" ? "Camera" : "Photos"} access is off`,
-    `Enable ${what} access for Rumio in Settings to add a photo.`,
+    camera ? tx("Camera access is off", "El acceso a la cámara está desactivado") : tx("Photos access is off", "El acceso a las fotos está desactivado"),
+    camera
+      ? tx("Enable camera access for Rumio in Settings to add a photo.", "Activa el acceso a la cámara para Rumio en Ajustes para añadir una foto.")
+      : tx("Enable photo library access for Rumio in Settings to add a photo.", "Activa el acceso a las fotos para Rumio en Ajustes para añadir una foto."),
     [
-      { text: "Not now", style: "cancel" },
-      { text: "Open settings", onPress: () => Linking.openSettings() },
+      { text: tx("Not now", "Ahora no"), style: "cancel" },
+      { text: tx("Open settings", "Abrir ajustes"), onPress: () => Linking.openSettings() },
     ],
   );
 }

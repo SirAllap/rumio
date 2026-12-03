@@ -45,11 +45,11 @@ export default function PlannerScreen() {
 
   async function save() {
     if (points.length < 2) {
-      Alert.alert("Add points", "Tap the map to add at least two points.");
+      Alert.alert(tx("Add points", "Añade puntos"), tx("Tap the map to add at least two points.", "Toca el mapa para añadir al menos dos puntos."));
       return;
     }
     if (!title.trim()) {
-      Alert.alert("Title required", "Give your route a title.");
+      Alert.alert(tx("Title required", "Falta el título"), tx("Give your route a title.", "Ponle un título a tu ruta."));
       return;
     }
     setSaving(true);
@@ -63,7 +63,7 @@ export default function PlannerScreen() {
       });
       router.replace(`/route/${route.id}`);
     } catch (e) {
-      Alert.alert("Error", errorMessage(e, "Could not save the route."));
+      Alert.alert(tx("Error", "Error"), errorMessage(e, tx("Could not save the route.", "No se pudo guardar la ruta.")));
       setSaving(false);
     }
   }

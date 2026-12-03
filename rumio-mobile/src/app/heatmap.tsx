@@ -99,7 +99,7 @@ export default function HeatmapScreen() {
             getHeatmap().then(setPoints).catch(() => setError(true));
           }}
         >
-          <Text style={styles.retryText}>Retry</Text>
+          <Text style={styles.retryText}>{tx("Retry", "Reintentar")}</Text>
         </Pressable>
       </View>
     );

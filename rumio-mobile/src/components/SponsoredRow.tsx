@@ -4,6 +4,7 @@ import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-na
 
 import { useAdFree } from "@/lib/premium";
 import { colors, radius, shadows, spacing } from "@/lib/theme";
+import { tx } from "@/lib/i18n";
 
 /**
  * "Promoted" sponsor row, Wikiloc-style — a horizontally scrolling strip of
@@ -57,8 +58,8 @@ export function SponsoredRow() {
   return (
     <View style={styles.container}>
       <View style={styles.headerRow}>
-        <Text style={styles.heading}>Promoted</Text>
-        <Text style={styles.disclosure}>Sponsored</Text>
+        <Text style={styles.heading}>{tx("Promoted", "Destacado")}</Text>
+        <Text style={styles.disclosure}>{tx("Sponsored", "Patrocinado")}</Text>
       </View>
       <ScrollView
         horizontal

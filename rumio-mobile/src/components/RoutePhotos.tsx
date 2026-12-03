@@ -59,7 +59,7 @@ export function RoutePhotos({ routeId }: { routeId: number }) {
       setPhotos((prev) => [created, ...prev]);
     } catch (e) {
       if (e instanceof PhotoPermissionError) explainPermission(e);
-      else Alert.alert("Error", errorMessage(e, "Could not upload the photo."));
+      else Alert.alert(tx("Error", "Error"), errorMessage(e, tx("Could not upload the photo.", "No se pudo subir la foto.")));
     } finally {
       setUploading(false);
     }

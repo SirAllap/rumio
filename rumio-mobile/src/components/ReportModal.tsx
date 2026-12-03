@@ -5,6 +5,7 @@ import { Alert, Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { reportContent } from "@/lib/api";
 import { colors, radius, spacing, typography } from "@/lib/theme";
 import type { ReportReason, ReportTargetType } from "@/lib/types";
+import { tx } from "@/lib/i18n";
 
 const REASONS: { reason: ReportReason; label: string }[] = [
   { reason: "spam", label: "Spam or misleading" },
@@ -35,9 +36,9 @@ export function ReportModal({
     try {
       await reportContent(targetType, targetId, reason);
       onClose();
-      Alert.alert("Thanks", "Report submitted — our team will review it.");
+      Alert.alert(tx("Thanks", "Gracias"), tx("Report submitted — our team will review it.", "Denuncia enviada: la revisaremos."));
     } catch {
-      Alert.alert("Couldn't submit", "Please try again in a moment.");
+      Alert.alert(tx("Couldn't submit", "No se pudo enviar"), tx("Please try again in a moment.", "Inténtalo de nuevo en un momento."));
     } finally {
       setBusy(false);
     }
@@ -53,7 +54,7 @@ export function ReportModal({
               <Ionicons name="close" size={22} color={colors.textFaint} />
             </Pressable>
           </View>
-          <Text style={styles.subtitle}>Why are you reporting this?</Text>
+          <Text style={styles.subtitle}>{tx("Why are you reporting this?", "¿Por qué lo denuncias?")}</Text>
           {REASONS.map((r) => (
             <Pressable
               key={r.reason}

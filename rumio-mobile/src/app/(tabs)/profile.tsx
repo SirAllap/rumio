@@ -72,19 +72,20 @@ export default function ProfileScreen() {
     }, [user, loadRoutes, loadCollections]),
   );
 
-  async function createList(name: string) {
+  async function createList(name: string): Promise<boolean> {
     try {
       const created = await createCollection({ name });
       setCollections((c) => [created, ...c]);
+      return true;
     } catch {
-      /* ignore — a failed create just leaves the list unchanged */
+      return false;
     }
   }
 
   async function shareProfile() {
     if (!user) return;
     try {
-      await Share.share({ message: `Check out @${user.username} on Rumio` });
+      await Share.share({ message: tx(`Check out @${user.username} on Rumio`, `Mira el perfil de @${user.username} en Rumio`) });
     } catch {
       /* user dismissed the share sheet */
     }

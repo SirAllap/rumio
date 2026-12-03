@@ -6,6 +6,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text } from "react-native";
 
 import { useAuth } from "@/lib/auth";
 import { colors, radius, spacing } from "@/lib/theme";
+import { tx } from "@/lib/i18n";
 
 // Required for the auth-session redirect to dismiss the in-app browser and
 // deliver the result back to the app.
@@ -84,7 +85,7 @@ function GoogleButton({ onError, onSuccess }: Props) {
       ) : (
         <>
           <Ionicons name="logo-google" size={18} color={colors.text} />
-          <Text style={styles.label}>Continue with Google</Text>
+          <Text style={styles.label}>{tx("Continue with Google", "Continuar con Google")}</Text>
         </>
       )}
     </Pressable>

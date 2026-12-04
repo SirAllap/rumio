@@ -18,6 +18,7 @@ for weather) → hand the coordinates to the existing GPX/metrics pipeline.
 from __future__ import annotations
 
 import json
+import math
 import time
 import urllib.error
 import urllib.parse
@@ -116,6 +117,12 @@ class OSMRoute:
     coords: list[tuple[float, float]] = field(default_factory=list)  # (lng, lat)
     tags: list[str] = field(default_factory=list)  # Rumio ROUTE_TAGS slugs
     description: str = ""  # the OSM `description` tag, when present
+    # Share of the relation's extent the stitched track covers (1 = all of it).
+    coverage: float = 1.0
+
+    @property
+    def length_km(self) -> float:
+        return track_length_km(self.coords)
 
 
 @dataclass
@@ -298,37 +305,115 @@ def _close(a: tuple[float, float], b: tuple[float, float]) -> bool:
     return abs(a[0] - b[0]) <= _COORD_EPS and abs(a[1] - b[1]) <= _COORD_EPS
 
 
-def _stitch_ways(ways: list[list[tuple[float, float]]]) -> list[tuple[float, float]]:
-    """Chain member ways into one continuous (lng, lat) track.
+# Member ways whose ends are this close are joined even if they don't share a
+# node (OSM ways often stop a few metres short of each other).
+GAP_JOIN_M = 25.0
 
-    Relation members come in arbitrary order and direction. Starting from the
-    first way, we greedily attach any way that touches either end of the growing
-    chain (reversing it when needed). Ways that don't connect — a relation can
-    contain detached alternatives or access links — are left out, so we return
-    the single longest contiguous line rather than teleporting across gaps.
+
+def _metres(a: tuple[float, float], b: tuple[float, float]) -> float:
+    """Approximate distance in metres between two (lng, lat) points."""
+    lat = math.radians((a[1] + b[1]) / 2)
+    dx = (b[0] - a[0]) * 111_320 * math.cos(lat)
+    dy = (b[1] - a[1]) * 110_540
+    return math.hypot(dx, dy)
+
+
+def track_length_km(coords: list[tuple[float, float]]) -> float:
+    return sum(_metres(coords[i - 1], coords[i]) for i in range(1, len(coords))) / 1000
+
+
+def _attach(chain, seg, near: float) -> bool:
+    """Join ``seg`` to an end of ``chain`` (reversing it if needed)."""
+    def touch(a, b):
+        return _close(a, b) if near == 0 else _metres(a, b) <= near
+
+    if touch(seg[0], chain[-1]):
+        chain.extend(seg[1:] if near == 0 else seg)
+    elif touch(seg[-1], chain[-1]):
+        chain.extend(reversed(seg[:-1] if near == 0 else seg))
+    elif touch(seg[-1], chain[0]):
+        chain[:0] = seg[:-1] if near == 0 else seg
+    elif touch(seg[0], chain[0]):
+        chain[:0] = list(reversed(seg[1:] if near == 0 else seg))
+    else:
+        return False
+    return True
+
+
+def stitch_components(ways: list[list[tuple[float, float]]]) -> list[list[tuple[float, float]]]:
+    """Chain member ways into continuous tracks, longest first.
+
+    Relation members come in arbitrary order and direction. Each track grows
+    from one way by attaching any way touching either of its ends (reversed when
+    needed), first ways sharing a node, then ways that stop within a few metres.
+    Ways that never connect (detached alternatives, access links, or the rest of
+    a route whose middle is missing in OSM) end up in other tracks.
     """
     segments = [list(w) for w in ways if len(w) >= 2]
-    if not segments:
-        return []
-    chain = segments.pop(0)
-    progressed = True
-    while progressed and segments:
-        progressed = False
-        for i, seg in enumerate(segments):
-            if _close(seg[0], chain[-1]):
-                chain.extend(seg[1:])
-            elif _close(seg[-1], chain[-1]):
-                chain.extend(reversed(seg[:-1]))
-            elif _close(seg[-1], chain[0]):
-                chain[:0] = seg[:-1]
-            elif _close(seg[0], chain[0]):
-                chain[:0] = list(reversed(seg[1:]))
-            else:
-                continue
-            segments.pop(i)
-            progressed = True
-            break
-    return _dedupe(chain)
+    tracks: list[list[tuple[float, float]]] = []
+    while segments:
+        chain = segments.pop(0)
+        progressed = True
+        while progressed and segments:
+            progressed = False
+            for near in (0, GAP_JOIN_M):
+                for i, seg in enumerate(segments):
+                    if _attach(chain, seg, near):
+                        segments.pop(i)
+                        progressed = True
+                        break
+                if progressed:
+                    break
+        tracks.append(_dedupe(chain))
+    return sorted(tracks, key=track_length_km, reverse=True)
+
+
+def _extent_m(points) -> float:
+    lngs = [p[0] for p in points]
+    lats = [p[1] for p in points]
+    return _metres((min(lngs), min(lats)), (max(lngs), max(lats)))
+
+
+def stitch_coverage(ways, track) -> float:
+    """How much of the relation's extent the chosen track spans (0–1).
+
+    Parallel carriageways, alternatives and short access links don't change the
+    extent, so a complete route scores ~1; a route whose middle is missing in
+    OSM (we can only use one piece) scores well below.
+    """
+    points = [p for w in ways for p in w]
+    if len(points) < 2 or len(track) < 2:
+        return 0.0
+    full = _extent_m(points)
+    return 1.0 if full < 1 else min(1.0, _extent_m(track) / full)
+
+
+def _stitch_ways(ways: list[list[tuple[float, float]]]) -> list[tuple[float, float]]:
+    """The longest continuous track the member ways make (see stitch_components)."""
+    tracks = stitch_components(ways)
+    return tracks[0] if tracks else []
+
+
+# A route shorter than this (km) is a link path or a fragment, not an outing.
+MIN_KM = {
+    "hiking": 2.0,
+    "walking": 2.0,
+    "trail_running": 2.0,
+    "cycling": 5.0,
+    "mountain_biking": 5.0,
+}
+# Below this share of its extent, the route is broken in OSM: we'd show a piece.
+MIN_COVERAGE = 0.75
+
+
+def quality_problem(activity: str, length_km: float, coverage: float = 1.0) -> str | None:
+    """Why a route isn't worth showing (None = fine)."""
+    need = MIN_KM.get(activity, 2.0)
+    if length_km < need:
+        return f"too short ({length_km:.2f} km < {need:g} km)"
+    if coverage < MIN_COVERAGE:
+        return f"incomplete in OpenStreetMap (the track covers {coverage:.0%} of it)"
+    return None
 
 
 def _dedupe(coords: list[tuple[float, float]]) -> list[tuple[float, float]]:
@@ -393,6 +478,7 @@ def relations_from_overpass(data: dict) -> list[OSMRoute]:
         coords = _stitch_ways(ways)
         if len(coords) < 2:
             continue
+        coverage = stitch_coverage(ways, coords)
         routes.append(
             OSMRoute(
                 osm_id=element.get("id", 0),
@@ -401,6 +487,7 @@ def relations_from_overpass(data: dict) -> list[OSMRoute]:
                 coords=coords,
                 tags=_tags_from_osm(osm_tags),
                 description=(osm_tags.get("description") or "").strip(),
+                coverage=coverage,
             )
         )
     return routes

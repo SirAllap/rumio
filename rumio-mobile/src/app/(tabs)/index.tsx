@@ -17,6 +17,8 @@ import {
 
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { EdgeFade } from "@/components/EdgeFade";
+import { useHideServerWakeBar } from "@/components/ServerWakeBar";
 import { AdBanner } from "@/components/AdBanner";
 import { HeaderBell } from "@/components/HeaderBell";
 import { HeaderMapButton } from "@/components/HeaderMapButton";
@@ -69,6 +71,8 @@ export default function ExploreScreen() {
   // Why downloaded routes are showing instead of the live list: the server is
   // still waking up (free tier cold start), or there's really no connection.
   const [offlineMode, setOfflineMode] = useState<false | "waking" | "offline">(false);
+  // Our own banner says it (with more detail): don't also show the app-wide bar.
+  useHideServerWakeBar(offlineMode !== false);
   const [totalCount, setTotalCount] = useState<number | null>(null);
 
   // Monotonic request id: lets us ignore responses from superseded queries so a
@@ -408,6 +412,7 @@ export default function ExploreScreen() {
           </Pressable>
         </View>
 
+        <View>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -438,6 +443,8 @@ export default function ExploreScreen() {
             />
           ))}
         </ScrollView>
+        <EdgeFade />
+        </View>
 
         {activePills.length > 0 && (
           <ScrollView
@@ -499,11 +506,15 @@ export default function ExploreScreen() {
             <View style={styles.listHeader}>
               <SponsoredRow />
               <Text style={styles.sectionLabel}>{tx("By province", "Por provincia")}</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.provinces}>
-                {Object.entries(PROVINCE_LABELS).map(([k, label]) => (
-                  <Chip key={k} label={label} active={filters.province === k} onPress={() => setProvince(k)} />
-                ))}
-              </ScrollView>
+              {/* Edge to edge like the chips above (it used to be cut at the page margin). */}
+              <View style={styles.provincesRow}>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.provinces}>
+                  {Object.entries(PROVINCE_LABELS).map(([k, label]) => (
+                    <Chip key={k} label={label} active={filters.province === k} onPress={() => setProvince(k)} />
+                  ))}
+                </ScrollView>
+                <EdgeFade />
+              </View>
               {noFilters ? (
                 <>
                   <TodayCard />
@@ -669,7 +680,8 @@ const styles = StyleSheet.create({
   heroDate: { fontSize: 13, color: colors.textMuted, fontWeight: "600" },
   heroTitle: { fontSize: 23, fontWeight: "800", letterSpacing: -0.4, color: colors.text, marginTop: 1 },
   sectionLabel: { fontSize: 13, fontWeight: "800", color: colors.textMuted, textTransform: "uppercase", letterSpacing: 0.6, marginBottom: spacing.sm },
-  provinces: { gap: spacing.sm, paddingBottom: spacing.lg },
+  provincesRow: { marginHorizontal: -spacing.xl, marginBottom: spacing.lg },
+  provinces: { gap: spacing.sm, paddingHorizontal: spacing.xl },
   searchRow: {
     flexDirection: "row",
     gap: spacing.sm,

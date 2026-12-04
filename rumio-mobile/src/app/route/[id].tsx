@@ -88,6 +88,8 @@ import { NearbyRoutes } from "@/components/NearbyRoutes";
 import { RoutePhotos } from "@/components/RoutePhotos";
 import { PhotoViewer, type ViewerPhoto } from "@/components/PhotoViewer";
 import { EndMarker, PhotoPinMarker } from "@/components/RouteMarkers";
+import { GooglePlaceInfo } from "@/components/GooglePlaceInfo";
+import { LocateButton } from "@/components/LocateButton";
 import { PoiMarker, PoiPhotoStrip, PoiThumb, toViewer, usePoiPhotos } from "@/components/PoiPhotos";
 import { photoCount } from "@/lib/poiPhotos";
 import { DogLayerToggle, TrailDogLayer, useTrailInfo, type DogLayerPick } from "@/components/TrailDogLayer";
@@ -141,6 +143,8 @@ export default function RouteDetailScreen() {
     tone?: Tone;
     /** A photo pin: its key in photoPins. */
     photoKey?: string;
+    /** One of Google Maps' own places (its labels on the map). */
+    placeId?: string;
   } | null>(null);
   // OpenStreetMap's water, cattle grids, cliffs… drawn on the maps (on by
   // default for walkers with dogs; the paw button switches it).
@@ -754,9 +758,14 @@ export default function RouteDetailScreen() {
               if ((e.nativeEvent as { action?: string }).action !== "marker-press") setPicked(null);
             }}
             showsUserLocation
-            // Google's locate button sits at the top right: keep it below our
-            // close/layers/fit buttons instead of under the status bar.
-            mapPadding={{ top: insets.top + 116, right: insets.right, bottom: insets.bottom, left: insets.left }}
+            // Our own locate button (Google's grey one sat under the status bar).
+            showsMyLocationButton={false}
+            toolbarEnabled={false}
+            // Google's own places (waterfalls, viewpoints, bars…): tap for details.
+            onPoiClick={(e) => {
+              const { placeId, name } = e.nativeEvent;
+              setPicked({ title: name.replace(/\n/g, " "), placeId });
+            }}
             {...mapThemeProps()}
             mapType={googleMapType(mapLayer)}
           >
@@ -782,6 +791,7 @@ export default function RouteDetailScreen() {
           >
             <Ionicons name="scan-outline" size={22} color="#bf4e2a" />
           </Pressable>
+          <LocateButton mapRef={bigMapRef} style={{ top: insets.top + 118, right: 12 }} />
           <DogLayerToggle
             layer={dogLayer}
             on={dogLayerOn}
@@ -794,6 +804,11 @@ export default function RouteDetailScreen() {
                 {picked.num != null && (
                   <View style={styles.pickNum}>
                     <Text style={styles.pickNumText}>{picked.num}</Text>
+                  </View>
+                )}
+                {picked.placeId && (
+                  <View style={[styles.pickNum, { backgroundColor: "#22201d" }]}>
+                    <Ionicons name="location" size={14} color="#fff" />
                   </View>
                 )}
                 {picked.tone && (
@@ -825,6 +840,7 @@ export default function RouteDetailScreen() {
                   <Ionicons name="close" size={20} color="#746a5e" />
                 </Pressable>
               </View>
+              {picked.placeId && <GooglePlaceInfo placeId={picked.placeId} name={picked.title} onOpen={(photos, i) => setViewer({ photos, index: i })} />}
               {pickedPin && (
                 <Pressable
                   onPress={() => openPinPhoto(pickedPin.key)}

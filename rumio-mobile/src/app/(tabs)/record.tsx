@@ -25,6 +25,7 @@ import {
 } from "react-native";
 import { MapLayerButton } from "@/components/MapLayerButton";
 import { EndMarker, NumMarker } from "@/components/RouteMarkers";
+import { LocateButton } from "@/components/LocateButton";
 import { googleMapType, useMapLayer } from "@/lib/mapLayer";
 import MapView, { Polyline } from "react-native-maps";
 
@@ -737,9 +738,10 @@ export default function RecordScreen() {
             // Camera-follow is driven manually by the effect above (works on
             // both platforms); the iOS-only `followsUserLocation` is omitted so
             // the two don't fight over the camera.
-            // Hide the native re-centre button while recording — the follow
-            // toggle below replaces it.
-            showsMyLocationButton={!recording}
+            // Our own locate button (below) instead of Google's grey square;
+            // while recording the follow toggle replaces it.
+            showsMyLocationButton={false}
+            toolbarEnabled={false}
             // Any manual pan means the user wants to look around: stop following.
             onPanDrag={() => setFollow(false)}
             initialRegion={{
@@ -774,6 +776,7 @@ export default function RecordScreen() {
             ))}
           </MapView>
           <MapLayerButton style={{ top: recording ? 64 : 12, right: 12 }} />
+          {!recording && <LocateButton mapRef={mapRef} style={{ top: 64, right: 12 }} />}
           {recording && kmAlert && (
             <View style={styles.kmToast} pointerEvents="none">
               <Ionicons name="flag" size={14} color="#fff" />

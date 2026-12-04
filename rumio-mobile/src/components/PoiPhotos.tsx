@@ -5,8 +5,8 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Marker } from "react-native-maps";
 
 import type { ViewerPhoto } from "@/components/PhotoViewer";
-import { tx } from "@/lib/i18n";
-import { fetchGooglePlacePhotos, GOOGLE_PHOTOS_ENABLED, photoCount, photoCredit, poiPhotos } from "@/lib/poiPhotos";
+import { getLanguage, tx } from "@/lib/i18n";
+import { fetchGooglePlace, fetchGooglePlacePhotos, GOOGLE_PHOTOS_ENABLED, type GooglePlace, photoCount, photoCredit, poiPhotos } from "@/lib/poiPhotos";
 import type { Waypoint, WaypointPhoto } from "@/lib/types";
 
 // Google photos of a place, kept for this app session only (Google's terms).
@@ -40,6 +40,29 @@ export function usePoiPhotos(waypoints: Waypoint[]): Record<number, WaypointPhot
   const out: Record<number, WaypointPhoto[]> = {};
   for (const w of waypoints) out[w.id] = poiPhotos(w, w.google_place_id ? google[w.google_place_id] : undefined);
   return out;
+}
+
+// Google's own places tapped on the map, kept for this app session only.
+const sessionPlaces = new Map<string, GooglePlace>();
+
+/** Details of a Google Maps place tapped on the map (undefined while loading). */
+export function useGooglePlace(placeId: string | undefined, name: string): GooglePlace | undefined {
+  const [got, setGot] = useState<GooglePlace | undefined>(undefined);
+  useEffect(() => {
+    if (!placeId || sessionPlaces.has(placeId)) return;
+    let alive = true;
+    void fetchGooglePlace(placeId, name, getLanguage()).then((p) => {
+      sessionPlaces.set(placeId, p);
+      if (alive) setGot(p);
+    });
+    return () => {
+      alive = false;
+    };
+    // The name is only a fallback for the same place.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [placeId]);
+  if (!placeId) return undefined;
+  return sessionPlaces.get(placeId) ?? (got?.id === placeId ? got : undefined);
 }
 
 /** The point's photos for the full-screen viewer, captioned and credited. */

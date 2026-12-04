@@ -192,15 +192,22 @@ class Command(BaseCommand):
             fresh_db_connection()
             if dry_run:
                 for route in candidates:
+                    problem = osm.quality_problem(route.activity_type, route.length_km, route.coverage)
                     self.stdout.write(
                         f"  • [{route.activity_type}] {route.name} "
-                        f"({len(route.coords)} pts)"
+                        f"({len(route.coords)} pts){f' — skip: {problem}' if problem else ''}"
                     )
                 continue
 
             for route in candidates:
                 if Route.objects.filter(user=owner, title=route.name[:200]).exists():
                     skipped += 1
+                    continue
+                problem = osm.quality_problem(route.activity_type, route.length_km, route.coverage)
+                if problem:
+                    # Fragments and broken relations make "routes" of 75 m.
+                    skipped += 1
+                    self.stdout.write(f"  – {route.name}: {problem}")
                     continue
                 try:
                     with transaction.atomic():
@@ -263,6 +270,23 @@ class Command(BaseCommand):
         return user
 
     def _import_one(self, owner, osm_route, no_elevation):
+        fields, gpx, coords = self.route_fields(osm_route, no_elevation)
+        route = Route.objects.create(
+            user=owner,
+            **fields,
+            gpx_file=SimpleUploadedFile(
+                # Keep the upload name filesystem-safe (names contain "/", etc.).
+                f"osm-{osm_route.osm_id}.gpx",
+                gpx.encode(),
+                content_type="application/gpx+xml",
+            ),
+            is_public=True,
+        )
+        attach_track_thumbnail(route, coords)
+        return route
+
+    def route_fields(self, osm_route, no_elevation):
+        """Everything a Route needs from an OSM relation: (fields, gpx, track)."""
         coords = osm_route.coords
         elevations = None
         failures = getattr(self, "_elevation_failures", 0)
@@ -298,31 +322,22 @@ class Command(BaseCommand):
             f"A {osm_route.activity_type.replace('_', ' ')} route — {title}."
         )
         description = f"{intro[:1500]}\n\n{osm.ATTRIBUTION}"
-        route = Route.objects.create(
-            user=owner,
-            title=title,
-            description=description,
-            activity_type=osm_route.activity_type,
-            difficulty=calculate_difficulty(
+        fields = {
+            "title": title,
+            "description": description,
+            "activity_type": osm_route.activity_type,
+            "difficulty": calculate_difficulty(
                 parsed.elevation_gain_m, parsed.distance_km
             ),
-            route_type=classify_route_type(list(parsed.path.coords)),
-            region=region_for_point(*parsed.path.coords[0]),
-            tags=osm_route.tags,
-            distance_km=parsed.distance_km,
-            elevation_gain_m=parsed.elevation_gain_m,
-            duration_min=parsed.duration_min,
-            elevation_profile=parsed.elevation_profile,
-            path=parsed.path,
-            start_point=parsed.start_point,
-            bbox=parsed.bbox,
-            gpx_file=SimpleUploadedFile(
-                # Keep the upload name filesystem-safe (names contain "/", etc.).
-                f"osm-{osm_route.osm_id}.gpx",
-                gpx.encode(),
-                content_type="application/gpx+xml",
-            ),
-            is_public=True,
-        )
-        attach_track_thumbnail(route, list(parsed.path.coords))
-        return route
+            "route_type": classify_route_type(list(parsed.path.coords)),
+            "region": region_for_point(*parsed.path.coords[0]),
+            "tags": osm_route.tags,
+            "distance_km": parsed.distance_km,
+            "elevation_gain_m": parsed.elevation_gain_m,
+            "duration_min": parsed.duration_min,
+            "elevation_profile": parsed.elevation_profile,
+            "path": parsed.path,
+            "start_point": parsed.start_point,
+            "bbox": parsed.bbox,
+        }
+        return fields, gpx, list(parsed.path.coords)

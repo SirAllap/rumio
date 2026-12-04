@@ -5,7 +5,7 @@ vi.mock("expo-file-system", () => ({ Paths: { document: { uri: "file:///doc" }, 
 import { newDog, type Dog } from "./dogs";
 import { dogNote, dogSpots, dogSummary, livestockAdvice, nextDogAlert, spotAdvice } from "./dogsOnRoute";
 import { setLanguage } from "./i18n";
-import { overpassQuery, parseOverpass, type TrailInfo } from "./trailPois";
+import { INSIDE_SAMPLES, overpassQuery, parseOverpass, type TrailInfo } from "./trailPois";
 
 setLanguage("es");
 
@@ -137,5 +137,16 @@ describe("parseOverpass for the dogs", () => {
     const q = overpassQuery(track);
     for (const k of ["cattle_grid", "natural=cliff", "ford=yes", "bridge:structure", "wood|grassland", "reservoir"]) expect(q).toContain(k);
     expect(q.match(/around:/g)).toHaveLength(3); // one area search per element type
+  });
+  it("asks what the path is inside of at points along it (big woods)", () => {
+    const long = Array.from({ length: 80 }, (_, i) => ({ latitude: 37, longitude: -5.4 + i * 0.002 }));
+    const q = overpassQuery(long);
+    expect(q.match(/is_in\(/g)).toHaveLength(1 + INSIDE_SAMPLES);
+    expect(q).toContain("area.f[");
+    // A wood found only that way (its outline far from the path) still counts.
+    const r = parseOverpass({ elements: [{ type: "area", id: 1, tags: { landuse: "forest", name: "Pinsapar" } }] }, track);
+    expect(r.terrain.wood).toBe(true);
+    expect(r.terrain.pine).toBe(true);
+    expect(r.area).toBeFalsy();
   });
 });

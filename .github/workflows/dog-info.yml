@@ -17,6 +17,10 @@ on:
         description: "Max routes this run (0 = all pending)"
         default: "300"
         required: true
+      stale_days:
+        description: "Re-check routes checked more than this many days ago (0 = all)"
+        default: "120"
+        required: true
   schedule:
     - cron: "17 3 * * *"
 
@@ -64,11 +68,12 @@ jobs:
       - name: Dog info
         env:
           LIMIT: ${{ inputs.limit || '300' }}
+          STALE: ${{ inputs.stale_days || '120' }}
         run: |
           export DJANGO_SECRET_KEY="$(openssl rand -hex 32)"
-          case "$LIMIT" in ''|*[!0-9]*) echo "::error::limit must be a number"; exit 1;; esac
+          case "$LIMIT$STALE" in ''|*[!0-9]*) echo "::error::limit and stale_days must be numbers"; exit 1;; esac
           # Stop with time to spare before the job limit; a later run carries on.
-          timeout 320m python manage.py compute_dog_info --limit "$LIMIT" --pause 5 || echo "::warning::stopped early — the next run continues"
+          timeout 320m python manage.py compute_dog_info --limit "$LIMIT" --stale-days "$STALE" --pause 5 || echo "::warning::stopped early — the next run continues"
       - name: Summary
         if: always()
         run: |

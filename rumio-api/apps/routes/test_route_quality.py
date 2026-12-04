@@ -55,6 +55,8 @@ class StitchTests(SimpleTestCase):
         self.assertIsNone(osm.quality_problem("cycling", 12))
         self.assertIsNone(osm.quality_problem("hiking", 3.9))
         self.assertIn("incomplete", osm.quality_problem("hiking", 6, coverage=0.4))
+        self.assertIn("multi-day", osm.quality_problem("hiking", 324))
+        self.assertIsNone(osm.quality_problem("cycling", 120))
 
 
 def relation(osm_id, name, *ways_, route="hiking"):

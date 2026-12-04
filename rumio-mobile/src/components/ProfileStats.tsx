@@ -50,12 +50,12 @@ const styles = StyleSheet.create({
   card: {
     flex: 1,
     borderWidth: 1,
-    borderColor: "#e5e7eb",
+    borderColor: "#e8dfd2",
     borderRadius: 10,
     paddingVertical: 10,
     alignItems: "center",
     backgroundColor: "#fff",
   },
-  value: { fontSize: 16, fontWeight: "800", color: "#15803d" },
-  label: { fontSize: 10, color: "#6b7280", marginTop: 2 },
+  value: { fontSize: 16, fontWeight: "800", color: "#bf4e2a" },
+  label: { fontSize: 10, color: "#746a5e", marginTop: 2 },
 });

@@ -27,13 +27,14 @@ export function Chip({ label, selected = false, onPress, accessibilityLabel }: C
 
 const styles = StyleSheet.create({
   chip: {
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
     borderRadius: radius.pill,
     borderWidth: 1,
-    borderColor: colors.borderStrong,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
   },
-  selected: { backgroundColor: colors.primarySurface, borderColor: colors.primary },
-  text: { color: colors.textMuted, fontSize: 13 },
-  textSelected: { color: colors.primary, fontWeight: "700" },
+  selected: { backgroundColor: colors.ink, borderColor: colors.ink },
+  text: { color: colors.text, fontSize: 13, fontWeight: "600" },
+  textSelected: { color: colors.onInk, fontWeight: "700" },
 });

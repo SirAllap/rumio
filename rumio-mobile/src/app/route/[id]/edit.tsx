@@ -112,7 +112,7 @@ export default function EditRouteScreen() {
     );
   }
 
-  if (loading) return <ActivityIndicator style={{ flex: 1 }} color="#15803d" />;
+  if (loading) return <ActivityIndicator style={{ flex: 1 }} color="#bf4e2a" />;
 
   if (!allowed) {
     return (
@@ -193,7 +193,7 @@ export default function EditRouteScreen() {
           value={isPublic}
           onValueChange={setIsPublic}
           accessibilityLabel={tx("Public route", "Ruta pública")}
-          trackColor={{ true: "#15803d" }}
+          trackColor={{ true: "#bf4e2a", false: "#d9cfc2" }} thumbColor="#ffffff"
         />
       </View>
 
@@ -226,18 +226,19 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#fff" },
   content: { padding: 16, paddingBottom: 40, gap: 6 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24 },
-  muted: { color: "#6b7280" },
-  label: { fontSize: 14, fontWeight: "700", color: "#111827", marginTop: 14 },
-  hint: { fontSize: 12, color: "#6b7280", marginTop: 2 },
+  muted: { color: "#746a5e" },
+  label: { fontSize: 14, fontWeight: "700", color: "#22201d", marginTop: 14 },
+  hint: { fontSize: 12, color: "#746a5e", marginTop: 2 },
   input: {
     marginTop: 6,
     borderWidth: 1,
-    borderColor: "#e5e7eb",
+    borderColor: "#e8dfd2",
     borderRadius: 10,
     paddingHorizontal: 14,
     paddingVertical: 10,
     fontSize: 15,
     minHeight: 44,
+    color: "#22201d",
   },
   multiline: { minHeight: 96, textAlignVertical: "top" },
   chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 8 },
@@ -246,15 +247,15 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: "#d1d5db",
+    borderColor: "#d6caba",
   },
-  chipActive: { backgroundColor: "#dcfce7", borderColor: "#15803d" },
-  chipText: { color: "#4b5563", fontSize: 13 },
-  chipTextActive: { color: "#15803d", fontWeight: "700" },
+  chipActive: { backgroundColor: "#22201d", borderColor: "#22201d" },
+  chipText: { color: "#5f574d", fontSize: 13 },
+  chipTextActive: { color: "#f6f1e9", fontWeight: "800" },
   publicRow: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 16 },
   saveBtn: {
     marginTop: 24,
-    backgroundColor: "#15803d",
+    backgroundColor: "#bf4e2a",
     paddingVertical: 14,
     borderRadius: 10,
     alignItems: "center",

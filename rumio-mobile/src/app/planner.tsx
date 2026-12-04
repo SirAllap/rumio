@@ -83,7 +83,7 @@ export default function PlannerScreen() {
           }}
         >
           {points.length > 1 && (
-            <Polyline coordinates={points} strokeColor="#15803d" strokeWidth={4} />
+            <Polyline coordinates={points} strokeColor="#bf4e2a" strokeWidth={4} />
           )}
           {points.map((c, i) => (
             <Marker key={i} coordinate={c} />
@@ -160,18 +160,19 @@ export default function PlannerScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#fff" },
   map: { flex: 1 },
-  panel: { maxHeight: "55%", borderTopWidth: 1, borderTopColor: "#e5e7eb" },
+  panel: { maxHeight: "55%", borderTopWidth: 1, borderTopColor: "#e8dfd2" },
   panelContent: { padding: 14, gap: 10 },
-  hint: { fontSize: 12, color: "#6b7280" },
+  hint: { fontSize: 12, color: "#746a5e" },
   row: { flexDirection: "row", alignItems: "center", gap: 16 },
-  count: { flex: 1, color: "#4b5563" },
-  action: { color: "#15803d", fontWeight: "600" },
+  count: { flex: 1, color: "#5f574d" },
+  action: { color: "#bf4e2a", fontWeight: "600" },
   input: {
     height: 44,
     borderWidth: 1,
-    borderColor: "#e5e7eb",
+    borderColor: "#e8dfd2",
     borderRadius: 10,
     paddingHorizontal: 12,
+    color: "#22201d",
   },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: {
@@ -179,13 +180,13 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: "#d1d5db",
+    borderColor: "#d6caba",
   },
-  chipActive: { backgroundColor: "#dcfce7", borderColor: "#15803d" },
-  chipText: { color: "#4b5563", fontSize: 13 },
-  chipTextActive: { color: "#15803d", fontWeight: "700" },
+  chipActive: { backgroundColor: "#22201d", borderColor: "#22201d" },
+  chipText: { color: "#5f574d", fontSize: 13 },
+  chipTextActive: { color: "#f6f1e9", fontWeight: "800" },
   save: {
-    backgroundColor: "#15803d",
+    backgroundColor: "#bf4e2a",
     paddingVertical: 14,
     borderRadius: 10,
     alignItems: "center",

@@ -1,4 +1,5 @@
 import * as Location from "expo-location";
+import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
@@ -15,6 +16,7 @@ import { colors, radius, spacing } from "@/lib/theme";
 export default function PetFirstAidScreen() {
   useLang();
   useDark();
+  const router = useRouter();
   const cards = firstAid();
   const [open, setOpen] = useState<string | null>(null);
   const [pos, setPos] = useState<{ lat: number; lng: number } | null>(null);
@@ -39,6 +41,9 @@ export default function PetFirstAidScreen() {
           )}
         </Text>
       </View>
+      <Pressable style={styles.lost} onPress={() => router.push("/lost-dog")} accessibilityRole="button">
+        <Text style={styles.lostText}>🆘 {tx("Lost dog? What to do now", "¿Perro perdido? Qué hacer ya")}</Text>
+      </Pressable>
       {cards.map((c) => {
         const isOpen = open === c.id;
         return (
@@ -83,6 +88,8 @@ export default function PetFirstAidScreen() {
 }
 
 const styles = StyleSheet.create({
+  lost: { backgroundColor: colors.surface, borderWidth: 1, borderColor: "#fca5a5", borderRadius: radius.md, padding: 12 },
+  lostText: { fontSize: 14, fontWeight: "800", color: "#b91c1c" },
   container: { flex: 1, backgroundColor: colors.bg },
   content: { padding: spacing.xl, gap: 12, paddingBottom: 40 },
   warn: { backgroundColor: "#fffbeb", borderColor: "#fcd34d", borderWidth: 1, borderRadius: radius.lg, padding: 12 },

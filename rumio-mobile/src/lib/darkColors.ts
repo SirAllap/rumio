@@ -21,31 +21,37 @@ const ROLE_BY_PROP: Record<string, Role> = {
 };
 
 const BG: Record<string, string> = {
-  "#fff": "#121614",
-  "#ffffff": "#121614",
-  "#f9fafb": "#171c19",
-  "#f3f4f6": "#1f2521",
-  "#f1f5f0": "#1b221e",
-  "#f6faf4": "#1a211d",
-  "#f0fdf4": "#14261b",
-  "#dcfce7": "#143221",
-  "#bbf7d0": "#1f4a30",
+  // Ink surfaces invert in dark mode (cream card, dark text), like an inverse surface.
+  "#22201d": "#efe6da",
+  "#fff": "#211e1b",
+  "#ffffff": "#211e1b",
+  "#f6f1e9": "#171513",
+  "#efe8dd": "#2a2622",
+  "#eae2d5": "#2a2622",
+  "#f3ede4": "#252220",
+  "#fbf1ea": "#2b211c",
+  "#f8e4d9": "#3a2820",
+  "#efc9b5": "#5a3726",
   "#fef3c7": "#3a2f10",
   "#fee2e2": "#3b1a1a",
-  "#e5e7eb": "#2a322d",
-  "#d1d5db": "#394239",
+  "#e8dfd2": "#34302b",
+  "#d6caba": "#443f38",
 };
 
 const TEXT: Record<string, string> = {
-  "#111827": "#ecf1ed",
-  "#1f2937": "#e2e8e3",
-  "#374151": "#cfd8d1",
-  "#4b5563": "#b3beb6",
-  "#6b7280": "#98a69c",
-  "#9ca3af": "#7b8a7f",
-  "#15803d": "#4ade80",
-  "#16a34a": "#4ade80",
-  "#0e5e2b": "#86efac",
+  "#f6f1e9": "#22201d",
+  "#2f6fa3": "#6aa6d8",
+  "#c98a06": "#e9b23a",
+  "#c4302b": "#f2766b",
+  "#22201d": "#f3ece2",
+  "#2b2824": "#eae2d6",
+  "#423c35": "#d8cec1",
+  "#5f574d": "#c9bdae",
+  "#746a5e": "#a79c8e",
+  "#a39787": "#85796c",
+  "#bf4e2a": "#e8875f",
+  "#d0613a": "#e8875f",
+  "#8e3a1f": "#f0a584",
   "#dc2626": "#f87171",
   "#b91c1c": "#fca5a5",
   "#92400e": "#fbbf24",
@@ -55,12 +61,12 @@ const TEXT: Record<string, string> = {
 };
 
 const BORDER: Record<string, string> = {
-  "#e5e7eb": "#2a322d",
-  "#d1d5db": "#394239",
-  "#bbf7d0": "#1f4a30",
-  "#f3f4f6": "#232a25",
-  "#fff": "#2a322d",
-  "#ffffff": "#2a322d",
+  "#e8dfd2": "#34302b",
+  "#d6caba": "#443f38",
+  "#efc9b5": "#5a3726",
+  "#efe8dd": "#2d2925",
+  "#fff": "#34302b",
+  "#ffffff": "#34302b",
   // Brand green borders are fine on a dark surface.
 };
 

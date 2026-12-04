@@ -17,6 +17,7 @@ from rest_framework.response import Response
 from apps.social.models import (
     Completion,
     ConditionReport,
+    DogReport,
     Download,
     Follow,
     Like,
@@ -28,8 +29,10 @@ from apps.social.serializers import (
     CommentSerializer,
     CompletionSerializer,
     ConditionReportSerializer,
+    DogReportSerializer,
     ReviewSerializer,
 )
+from core.dogs import flags as dog_flags
 from core.gpx import build_gpx_track
 from core.kml import build_kml
 from core.provinces import match_province
@@ -39,6 +42,8 @@ from core.throttles import (
     CommentRateThrottle,
     CompletionRateThrottle,
     ConditionRateThrottle,
+    DogInfoRateThrottle,
+    DogReportRateThrottle,
     PhotoRateThrottle,
     PushSendRateThrottle,
     ReviewRateThrottle,
@@ -48,6 +53,7 @@ from core.throttles import (
 from .models import Route
 from .permissions import IsOwnerOrReadOnly
 from .serializers import (
+    DogInfoSerializer,
     RouteCreateSerializer,
     RouteDetailSerializer,
     RouteListSerializer,
@@ -206,6 +212,29 @@ class RouteViewSet(viewsets.ModelViewSet):
                 qs = qs.annotate(
                     path_geog=Cast("path", output_field=GeometryField(geography=True))
                 ).filter(path_geog__dwithin=(point, D(km=radius_km)))
+
+        # "Con perros": dog facts worked out from OpenStreetMap (see core/dogs.py).
+        def on(name):
+            return (params.get(name) or "").lower() in ("1", "true")
+
+        if on("dogs_water"):
+            qs = qs.filter(dog_water=True)
+        if on("dogs_shade"):
+            qs = qs.filter(dog_shade=True)
+        if on("dogs_no_blockers"):
+            qs = qs.filter(dog_blockers=0)
+        if on("dogs_allowed"):
+            qs = qs.exclude(dog_banned=True)
+        if on("dogs_no_pine"):
+            # Processionary season: no pine woods (mapped, or named "Pinar de…").
+            qs = qs.exclude(dog_info__contains={"pine": True}).exclude(title__iregex=r"\mpin(ar|o|os|sapo|sapar)\M")
+        if on("dogs_no_alerts"):
+            # No live walkers' warnings that rule out going today.
+            now = timezone.now()
+            live = Q()
+            for kind in ("poison", "processionary", "banned_sign", "hunting"):
+                live |= Q(kind=kind, created_at__gte=now - timedelta(days=DogReport.TTL_DAYS[kind]))
+            qs = qs.exclude(id__in=DogReport.objects.filter(live).values("route_id"))
 
         # Minimum average rating (e.g. 4+ stars).
         min_rating = params.get("min_rating")
@@ -566,6 +595,92 @@ class RouteViewSet(viewsets.ModelViewSet):
             return Response(status=status.HTTP_403_FORBIDDEN)
         report.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(
+        detail=True,
+        methods=["get", "post"],
+        url_path="dog-reports",
+        permission_classes=[IsAuthenticatedOrReadOnly],
+        throttle_classes=when_enabled(DogReportRateThrottle),
+    )
+    def dog_reports(self, request, pk=None):
+        """Walkers' warnings for dog owners (processionary, cattle, dry fountain…).
+
+        Each kind fades on its own clock: a hunt lasts a day or two, a gate
+        that was taken out stays a year.
+        """
+        route = self.get_object()
+        ctx = self.get_serializer_context()
+        if request.method == "POST":
+            serializer = DogReportSerializer(data=request.data, context=ctx)
+            serializer.is_valid(raise_exception=True)
+            kind = serializer.validated_data["kind"]
+            # The same person repeating the same warning the same day updates it.
+            recent = route.dog_reports.filter(
+                user=request.user,
+                kind=kind,
+                created_at__gte=timezone.now() - timedelta(hours=12),
+            ).first()
+            if recent is not None:
+                recent.note = serializer.validated_data.get("note", "")
+                recent.km = serializer.validated_data.get("km")
+                recent.save(update_fields=["note", "km"])
+                return Response(DogReportSerializer(recent, context=ctx).data)
+            serializer.save(user=request.user, route=route)
+            return Response(serializer.data, status=status.HTTP_201_CREATED)
+        now = timezone.now()
+        live = Q()
+        for kind, days in DogReport.TTL_DAYS.items():
+            live |= Q(kind=kind, created_at__gte=now - timedelta(days=days))
+        qs = route.dog_reports.filter(live).select_related("user")
+        if request.user.is_authenticated:
+            qs = qs.exclude(user_id__in=blocked_user_ids(request.user))
+        serializer = DogReportSerializer(qs[:40], many=True, context=ctx)
+        return Response(serializer.data)
+
+    @action(
+        detail=True,
+        methods=["delete"],
+        url_path=r"dog-reports/(?P<report_id>\d+)",
+        permission_classes=[IsAuthenticated],
+    )
+    def delete_dog_report(self, request, pk=None, report_id=None):
+        """Remove a dog report: your own, or any if you moderate."""
+        route = self.get_object()
+        report = DogReport.objects.filter(route=route, pk=report_id).first()
+        if report is None:
+            raise Http404
+        if report.user_id != request.user.id and not request.user.can_moderate:
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        report.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path="dog-info",
+        permission_classes=[IsAuthenticated],
+        throttle_classes=when_enabled(DogInfoRateThrottle),
+    )
+    def dog_info(self, request, pk=None):
+        """Store what a phone found on the map for dogs on this route.
+
+        The app already asks OpenStreetMap when someone opens a route; sharing
+        the condensed result lets Explore filter routes nobody has batch-checked
+        yet. A fresh batch result (under a week) isn't overwritten.
+        """
+        route = self.get_object()
+        serializer = DogInfoSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        if route.dog_checked_at and route.dog_checked_at > timezone.now() - timedelta(days=7):
+            return Response({"stored": False}, status=status.HTTP_200_OK)
+        data = serializer.validated_data
+        route.dog_info = {**data, "source": "app"}
+        for key, value in dog_flags(data).items():
+            setattr(route, key, value)
+        route.dog_checked_at = timezone.now()
+        route.save(update_fields=["dog_info", "dog_checked_at", "dog_water", "dog_shade", "dog_blockers", "dog_banned"])
+        return Response({"stored": True}, status=status.HTTP_200_OK)
 
     @action(
         detail=True,

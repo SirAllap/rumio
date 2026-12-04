@@ -18,7 +18,7 @@ import type { HourlyPoint, TripForecast } from "@/lib/weather";
 import { colors, radius, spacing } from "@/lib/theme";
 
 export const HEAT_COLORS: Record<HeatLevel, string> = {
-  ok: "#16a34a",
+  ok: "#d0613a",
   attention: "#65a30d",
   caution: "#f59e0b",
   high: "#ea580c",

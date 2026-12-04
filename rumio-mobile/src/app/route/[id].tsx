@@ -68,6 +68,8 @@ import { Image } from "expo-image";
 
 import { Button } from "@/components/ui";
 import { DriveTime } from "@/components/DriveTime";
+import { PlanSteps, QuickActions, type PlanStep } from "@/components/PlanSteps";
+import { dogNames } from "@/lib/dogs";
 import { PLACES_ENABLED } from "@/lib/places";
 import { MapUnavailable } from "@/components/MapUnavailable";
 import { MAPS_ENABLED } from "@/lib/maps";
@@ -86,6 +88,7 @@ import { NearbyRoutes } from "@/components/NearbyRoutes";
 import { RoutePhotos } from "@/components/RoutePhotos";
 import { StarsDisplay, StarsInput } from "@/components/Stars";
 import { TripReports } from "@/components/TripReports";
+import { colors, difficultyColor } from "@/lib/theme";
 import { TripWeatherPlanner } from "@/components/TripWeatherPlanner";
 import { WeatherWidget } from "@/components/WeatherWidget";
 import {
@@ -103,12 +106,6 @@ import {
 } from "@/lib/types";
 
 // Difficulty accent colours, matching RouteCard (easy→green ramping to red).
-const DIFFICULTY_COLOR: Record<string, string> = {
-  easy: "#16a34a",
-  moderate: "#f59e0b",
-  hard: "#ea580c",
-  very_hard: "#dc2626",
-};
 
 export default function RouteDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -130,6 +127,10 @@ export default function RouteDetailScreen() {
   const [bigMap, setBigMap] = useState(false);
   const [picked, setPicked] = useState<{ title: string; description?: string } | null>(null);
   const smallMapRef = useRef<MapView>(null);
+  const scrollRef = useRef<ScrollView>(null);
+  // Where each part of the page starts (for the step-by-step plan to jump to).
+  const anchors = useRef<Record<string, number>>({});
+  const contentY = useRef(0);
   const bigMapRef = useRef<MapView>(null);
   const insets = useSafeAreaInsets();
   const [comments, setComments] = useState<Comment[]>(() => peek(() => getComments(id)) ?? []);
@@ -514,12 +515,12 @@ export default function RouteDetailScreen() {
 {mapLayer === "standard" && !mapOnline && OFFLINE_MAPS_ENABLED && offlineSaved && hasOfflineTiles(id) ? (
             <LocalTile pathTemplate={localTileTemplate()} tileSize={256} zIndex={-1} />
           ) : null}
-          <Polyline coordinates={coords} strokeColor="#15803d" strokeWidth={4} />
+          <Polyline coordinates={coords} strokeColor="#bf4e2a" strokeWidth={4} />
           {coords.length > 0 && (
             <Marker
               coordinate={coords[0]}
               {...pin(markers.separateFinish ? tr("map.start") : tr("map.startFinish"), undefined, big)}
-              pinColor="#15803d"
+              pinColor="#bf4e2a"
             />
           )}
           {markers.separateFinish && coords.length > 1 && (
@@ -592,7 +593,7 @@ export default function RouteDetailScreen() {
   }, [coords]);
 
   if (loading) {
-    return <ActivityIndicator style={{ flex: 1 }} color="#15803d" />;
+    return <ActivityIndicator style={{ flex: 1 }} color="#bf4e2a" />;
   }
   if (!route) {
     return (
@@ -602,8 +603,36 @@ export default function RouteDetailScreen() {
     );
   }
 
+  const jump = (key: string) => {
+    const y = anchors.current[key];
+    if (y != null) scrollRef.current?.scrollTo({ y: Math.max(0, contentY.current + y - 12), animated: true });
+  };
+  const goStart = () => router.push(premium ? `/route/${id}/start` : "/premium");
+  const prefsNow = getPrefs();
+  const steps: PlanStep[] = [
+    { key: "when", title: tx("When to go", "Cuándo ir"), sub: tx("Best start time, weather and daylight", "La mejor hora, el tiempo y la luz del día"), onPress: () => jump("plan") },
+    ...(coords.length > 1
+      ? [
+          {
+            key: "how",
+            title: tx("How to get there", "Cómo llegar"),
+            sub: tx("Directions by car to the start", "Indicaciones en coche hasta el inicio"),
+            onPress: () => {
+              const st = coords[0];
+              void Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${st.latitude},${st.longitude}`).catch(() => undefined);
+            },
+          },
+        ]
+      : []),
+    ...(prefsNow.dogs > 0
+      ? [{ key: "dogs", title: tx(`With ${dogNames(prefsNow.dogsInfo, prefsNow.dogs)}`, `Con ${dogNames(prefsNow.dogsInfo, prefsNow.dogs)}`), sub: tx("Water, tricky spots and the rules", "Agua, pasos delicados y normas"), onPress: () => jump("dogs") }]
+      : []),
+    { key: "what", title: tx("What you'll find", "Qué te vas a encontrar"), sub: tx("Points of interest, photos and trail conditions", "Puntos de interés, fotos y estado del camino"), onPress: () => jump("what") },
+  ];
+
   return (
-    <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 24 }}>
+    <View style={styles.screen}>
+    <ScrollView ref={scrollRef} style={styles.container} contentContainerStyle={{ paddingBottom: coords.length > 1 ? 120 : 24 }}>
       <Stack.Screen
         options={{
           title: route.title,
@@ -616,7 +645,7 @@ export default function RouteDetailScreen() {
                     accessibilityRole="button"
                     accessibilityLabel={tx("Edit route", "Editar ruta")}
                   >
-                    <Ionicons name="create-outline" size={24} color="#15803d" />
+                    <Ionicons name="create-outline" size={24} color="#bf4e2a" />
                   </Pressable>
                 )
               : () => (
@@ -628,7 +657,7 @@ export default function RouteDetailScreen() {
                     accessibilityRole="button"
                     accessibilityLabel={tx("Report route", "Denunciar ruta")}
                   >
-                    <Ionicons name="ellipsis-horizontal" size={24} color="#15803d" />
+                    <Ionicons name="ellipsis-horizontal" size={24} color="#bf4e2a" />
                   </Pressable>
                 ),
         }}
@@ -653,7 +682,7 @@ export default function RouteDetailScreen() {
           accessibilityRole="button"
           accessibilityLabel={tx("Full-screen map", "Mapa a pantalla completa")}
         >
-          <Ionicons name="expand-outline" size={22} color="#15803d" />
+          <Ionicons name="expand-outline" size={22} color="#bf4e2a" />
         </Pressable>
         </View>
       )}
@@ -683,7 +712,7 @@ export default function RouteDetailScreen() {
             accessibilityRole="button"
             accessibilityLabel={tx("Close map", "Cerrar mapa")}
           >
-            <Ionicons name="close" size={24} color="#111827" />
+            <Ionicons name="close" size={24} color="#22201d" />
           </Pressable>
           <MapLayerButton style={{ top: insets.top + 10, right: 12 }} />
           <Pressable
@@ -692,7 +721,7 @@ export default function RouteDetailScreen() {
             accessibilityRole="button"
             accessibilityLabel={tx("Show the whole route", "Ver la ruta entera")}
           >
-            <Ionicons name="scan-outline" size={22} color="#15803d" />
+            <Ionicons name="scan-outline" size={22} color="#bf4e2a" />
           </Pressable>
           {picked ? (
             <View style={[styles.pickCard, { bottom: insets.bottom + 16 }]}>
@@ -704,7 +733,7 @@ export default function RouteDetailScreen() {
                   accessibilityRole="button"
                   accessibilityLabel={tx("Close", "Cerrar")}
                 >
-                  <Ionicons name="close" size={20} color="#6b7280" />
+                  <Ionicons name="close" size={20} color="#746a5e" />
                 </Pressable>
               </View>
               {picked.description ? (
@@ -716,7 +745,7 @@ export default function RouteDetailScreen() {
           ) : null}
         </View>
       </Modal>
-      <View style={styles.content}>
+      <View style={styles.content} onLayout={(e) => (contentY.current = e.nativeEvent.layout.y)}>
         <Text style={styles.title}>{route.title}</Text>
         <DogBadge route={planRoute} totalKm={route.distance_km} />
         {/* Wikiloc-style pill row: activity · difficulty · rating, matching RouteCard. */}
@@ -725,7 +754,7 @@ export default function RouteDetailScreen() {
             <Ionicons
               name={ACTIVITY_ICONS[route.activity_type] ?? "navigate-outline"}
               size={13}
-              color="#15803d"
+              color="#bf4e2a"
             />
             <Text style={styles.activityPillText}>
               {ACTIVITY_LABELS[route.activity_type] ?? route.activity_type}
@@ -735,13 +764,13 @@ export default function RouteDetailScreen() {
             <View
               style={[
                 styles.difficultyDot,
-                { backgroundColor: DIFFICULTY_COLOR[route.difficulty] ?? "#4b5563" },
+                { backgroundColor: difficultyColor(route.difficulty) },
               ]}
             />
             <Text
               style={[
                 styles.difficultyPillText,
-                { color: DIFFICULTY_COLOR[route.difficulty] ?? "#4b5563" },
+                { color: difficultyColor(route.difficulty) },
               ]}
             >
               {DIFFICULTY_LABELS[route.difficulty] ?? route.difficulty}
@@ -762,7 +791,7 @@ export default function RouteDetailScreen() {
                     : "arrow-forward"
               }
               size={14}
-              color="#0e5e2b"
+              color="#8e3a1f"
             />
             <Text style={styles.kindChipText}>
               {tr(`map.kind.${markers.kind}`)}
@@ -798,94 +827,56 @@ export default function RouteDetailScreen() {
         </Pressable>
         {route.completions_count > 0 && (
           <Text style={styles.socialProof}>
-            <Ionicons name="checkmark-circle" size={13} color="#15803d" />{" "}
+            <Ionicons name="checkmark-circle" size={13} color="#bf4e2a" />{" "}
             {tx("Completed by", "Completada por")} {route.completions_count}{" "}
             {route.completions_count === 1 ? tx("explorer", "persona") : tx("explorers", "personas")}
           </Text>
         )}
 
-        {coords.length > 1 && (
-          <Button
-            title={premium ? tr("d.follow") : `${tr("d.follow")} (Premium)`}
-            icon={premium ? "navigate" : "lock-closed"}
-            size="lg"
-            fullWidth
-            onPress={() =>
-              router.push(premium ? `/route/${id}/start` : "/premium")
-            }
-            style={styles.followCta}
+        <PlanSteps title={tx("Your plan, step by step", "Tu plan, paso a paso")} steps={steps} />
+        {coords.length > 1 ? (
+          <QuickActions
+            items={[
+              {
+                key: "offline",
+                icon: offlineSaved ? "checkmark-circle" : premium ? "cloud-download-outline" : "lock-closed-outline",
+                label: offlineSaved ? tr("d.dlDone") : tx("Save offline", "Sin conexión"),
+                on: offlineSaved,
+                busy: tilesProgress != null,
+                onPress: toggleOffline,
+              },
+              { key: "map", icon: "map-outline", label: tx("Big map", "Mapa grande"), onPress: () => setBigMap(true) },
+              ...(PLACES_ENABLED
+                ? [
+                    {
+                      key: "after",
+                      icon: "restaurant-outline" as const,
+                      label: tx("Eat after", "Comer después"),
+                      onPress: () =>
+                        router.push({
+                          pathname: "/after-route",
+                          params: {
+                            lat: String(coords[0].latitude),
+                            lng: String(coords[0].longitude),
+                            at: String(Date.now() + routeMinutes(route) * 60_000),
+                            name: route.title,
+                          },
+                        }),
+                    },
+                  ]
+                : []),
+            ]}
           />
-        )}
-
-        {coords.length > 1 && (
-          <Button
-            title={
-              offlineSaved
-                ? tr("d.dlDone")
-                : premium
-                  ? tr("d.dlOffline")
-                  : `${tr("d.dlOffline")} (Premium)`
-            }
-            icon={
-              offlineSaved
-                ? "checkmark-circle"
-                : premium
-                  ? "cloud-download-outline"
-                  : "lock-closed"
-            }
-            variant="secondary"
-            fullWidth
-            onPress={toggleOffline}
-            loading={tilesProgress != null}
-          />
-        )}
+        ) : null}
         {tilesProgress && (
-          <Text style={{ fontSize: 12, color: "#6b7280", textAlign: "center" }}>
+          <Text style={{ fontSize: 12, color: "#746a5e", textAlign: "center", marginTop: 6 }}>
             {tx(
               `Downloading the map for offline use… ${Math.round((tilesProgress.d / tilesProgress.tot) * 100)}%`,
               `Descargando el mapa para usarlo sin conexión… ${Math.round((tilesProgress.d / tilesProgress.tot) * 100)} %`,
             )}
           </Text>
         )}
-
-        {coords.length > 1 && (
-          <Button
-            title={tx("Directions to the start", "Cómo llegar al inicio")}
-            icon="car-outline"
-            variant="secondary"
-            fullWidth
-            onPress={() => {
-              const st = coords[0];
-              void Linking.openURL(
-                `https://www.google.com/maps/dir/?api=1&destination=${st.latitude},${st.longitude}`,
-              ).catch(() => undefined);
-            }}
-            style={{ marginTop: 8 }}
-          />
-        )}
-        {coords.length > 1 && PLACES_ENABLED && (
-          <>
-            <DriveTime to={{ lat: coords[0].latitude, lng: coords[0].longitude }} />
-            <Button
-              title={tx("After the walk: eat or a drink", "Después: comer o tomar algo")}
-              icon="restaurant-outline"
-              variant="secondary"
-              fullWidth
-              onPress={() =>
-                router.push({
-                  pathname: "/after-route",
-                  params: {
-                    lat: String(coords[0].latitude),
-                    lng: String(coords[0].longitude),
-                    at: String(Date.now() + routeMinutes(route) * 60_000),
-                    name: route.title,
-                  },
-                })
-              }
-              style={{ marginTop: 8 }}
-            />
-          </>
-        )}
+        {coords.length > 1 && PLACES_ENABLED ? <DriveTime to={{ lat: coords[0].latitude, lng: coords[0].longitude }} /> : null}
 
         {pendingPhotos > 0 && (
           <Button
@@ -917,7 +908,7 @@ export default function RouteDetailScreen() {
             <Ionicons
               name={liked ? "heart" : "heart-outline"}
               size={20}
-              color={liked ? "#dc2626" : "#15803d"}
+              color={liked ? "#dc2626" : "#bf4e2a"}
             />
             <Text style={styles.likeText}>{likes}</Text>
           </Pressable>
@@ -933,7 +924,7 @@ export default function RouteDetailScreen() {
             <Ionicons
               name={completed ? "checkmark-circle" : "checkmark-circle-outline"}
               size={20}
-              color="#15803d"
+              color="#bf4e2a"
             />
             <Text style={styles.likeText}>{completed ? tx("Done", "Hecha") : tx("Mark done", "Marcar hecha")}</Text>
           </Pressable>
@@ -947,7 +938,7 @@ export default function RouteDetailScreen() {
             <Ionicons
               name={saved ? "bookmark" : "bookmark-outline"}
               size={20}
-              color="#15803d"
+              color="#bf4e2a"
             />
             <Text style={styles.likeText}>{saved ? tx("Saved", "Guardada") : tx("Save", "Guardar")}</Text>
           </Pressable>
@@ -982,6 +973,7 @@ export default function RouteDetailScreen() {
           <Text style={styles.description}>{displayDescription(route.description)}</Text>
         ) : null}
 
+        <View onLayout={(e) => (anchors.current.plan = e.nativeEvent.layout.y)} />
         <WeatherWidget
           lat={route.start_point?.coordinates[1] ?? null}
           lng={route.start_point?.coordinates[0] ?? null}
@@ -994,6 +986,7 @@ export default function RouteDetailScreen() {
           route={planRoute}
         />
 
+        <View onLayout={(e) => (anchors.current.dogs = e.nativeEvent.layout.y)} />
         <DogsOnRoute route={planRoute} totalKm={route.distance_km} />
 
         <View style={styles.exportRow}>
@@ -1009,7 +1002,7 @@ export default function RouteDetailScreen() {
             accessibilityRole="button"
             accessibilityLabel={tx("Add to list", "Añadir a una lista")}
           >
-            <Ionicons name="list-outline" size={16} color="#15803d" />
+            <Ionicons name="list-outline" size={16} color="#bf4e2a" />
             <Text style={styles.exportText}>{tr("d.addToList")}</Text>
           </Pressable>
           <Pressable
@@ -1018,7 +1011,7 @@ export default function RouteDetailScreen() {
             accessibilityRole="button"
             accessibilityLabel={tx("Download GPX", "Descargar GPX")}
           >
-            <Ionicons name="download-outline" size={16} color="#15803d" />
+            <Ionicons name="download-outline" size={16} color="#bf4e2a" />
             <Text style={styles.exportText}>GPX</Text>
           </Pressable>
           <Pressable
@@ -1027,7 +1020,7 @@ export default function RouteDetailScreen() {
             accessibilityRole="button"
             accessibilityLabel={tx("Download KML", "Descargar KML")}
           >
-            <Ionicons name="download-outline" size={16} color="#15803d" />
+            <Ionicons name="download-outline" size={16} color="#bf4e2a" />
             <Text style={styles.exportText}>KML</Text>
           </Pressable>
           <Pressable
@@ -1040,7 +1033,7 @@ export default function RouteDetailScreen() {
             accessibilityRole="button"
             accessibilityLabel={tx("Share this route", "Compartir ruta")}
           >
-            <Ionicons name="share-outline" size={16} color="#15803d" />
+            <Ionicons name="share-outline" size={16} color="#bf4e2a" />
             <Text style={styles.exportText}>{tx("Share", "Compartir")}</Text>
           </Pressable>
         </View>
@@ -1057,6 +1050,7 @@ export default function RouteDetailScreen() {
           label="route"
         />
 
+        <View onLayout={(e) => (anchors.current.what = e.nativeEvent.layout.y)} />
         {waypoints.length > 0 && (
           <>
             <Text style={styles.sectionTitle}>
@@ -1108,7 +1102,7 @@ export default function RouteDetailScreen() {
                 accessibilityLabel={label}
               >
                 {sending ? (
-                  <ActivityIndicator size="small" color={mine ? "#fff" : "#15803d"} />
+                  <ActivityIndicator size="small" color={mine ? "#fff" : "#bf4e2a"} />
                 ) : mine ? (
                   <Ionicons name="checkmark" size={14} color="#fff" />
                 ) : null}
@@ -1130,7 +1124,7 @@ export default function RouteDetailScreen() {
                   </Text>
                   {canRemove &&
                     (condBusy === `del-${c.id}` ? (
-                      <ActivityIndicator size="small" color="#6b7280" />
+                      <ActivityIndicator size="small" color="#746a5e" />
                     ) : (
                       <Pressable
                         onPress={() => removeCondition(c)}
@@ -1139,7 +1133,7 @@ export default function RouteDetailScreen() {
                         accessibilityRole="button"
                         accessibilityLabel={tx("Remove", "Quitar")}
                       >
-                        <Ionicons name="close-circle" size={20} color="#9ca3af" />
+                        <Ionicons name="close-circle" size={20} color="#a39787" />
                       </Pressable>
                     ))}
                 </View>
@@ -1223,6 +1217,27 @@ export default function RouteDetailScreen() {
         <NearbyRoutes routeId={Number(id)} />
       </View>
     </ScrollView>
+    {coords.length > 1 ? (
+      <View style={[styles.sticky, { paddingBottom: Math.max(insets.bottom, 10) }]}>
+        <Pressable
+          style={[styles.stickySave, saved && styles.stickySaveOn]}
+          onPress={toggleSave}
+          accessibilityRole="button"
+          accessibilityState={{ selected: saved }}
+          accessibilityLabel={saved ? tx("Remove from saved", "Quitar de guardadas") : tx("Save this route", "Guardar ruta")}
+        >
+          <Ionicons name={saved ? "bookmark" : "bookmark-outline"} size={22} color={saved ? colors.onInk : colors.text} />
+        </Pressable>
+        <Button
+          title={premium ? tx("Start route", "Empezar ruta") : tx("Start route (Premium)", "Empezar ruta (Premium)")}
+          icon={premium ? "navigate" : "lock-closed"}
+          size="lg"
+          onPress={goStart}
+          style={{ flex: 1 }}
+        />
+      </View>
+    ) : null}
+    </View>
   );
 }
 
@@ -1246,7 +1261,7 @@ function Stat({
 }) {
   return (
     <View style={styles.stat}>
-      <Ionicons name={icon} size={18} color="#15803d" />
+      <Ionicons name={icon} size={18} color="#bf4e2a" />
       <Text style={styles.statLabel}>{label}</Text>
       <Text style={styles.statValue}>{value}</Text>
     </View>
@@ -1254,7 +1269,23 @@ function Stat({
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#fff" },
+  screen: { flex: 1, backgroundColor: "#f6f1e9" },
+  container: { flex: 1, backgroundColor: "#f6f1e9" },
+  sticky: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    flexDirection: "row",
+    gap: 10,
+    paddingTop: 10,
+    paddingHorizontal: 16,
+    backgroundColor: "#ffffff",
+    borderTopWidth: 1,
+    borderTopColor: "#e8dfd2",
+  },
+  stickySave: { width: 54, alignItems: "center", justifyContent: "center", borderRadius: 16, borderWidth: 1, borderColor: "#e8dfd2", backgroundColor: "#ffffff" },
+  stickySaveOn: { backgroundColor: "#22201d", borderColor: "#22201d" },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
   map: { width: "100%", height: 280 },
   expandBtn: {
@@ -1317,33 +1348,33 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 3 },
   },
-  pickTitle: { flex: 1, fontSize: 16, fontWeight: "700", color: "#111827" },
-  pickBody: { fontSize: 14, lineHeight: 20, color: "#374151" },
+  pickTitle: { flex: 1, fontSize: 16, fontWeight: "700", color: "#22201d" },
+  pickBody: { fontSize: 14, lineHeight: 20, color: "#423c35" },
   content: { padding: 16, gap: 6 },
-  title: { fontSize: 22, fontWeight: "800", color: "#111827" },
+  title: { fontSize: 22, fontWeight: "800", color: "#22201d" },
   pillRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8, marginTop: 2 },
   activityPill: {
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    backgroundColor: "#f0fdf4",
+    backgroundColor: "#fbf1ea",
     borderRadius: 999,
     paddingHorizontal: 10,
     paddingVertical: 3,
   },
-  activityPillText: { fontSize: 12, fontWeight: "700", color: "#15803d" },
+  activityPillText: { fontSize: 12, fontWeight: "700", color: "#bf4e2a" },
   difficultyPill: {
     flexDirection: "row",
     alignItems: "center",
     gap: 5,
-    backgroundColor: "#f3f4f6",
+    backgroundColor: "#efe8dd",
     borderRadius: 999,
     paddingHorizontal: 10,
     paddingVertical: 3,
   },
   difficultyDot: { width: 7, height: 7, borderRadius: 999 },
   difficultyPillText: { fontSize: 12, fontWeight: "700" },
-  author: { color: "#6b7280" },
+  author: { color: "#746a5e" },
   statsRow: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 10 },
   featuredBox: {
     marginTop: 10,
@@ -1359,38 +1390,38 @@ const styles = StyleSheet.create({
     padding: 16,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: "#e5e7eb",
+    borderColor: "#e8dfd2",
     backgroundColor: "#fff",
   },
-  factsTitle: { fontSize: 12, fontWeight: "800", color: "#6b7280", letterSpacing: 0.8, marginBottom: 10 },
+  factsTitle: { fontSize: 12, fontWeight: "800", color: "#746a5e", letterSpacing: 0.8, marginBottom: 10 },
   factsGrid: { flexDirection: "row", flexWrap: "wrap", rowGap: 14 },
   fact: { width: "50%" },
-  factLabel: { fontSize: 12, color: "#6b7280" },
-  factValue: { fontSize: 19, fontWeight: "800", color: "#111827", marginTop: 2 },
+  factLabel: { fontSize: 12, color: "#746a5e" },
+  factValue: { fontSize: 19, fontWeight: "800", color: "#22201d", marginTop: 2 },
   stat: {
     flexGrow: 1,
     minWidth: "45%",
     borderWidth: 1,
-    borderColor: "#e5e7eb",
+    borderColor: "#e8dfd2",
     borderRadius: 10,
     padding: 10,
   },
-  statLabel: { fontSize: 12, color: "#6b7280", marginTop: 2 },
-  statValue: { fontSize: 16, fontWeight: "700", color: "#111827" },
-  description: { marginTop: 12, fontSize: 14, lineHeight: 20, color: "#374151" },
+  statLabel: { fontSize: 12, color: "#746a5e", marginTop: 2 },
+  statValue: { fontSize: 16, fontWeight: "700", color: "#22201d" },
+  description: { marginTop: 12, fontSize: 14, lineHeight: 20, color: "#423c35" },
   exportRow: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 14 },
   exportBtn: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
     borderWidth: 1,
-    borderColor: "#15803d",
+    borderColor: "#bf4e2a",
     borderRadius: 8,
     paddingHorizontal: 14,
     paddingVertical: 7,
   },
-  exportText: { color: "#15803d", fontWeight: "600" },
-  socialProof: { color: "#15803d", fontWeight: "600", fontSize: 13, marginTop: 4 },
+  exportText: { color: "#bf4e2a", fontWeight: "600" },
+  socialProof: { color: "#bf4e2a", fontWeight: "600", fontSize: 13, marginTop: 4 },
   followCta: { marginTop: 14 },
   actionRow: { flexDirection: "row", gap: 10, marginTop: 8 },
   likeBtn: {
@@ -1399,16 +1430,16 @@ const styles = StyleSheet.create({
     gap: 6,
     alignSelf: "flex-start",
     borderWidth: 1,
-    borderColor: "#e5e7eb",
+    borderColor: "#e8dfd2",
     borderRadius: 999,
     paddingHorizontal: 12,
     paddingVertical: 6,
   },
-  likeText: { fontWeight: "700", color: "#111827" },
+  likeText: { fontWeight: "700", color: "#22201d" },
   sectionTitle: {
     fontSize: 12,
     fontWeight: "800",
-    color: "#6b7280",
+    color: "#746a5e",
     letterSpacing: 0.8,
     textTransform: "uppercase",
     marginTop: 22,
@@ -1419,45 +1450,45 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 6,
     alignSelf: "flex-start",
-    backgroundColor: "#dcfce7",
+    backgroundColor: "#f8e4d9",
     borderRadius: 999,
     paddingHorizontal: 10,
     paddingVertical: 4,
     marginTop: 6,
   },
-  kindChipText: { color: "#0e5e2b", fontWeight: "700", fontSize: 12 },
-  routeType: { fontSize: 13, color: "#15803d", fontWeight: "600", marginTop: 2 },
+  kindChipText: { color: "#8e3a1f", fontWeight: "700", fontSize: 12 },
+  routeType: { fontSize: 13, color: "#bf4e2a", fontWeight: "600", marginTop: 2 },
   tagRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 8 },
   conditionBanner: {
     borderLeftWidth: 3,
-    borderLeftColor: "#15803d",
-    backgroundColor: "#f3f4f6",
+    borderLeftColor: "#bf4e2a",
+    backgroundColor: "#efe8dd",
     padding: 10,
     borderRadius: 8,
     marginTop: 8,
   },
-  conditionStatus: { fontWeight: "700", color: "#111827" },
-  conditionNote: { color: "#4b5563", marginTop: 2 },
+  conditionStatus: { fontWeight: "700", color: "#22201d" },
+  conditionNote: { color: "#5f574d", marginTop: 2 },
   condChip: {
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
     minHeight: 32,
     borderWidth: 1,
-    borderColor: "#d1d5db",
+    borderColor: "#d6caba",
     borderRadius: 999,
     paddingHorizontal: 12,
     paddingVertical: 6,
   },
-  condChipText: { fontSize: 12, color: "#374151" },
-  condChipMine: { backgroundColor: "#15803d", borderColor: "#15803d" },
+  condChipText: { fontSize: 12, color: "#423c35" },
+  condChipMine: { backgroundColor: "#bf4e2a", borderColor: "#bf4e2a" },
   condChipTextMine: { color: "#fff", fontWeight: "700" },
   condChipLocked: { opacity: 0.5 },
-  condHint: { fontSize: 12, color: "#6b7280", marginBottom: 6 },
+  condHint: { fontSize: 12, color: "#746a5e", marginBottom: 6 },
   condMeta: { flexDirection: "row", alignItems: "center", gap: 8 },
   tag: {
-    backgroundColor: "#f3f4f6",
-    color: "#4b5563",
+    backgroundColor: "#efe8dd",
+    color: "#5f574d",
     fontSize: 11,
     paddingHorizontal: 8,
     paddingVertical: 3,
@@ -1466,13 +1497,14 @@ const styles = StyleSheet.create({
   },
   reviewHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   rateRow: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 8 },
-  rateLabel: { fontSize: 13, color: "#4b5563" },
+  rateLabel: { fontSize: 13, color: "#5f574d" },
   commentForm: { flexDirection: "row", gap: 8, marginTop: 8 },
   commentInput: {
+    color: "#22201d",
     flex: 1,
     height: 42,
     borderWidth: 1,
-    borderColor: "#e5e7eb",
+    borderColor: "#e8dfd2",
     borderRadius: 10,
     paddingHorizontal: 12,
   },
@@ -1480,20 +1512,20 @@ const styles = StyleSheet.create({
     width: 42,
     height: 42,
     borderRadius: 10,
-    backgroundColor: "#15803d",
+    backgroundColor: "#bf4e2a",
     alignItems: "center",
     justifyContent: "center",
   },
   comment: {
     marginTop: 10,
     borderWidth: 1,
-    borderColor: "#e5e7eb",
+    borderColor: "#e8dfd2",
     borderRadius: 10,
     padding: 10,
   },
   commentHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  commentUser: { fontWeight: "700", fontSize: 13, color: "#111827" },
-  commentBody: { fontSize: 14, color: "#374151", marginTop: 2 },
+  commentUser: { fontWeight: "700", fontSize: 13, color: "#22201d" },
+  commentBody: { fontSize: 14, color: "#423c35", marginTop: 2 },
   waypoint: { flexDirection: "row", alignItems: "flex-start", gap: 10, marginTop: 10 },
   waypointNum: {
     width: 24,
@@ -1506,7 +1538,7 @@ const styles = StyleSheet.create({
   },
   waypointNumText: { color: "#fff", fontWeight: "800", fontSize: 12 },
   waypointBody: { flex: 1 },
-  waypointPhoto: { width: 56, height: 56, borderRadius: 8, backgroundColor: "#f1f5f0" },
-  waypointName: { fontWeight: "700", color: "#111827" },
-  waypointDesc: { color: "#4b5563", marginTop: 1, lineHeight: 19 },
+  waypointPhoto: { width: 56, height: 56, borderRadius: 8, backgroundColor: "#eae2d5" },
+  waypointName: { fontWeight: "700", color: "#22201d" },
+  waypointDesc: { color: "#5f574d", marginTop: 1, lineHeight: 19 },
 });

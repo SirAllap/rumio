@@ -39,7 +39,7 @@ export function HeaderBell() {
       style={styles.btn}
       accessibilityLabel={tx("Notifications", "Notificaciones")}
     >
-      <Ionicons name="notifications-outline" size={24} color="#15803d" />
+      <Ionicons name="notifications-outline" size={24} color="#bf4e2a" />
       {count > 0 && (
         <View style={styles.badge}>
           <Text style={styles.badgeText}>{count > 9 ? "9+" : count}</Text>

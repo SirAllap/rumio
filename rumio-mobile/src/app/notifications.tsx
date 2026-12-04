@@ -62,7 +62,7 @@ export default function NotificationsScreen() {
   }, [authLoading, user, load, router]);
 
   if (authLoading || !user) return null;
-  if (loading) return <ActivityIndicator style={{ flex: 1 }} color="#15803d" />;
+  if (loading) return <ActivityIndicator style={{ flex: 1 }} color="#bf4e2a" />;
 
   return (
     <FlatList
@@ -92,7 +92,7 @@ export default function NotificationsScreen() {
       onEndReachedThreshold={0.5}
       ListFooterComponent={
         loadingMore ? (
-          <ActivityIndicator style={{ marginVertical: 16 }} color="#15803d" />
+          <ActivityIndicator style={{ marginVertical: 16 }} color="#bf4e2a" />
         ) : null
       }
       ListEmptyComponent={
@@ -103,18 +103,18 @@ export default function NotificationsScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#f9fafb" },
+  container: { flex: 1, backgroundColor: "#f6f1e9" },
   row: {
     paddingHorizontal: 16,
     paddingVertical: 14,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "#e5e7eb",
+    borderBottomColor: "#e8dfd2",
     backgroundColor: "#fff",
   },
-  unread: { backgroundColor: "#ecfdf5" },
-  text: { fontSize: 15, color: "#111827" },
+  unread: { backgroundColor: "#fbf1ea" },
+  text: { fontSize: 15, color: "#22201d" },
   actor: { fontWeight: "700" },
-  route: { fontWeight: "600", color: "#15803d" },
-  time: { marginTop: 4, fontSize: 12, color: "#6b7280" },
-  empty: { textAlign: "center", color: "#6b7280", marginTop: 40 },
+  route: { fontWeight: "600", color: "#bf4e2a" },
+  time: { marginTop: 4, fontSize: 12, color: "#746a5e" },
+  empty: { textAlign: "center", color: "#746a5e", marginTop: 40 },
 });

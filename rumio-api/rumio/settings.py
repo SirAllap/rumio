@@ -343,6 +343,8 @@ if not TESTING:
         "review": env("THROTTLE_REVIEW", default="20/min"),
         "condition": env("THROTTLE_CONDITION", default="20/min"),
         "completion": env("THROTTLE_COMPLETION", default="30/min"),
+        "dog_report": env("THROTTLE_DOG_REPORT", default="10/min"),
+        "dog_info": env("THROTTLE_DOG_INFO", default="30/min"),
         "photo": env("THROTTLE_PHOTO", default="15/min"),
         "follow": env("THROTTLE_FOLLOW", default="30/min"),
         "push_send": env("THROTTLE_PUSH_SEND", default="10/min"),

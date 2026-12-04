@@ -57,6 +57,54 @@ class Review(models.Model):
         ordering = ["-created_at"]
 
 
+class DogReport(models.Model):
+    """Something on a route other dog owners should know (community, expires)."""
+
+    class Kind(models.TextChoices):
+        PROCESSIONARY = "processionary", "Processionary caterpillars"
+        LIVESTOCK = "livestock", "Livestock loose"
+        GUARD_DOGS = "guard_dogs", "Guard dogs (mastiffs)"
+        DRY_FOUNTAIN = "dry_fountain", "Fountain dry"
+        WATER_OK = "water_ok", "Fountain with water"
+        NO_GATE = "no_gate", "Cattle grid without side gate"
+        HUNTING = "hunting", "Hunt (batida)"
+        POISON = "poison", "Poison baits warning"
+        BANNED_SIGN = "banned_sign", "No-dogs sign"
+        FOXTAILS = "foxtails", "Lots of grass awns"
+        OTHER = "other", "Other"
+
+    # How long each kind stays relevant (days).
+    TTL_DAYS = {
+        "processionary": 30,
+        "livestock": 7,
+        "guard_dogs": 60,
+        "dry_fountain": 30,
+        "water_ok": 30,
+        "no_gate": 365,
+        "hunting": 2,
+        "poison": 30,
+        "banned_sign": 365,
+        "foxtails": 30,
+        "other": 14,
+    }
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="dog_reports"
+    )
+    route = models.ForeignKey(Route, on_delete=models.CASCADE, related_name="dog_reports")
+    kind = models.CharField(max_length=20, choices=Kind.choices)
+    note = models.CharField(max_length=280, blank=True)
+    # Where on the route (optional): km from the start.
+    km = models.FloatField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.kind} on {self.route_id}"
+
+
 class ConditionReport(models.Model):
     """A timely trail-condition report (most-requested community feature)."""
 

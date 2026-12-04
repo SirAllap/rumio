@@ -311,3 +311,39 @@ export function nextDogAlert(
   }
   return null;
 }
+
+/** What the server stores per route for Explore's dog filters (rumio-api core/dogs.py). */
+export interface ServerDogInfo {
+  water_km: number[];
+  river_km: number;
+  longest_dry_km: number | null;
+  shade: boolean;
+  pine: boolean;
+  pasture: boolean;
+  carry: number;
+  cliffs: number;
+  roads: number;
+  banned: boolean;
+  dog_no: boolean;
+  area: string | null;
+}
+
+/** Condense the route's dog summary to the server's shape (to share it). */
+export function serverDogInfo(d: DogSummary, banned: boolean): ServerDogInfo {
+  const r1 = (n: number) => Math.round(n * 10) / 10;
+  const count = (kinds: string[]) => d.spots.filter((s) => kinds.includes(s.kind)).length;
+  return {
+    water_km: d.water.points.slice(0, 200),
+    river_km: r1(d.water.river.reduce((t, [a, b]) => t + (b - a), 0)),
+    longest_dry_km: d.water.longestDry ? r1(d.water.longestDry[1] - d.water.longestDry[0]) : null,
+    shade: !!(d.terrain.wood || d.terrain.pine),
+    pine: !!d.terrain.pine,
+    pasture: !!d.terrain.pasture || d.spots.some((s) => s.kind === "cattleGrid"),
+    carry: count(["cattleGrid", "stile", "ladder"]),
+    cliffs: count(["cliff"]),
+    roads: count(["road", "rail"]),
+    banned,
+    dog_no: d.rules.some((r) => r.kind === "dogNo"),
+    area: d.area?.name ?? null,
+  };
+}

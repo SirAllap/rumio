@@ -61,7 +61,19 @@ export interface RouteListItem {
   likes_count: number;
   rating_avg: number | null;
   rating_count: number;
+  /** Dog facts from OpenStreetMap; null until the route has been checked. */
+  dogs?: RouteDogs | null;
   created_at: string;
+}
+
+export interface RouteDogs {
+  water: boolean | null;
+  shade: boolean | null;
+  /** Cattle grids, stiles, ladders: places you must carry them. */
+  blockers: number | null;
+  banned: boolean | null;
+  pasture: boolean;
+  pine: boolean;
 }
 
 export interface Review {
@@ -180,6 +192,29 @@ export interface ConditionReport {
   created_at: string;
 }
 
+export type DogReportKind =
+  | "processionary"
+  | "livestock"
+  | "guard_dogs"
+  | "dry_fountain"
+  | "water_ok"
+  | "no_gate"
+  | "hunting"
+  | "poison"
+  | "banned_sign"
+  | "foxtails"
+  | "other";
+
+export interface DogReport {
+  id: number;
+  user: string;
+  kind: DogReportKind;
+  kind_label: string;
+  note: string;
+  km: number | null;
+  created_at: string;
+}
+
 export interface LatestCondition {
   status: string;
   status_label: string;
@@ -268,6 +303,16 @@ export interface RouteFilters {
   // recorded in given calendar months ("6" or "6,7,8").
   following?: boolean;
   month?: string;
+  // "Con perros" (see lib/dogFilters.ts). dogs_today/dogs_hot are app-side and
+  // become the API's dogs_allowed/dogs_no_alerts/dogs_no_pine/dogs_water.
+  dogs_water?: boolean;
+  dogs_shade?: boolean;
+  dogs_no_blockers?: boolean;
+  dogs_today?: boolean;
+  dogs_hot?: boolean;
+  dogs_allowed?: boolean;
+  dogs_no_alerts?: boolean;
+  dogs_no_pine?: boolean;
   page?: number;
 }
 

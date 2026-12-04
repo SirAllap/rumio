@@ -28,7 +28,7 @@ export function PopularRoutes() {
   return (
     <View style={styles.wrap}>
       <View style={styles.titleRow}>
-        <Ionicons name="flame" size={16} color="#15803d" />
+        <Ionicons name="flame" size={16} color="#bf4e2a" />
         <Text style={styles.title}>{tx("Popular routes", "Rutas populares")}</Text>
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false}>
@@ -42,7 +42,7 @@ export function PopularRoutes() {
               {r.thumbnail ? (
                 <Image source={{ uri: r.thumbnail }} style={styles.thumbImg} />
               ) : (
-                <Ionicons name="map-outline" size={22} color="#9ca3af" />
+                <Ionicons name="map-outline" size={22} color="#a39787" />
               )}
             </View>
             <Text style={styles.cardTitle} numberOfLines={1}>
@@ -59,17 +59,17 @@ export function PopularRoutes() {
 const styles = StyleSheet.create({
   wrap: { marginBottom: 6 },
   titleRow: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 8 },
-  title: { fontSize: 16, fontWeight: "700", color: "#111827" },
+  title: { fontSize: 16, fontWeight: "700", color: "#22201d" },
   card: { width: 150, marginRight: 12 },
   thumb: {
     height: 90,
     borderRadius: 10,
-    backgroundColor: "#f3f4f6",
+    backgroundColor: "#efe8dd",
     alignItems: "center",
     justifyContent: "center",
     overflow: "hidden",
   },
   thumbImg: { width: "100%", height: "100%" },
-  cardTitle: { marginTop: 6, fontWeight: "600", color: "#111827" },
-  cardMeta: { fontSize: 12, color: "#6b7280" },
+  cardTitle: { marginTop: 6, fontWeight: "600", color: "#22201d" },
+  cardMeta: { fontSize: 12, color: "#746a5e" },
 });

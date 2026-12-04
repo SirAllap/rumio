@@ -119,6 +119,7 @@ import { readForecast } from "@/lib/forecastCache";
 import { groundTemps, heatLevel, dogFeels, groupSensitivity, heatRank } from "@/lib/petCare";
 import { trailInfo } from "@/lib/trailPois";
 import { PLACES_ENABLED, searchAround, vetsNear } from "@/lib/places";
+import { DogDiaryAfter } from "@/components/DogDiaryAfter";
 import { notifyArrival, notifyDogCheck } from "@/lib/planAlerts";
 import { usePremium } from "@/lib/premium";
 import { colors, radius, shadows, spacing } from "@/lib/theme";
@@ -190,6 +191,8 @@ export default function NavigateScreen() {
   const [gpsWeakM, setGpsWeakM] = useState<number | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [finished, setFinished] = useState(false);
+  // When this walk started (for the dogs' diary entry).
+  const [startMs, setStartMs] = useState<number | null>(null);
   const [profile, setProfile] = useState<[number, number][]>([]);
   const [plannedMin, setPlannedMin] = useState(0);
   const [track, setTrack] = useState<LatLng[]>([]);
@@ -494,6 +497,7 @@ export default function NavigateScreen() {
     (here: LatLng, absAlong: number, nearestDist: number) => {
       startedRef.current = true;
       startedAt.current = Date.now();
+      setStartMs(startedAt.current);
       movedM.current = 0;
       movingS.current = 0;
       lastMoveAt.current = Date.now();
@@ -891,6 +895,7 @@ export default function NavigateScreen() {
     restoredRef.current = true;
     startedRef.current = true;
     startedAt.current = ses.startedAt;
+    setStartMs(ses.startedAt);
     pausedMs.current = ses.pausedMs;
     movedM.current = ses.movedM;
     movingS.current = ses.movingS;
@@ -1823,7 +1828,7 @@ export default function NavigateScreen() {
             { top: insets.top + 8 },
             bannerKind === "danger" && { backgroundColor: colors.danger },
             bannerKind === "warn" && { backgroundColor: "#b45309" },
-            bannerKind === "neutral" && { backgroundColor: "#374151" },
+            bannerKind === "neutral" && { backgroundColor: "#423c35" },
             bannerKind === "info" && { backgroundColor: colors.primary },
           ]}
           accessibilityLiveRegion="polite"
@@ -2100,6 +2105,19 @@ export default function NavigateScreen() {
                 }
               />
             )}
+            {startMs != null ? (
+              <DogDiaryAfter
+                entryId={`${id}-${startMs}`}
+                startMs={startMs}
+                routeId={Number.isFinite(Number(id)) ? Number(id) : id}
+                routeName={routeName}
+                km={(walkedM || alongM) / 1000}
+                climbM={prof.length > 1 ? climbTotals(prof).upM * Math.min(2, (walkedM || alongM) / 1000 / Math.max(0.1, prof[prof.length - 1][0])) : 0}
+                durationMin={elapsedS / 60}
+                lat={after.lat}
+                lng={after.lng}
+              />
+            ) : null}
             {doneMsg ? (
               <Text style={[styles.preSub, { fontWeight: "700" }]}>✓ {doneMsg}</Text>
             ) : (
@@ -2410,7 +2428,7 @@ export default function NavigateScreen() {
               />
               <Button
                 title={tx("Finish", "Terminar")}
-                variant="secondary"
+                variant="ink"
                 icon="flag"
                 onPress={finishNow}
                 style={{ flex: 1 }}
@@ -2537,8 +2555,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: spacing.md,
     paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    borderRadius: radius.md,
+    paddingVertical: spacing.md + 2,
+    borderRadius: radius.lg,
     ...shadows.card,
   },
   bannerText: { color: colors.white, fontWeight: "700", flex: 1 },
@@ -2547,7 +2565,7 @@ const styles = StyleSheet.create({
     width: 42,
     height: 42,
     borderRadius: 21,
-    backgroundColor: "rgba(17,24,39,0.85)",
+    backgroundColor: "rgba(34,32,29,0.88)",
     alignItems: "center",
     justifyContent: "center",
   },
@@ -2556,12 +2574,16 @@ const styles = StyleSheet.create({
     left: spacing.lg,
     right: spacing.lg,
     backgroundColor: colors.surface,
-    borderRadius: radius.lg,
+    borderRadius: radius.xl,
     borderWidth: 1,
     borderColor: colors.border,
     padding: spacing.lg,
     gap: spacing.md,
-    ...shadows.card,
+    shadowColor: "#3b2a1a",
+    shadowOpacity: 0.16,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: -2 },
+    elevation: 8,
   },
   row: { flexDirection: "row", gap: spacing.sm },
   headRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
@@ -2581,25 +2603,25 @@ const styles = StyleSheet.create({
   preSub: { fontSize: 15, color: colors.text },
   hintRow: { flexDirection: "row", alignItems: "center", gap: spacing.md },
   hintArrow: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: colors.primary,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: colors.ink,
     alignItems: "center",
     justifyContent: "center",
   },
-  hintText: { fontSize: 18, fontWeight: "800", color: colors.text, flex: 1 },
+  hintText: { fontSize: 19, fontWeight: "800", color: colors.text, flex: 1, letterSpacing: -0.2 },
   metrics: { flexDirection: "row", justifyContent: "space-around" },
   metric: { alignItems: "center" },
   metricLabel: { fontSize: 12, color: colors.textMuted },
-  metricValue: { fontSize: 22, fontWeight: "800", color: colors.text },
-  bar: { height: 6, borderRadius: 3, backgroundColor: colors.border, overflow: "hidden" },
-  barFill: { height: 6, backgroundColor: colors.primary },
-  barTick: { position: "absolute", top: 0, width: 2, height: 6, backgroundColor: colors.text },
+  metricValue: { fontSize: 23, fontWeight: "900", color: colors.text, letterSpacing: -0.3 },
+  bar: { height: 8, borderRadius: 4, backgroundColor: colors.border, overflow: "hidden" },
+  barFill: { height: 8, backgroundColor: colors.primary },
+  barTick: { position: "absolute", top: 0, width: 2, height: 8, backgroundColor: colors.text },
   next: { color: colors.text, fontWeight: "600" },
   arrived: { fontSize: 18, fontWeight: "800", color: colors.primary, textAlign: "center" },
   hudTall: { maxHeight: "70%" },
-  shareCard: { backgroundColor: "#15803d", borderRadius: radius.lg, padding: spacing.lg, gap: 6 },
+  shareCard: { backgroundColor: "#bf4e2a", borderRadius: radius.lg, padding: spacing.lg, gap: 6 },
   shareBrand: { color: "rgba(255,255,255,0.8)", fontSize: 11, fontWeight: "800", letterSpacing: 1 },
   shareTitle: { color: "#fff", fontSize: 17, fontWeight: "800" },
   shareBig: { color: "#fff", fontSize: 34, fontWeight: "900" },
@@ -2632,7 +2654,7 @@ const styles = StyleSheet.create({
   },
   leftBox: { gap: 2 },
   leftLabel: { fontSize: 12, color: colors.textMuted, fontWeight: "600" },
-  leftValue: { fontSize: 24, fontWeight: "800", color: colors.text },
+  leftValue: { fontSize: 30, fontWeight: "900", color: colors.text, letterSpacing: -0.6 },
   leftSub: { fontSize: 13, color: colors.textMuted, fontWeight: "600" },
   doneLine: { fontSize: 12, color: colors.textMuted },
   modalBack: { flex: 1, backgroundColor: "rgba(0,0,0,0.35)" },

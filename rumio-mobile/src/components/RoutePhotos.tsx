@@ -77,10 +77,10 @@ export function RoutePhotos({ routeId }: { routeId: number }) {
           accessibilityLabel={tx("Add a photo", "Añadir foto")}
         >
           {uploading ? (
-            <ActivityIndicator size="small" color="#15803d" />
+            <ActivityIndicator size="small" color="#bf4e2a" />
           ) : (
             <>
-              <Ionicons name="camera-outline" size={16} color="#15803d" />
+              <Ionicons name="camera-outline" size={16} color="#bf4e2a" />
               <Text style={styles.addText}>{tx("Add", "Añadir")}</Text>
             </>
           )}
@@ -135,13 +135,13 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     marginTop: 18,
   },
-  title: { fontSize: 12, fontWeight: "800", color: "#6b7280", letterSpacing: 0.8, textTransform: "uppercase" },
+  title: { fontSize: 12, fontWeight: "800", color: "#746a5e", letterSpacing: 0.8, textTransform: "uppercase" },
   addBtn: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
     borderWidth: 1,
-    borderColor: "#15803d",
+    borderColor: "#bf4e2a",
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 6,
@@ -149,12 +149,12 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   off: { opacity: 0.6 },
-  addText: { color: "#15803d", fontWeight: "600" },
-  empty: { color: "#6b7280", marginTop: 10 },
+  addText: { color: "#bf4e2a", fontWeight: "600" },
+  empty: { color: "#746a5e", marginTop: 10 },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 10 },
   // Three square thumbnails per row: the whole gallery fits in one screen.
   item: { width: "32%" },
-  photo: { width: "100%", aspectRatio: 1, borderRadius: 10, backgroundColor: "#f1f5f0" },
+  photo: { width: "100%", aspectRatio: 1, borderRadius: 10, backgroundColor: "#eae2d5" },
   more: {
     position: "absolute",
     top: 0,
@@ -167,5 +167,5 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   moreText: { color: "#fff", fontSize: 22, fontWeight: "800" },
-  by: { fontSize: 11, color: "#6b7280", marginTop: 4 },
+  by: { fontSize: 11, color: "#746a5e", marginTop: 4 },
 });

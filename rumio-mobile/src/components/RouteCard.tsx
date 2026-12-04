@@ -4,11 +4,13 @@ import { Link } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { StarsDisplay } from "@/components/Stars";
+import { dogCardBadge } from "@/lib/dogFilters";
+import { getPrefs } from "@/lib/prefs";
 import { formatDistance, formatElevation, formatRouteTime } from "@/lib/format";
 import { t, useLang, tx } from "@/lib/i18n";
 import { provinceLabel, regionLabel } from "@/lib/regions";
 import { authorLine } from "@/lib/routeText";
-import { colors, radius, shadows, spacing } from "@/lib/theme";
+import { colors, difficultyColor, radius, shadows, spacing } from "@/lib/theme";
 import {
   ACTIVITY_ICONS,
   ACTIVITY_LABELS,
@@ -16,13 +18,6 @@ import {
   type RouteListItem,
 } from "@/lib/types";
 
-// Difficulty accent colours, Wikiloc-style: easy reads green, ramping to red.
-const DIFFICULTY_COLOR: Record<string, string> = {
-  easy: colors.primaryStrong,
-  moderate: colors.accent,
-  hard: "#ea580c",
-  very_hard: colors.danger,
-};
 
 export function RouteCard({
   route,
@@ -37,7 +32,8 @@ export function RouteCard({
   const activityIcon = ACTIVITY_ICONS[route.activity_type] ?? "navigate-outline";
   const activityLabel = ACTIVITY_LABELS[route.activity_type] ?? route.activity_type;
   const difficultyLabel = DIFFICULTY_LABELS[route.difficulty] ?? route.difficulty;
-  const difficultyColor = DIFFICULTY_COLOR[route.difficulty] ?? colors.textMuted;
+  const diffColor = difficultyColor(route.difficulty);
+  const dogs = getPrefs().dogs > 0 ? dogCardBadge(route.dogs) : null;
 
   return (
     <Link href={`/route/${route.id}`} asChild>
@@ -63,8 +59,8 @@ export function RouteCard({
 
           {/* Difficulty pill — top-right */}
           <View style={styles.difficultyPill}>
-            <View style={[styles.dot, { backgroundColor: difficultyColor }]} />
-            <Text style={[styles.difficultyText, { color: difficultyColor }]}>
+            <View style={[styles.dot, { backgroundColor: diffColor }]} />
+            <Text style={[styles.difficultyText, { color: diffColor }]}>
               {difficultyLabel}
             </Text>
           </View>
@@ -86,6 +82,12 @@ export function RouteCard({
               <StarsDisplay value={route.rating_avg} count={route.rating_count} size={12} />
             )}
           </View>
+
+          {dogs ? (
+            <Text style={[styles.dogs, dogs.good && styles.dogsGood]} numberOfLines={1}>
+              {dogs.text}
+            </Text>
+          ) : null}
 
           {/* Metrics strip */}
           <View style={styles.metrics}>
@@ -122,6 +124,8 @@ function Metric({
 }
 
 const styles = StyleSheet.create({
+  dogs: { fontSize: 12, fontWeight: "700", color: colors.textMuted, marginTop: 2 },
+  dogsGood: { color: colors.primary },
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,

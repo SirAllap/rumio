@@ -224,7 +224,7 @@ export default function SettingsScreen() {
             accessibilityLabel={t("set.changePhoto")}
           >
             {avatarBusy ? (
-              <ActivityIndicator size="small" color="#15803d" />
+              <ActivityIndicator size="small" color="#bf4e2a" />
             ) : (
               <Text style={styles.changePhotoText}>{t("set.changePhoto")}</Text>
             )}
@@ -343,7 +343,7 @@ export default function SettingsScreen() {
               ? `🐾 ${prefs.dogsInfo.map((d, i) => d.name.trim() || tx(`Dog ${i + 1}`, `Perro ${i + 1}`)).join(", ")}`
               : tx("🐾 No dogs — add yours", "🐾 Sin perros — añade los tuyos")}
           </Text>
-          <Ionicons name="chevron-forward" size={18} color="#9ca3af" />
+          <Ionicons name="chevron-forward" size={18} color="#a39787" />
         </Pressable>
         <Text style={styles.toggleHint}>
           {tx(
@@ -363,7 +363,7 @@ export default function SettingsScreen() {
             value={prefs.voice}
             onValueChange={(v) => choose({ voice: v })}
             accessibilityLabel={t("set.voice")}
-            trackColor={{ true: "#15803d" }}
+            trackColor={{ true: "#bf4e2a", false: "#d9cfc2" }} thumbColor="#ffffff"
           />
         </View>
         <Text style={styles.label}>{tx("My walking pace", "Mi ritmo al andar")}</Text>
@@ -458,7 +458,7 @@ export default function SettingsScreen() {
       )}
 
       <Pressable style={styles.logoutBtn} onPress={confirmLogout} accessibilityRole="button">
-        <Ionicons name="log-out-outline" size={18} color="#15803d" />
+        <Ionicons name="log-out-outline" size={18} color="#bf4e2a" />
         <Text style={styles.logoutText}>{t("set.logout")}</Text>
       </Pressable>
 
@@ -483,7 +483,7 @@ export default function SettingsScreen() {
                 setDevPremium(v);
                 setDevPremiumState(v);
               }}
-              trackColor={{ true: "#15803d" }}
+              trackColor={{ true: "#bf4e2a", false: "#d9cfc2" }} thumbColor="#ffffff"
             />
           </View>
           <Text style={styles.toggleHint}>
@@ -533,7 +533,7 @@ function LinkRow({
   return (
     <Pressable style={styles.linkRow} onPress={onPress} disabled={disabled} accessibilityRole="button">
       <Text style={[styles.linkRowText, danger && { color: "#dc2626" }]}>{label}</Text>
-      <Ionicons name={icon} size={18} color={danger ? "#dc2626" : "#9ca3af"} />
+      <Ionicons name={icon} size={18} color={danger ? "#dc2626" : "#a39787"} />
     </Pressable>
   );
 }
@@ -558,7 +558,7 @@ function Toggle({
       <Switch
         value={value}
         onValueChange={onChange}
-        trackColor={{ true: "#15803d" }}
+        trackColor={{ true: "#bf4e2a", false: "#d9cfc2" }} thumbColor="#ffffff"
         accessibilityLabel={label}
       />
     </View>
@@ -592,13 +592,13 @@ function Chips<V extends string>({
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#f9fafb" },
+  container: { flex: 1, backgroundColor: "#f6f1e9" },
   content: { padding: 16, gap: 14, paddingBottom: 32 },
   block: {
     backgroundColor: "#fff",
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: "#e5e7eb",
+    borderColor: "#e8dfd2",
     padding: 14,
     gap: 6,
   },
@@ -606,82 +606,83 @@ const styles = StyleSheet.create({
   blockTitle: {
     fontSize: 12,
     fontWeight: "800",
-    color: "#6b7280",
+    color: "#746a5e",
     textTransform: "uppercase",
     letterSpacing: 0.8,
     marginBottom: 4,
   },
   blockTitleDanger: { color: "#dc2626" },
   form: { paddingBottom: 8, gap: 2 },
-  userName: { fontSize: 16, fontWeight: "800", color: "#111827" },
-  userSub: { fontSize: 13, color: "#6b7280" },
-  diag: { fontSize: 11, color: "#6b7280", marginTop: 4 },
+  userName: { fontSize: 16, fontWeight: "800", color: "#22201d" },
+  userSub: { fontSize: 13, color: "#746a5e" },
+  diag: { fontSize: 11, color: "#746a5e", marginTop: 4 },
   logoutBtn: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
     borderWidth: 1.5,
-    borderColor: "#15803d",
+    borderColor: "#bf4e2a",
     borderRadius: 12,
     paddingVertical: 13,
     backgroundColor: "#fff",
   },
-  logoutText: { color: "#15803d", fontWeight: "800", fontSize: 15 },
+  logoutText: { color: "#bf4e2a", fontWeight: "800", fontSize: 15 },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
-  section: { fontSize: 18, fontWeight: "800", color: "#111827", marginBottom: 8 },
+  section: { fontSize: 18, fontWeight: "800", color: "#22201d", marginBottom: 8 },
   avatarRow: { flexDirection: "row", alignItems: "center", gap: 16, marginBottom: 6 },
   avatar: {
     width: 72,
     height: 72,
     borderRadius: 36,
-    backgroundColor: "#dcfce7",
+    backgroundColor: "#f8e4d9",
     alignItems: "center",
     justifyContent: "center",
     overflow: "hidden",
   },
   avatarImg: { width: "100%", height: "100%" },
-  avatarText: { fontSize: 28, fontWeight: "800", color: "#15803d" },
+  avatarText: { fontSize: 28, fontWeight: "800", color: "#bf4e2a" },
   changePhoto: {
     borderWidth: 1,
-    borderColor: "#15803d",
+    borderColor: "#bf4e2a",
     borderRadius: 8,
     paddingHorizontal: 16,
     paddingVertical: 8,
     minWidth: 130,
     alignItems: "center",
   },
-  changePhotoText: { color: "#15803d", fontWeight: "600" },
+  changePhotoText: { color: "#bf4e2a", fontWeight: "600" },
   chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: {
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: "#d1d5db",
+    borderColor: "#d6caba",
   },
-  chipActive: { backgroundColor: "#dcfce7", borderColor: "#15803d" },
-  chipText: { color: "#4b5563", fontSize: 13, fontWeight: "600" },
-  chipTextActive: { color: "#15803d", fontWeight: "800" },
-  label: { fontSize: 13, color: "#6b7280", marginTop: 10, marginBottom: 4 },
+  chipActive: { backgroundColor: "#22201d", borderColor: "#22201d" },
+  chipText: { color: "#5f574d", fontSize: 13, fontWeight: "600" },
+  chipTextActive: { color: "#f6f1e9", fontWeight: "800" },
+  label: { fontSize: 13, color: "#746a5e", marginTop: 10, marginBottom: 4 },
   input: {
+    color: "#22201d",
     height: 44,
     borderWidth: 1,
-    borderColor: "#e5e7eb",
+    borderColor: "#e8dfd2",
     borderRadius: 10,
     paddingHorizontal: 12,
   },
   multiline: { height: 88, paddingTop: 10, textAlignVertical: "top" },
   btn: {
     marginTop: 14,
-    backgroundColor: "#15803d",
+    backgroundColor: "#bf4e2a",
     paddingVertical: 12,
     borderRadius: 10,
     alignItems: "center",
   },
   btnText: { color: "#fff", fontWeight: "700" },
   back: { marginTop: 24, alignItems: "center" },
-  backText: { color: "#15803d", fontWeight: "600" },
+  backText: { color: "#bf4e2a", fontWeight: "600" },
   banner: {
     backgroundColor: "#fffbeb",
     borderWidth: 1,
@@ -710,15 +711,15 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   toggleText: { flex: 1 },
-  toggleLabel: { fontSize: 15, fontWeight: "700", color: "#111827" },
-  toggleHint: { fontSize: 12, color: "#6b7280", marginTop: 2 },
+  toggleLabel: { fontSize: 15, fontWeight: "700", color: "#22201d" },
+  toggleHint: { fontSize: 12, color: "#746a5e", marginTop: 2 },
   linkRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     paddingVertical: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "#e5e7eb",
+    borderBottomColor: "#e8dfd2",
   },
-  linkRowText: { fontSize: 15, color: "#111827" },
+  linkRowText: { fontSize: 15, color: "#22201d" },
 });

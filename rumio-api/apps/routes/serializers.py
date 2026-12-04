@@ -88,6 +88,22 @@ class RouteListSerializer(serializers.ModelSerializer):
         annotated = getattr(obj, "rating_count", None)
         return annotated if annotated is not None else obj.reviews.count()
 
+    dogs = serializers.SerializerMethodField()
+
+    def get_dogs(self, obj) -> dict | None:
+        """Dog facts for the card (null until the route has been checked)."""
+        if obj.dog_checked_at is None:
+            return None
+        info = obj.dog_info or {}
+        return {
+            "water": obj.dog_water,
+            "shade": obj.dog_shade,
+            "blockers": obj.dog_blockers,
+            "banned": obj.dog_banned,
+            "pasture": bool(info.get("pasture")),
+            "pine": bool(info.get("pine")),
+        }
+
     class Meta:
         model = Route
         fields = (
@@ -110,8 +126,26 @@ class RouteListSerializer(serializers.ModelSerializer):
             "likes_count",
             "rating_avg",
             "rating_count",
+            "dogs",
             "created_at",
         )
+
+
+class DogInfoSerializer(serializers.Serializer):
+    """Dog facts a phone worked out for a route (same shape as core/dogs.py)."""
+
+    water_km = serializers.ListField(child=serializers.FloatField(min_value=0, max_value=500), max_length=200)
+    river_km = serializers.FloatField(min_value=0, max_value=500)
+    longest_dry_km = serializers.FloatField(min_value=0, max_value=500, allow_null=True)
+    shade = serializers.BooleanField()
+    pine = serializers.BooleanField()
+    pasture = serializers.BooleanField()
+    carry = serializers.IntegerField(min_value=0, max_value=200)
+    cliffs = serializers.IntegerField(min_value=0, max_value=200)
+    roads = serializers.IntegerField(min_value=0, max_value=200)
+    banned = serializers.BooleanField()
+    dog_no = serializers.BooleanField(required=False, default=False)
+    area = serializers.CharField(max_length=200, allow_null=True, allow_blank=True, required=False)
 
 
 class RouteDetailSerializer(serializers.ModelSerializer):

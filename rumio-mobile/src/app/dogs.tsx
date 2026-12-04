@@ -79,8 +79,18 @@ export default function DogsScreen() {
           <Text style={styles.addText}>{dogs.length ? tx("Add another dog", "Añadir otro perro") : tx("Add a dog", "Añadir perro")}</Text>
         </Pressable>
       )}
+      {dogs.length ? (
+        <Pressable style={styles.link} onPress={() => router.push("/dog-diary")} accessibilityRole="button">
+          <Text style={styles.linkText}>📔 {tx("Their diary: outings and stats", "Su diario: salidas y estadísticas")}</Text>
+          <Ionicons name="chevron-forward" size={18} color={colors.icon} />
+        </Pressable>
+      ) : null}
       <Pressable style={styles.link} onPress={() => router.push("/pet-first-aid")} accessibilityRole="button">
         <Text style={styles.linkText}>🩹 {tx("First aid and kit for dogs", "Primeros auxilios y botiquín para perros")}</Text>
+        <Ionicons name="chevron-forward" size={18} color={colors.icon} />
+      </Pressable>
+      <Pressable style={styles.link} onPress={() => router.push("/lost-dog")} accessibilityRole="button">
+        <Text style={styles.linkText}>🆘 {tx("Lost dog? What to do now", "¿Perro perdido? Qué hacer ya")}</Text>
         <Ionicons name="chevron-forward" size={18} color={colors.icon} />
       </Pressable>
     </ScrollView>

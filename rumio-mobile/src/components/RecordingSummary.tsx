@@ -36,7 +36,7 @@ export function RecordingSummary({
   return (
     <View style={styles.card}>
       <View style={styles.headerRow}>
-        <Ionicons name="checkmark-circle" size={22} color="#15803d" />
+        <Ionicons name="checkmark-circle" size={22} color="#bf4e2a" />
         <Text style={styles.title}>{t("sum.title")}</Text>
       </View>
 
@@ -51,7 +51,7 @@ export function RecordingSummary({
                   : "arrow-forward"
             }
             size={14}
-            color="#0e5e2b"
+            color="#8e3a1f"
           />
           <Text style={styles.chipText}>
             {t(`sum.kind.${s.kind}`)}
@@ -115,41 +115,41 @@ const styles = StyleSheet.create({
     backgroundColor: "#fff",
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: "#e5e7eb",
+    borderColor: "#e8dfd2",
     padding: 14,
     gap: 10,
   },
   headerRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  title: { fontSize: 18, fontWeight: "800", color: "#111827" },
+  title: { fontSize: 18, fontWeight: "800", color: "#22201d" },
   chip: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
     alignSelf: "flex-start",
-    backgroundColor: "#dcfce7",
+    backgroundColor: "#f8e4d9",
     borderRadius: 999,
     paddingHorizontal: 10,
     paddingVertical: 4,
   },
-  chipText: { color: "#0e5e2b", fontWeight: "700", fontSize: 12 },
+  chipText: { color: "#8e3a1f", fontWeight: "700", fontSize: 12 },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   stat: {
     width: "31%",
     flexGrow: 1,
-    backgroundColor: "#f6faf4",
+    backgroundColor: "#f3ede4",
     borderWidth: 1,
-    borderColor: "#e5e7eb",
+    borderColor: "#e8dfd2",
     borderRadius: 10,
     padding: 8,
   },
-  statLabel: { fontSize: 10, color: "#6b7280", textTransform: "uppercase", letterSpacing: 0.5 },
-  statValue: { fontSize: 16, fontWeight: "800", color: "#111827", fontVariant: ["tabular-nums"] },
-  sub: { fontSize: 12, color: "#6b7280" },
-  section: { fontSize: 12, fontWeight: "700", color: "#374151", marginBottom: 2 },
+  statLabel: { fontSize: 10, color: "#746a5e", textTransform: "uppercase", letterSpacing: 0.5 },
+  statValue: { fontSize: 16, fontWeight: "800", color: "#22201d", fontVariant: ["tabular-nums"] },
+  sub: { fontSize: 12, color: "#746a5e" },
+  section: { fontSize: 12, fontWeight: "700", color: "#423c35", marginBottom: 2 },
   splits: { gap: 4 },
   splitRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  splitKm: { width: 22, fontSize: 11, color: "#6b7280", textAlign: "right", fontVariant: ["tabular-nums"] },
+  splitKm: { width: 22, fontSize: 11, color: "#746a5e", textAlign: "right", fontVariant: ["tabular-nums"] },
   barTrack: { flex: 1, height: 8 },
-  bar: { height: 8, backgroundColor: "#15803d", borderRadius: 4 },
-  splitTime: { width: 46, fontSize: 11, color: "#374151", fontVariant: ["tabular-nums"] },
+  bar: { height: 8, backgroundColor: "#bf4e2a", borderRadius: 4 },
+  splitTime: { width: 46, fontSize: 11, color: "#423c35", fontVariant: ["tabular-nums"] },
 });

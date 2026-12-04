@@ -707,7 +707,7 @@ export default function RecordScreen() {
   if (!user) {
     return (
       <View style={styles.center}>
-        <Ionicons name="lock-closed-outline" size={40} color="#9ca3af" />
+        <Ionicons name="lock-closed-outline" size={40} color="#a39787" />
         <Text style={styles.gateText}>{tx("Log in to record and upload routes.", "Inicia sesión para grabar y subir rutas.")}</Text>
         <Pressable accessibilityRole="button" style={styles.primaryBtn} onPress={() => router.push("/login")}>
           <Text style={styles.primaryBtnText}>{tx("Log in", "Entrar")}</Text>
@@ -748,7 +748,7 @@ export default function RecordScreen() {
               longitudeDelta: 0.02,
             }}
           >
-            <Polyline coordinates={effectiveCoords} strokeColor="#15803d" strokeWidth={4} />
+            <Polyline coordinates={effectiveCoords} strokeColor="#bf4e2a" strokeWidth={4} />
             {!stopped && coords.length > 0 && (
               <Marker coordinate={coords[coords.length - 1]} />
             )}
@@ -756,7 +756,7 @@ export default function RecordScreen() {
               <Marker
                 coordinate={effectiveCoords[0]}
                 title={t("map.start")}
-                pinColor="#15803d"
+                pinColor="#bf4e2a"
               />
             )}
             {stopped && summary && effectiveCoords.length > 1 && summary.kind === "out_and_back" && (
@@ -801,7 +801,7 @@ export default function RecordScreen() {
               <Ionicons
                 name={follow ? "navigate" : "navigate-outline"}
                 size={22}
-                color={follow ? "#15803d" : "#6b7280"}
+                color={follow ? "#bf4e2a" : "#746a5e"}
               />
             </Pressable>
           )}
@@ -820,7 +820,7 @@ export default function RecordScreen() {
       >
         {restored && stopped && (
           <View style={styles.restoredBanner}>
-            <Ionicons name="save-outline" size={16} color="#15803d" />
+            <Ionicons name="save-outline" size={16} color="#bf4e2a" />
             <Text style={styles.restoredText}>
               {t("r.restored")}
             </Text>
@@ -870,10 +870,10 @@ export default function RecordScreen() {
                   value={shareLive}
                   onValueChange={setShareLive}
                   accessibilityLabel={t("r.shareLive")}
-                  trackColor={{ true: "#15803d" }}
+                  trackColor={{ true: "#bf4e2a" }}
                 />
               ) : (
-                <Ionicons name="lock-closed" size={18} color="#6b7280" />
+                <Ionicons name="lock-closed" size={18} color="#746a5e" />
               )}
             </Pressable>
             <Pressable accessibilityRole="button" style={styles.primaryBtn} onPress={start}>
@@ -894,7 +894,7 @@ export default function RecordScreen() {
             style={[styles.primaryBtn, styles.waypointBtn]}
             onPress={shareLiveLink}
           >
-            <Ionicons name="share-social-outline" size={18} color="#15803d" />
+            <Ionicons name="share-social-outline" size={18} color="#bf4e2a" />
             <Text style={styles.waypointBtnText}>{t("r.shareLink")}</Text>
           </Pressable>
         )}
@@ -905,7 +905,7 @@ export default function RecordScreen() {
               style={[styles.primaryBtn, styles.waypointBtn]}
               onPress={openWaypoint}
             >
-              <Ionicons name="flag" size={18} color="#15803d" />
+              <Ionicons name="flag" size={18} color="#bf4e2a" />
               <Text style={styles.waypointBtnText}>
                 {t("rec.waypoint")}{waypoints.length > 0 ? ` (${waypoints.length})` : ""}
               </Text>
@@ -916,7 +916,7 @@ export default function RecordScreen() {
               accessibilityRole="button"
               accessibilityLabel={paused ? t("rec.resume") : t("rec.pause")}
             >
-              <Ionicons name={paused ? "play" : "pause"} size={18} color="#15803d" />
+              <Ionicons name={paused ? "play" : "pause"} size={18} color="#bf4e2a" />
               <Text style={styles.waypointBtnText}>
                 {paused ? t("rec.resume") : t("rec.pause")}
               </Text>
@@ -975,10 +975,10 @@ export default function RecordScreen() {
               accessibilityLabel={tx(`Activity: ${ACTIVITY_LABELS[activity]}. Tap to change.`, `Actividad: ${ACTIVITY_LABELS[activity]}. Pulsa para cambiarla.`)}
             >
               <View style={styles.activitySelectLeft}>
-                <Ionicons name={ACTIVITY_ICONS[activity]} size={20} color="#15803d" />
+                <Ionicons name={ACTIVITY_ICONS[activity]} size={20} color="#bf4e2a" />
                 <Text style={styles.activitySelectText}>{ACTIVITY_LABELS[activity]}</Text>
               </View>
-              <Ionicons name="chevron-down" size={18} color="#6b7280" />
+              <Ionicons name="chevron-down" size={18} color="#746a5e" />
             </Pressable>
             <TagPrivacyFields
               tags={tags}
@@ -1033,7 +1033,7 @@ export default function RecordScreen() {
               <Image source={{ uri: wpPhoto.uri }} style={styles.wpPhotoPreview} contentFit="cover" />
             ) : null}
             <Pressable accessibilityRole="button" style={styles.wpPhotoBtn} onPress={pickWaypointPhoto}>
-              <Ionicons name="camera-outline" size={16} color="#15803d" />
+              <Ionicons name="camera-outline" size={16} color="#bf4e2a" />
               <Text style={styles.wpPhotoBtnText}>
                 {wpPhoto ? tx("Change photo", "Cambiar foto") : tx("Add photo", "Añadir foto")}
               </Text>
@@ -1061,7 +1061,7 @@ export default function RecordScreen() {
             <View style={styles.actHeader}>
               <Text style={styles.modalTitle}>{t("r.selectActivity")}</Text>
               <Pressable accessibilityRole="button" onPress={() => setActPicker(false)} accessibilityLabel={tx("Close", "Cerrar")}>
-                <Ionicons name="close" size={22} color="#6b7280" />
+                <Ionicons name="close" size={22} color="#746a5e" />
               </Pressable>
             </View>
             <ActivityPicker
@@ -1090,7 +1090,7 @@ function Metric({ label, value }: { label: string; value: string }) {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#fff" },
   center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12, padding: 24 },
-  gateText: { color: "#4b5563", fontSize: 16, textAlign: "center" },
+  gateText: { color: "#5f574d", fontSize: 16, textAlign: "center" },
   map: { flex: 1 },
   followBtn: {
     position: "absolute",
@@ -1108,31 +1108,31 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 1 },
     elevation: 3,
   },
-  panel: { maxHeight: "60%", borderTopWidth: 1, borderTopColor: "#e5e7eb" },
+  panel: { maxHeight: "60%", borderTopWidth: 1, borderTopColor: "#e8dfd2" },
   panelContent: { padding: 16, gap: 12 },
   restoredBanner: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    backgroundColor: "#f0fdf4",
+    backgroundColor: "#fbf1ea",
     borderWidth: 1,
-    borderColor: "#bbf7d0",
+    borderColor: "#efc9b5",
     borderRadius: 10,
     padding: 10,
   },
-  restoredText: { flex: 1, color: "#15803d", fontSize: 13, fontWeight: "600" },
+  restoredText: { flex: 1, color: "#bf4e2a", fontSize: 13, fontWeight: "600" },
   metrics: { flexDirection: "row", justifyContent: "space-between" },
   trimCard: {
     backgroundColor: "#fff",
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: "#e5e7eb",
+    borderColor: "#e8dfd2",
     padding: 14,
     gap: 6,
   },
-  trimTitle: { fontSize: 14, fontWeight: "700", color: "#111827" },
-  trimHint: { fontSize: 12, color: "#6b7280" },
-  trimReset: { color: "#15803d", fontWeight: "700", fontSize: 13 },
+  trimTitle: { fontSize: 14, fontWeight: "700", color: "#22201d" },
+  trimHint: { fontSize: 12, color: "#746a5e" },
+  trimReset: { color: "#bf4e2a", fontWeight: "700", fontSize: 13 },
   pausedBanner: {
     flexDirection: "row",
     alignItems: "center",
@@ -1159,12 +1159,12 @@ const styles = StyleSheet.create({
   },
   kmToastText: { color: "#fff", fontWeight: "700", fontSize: 13 },
   metric: { alignItems: "center", flex: 1 },
-  metricLabel: { fontSize: 12, color: "#6b7280", textAlign: "center" },
-  metricValue: { fontSize: 19, fontWeight: "800", color: "#111827", textAlign: "center" },
+  metricLabel: { fontSize: 12, color: "#746a5e", textAlign: "center" },
+  metricValue: { fontSize: 19, fontWeight: "800", color: "#22201d", textAlign: "center" },
   primaryBtn: {
     flexDirection: "row",
     gap: 8,
-    backgroundColor: "#15803d",
+    backgroundColor: "#bf4e2a",
     paddingVertical: 14,
     borderRadius: 10,
     alignItems: "center",
@@ -1175,30 +1175,31 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: "#fff",
     borderWidth: 1,
-    borderColor: "#15803d",
+    borderColor: "#bf4e2a",
   },
-  waypointBtnText: { color: "#15803d", fontWeight: "700", fontSize: 16 },
+  waypointBtnText: { color: "#bf4e2a", fontWeight: "700", fontSize: 16 },
   stopBtn: { flex: 1, backgroundColor: "#dc2626" },
   primaryBtnText: { color: "#fff", fontWeight: "700", fontSize: 16 },
-  planLink: { color: "#15803d", fontWeight: "600", textAlign: "center", paddingVertical: 8 },
+  planLink: { color: "#bf4e2a", fontWeight: "600", textAlign: "center", paddingVertical: 8 },
   liveRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
     borderWidth: 1,
-    borderColor: "#e5e7eb",
+    borderColor: "#e8dfd2",
     borderRadius: 10,
     padding: 12,
   },
   liveRowText: { flex: 1 },
-  liveLabel: { fontSize: 15, fontWeight: "700", color: "#111827" },
-  liveHint: { fontSize: 12, color: "#6b7280", marginTop: 2 },
+  liveLabel: { fontSize: 15, fontWeight: "700", color: "#22201d" },
+  liveHint: { fontSize: 12, color: "#746a5e", marginTop: 2 },
   form: { gap: 10 },
-  waypointNote: { color: "#15803d", fontSize: 13, fontWeight: "600" },
+  waypointNote: { color: "#bf4e2a", fontSize: 13, fontWeight: "600" },
   input: {
+    color: "#22201d",
     height: 44,
     borderWidth: 1,
-    borderColor: "#e5e7eb",
+    borderColor: "#e8dfd2",
     borderRadius: 10,
     paddingHorizontal: 14,
     fontSize: 15,
@@ -1209,12 +1210,12 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     height: 44,
     borderWidth: 1,
-    borderColor: "#e5e7eb",
+    borderColor: "#e8dfd2",
     borderRadius: 10,
     paddingHorizontal: 14,
   },
   activitySelectLeft: { flexDirection: "row", alignItems: "center", gap: 8 },
-  activitySelectText: { fontSize: 15, color: "#111827", fontWeight: "600" },
+  activitySelectText: { fontSize: 15, color: "#22201d", fontWeight: "600" },
   discard: { textAlign: "center", color: "#dc2626", paddingVertical: 6 },
   modalBackdrop: {
     flex: 1,
@@ -1228,25 +1229,25 @@ const styles = StyleSheet.create({
     padding: 18,
     gap: 12,
   },
-  modalTitle: { fontSize: 17, fontWeight: "800", color: "#111827" },
+  modalTitle: { fontSize: 17, fontWeight: "800", color: "#22201d" },
   wpDescInput: { minHeight: 64, textAlignVertical: "top", paddingTop: 10 },
-  wpPhotoPreview: { width: "100%", height: 140, borderRadius: 10, backgroundColor: "#f1f5f0" },
+  wpPhotoPreview: { width: "100%", height: 140, borderRadius: 10, backgroundColor: "#eae2d5" },
   wpPhotoBtn: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
     alignSelf: "flex-start",
     borderWidth: 1,
-    borderColor: "#15803d",
+    borderColor: "#bf4e2a",
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 6,
   },
-  wpPhotoBtnText: { color: "#15803d", fontWeight: "600" },
+  wpPhotoBtnText: { color: "#bf4e2a", fontWeight: "600" },
   modalActions: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 18 },
-  modalCancel: { color: "#6b7280", fontWeight: "600" },
+  modalCancel: { color: "#746a5e", fontWeight: "600" },
   modalSave: {
-    backgroundColor: "#15803d",
+    backgroundColor: "#bf4e2a",
     paddingHorizontal: 22,
     paddingVertical: 10,
     borderRadius: 10,

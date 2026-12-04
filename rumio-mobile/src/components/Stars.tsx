@@ -4,7 +4,7 @@ import { Pressable, Text, View } from "react-native";
 import { tx } from "@/lib/i18n";
 
 const AMBER = "#f59e0b";
-const GREY = "#d1d5db";
+const GREY = "#d6caba";
 
 /** Read-only star row with the numeric average and optional count. */
 export function StarsDisplay({
@@ -19,7 +19,7 @@ export function StarsDisplay({
   // No rating yet (or an average with zero ratings behind it): say so instead
   // of showing stars like "4.5 (0)".
   if (value == null || count === 0) {
-    return <Text style={{ fontSize: 12, color: "#9ca3af" }}>{tx("No ratings yet", "Sin valoraciones")}</Text>;
+    return <Text style={{ fontSize: 12, color: "#a39787" }}>{tx("No ratings yet", "Sin valoraciones")}</Text>;
   }
   const rounded = Math.round(value);
   return (
@@ -32,7 +32,7 @@ export function StarsDisplay({
           color={n <= rounded ? AMBER : GREY}
         />
       ))}
-      <Text style={{ fontSize: 12, color: "#4b5563", fontWeight: "600" }}>
+      <Text style={{ fontSize: 12, color: "#5f574d", fontWeight: "600" }}>
         {value.toFixed(1)}
         {count != null ? ` (${count})` : ""}
       </Text>

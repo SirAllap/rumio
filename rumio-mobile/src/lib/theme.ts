@@ -13,73 +13,90 @@ import { darkFlag } from "./darkFlag";
  * `colors.light` / `colors.dark` without renaming any semantic key.
  */
 
-// Raw palette — the exact values already in use across the app. Internal: screens
-// should reference the semantic `colors` below, not these.
+// Raw palette — "Almagra": the red earth of Andalusian whitewashed walls on a
+// warm lime-wash cream, with dark ink for headings and the strong bits. Chosen
+// to read clearly outdoors and to look nothing like the green trail apps.
+// Internal: screens should reference the semantic `colors` below, not these.
 const palette = {
-  green700: "#15803d",
-  green600: "#16a34a",
-  green200: "#bbf7d0",
-  green100: "#dcfce7",
-  green50: "#f0fdf4",
+  almagra700: "#bf4e2a",
+  almagra600: "#d0613a",
+  almagra200: "#efc9b5",
+  almagra100: "#f8e4d9",
+  almagra50: "#fbf1ea",
   red600: "#dc2626",
   amber500: "#f59e0b",
-  gray900: "#111827",
-  gray700: "#374151",
-  gray600: "#4b5563",
-  gray500: "#6b7280",
-  gray400: "#9ca3af",
-  gray300: "#d1d5db",
-  gray200: "#e5e7eb",
-  gray100: "#f3f4f6",
-  gray50: "#f9fafb",
+  stone900: "#22201d",
+  stone700: "#423c35",
+  stone600: "#5f574d",
+  stone500: "#746a5e",
+  stone400: "#a39787",
+  stone300: "#d6caba",
+  stone200: "#e8dfd2",
+  stone100: "#efe8dd",
+  stone50: "#f6f1e9",
   white: "#ffffff",
-  thumb: "#f1f5f0",
+  thumb: "#eae2d5",
 } as const;
 
 const lightColors = {
-  primary: palette.green700,
-  primaryStrong: palette.green600,
-  primarySurface: palette.green100,
-  primarySurfaceFaint: palette.green50,
-  primaryBorder: palette.green200,
+  primary: palette.almagra700,
+  primaryStrong: palette.almagra600,
+  primarySurface: palette.almagra100,
+  primarySurfaceFaint: palette.almagra50,
+  primaryBorder: palette.almagra200,
   danger: palette.red600,
   accent: palette.amber500,
-  text: palette.gray900,
-  textMuted: palette.gray600,
-  textFaint: palette.gray500,
-  icon: palette.gray400,
-  border: palette.gray200,
-  borderStrong: palette.gray300,
-  bg: palette.gray50,
+  text: palette.stone900,
+  textMuted: palette.stone600,
+  textFaint: palette.stone500,
+  icon: palette.stone400,
+  border: palette.stone200,
+  borderStrong: palette.stone300,
+  bg: palette.stone50,
   surface: palette.white,
-  chipBg: palette.gray100,
+  chipBg: palette.stone100,
   thumb: palette.thumb,
-  mapTrack: palette.green700,
+  mapTrack: palette.almagra700,
   waypoint: palette.amber500,
   white: palette.white,
+  /** Dark ink: hero cards, the active chip, navigation's instruction card. */
+  ink: palette.stone900,
+  /** Text/icons on ink. */
+  onInk: "#f6f1e9",
+  /** Difficulty, like ski runs: blue easy, amber moderate, red hard, black very hard. */
+  diffEasy: "#2f6fa3",
+  diffModerate: "#c98a06",
+  diffHard: "#c4302b",
+  diffVeryHard: "#22201d",
 } as const;
 
 // Dark equivalents of the semantic tokens, matching src/lib/darkColors.ts (which
 // remaps the hard-coded colours of every stylesheet when dark mode is on).
 const darkOverrides = {
-  text: "#ecf1ed",
-  textMuted: "#b3beb6",
-  textFaint: "#98a69c",
-  icon: "#7b8a7f",
-  border: "#2a322d",
-  borderStrong: "#394239",
-  bg: "#171c19",
-  surface: "#121614",
-  chipBg: "#1f2521",
-  thumb: "#1b221e",
-  primarySurface: "#143221",
-  primarySurfaceFaint: "#14261b",
-  primaryBorder: "#1f4a30",
+  ink: "#efe6da",
+  onInk: "#22201d",
+  diffEasy: "#6aa6d8",
+  diffModerate: "#e9b23a",
+  diffHard: "#f2766b",
+  diffVeryHard: "#f3ece2",
+  text: "#f3ece2",
+  textMuted: "#c9bdae",
+  textFaint: "#a79c8e",
+  icon: "#85796c",
+  border: "#34302b",
+  borderStrong: "#443f38",
+  bg: "#171513",
+  surface: "#211e1b",
+  chipBg: "#2a2622",
+  thumb: "#2a2622",
+  primarySurface: "#3a2820",
+  primarySurfaceFaint: "#2b211c",
+  primaryBorder: "#5a3726",
 } as const;
 
 /** Brand green for text/icons/tints: lighter in dark mode so it stays readable. */
 export function getBrandText(): string {
-  return darkFlag.dark ? "#4ade80" : "#15803d";
+  return darkFlag.dark ? "#e8875f" : "#bf4e2a";
 }
 
 /**
@@ -109,10 +126,10 @@ export const spacing = {
 } as const;
 
 export const radius = {
-  sm: 8,
-  md: 10,
-  lg: 12,
-  xl: 14,
+  sm: 10,
+  md: 12,
+  lg: 16,
+  xl: 20,
   pill: 999,
 } as const;
 
@@ -125,8 +142,8 @@ export const fonts = {
 type Preset = TextStyle;
 
 export const typography: Record<string, Preset> = {
-  h1: { fontSize: 22, fontWeight: "800", color: colors.text },
-  h2: { fontSize: 20, fontWeight: "800", color: colors.text },
+  h1: { fontSize: 26, fontWeight: "800", letterSpacing: -0.4, color: colors.text },
+  h2: { fontSize: 21, fontWeight: "800", letterSpacing: -0.2, color: colors.text },
   title: { fontSize: 18, fontWeight: "800", color: colors.text },
   cardTitle: { fontSize: 16, fontWeight: "700", color: colors.text },
   sectionTitle: { fontSize: 16, fontWeight: "700", color: colors.text },
@@ -141,9 +158,9 @@ export const typography: Record<string, Preset> = {
 export const shadows: Record<"none" | "card", ViewStyle> = {
   none: {},
   card: {
-    shadowColor: "#000",
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
+    shadowColor: "#3b2a1a",
+    shadowOpacity: 0.07,
+    shadowRadius: 10,
     shadowOffset: { width: 0, height: 2 },
     elevation: 2,
   },
@@ -159,3 +176,19 @@ export const theme = Object.freeze({
 });
 
 export type Theme = typeof theme;
+
+/** Colour for a route difficulty key (easy / moderate / hard / very_hard). */
+export function difficultyColor(d: string | undefined): string {
+  switch (d) {
+    case "easy":
+      return colors.diffEasy;
+    case "moderate":
+      return colors.diffModerate;
+    case "hard":
+      return colors.diffHard;
+    case "very_hard":
+      return colors.diffVeryHard;
+    default:
+      return colors.textMuted;
+  }
+}

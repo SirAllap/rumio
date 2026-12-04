@@ -40,6 +40,14 @@ class ConditionRateThrottle(_WriteScopedThrottle):
     scope = "condition"
 
 
+class DogReportRateThrottle(_WriteScopedThrottle):
+    scope = "dog_report"
+
+
+class DogInfoRateThrottle(_WriteScopedThrottle):
+    scope = "dog_info"
+
+
 class CompletionRateThrottle(_WriteScopedThrottle):
     scope = "completion"
 

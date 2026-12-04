@@ -15,13 +15,19 @@ import {
   View,
 } from "react-native";
 
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
 import { AdBanner } from "@/components/AdBanner";
+import { HeaderBell } from "@/components/HeaderBell";
+import { HeaderMapButton } from "@/components/HeaderMapButton";
+import { getPrefs } from "@/lib/prefs";
 import { FilterSheet } from "@/components/FilterSheet";
 import { PopularRoutes } from "@/components/PopularRoutes";
 import { RouteCard } from "@/components/RouteCard";
 import { RoutesMap } from "@/components/RoutesMap";
 import { SponsoredRow } from "@/components/SponsoredRow";
 import { listRoutes, NetworkError, peek } from "@/lib/api";
+import { DOG_FILTERS, dogFilterCount } from "@/lib/dogFilters";
 import { geocodePlace } from "@/lib/geocode";
 import { t, useLang, tx } from "@/lib/i18n";
 import { haversine } from "@/lib/gpx";
@@ -44,6 +50,14 @@ import {
 const AD_INTERVAL = 8;
 
 export default function ExploreScreen() {
+  const insets = useSafeAreaInsets();
+  const hasDogs = getPrefs().dogs > 0;
+  const [todayLabel] = useState(() =>
+    {
+      const d = new Date().toLocaleDateString(tx("en-GB", "es-ES"), { weekday: "long", day: "numeric", month: "long" });
+      return d.charAt(0).toUpperCase() + d.slice(1);
+    },
+  );
   useLang();
   const [routes, setRoutes] = useState<RouteListItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -300,6 +314,7 @@ export default function ExploreScreen() {
     if (filters.min_elevation != null || filters.max_elevation != null) n++;
     if (filters.following) n++;
     if (filters.month) n++;
+    n += dogFilterCount(filters);
     return n;
   }, [filters]);
 
@@ -343,7 +358,15 @@ export default function ExploreScreen() {
 
   return (
     <View style={styles.container}>
-      <View style={styles.filters}>
+      <View style={[styles.filters, { paddingTop: insets.top + spacing.md }]}>
+        <View style={styles.hero}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.heroDate}>{todayLabel}</Text>
+            <Text style={styles.heroTitle}>{tx("Where to today?", "¿A dónde vamos hoy?")}</Text>
+          </View>
+          <HeaderMapButton />
+          <HeaderBell />
+        </View>
         <View style={styles.searchRow}>
           <View style={styles.searchBox}>
             <Ionicons name="search" size={18} color={colors.textFaint} />
@@ -357,26 +380,14 @@ export default function ExploreScreen() {
               returnKeyType="search"
             />
           </View>
-          <Pressable
-            style={[styles.iconBtn, nearMe && styles.iconBtnActive]}
-            onPress={toggleNearMe}
-            accessibilityRole="button"
-            accessibilityState={{ selected: nearMe }}
-            accessibilityLabel={t("x.nearMe")}
-          >
-            {locating ? (
-              <ActivityIndicator size="small" color={colors.primary} />
-            ) : (
-              <Ionicons name="locate" size={20} color={nearMe ? colors.white : colors.primary} />
-            )}
-          </Pressable>
+
           <Pressable
             style={styles.iconBtn}
             onPress={() => setMapView((m) => !m)}
             accessibilityRole="button"
             accessibilityLabel={mapView ? t("x.showList") : t("x.showMap")}
           >
-            <Ionicons name={mapView ? "list" : "map-outline"} size={20} color={colors.primary} />
+            <Ionicons name={mapView ? "list" : "map-outline"} size={20} color={colors.text} />
           </Pressable>
           <Pressable
             style={[styles.iconBtn, advancedCount > 0 && styles.iconBtnActive]}
@@ -387,7 +398,7 @@ export default function ExploreScreen() {
             <Ionicons
               name="options-outline"
               size={20}
-              color={advancedCount > 0 ? colors.white : colors.primary}
+              color={advancedCount > 0 ? colors.onInk : colors.text}
             />
             {advancedCount > 0 && (
               <View style={styles.badge}>
@@ -402,30 +413,28 @@ export default function ExploreScreen() {
           showsHorizontalScrollIndicator={false}
           style={styles.chips}
           contentContainerStyle={styles.chipsContent}
+          keyboardShouldPersistTaps="handled"
         >
+          <Chip
+            label={tx("Near me", "Cerca de mí")}
+            icon={locating ? undefined : "navigate"}
+            loading={locating}
+            active={nearMe}
+            onPress={toggleNearMe}
+          />
+          {hasDogs ? (
+            <Chip
+              label={tx("🐾 Good for dogs today", "🐾 Apta hoy para perros")}
+              active={Boolean(filters.dogs_today)}
+              onPress={() => setFilters((f) => ({ ...f, dogs_today: f.dogs_today ? undefined : true, dogs_hot: undefined }))}
+            />
+          ) : null}
           {Object.entries(ACTIVITY_LABELS).map(([k, label]) => (
             <Chip
               key={k}
               label={label}
               active={filters.activity_type === k}
               onPress={() => setActivity(k)}
-            />
-          ))}
-        </ScrollView>
-
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={[styles.chips, styles.chipsSecond]}
-          contentContainerStyle={styles.chipsContent}
-        >
-          {Object.entries(PROVINCE_LABELS).map(([k, label]) => (
-            <Chip
-              key={k}
-              label={label}
-              icon="location-outline"
-              active={filters.province === k}
-              onPress={() => setProvince(k)}
             />
           ))}
         </ScrollView>
@@ -489,6 +498,12 @@ export default function ExploreScreen() {
           ListHeaderComponent={
             <View style={styles.listHeader}>
               <SponsoredRow />
+              <Text style={styles.sectionLabel}>{tx("By province", "Por provincia")}</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.provinces}>
+                {Object.entries(PROVINCE_LABELS).map(([k, label]) => (
+                  <Chip key={k} label={label} active={filters.province === k} onPress={() => setProvince(k)} />
+                ))}
+              </ScrollView>
               {noFilters ? (
                 <>
                   <TodayCard />
@@ -602,6 +617,13 @@ function buildPills(f: RouteFilters): Pill[] {
       label: t("x.following"),
       clear: { following: undefined },
     });
+  for (const d of DOG_FILTERS)
+    if (f[d.key])
+      pills.push({
+        key: d.key,
+        label: `${d.icon} ${d.label()}`,
+        clear: d.key === "dogs_today" ? { dogs_today: undefined, dogs_hot: undefined } : { [d.key]: undefined },
+      });
   if (f.month) {
     const labels = f.month
       .split(",")
@@ -617,11 +639,13 @@ function Chip({
   active,
   onPress,
   icon,
+  loading,
 }: {
   label: string;
   active: boolean;
   onPress: () => void;
   icon?: keyof typeof Ionicons.glyphMap;
+  loading?: boolean;
 }) {
   return (
     <Pressable
@@ -631,9 +655,8 @@ function Chip({
       accessibilityState={{ selected: active }}
       accessibilityLabel={tx(`Filter by ${label}`, `Filtrar por ${label}`)}
     >
-      {icon ? (
-        <Ionicons name={icon} size={13} color={active ? colors.primary : colors.textMuted} />
-      ) : null}
+      {loading ? <ActivityIndicator size="small" color={active ? colors.onInk : colors.primary} /> : null}
+      {icon ? <Ionicons name={icon} size={13} color={active ? colors.onInk : colors.primary} /> : null}
       <Text style={[styles.chipText, active && styles.chipTextActive]}>{label}</Text>
     </Pressable>
   );
@@ -641,29 +664,29 @@ function Chip({
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
-  filters: {
-    paddingTop: spacing.md,
-    backgroundColor: colors.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
+  filters: { backgroundColor: colors.bg },
+  hero: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: spacing.xl, paddingBottom: spacing.md },
+  heroDate: { fontSize: 13, color: colors.textMuted, fontWeight: "600" },
+  heroTitle: { fontSize: 23, fontWeight: "800", letterSpacing: -0.4, color: colors.text, marginTop: 1 },
+  sectionLabel: { fontSize: 13, fontWeight: "800", color: colors.textMuted, textTransform: "uppercase", letterSpacing: 0.6, marginBottom: spacing.sm },
+  provinces: { gap: spacing.sm, paddingBottom: spacing.lg },
   searchRow: {
     flexDirection: "row",
     gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: spacing.xl,
     alignItems: "center",
   },
   searchBox: {
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
-    gap: spacing.sm,
-    height: 44,
+    gap: spacing.md,
+    height: 48,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: radius.pill,
+    borderRadius: radius.md + 2,
     paddingHorizontal: spacing.lg,
-    backgroundColor: colors.bg,
+    backgroundColor: colors.surface,
   },
   search: { flex: 1, fontSize: 15, color: colors.text },
   filterBtn: {
@@ -690,11 +713,11 @@ const styles = StyleSheet.create({
   count: { fontSize: 13, color: colors.textFaint, fontWeight: "600", marginTop: spacing.md, marginBottom: spacing.sm },
   toolBtns: { flexDirection: "row", gap: spacing.md, marginLeft: "auto" },
   iconBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: radius.pill,
+    width: 48,
+    height: 48,
+    borderRadius: radius.md + 2,
     borderWidth: 1,
-    borderColor: colors.primary,
+    borderColor: colors.border,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: colors.surface,
@@ -707,28 +730,28 @@ const styles = StyleSheet.create({
     height: 18,
     borderRadius: 9,
     paddingHorizontal: 4,
-    backgroundColor: colors.accent,
+    backgroundColor: colors.primary,
     alignItems: "center",
     justifyContent: "center",
   },
   badgeText: { color: colors.white, fontSize: 11, fontWeight: "800" },
-  iconBtnActive: { backgroundColor: colors.primary },
-  chips: { paddingVertical: spacing.md },
-  chipsSecond: { paddingTop: 0 },
-  chipsContent: { paddingHorizontal: spacing.lg, gap: spacing.sm },
+  iconBtnActive: { backgroundColor: colors.ink, borderColor: colors.ink },
+  chips: { paddingVertical: spacing.md, flexGrow: 0 },
+  chipsContent: { paddingHorizontal: spacing.xl, gap: spacing.sm },
   chip: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
+    gap: 5,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
     borderRadius: radius.pill,
     borderWidth: 1,
-    borderColor: colors.borderStrong,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
   },
-  chipActive: { backgroundColor: colors.primarySurface, borderColor: colors.primary },
-  chipText: { color: colors.textMuted, fontSize: 13 },
-  chipTextActive: { color: colors.primary, fontWeight: "700" },
+  chipActive: { backgroundColor: colors.ink, borderColor: colors.ink },
+  chipText: { color: colors.text, fontSize: 13, fontWeight: "600" },
+  chipTextActive: { color: colors.onInk, fontWeight: "700" },
   pills: { paddingBottom: spacing.md },
   pill: {
     flexDirection: "row",
@@ -742,7 +765,7 @@ const styles = StyleSheet.create({
     borderColor: colors.primaryBorder,
   },
   pillText: { color: colors.primary, fontSize: 13, fontWeight: "700" },
-  list: { padding: spacing.lg },
+  list: { paddingHorizontal: spacing.xl, paddingTop: spacing.sm, paddingBottom: spacing.xxl },
   // Keeps the header blocks (e.g. the "on your phone" carousel) off the first route card.
   listHeader: { marginBottom: spacing.lg },
   wakingBanner: {

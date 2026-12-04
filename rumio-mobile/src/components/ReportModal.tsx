@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
 import { ActivityIndicator, Alert, Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { reportContent } from "@/lib/api";
 import { colors, radius, spacing, typography } from "@/lib/theme";
@@ -36,6 +37,7 @@ export function ReportModal({
   targetId: number;
   label?: string;
 }) {
+  const insets = useSafeAreaInsets();
   const [busy, setBusy] = useState<ReportReason | null>(null);
 
   async function submit(reason: ReportReason) {
@@ -55,7 +57,7 @@ export function ReportModal({
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable accessible={false} style={styles.backdrop} onPress={onClose}>
-        <Pressable accessible={false} style={styles.sheet} onPress={(e) => e.stopPropagation()}>
+        <Pressable accessible={false} style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) + 16 }]} onPress={(e) => e.stopPropagation()}>
           <View style={styles.header}>
             <Text style={styles.title}>{(TITLES[label] ?? (() => tx("Report", "Denunciar")))()}</Text>
             <Pressable accessibilityRole="button" onPress={onClose} accessibilityLabel={tx("Close", "Cerrar")}>

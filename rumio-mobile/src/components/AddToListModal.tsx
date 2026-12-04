@@ -9,6 +9,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
   addRouteToCollection,
@@ -27,6 +28,7 @@ export function AddToListModal({
   visible: boolean;
   onClose: () => void;
 }) {
+  const insets = useSafeAreaInsets();
   const [collections, setCollections] = useState<Collection[]>([]);
   const [added, setAdded] = useState<Set<number>>(new Set());
   const [newName, setNewName] = useState("");
@@ -79,7 +81,7 @@ export function AddToListModal({
       onRequestClose={onClose}
     >
       <Pressable accessible={false} style={styles.backdrop} onPress={onClose}>
-        <Pressable accessible={false} style={styles.sheet} onPress={(e) => e.stopPropagation()}>
+        <Pressable accessible={false} style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) + 16 }]} onPress={(e) => e.stopPropagation()}>
           <View style={styles.headerRow}>
             <Text style={styles.title}>{tx("Add to list", "Añadir a una lista")}</Text>
             <Pressable accessibilityRole="button" onPress={onClose} accessibilityLabel={tx("Close", "Cerrar")}>

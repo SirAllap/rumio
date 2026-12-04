@@ -33,6 +33,9 @@ import { DOG_FILTERS, dogFilterCount } from "@/lib/dogFilters";
 import { geocodePlace } from "@/lib/geocode";
 import { t, useLang, tx } from "@/lib/i18n";
 import { haversine } from "@/lib/gpx";
+import { routeMinutes } from "@/lib/format";
+import { estimateDriveMin, tripAdvice } from "@/lib/tripTiming";
+import { cachedDrive, useDriveTimes } from "@/lib/useDriveTimes";
 import { listOfflineRoutes } from "@/lib/offline";
 import { TodayCard } from "@/components/TodayCard";
 import { FeaturedRoutes } from "@/components/FeaturedRoutes";
@@ -97,6 +100,8 @@ export default function ExploreScreen() {
   // far each route is. Read silently: asking is left to the "near me" button.
   const [myPos, setMyPos] = useState<{ latitude: number; longitude: number } | null>(null);
   const [locating, setLocating] = useState(false);
+  // "Near me" from the chip may widen itself; a radius picked in Filters may not.
+  const nearWiden = useRef(true);
 
   // Pick up the user's last known position if location is already allowed, so
   // route cards can show a distance without asking for permission again.
@@ -124,7 +129,7 @@ export default function ExploreScreen() {
       setNearMe(false);
       setFilters((f) => {
         const { near, radius_km, ...rest } = f;
-        return rest;
+        return { ...rest, ordering: rest.ordering === "near" ? "recent" : rest.ordering };
       });
       return;
     }
@@ -150,7 +155,9 @@ export default function ExploreScreen() {
         ...f,
         near: `${loc.coords.longitude},${loc.coords.latitude}`,
         radius_km: 25,
+        ordering: "near",
       }));
+      nearWiden.current = true;
     } catch {
       Alert.alert(t("x.locError"), t("x.locErrorBody"));
     } finally {
@@ -218,8 +225,9 @@ export default function ExploreScreen() {
                 result = inArea;
               }
             }
-          } else if (filters.near) {
+          } else if (filters.near && nearWiden.current) {
             // Nothing within the default radius: widen until something shows up.
+            // Not when the radius was chosen in Filters: that's a limit.
             for (const radius_km of [100, 300, 1000]) {
               const wider = await listRoutes({ ...filters, radius_km, page: 1 });
               if (id !== reqId.current) return;
@@ -325,6 +333,7 @@ export default function ExploreScreen() {
   // Human-readable active-filter pills (with one-tap removal).
   const activePills = useMemo(() => buildPills(filters), [filters]);
   function removePill(p: Pill) {
+    if (p.key === "near") setNearMe(false);
     setFilters((f) => ({ ...f, ...p.clear }));
   }
 
@@ -342,6 +351,29 @@ export default function ExploreScreen() {
       return haversine(myPos, { latitude: c[1], longitude: c[0] }) / 1000;
     },
     [myPos],
+  );
+  // Driving time from here to each route, and whether it still fits today.
+  const driveVersion = useDriveTimes(myPos, routes);
+  const tripFor = useCallback(
+    (r: RouteListItem) => {
+      const km = distanceFromMe(r);
+      const c = r.start_point?.coordinates;
+      if (km == null || !c) return null;
+      const drive = cachedDrive(myPos, r.id);
+      const driveMin = drive?.now ?? estimateDriveMin(km);
+      const advice = tripAdvice({
+        now: new Date(),
+        driveMin,
+        driveTomorrowMin: drive?.tomorrow,
+        walkMin: routeMinutes(r),
+        lat: c[1],
+        lng: c[0],
+      });
+      return { driveMin, estimated: drive?.now == null, advice: advice.text, today: advice.when === "today" };
+    },
+    // driveVersion: new drive times arrived.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [myPos, distanceFromMe, driveVersion],
   );
   const rows: Row[] = useMemo(() => {
     const out: Row[] = [];
@@ -498,7 +530,11 @@ export default function ExploreScreen() {
             item.type === "ad" ? (
               <AdBanner />
             ) : (
-              <RouteCard route={item.route} distanceFromMeKm={distanceFromMe(item.route)} />
+              <RouteCard
+                route={item.route}
+                distanceFromMeKm={distanceFromMe(item.route)}
+                trip={tripFor(item.route)}
+              />
             )
           }
           contentContainerStyle={styles.list}
@@ -571,6 +607,13 @@ export default function ExploreScreen() {
           setSearchText(next.search ?? "");
           // The sheet doesn't manage near-me; preserve whatever the toolbar set.
           setNearMe(Boolean(next.near));
+          if (next.near && (next.near !== filters.near || next.radius_km !== filters.radius_km)) {
+            nearWiden.current = false;
+          }
+          if (next.near) {
+            const [lng, lat] = next.near.split(",").map(Number);
+            if (Number.isFinite(lat) && Number.isFinite(lng)) setMyPos({ latitude: lat, longitude: lng });
+          }
         }}
       />
     </View>
@@ -593,8 +636,17 @@ function buildPills(f: RouteFilters): Pill[] {
   if (f.min_distance != null || f.max_distance != null)
     pills.push({
       key: "dist",
-      label: `${f.min_distance ?? 0}–${f.max_distance ?? "200+"} km`,
+      label: tx(
+        `Route ${f.min_distance ?? 0}–${f.max_distance ?? "200+"} km long`,
+        `Ruta de ${f.min_distance ?? 0}–${f.max_distance ?? "200+"} km`,
+      ),
       clear: { min_distance: undefined, max_distance: undefined },
+    });
+  if (f.near && f.radius_km)
+    pills.push({
+      key: "near",
+      label: tx(`Within ${f.radius_km} km of you`, `A ≤${f.radius_km} km de ti`),
+      clear: { near: undefined, radius_km: undefined, ordering: f.ordering === "near" ? "recent" : f.ordering },
     });
   if (f.min_elevation != null || f.max_elevation != null)
     pills.push({

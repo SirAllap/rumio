@@ -23,6 +23,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MapLayerButton } from "@/components/MapLayerButton";
 import { EndMarker, NumMarker } from "@/components/RouteMarkers";
 import { LocateButton } from "@/components/LocateButton";
@@ -93,6 +94,7 @@ const ELEVATION_NOISE_M = 1;
 const MIN_ROUTE_DISTANCE_M = 100;
 
 export default function RecordScreen() {
+  const insets = useSafeAreaInsets();
   const mapLayer = useMapLayer();
   const { user } = useAuth();
   const premium = usePremium();
@@ -1051,7 +1053,7 @@ export default function RecordScreen() {
         onRequestClose={() => setActPicker(false)}
       >
         <Pressable accessibilityRole="button" style={styles.actBackdrop} onPress={() => setActPicker(false)}>
-          <Pressable accessibilityRole="button" style={styles.actSheet} onPress={(e) => e.stopPropagation()}>
+          <Pressable accessibilityRole="button" style={[styles.actSheet, { paddingBottom: Math.max(insets.bottom, 16) + 16 }]} onPress={(e) => e.stopPropagation()}>
             <View style={styles.actHeader}>
               <Text style={styles.modalTitle}>{t("r.selectActivity")}</Text>
               <Pressable accessibilityRole="button" onPress={() => setActPicker(false)} accessibilityLabel={tx("Close", "Cerrar")}>

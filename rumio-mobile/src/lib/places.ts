@@ -307,7 +307,8 @@ const latLng = (lat: number, lng: number) => ({
 /** Driving minutes from one origin to every place (one matrix call, ≤ 625 elements). */
 export async function driveMatrix(
   origin: { lat: number; lng: number },
-  places: Place[],
+  places: { id: string | number; lat: number; lng: number }[],
+  departAt?: Date,
 ): Promise<Record<string, { min: number; m: number }>> {
   const dest = places.slice(0, MATRIX_MAX);
   if (!dest.length) return {};
@@ -317,7 +318,10 @@ export async function driveMatrix(
       origins: [latLng(origin.lat, origin.lng)],
       destinations: dest.map((p) => latLng(p.lat, p.lng)),
       travelMode: "DRIVE",
-      routingPreference: "TRAFFIC_UNAWARE",
+      // A future departure gets the traffic Google predicts for that hour.
+      ...(departAt
+        ? { routingPreference: "TRAFFIC_AWARE", departureTime: departAt.toISOString() }
+        : { routingPreference: "TRAFFIC_UNAWARE" }),
     },
     "originIndex,destinationIndex,duration,distanceMeters,condition",
     20000,
@@ -327,7 +331,7 @@ export async function driveMatrix(
     if (e.condition !== "ROUTE_EXISTS" || e.destinationIndex == null) continue;
     const p = dest[e.destinationIndex];
     if (!p) continue;
-    out[p.id] = { min: Math.max(1, Math.round(parseSeconds(e.duration) / 60)), m: e.distanceMeters ?? 0 };
+    out[String(p.id)] = { min: Math.max(1, Math.round(parseSeconds(e.duration) / 60)), m: e.distanceMeters ?? 0 };
   }
   return out;
 }

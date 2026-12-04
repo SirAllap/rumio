@@ -402,6 +402,15 @@ MIN_KM = {
     "cycling": 5.0,
     "mountain_biking": 5.0,
 }
+# Longer than this (km) it's a multi-day long-distance trail (Camino de
+# Santiago, a 300 km greenway), not an outing you can do in a day.
+MAX_KM = {
+    "hiking": 45.0,
+    "walking": 45.0,
+    "trail_running": 60.0,
+    "cycling": 200.0,
+    "mountain_biking": 150.0,
+}
 # Below this share of its extent, the route is broken in OSM: we'd show a piece.
 MIN_COVERAGE = 0.75
 
@@ -411,6 +420,9 @@ def quality_problem(activity: str, length_km: float, coverage: float = 1.0) -> s
     need = MIN_KM.get(activity, 2.0)
     if length_km < need:
         return f"too short ({length_km:.2f} km < {need:g} km)"
+    most = MAX_KM.get(activity, 200.0)
+    if length_km > most:
+        return f"multi-day trail ({length_km:.0f} km > {most:g} km)"
     if coverage < MIN_COVERAGE:
         return f"incomplete in OpenStreetMap (the track covers {coverage:.0%} of it)"
     return None

@@ -16,6 +16,27 @@ export const DARK_MARGIN_MIN = 15;
 /** Earliest start that's reasonable for a day out (local time). */
 export const START_HOUR = 9;
 
+/** A stop (dogs, fuel, a snack) once the drive passes this. */
+export const STOP_AFTER_MIN = 90;
+export const STOP_MIN = 15;
+/** Driving with stops: +15 min for every 90 min at the wheel. */
+export function withStops(driveMin: number): number {
+  return driveMin + Math.floor(driveMin / STOP_AFTER_MIN) * STOP_MIN;
+}
+
+export type Worth = "ok" | "far" | "short";
+
+/**
+ * Is the drive worth it? Within how far you usually go, and — unless it's an
+ * emblematic route — at most ¾ of the walking time each way (half an hour is
+ * always fine). 3 h 54 of car for a 27-minute walk isn't.
+ */
+export function tripWorth(o: { driveMin: number; walkMin: number; featured?: boolean; maxDriveMin: number }): Worth {
+  if (o.driveMin > o.maxDriveMin) return "far";
+  if (o.featured) return "ok";
+  return o.driveMin <= Math.max(30, 0.75 * o.walkMin) ? "ok" : "short";
+}
+
 export interface TripInput {
   now: Date;
   /** Driving minutes from here, leaving now. */
@@ -26,10 +47,14 @@ export interface TripInput {
   walkMin: number;
   lat: number;
   lng: number;
+  featured?: boolean;
+  /** Furthest you usually drive (Settings). */
+  maxDriveMin?: number;
 }
 
 export interface TripAdvice {
   when: "today" | "tomorrow";
+  worth: Worth;
   /** Leave home (or wherever you are). */
   leave: Date;
   /** Start walking. */
@@ -62,10 +87,41 @@ export function idealStart(day: Date, lat: number, lng: number): Date {
   return start;
 }
 
-/** Beyond this much driving each way it isn't a day trip any more. */
-export const DAY_TRIP_MAX_DRIVE_MIN = 4 * 60;
+export function tripAdvice(input: TripInput): TripAdvice {
+  const worth = tripWorth({
+    driveMin: input.driveMin,
+    walkMin: input.walkMin,
+    featured: input.featured,
+    maxDriveMin: input.maxDriveMin ?? 120,
+  });
+  // Times below count the stops on the way.
+  const o = {
+    ...input,
+    driveMin: withStops(input.driveMin),
+    driveTomorrowMin: input.driveTomorrowMin != null ? withStops(input.driveTomorrowMin) : undefined,
+  };
+  const advice = plan(o);
+  const hours = (m: number) => {
+    const h = Math.floor(m / 60);
+    const r = Math.round(m % 60);
+    return h ? (r ? `${h} h ${r} min` : `${h} h`) : `${r} min`;
+  };
+  if (worth === "short")
+    advice.text = tx(
+      `Not worth the drive: ${hours(input.driveMin)} by car for a ${hours(input.walkMin)} walk`,
+      `No compensa: ${hours(input.driveMin)} de coche para ${hours(input.walkMin)} andando`,
+    );
+  else if (worth === "far")
+    advice.text = tx(
+      `Further than you usually go (${hours(input.maxDriveMin ?? 120)}): one for a weekend away`,
+      `Más lejos de lo que soléis ir (${hours(input.maxDriveMin ?? 120)}): para una escapada con noche`,
+    );
+  else if (withStops(input.driveMin) > input.driveMin && advice.leave.getTime() !== input.now.getTime())
+    advice.text += tx(" (with a stop on the way)", " (con una parada por el camino)");
+  return { ...advice, worth };
+}
 
-export function tripAdvice(o: TripInput): TripAdvice {
+function plan(o: TripInput): Omit<TripAdvice, "worth"> {
   const today = o.now;
   const sunsetToday = sunsetUtc(o.lat, o.lng, today);
   // Today: leave now (or later if it's still too early to start walking).
@@ -96,10 +152,6 @@ export function tripAdvice(o: TripInput): TripAdvice {
   const tEnd = addMin(tStart, o.walkMin);
   const sunset = sunsetUtc(o.lat, o.lng, tomorrow);
   const day = tomorrow.toLocaleDateString(tx("en-GB", "es-ES"), { weekday: "long" });
-  if (drive > DAY_TRIP_MAX_DRIVE_MIN) {
-    const text = tx("Too far for a day trip: plan a night there", "Lejos para ir y volver en el día: mejor dormir por allí");
-    return { when: "tomorrow", leave, start: tStart, end: tEnd, sunset, text };
-  }
   const late = sunset && tEnd.getTime() > sunset.getTime() - DARK_MARGIN_MIN * 60_000;
   const text = late
     ? tx(

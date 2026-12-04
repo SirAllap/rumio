@@ -9,6 +9,8 @@ import { formatDistance, formatElevation } from "@/lib/format";
 import { tx, useLang } from "@/lib/i18n";
 import { colors, radius, spacing } from "@/lib/theme";
 import type { RouteListItem } from "@/lib/types";
+import { getPrefs } from "@/lib/prefs";
+import { driveFor, lastKnownPos, worthFrom } from "@/lib/useDriveTimes";
 
 /**
  * "Emblematic routes of Andalucía": the curated, best-known trails (Caminito
@@ -18,11 +20,20 @@ export function FeaturedRoutes() {
   useLang();
   const router = useRouter();
   const [routes, setRoutes] = useState<RouteListItem[]>([]);
+  const [nearYou, setNearYou] = useState(false);
 
   useEffect(() => {
     let alive = true;
-    listRoutes({ featured: "1" })
-      .then((d) => alive && setRoutes(d.results))
+    // Where you are: the ones within your usual drive, closest first.
+    Promise.all([listRoutes({ featured: "1" }), lastKnownPos()])
+      .then(([d, pos]) => {
+        if (!alive) return;
+        if (!pos) return setRoutes(d.results);
+        const max = getPrefs().maxDriveMin;
+        const mins = (r: RouteListItem) => driveFor(pos, r)?.min ?? Infinity;
+        setNearYou(true);
+        setRoutes(d.results.filter((r) => worthFrom(pos, r, max) === "ok").sort((a, b) => mins(a) - mins(b)));
+      })
       .catch(() => undefined);
     return () => {
       alive = false;
@@ -37,7 +48,12 @@ export function FeaturedRoutes() {
         <Text style={styles.title}>{tx("Emblematic routes of Andalucía", "Rutas emblemáticas de Andalucía")}</Text>
       </View>
       <Text style={styles.sub}>
-        {tx("The best-known trails, hand-picked.", "Las rutas con más renombre, seleccionadas una a una.")}
+        {nearYou
+          ? tx(
+              "The best-known trails within your usual drive, closest first.",
+              "Las rutas con más renombre a tu alcance en el día, de la más cercana a la más lejana.",
+            )
+          : tx("The best-known trails, hand-picked.", "Las rutas con más renombre, seleccionadas una a una.")}
       </Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
         {routes.map((r) => (

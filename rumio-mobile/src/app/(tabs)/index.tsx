@@ -1,5 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import * as Location from "expo-location";
+import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -25,7 +26,7 @@ import { HeaderMapButton } from "@/components/HeaderMapButton";
 import { getPrefs } from "@/lib/prefs";
 import { FilterSheet } from "@/components/FilterSheet";
 import { PopularRoutes } from "@/components/PopularRoutes";
-import { RouteCard } from "@/components/RouteCard";
+import { formatDriveTime, RouteCard } from "@/components/RouteCard";
 import { RoutesMap } from "@/components/RoutesMap";
 import { SponsoredRow } from "@/components/SponsoredRow";
 import { listRoutes, NetworkError, peek } from "@/lib/api";
@@ -34,8 +35,8 @@ import { geocodePlace } from "@/lib/geocode";
 import { t, useLang, tx } from "@/lib/i18n";
 import { haversine } from "@/lib/gpx";
 import { routeMinutes } from "@/lib/format";
-import { estimateDriveMin, tripAdvice } from "@/lib/tripTiming";
-import { cachedDrive, useDriveTimes } from "@/lib/useDriveTimes";
+import { tripAdvice } from "@/lib/tripTiming";
+import { driveFor, lastKnownPos, reachKm, useDriveTimes } from "@/lib/useDriveTimes";
 import { listOfflineRoutes } from "@/lib/offline";
 import { TodayCard } from "@/components/TodayCard";
 import { FeaturedRoutes } from "@/components/FeaturedRoutes";
@@ -102,6 +103,29 @@ export default function ExploreScreen() {
   const [locating, setLocating] = useState(false);
   // "Near me" from the chip may widen itself; a radius picked in Filters may not.
   const nearWiden = useRef(true);
+  // How far you usually drive (Settings); re-read when coming back to the tab.
+  const [maxDrive, setMaxDrive] = useState(getPrefs().maxDriveMin);
+  useFocusEffect(useCallback(() => setMaxDrive(getPrefs().maxDriveMin), []));
+  // Nothing asked for (no search, place or radius) and we know where you are:
+  // recommend what's within your usual drive, closest first, instead of the
+  // newest routes of the whole of Andalucía.
+  const autoNear = Boolean(
+    myPos && !filters.near && !filters.search && !filters.province && !filters.bbox && !filters.featured,
+  );
+  const query: RouteFilters = useMemo(
+    () =>
+      autoNear && myPos
+        ? {
+            ...filters,
+            near: `${myPos.longitude.toFixed(3)},${myPos.latitude.toFixed(3)}`,
+            radius_km: reachKm(maxDrive),
+            ordering: (filters.ordering ?? "recent") === "recent" ? "near" : filters.ordering,
+          }
+        : filters,
+    [autoNear, myPos, filters, maxDrive],
+  );
+  // Sort and split by "is the drive worth it?" when the list is about where you are.
+  const nearMode = Boolean(query.near && myPos);
 
   // Pick up the user's last known position if location is already allowed, so
   // route cards can show a distance without asking for permission again.
@@ -109,12 +133,8 @@ export default function ExploreScreen() {
     let active = true;
     (async () => {
       try {
-        const { status } = await Location.getForegroundPermissionsAsync();
-        if (status !== "granted") return;
-        const last = await Location.getLastKnownPositionAsync();
-        if (active && last) {
-          setMyPos({ latitude: last.coords.latitude, longitude: last.coords.longitude });
-        }
+        const pos = await lastKnownPos();
+        if (active && pos) setMyPos(pos);
       } catch {
         /* no position available: cards simply omit the distance */
       }
@@ -170,7 +190,7 @@ export default function ExploreScreen() {
       const reset = nextPage === 1;
       const id = ++reqId.current;
       // Same search as last time: show that list at once, refresh behind.
-      const seen = reset ? peek(() => listRoutes({ ...filters, page: 1 })) : undefined;
+      const seen = reset ? peek(() => listRoutes({ ...query, page: 1 })) : undefined;
       if (seen) {
         setRoutes(seen.results);
         setHasNext(Boolean(seen.next));
@@ -205,7 +225,7 @@ export default function ExploreScreen() {
           : null;
         let data;
         try {
-          data = await listRoutes({ ...filters, ...(fb?.override ?? {}), page: nextPage });
+          data = await listRoutes({ ...query, ...(fb?.override ?? {}), page: nextPage });
         } finally {
           if (slow) clearTimeout(slow);
         }
@@ -225,11 +245,12 @@ export default function ExploreScreen() {
                 result = inArea;
               }
             }
-          } else if (filters.near && nearWiden.current) {
+          } else if (query.near && (autoNear || nearWiden.current)) {
             // Nothing within the default radius: widen until something shows up.
             // Not when the radius was chosen in Filters: that's a limit.
             for (const radius_km of [100, 300, 1000]) {
-              const wider = await listRoutes({ ...filters, radius_km, page: 1 });
+              if (radius_km <= (query.radius_km ?? 0)) continue;
+              const wider = await listRoutes({ ...query, radius_km, page: 1 });
               if (id !== reqId.current) return;
               if (wider.count > 0) {
                 found = { override: { radius_km }, note: `within ${radius_km} km` };
@@ -277,7 +298,7 @@ export default function ExploreScreen() {
         }
       }
     },
-    [filters]
+    [filters, query, autoNear]
   );
 
   useEffect(() => {
@@ -343,7 +364,11 @@ export default function ExploreScreen() {
 
   // Interleave banner ads into the route list (free users) without disturbing
   // the underlying route data shape.
-  type Row = { type: "route"; route: RouteListItem } | { type: "ad"; key: string };
+  type Row =
+    | { type: "route"; route: RouteListItem }
+    | { type: "ad"; key: string }
+    | { type: "notWorth"; n: number };
+  const [showNotWorth, setShowNotWorth] = useState(false);
   const distanceFromMe = useCallback(
     (r: RouteListItem): number | null => {
       const c = r.start_point?.coordinates;
@@ -359,36 +384,52 @@ export default function ExploreScreen() {
       const km = distanceFromMe(r);
       const c = r.start_point?.coordinates;
       if (km == null || !c) return null;
-      const drive = cachedDrive(myPos, r.id);
-      const driveMin = drive?.now ?? estimateDriveMin(km);
+      const drive = myPos ? driveFor(myPos, r) : null;
+      if (!drive) return null;
       const advice = tripAdvice({
         now: new Date(),
-        driveMin,
-        driveTomorrowMin: drive?.tomorrow,
+        driveMin: drive.min,
+        driveTomorrowMin: drive.tomorrow,
         walkMin: routeMinutes(r),
         lat: c[1],
         lng: c[0],
+        featured: r.featured_rank != null,
+        maxDriveMin: maxDrive,
       });
-      return { driveMin, estimated: drive?.now == null, advice: advice.text, today: advice.when === "today" };
+      return {
+        driveMin: drive.min,
+        estimated: drive.estimated,
+        advice: advice.text,
+        today: advice.when === "today" && advice.worth === "ok",
+        worth: advice.worth,
+      };
     },
     // driveVersion: new drive times arrived.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [myPos, distanceFromMe, driveVersion],
+    [myPos, distanceFromMe, driveVersion, maxDrive],
   );
   const rows: Row[] = useMemo(() => {
     const out: Row[] = [];
-    // With "near me" on, the nearest routes come first.
-    const ordered = nearMe && myPos
-      ? [...routes].sort(
-          (a, b) => (distanceFromMe(a) ?? Infinity) - (distanceFromMe(b) ?? Infinity),
-        )
-      : routes;
+    let ordered = routes;
+    let notWorth: RouteListItem[] = [];
+    if (nearMode) {
+      // Closest first; what isn't worth the drive from here goes to a folded
+      // section at the end instead of being recommended.
+      const drive = (r: RouteListItem) => tripFor(r)?.driveMin ?? Infinity;
+      const sorted = [...routes].sort((a, b) => drive(a) - drive(b));
+      ordered = sorted.filter((r) => (tripFor(r)?.worth ?? "ok") === "ok");
+      notWorth = sorted.filter((r) => (tripFor(r)?.worth ?? "ok") !== "ok");
+    }
     ordered.forEach((r, i) => {
       out.push({ type: "route", route: r });
       if ((i + 1) % AD_INTERVAL === 0) out.push({ type: "ad", key: `ad-${i}` });
     });
+    if (notWorth.length) {
+      out.push({ type: "notWorth", n: notWorth.length });
+      if (showNotWorth) notWorth.forEach((r) => out.push({ type: "route", route: r }));
+    }
     return out;
-  }, [routes, nearMe, myPos, distanceFromMe]);
+  }, [routes, nearMode, tripFor, showNotWorth]);
 
   const noFilters = advancedCount === 0 && !filters.search && !nearMe;
 
@@ -524,11 +565,31 @@ export default function ExploreScreen() {
         <FlatList
           data={rows}
           keyExtractor={(row) =>
-            row.type === "ad" ? row.key : `r-${row.route.id}`
+            row.type === "ad" ? row.key : row.type === "notWorth" ? "not-worth" : `r-${row.route.id}`
           }
           renderItem={({ item }) =>
             item.type === "ad" ? (
               <AdBanner />
+            ) : item.type === "notWorth" ? (
+              <Pressable
+                style={styles.notWorth}
+                onPress={() => setShowNotWorth((v) => !v)}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: showNotWorth }}
+              >
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.notWorthTitle}>
+                    {tx(`${item.n} more that aren't worth the drive`, `${item.n} más que no compensan desde aquí`)}
+                  </Text>
+                  <Text style={styles.notWorthSub}>
+                    {tx(
+                      `Too much driving for the walk, or beyond your ${formatDriveTime(maxDrive)} (Settings).`,
+                      `Mucho coche para lo que se anda, o más lejos de tus ${formatDriveTime(maxDrive)} (Ajustes).`,
+                    )}
+                  </Text>
+                </View>
+                <Ionicons name={showNotWorth ? "chevron-up" : "chevron-down"} size={20} color={colors.textMuted} />
+              </Pressable>
             ) : (
               <RouteCard
                 route={item.route}
@@ -562,6 +623,9 @@ export default function ExploreScreen() {
                 <Text style={styles.count}>
                   {t("x.trails", { n: totalCount.toLocaleString() })}
                   {areaNote ? ` ${areaNote}` : ""}
+                  {autoNear && !areaNote
+                    ? tx(` · up to ${formatDriveTime(maxDrive)} by car`, ` · hasta ${formatDriveTime(maxDrive)} en coche`)
+                    : ""}
                 </Text>
               )}
             </View>
@@ -726,6 +790,19 @@ function Chip({
 }
 
 const styles = StyleSheet.create({
+  notWorth: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    padding: spacing.lg,
+    marginBottom: spacing.lg,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderStyle: "dashed",
+    borderColor: colors.border,
+  },
+  notWorthTitle: { fontSize: 15, fontWeight: "700", color: colors.text },
+  notWorthSub: { fontSize: 12, color: colors.textMuted, marginTop: 2 },
   container: { flex: 1, backgroundColor: colors.bg },
   filters: { backgroundColor: colors.bg },
   hero: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: spacing.xl, paddingBottom: spacing.md },

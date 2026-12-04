@@ -39,7 +39,7 @@ import { API_URL, WEB_URL } from "@/lib/config";
 import { t, useLang, tx } from "@/lib/i18n";
 import { useDark } from "@/lib/darkFlag";
 import { isAdminUser } from "@/lib/premium";
-import { getPrefs, updatePrefs } from "@/lib/prefs";
+import { getPrefs, updatePrefs, type MaxDrive } from "@/lib/prefs";
 import { getDevPremium, setDevPremium } from "@/lib/premium";
 
 export default function SettingsScreen() {
@@ -349,6 +349,23 @@ export default function SettingsScreen() {
           {tx(
             "With your dogs' details: heat warnings for each one, water to carry, alerts on the trail (cattle grids, cliffs, roads), the season's risks, vets nearby and first aid.",
             "Con la ficha de tus perros: avisos de calor para cada uno, agua que llevar, alertas en el camino (pasos canadienses, cortados, carreteras), riesgos de temporada, veterinarios cerca y primeros auxilios.",
+          )}
+        </Text>
+        <Text style={styles.label}>{tx("How far you usually drive for a day out", "Hasta dónde soléis ir en el día")}</Text>
+        <Chips
+          value={String(prefs.maxDriveMin) as "60" | "90" | "120" | "180"}
+          onChange={(v) => choose({ maxDriveMin: Number(v) as MaxDrive })}
+          options={[
+            ["60", tx("1 h by car", "1 h de coche")],
+            ["90", "1 h 30"],
+            ["120", "2 h"],
+            ["180", "3 h"],
+          ]}
+        />
+        <Text style={styles.toggleHint}>
+          {tx(
+            "Explore and the weekend plan only recommend routes within this drive, and only when the drive is worth the walk.",
+            "Explorar y el plan del finde solo te recomiendan rutas a menos de ese tiempo en coche, y solo si el viaje compensa lo que vas a andar.",
           )}
         </Text>
       </Block>

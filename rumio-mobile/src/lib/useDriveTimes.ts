@@ -1,7 +1,9 @@
+import * as Location from "expo-location";
 import { useEffect, useReducer } from "react";
 
+import { routeMinutes } from "./format";
 import { driveMatrix, PLACES_ENABLED } from "./places";
-import { START_HOUR } from "./tripTiming";
+import { estimateDriveMin, START_HOUR, tripWorth, type Worth } from "./tripTiming";
 
 /**
  * Driving minutes from where you are to the start of each route in the list:
@@ -87,4 +89,49 @@ export function useDriveTimes(pos: Pos | null, routes: Target[]): number {
   }, [pos, routes]);
 
   return version;
+}
+
+const toRad = (d: number) => (d * Math.PI) / 180;
+function straightKm(a: Pos, lat: number, lng: number): number {
+  const dLat = toRad(lat - a.latitude);
+  const dLng = toRad(lng - a.longitude);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.latitude)) * Math.cos(toRad(lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.sqrt(h));
+}
+
+/** Driving minutes to a route's start: Google's when asked already, else a rough estimate. */
+export function driveFor(pos: Pos, r: Target): { min: number; tomorrow?: number; estimated: boolean } | null {
+  const c = r.start_point?.coordinates;
+  if (!c) return null;
+  const d = cachedDrive(pos, r.id);
+  if (d?.now != null) return { min: d.now, tomorrow: d.tomorrow, estimated: false };
+  return { min: estimateDriveMin(straightKm(pos, c[1], c[0])), tomorrow: d?.tomorrow, estimated: true };
+}
+
+type WorthTarget = Target & { duration_min: number; distance_km: number; elevation_gain_m: number; featured_rank?: number | null };
+
+/** Whether recommending ``r`` from ``pos`` makes sense (see tripWorth). Unknown position: yes. */
+export function worthFrom(pos: Pos | null, r: WorthTarget, maxDriveMin: number): Worth {
+  if (!pos) return "ok";
+  const d = driveFor(pos, r);
+  if (!d) return "ok";
+  return tripWorth({ driveMin: d.min, walkMin: routeMinutes(r), featured: r.featured_rank != null, maxDriveMin });
+}
+
+/** Straight-line radius (km) to ask the server for, for a drive of ``maxDriveMin``: generous, Google trims it. */
+export const reachKm = (maxDriveMin: number) => Math.round(maxDriveMin);
+
+/** Last known position if location is already allowed (no prompt, no GPS wait). */
+export async function lastKnownPos(): Promise<Pos | null> {
+  try {
+    const perm = await Location.getForegroundPermissionsAsync();
+    if (perm.status !== "granted") return null;
+    // No recent fix (phone just restarted): ask for a rough one.
+    const p =
+      (await Location.getLastKnownPositionAsync()) ??
+      (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Low }));
+    return p ? { latitude: p.coords.latitude, longitude: p.coords.longitude } : null;
+  } catch {
+    return null;
+  }
 }

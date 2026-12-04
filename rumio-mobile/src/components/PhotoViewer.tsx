@@ -14,6 +14,10 @@ export interface ViewerPhoto {
   lat?: number;
   lng?: number;
   caption?: string;
+  /** Credit line shown instead of "de @author" (free licences, Google). */
+  credit?: string;
+  /** Tapping the credit opens this (licence/contributor page). */
+  creditUrl?: string;
 }
 
 /** Full-screen photo viewer: swipe between photos, see who/when/where. */
@@ -61,9 +65,19 @@ export function PhotoViewer({
         {p && (
           <View style={[styles.bottom, { paddingBottom: insets.bottom + 16 }]}>
             {p.caption ? <Text style={styles.caption}>{p.caption}</Text> : null}
-            <Text style={styles.meta}>
-              {[p.author ? tx(`by @${p.author}`, `de @${p.author}`) : "", p.date ?? ""].filter(Boolean).join(" · ")}
-            </Text>
+            {p.credit ? (
+              <Text
+                style={[styles.meta, p.creditUrl ? styles.metaLink : null]}
+                onPress={p.creditUrl ? () => void Linking.openURL(p.creditUrl as string) : undefined}
+                accessibilityRole={p.creditUrl ? "link" : undefined}
+              >
+                {p.credit}
+              </Text>
+            ) : (
+              <Text style={styles.meta}>
+                {[p.author ? tx(`by @${p.author}`, `de @${p.author}`) : "", p.date ?? ""].filter(Boolean).join(" · ")}
+              </Text>
+            )}
             {p.lat != null && p.lng != null && (
               <Pressable
                 onPress={() => void Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}`)}
@@ -89,6 +103,7 @@ const styles = StyleSheet.create({
   bottom: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 20, paddingTop: 12, gap: 8, backgroundColor: "rgba(0,0,0,0.55)" },
   caption: { color: "#fff", fontSize: 15, fontWeight: "700" },
   meta: { color: "rgba(255,255,255,0.85)", fontSize: 13 },
+  metaLink: { textDecorationLine: "underline" },
   where: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", paddingVertical: 8, paddingHorizontal: 12, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.18)" },
   whereText: { color: "#fff", fontWeight: "700" },
 });

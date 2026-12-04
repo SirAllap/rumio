@@ -45,10 +45,21 @@ class DefaultTrueBooleanField(serializers.BooleanField):
 
 class WaypointSerializer(serializers.ModelSerializer):
     point = GeometryField()
+    photos = serializers.SerializerMethodField()
 
     class Meta:
         model = Waypoint
-        fields = ("id", "name", "description", "point", "photo")
+        fields = ("id", "name", "description", "point", "photo", "photos", "google_place_id")
+        read_only_fields = ("google_place_id",)
+
+    def get_photos(self, obj):
+        """Photos of this point: walkers' own first, then free ones from the web.
+
+        Community photos come from ``context["nearby_photos"]`` (the view matches
+        the route's geotagged photos to each point once, see poi_community_photos).
+        """
+        nearby = (self.context.get("nearby_photos") or {}).get(obj.id, [])
+        return [*nearby, *(obj.web_photos or [])]
 
 
 class RoutePhotoSerializer(serializers.ModelSerializer):

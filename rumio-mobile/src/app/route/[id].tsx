@@ -21,7 +21,8 @@ import { toast } from "@/lib/toast";
 import { useMapOnline } from "@/lib/connectivity";
 import { useInFlight } from "@/lib/useInFlight";
 import { authorLine, displayDescription } from "@/lib/routeText";
-import MapView, { LocalTile, Marker, Polyline, type Region } from "react-native-maps";
+import { Image } from "expo-image";
+import MapView, { LocalTile, Polyline, type Region } from "react-native-maps";
 
 import {
   deleteComment,
@@ -86,6 +87,7 @@ import { t as tr, useLang, tx } from "@/lib/i18n";
 import { NearbyRoutes } from "@/components/NearbyRoutes";
 import { RoutePhotos } from "@/components/RoutePhotos";
 import { PhotoViewer, type ViewerPhoto } from "@/components/PhotoViewer";
+import { EndMarker, PhotoPinMarker } from "@/components/RouteMarkers";
 import { PoiMarker, PoiPhotoStrip, PoiThumb, toViewer, usePoiPhotos } from "@/components/PoiPhotos";
 import { photoCount } from "@/lib/poiPhotos";
 import { DogLayerToggle, TrailDogLayer, useTrailInfo, type DogLayerPick } from "@/components/TrailDogLayer";
@@ -137,6 +139,8 @@ export default function RouteDetailScreen() {
     wpId?: number;
     num?: number;
     tone?: Tone;
+    /** A photo pin: its key in photoPins. */
+    photoKey?: string;
   } | null>(null);
   // OpenStreetMap's water, cattle grids, cliffs… drawn on the maps (on by
   // default for walkers with dogs; the paw button switches it).
@@ -177,8 +181,23 @@ export default function RouteDetailScreen() {
   // Photos taken while following this route that aren't uploaded yet.
   const [pendingPhotos, setPendingPhotos] = useState(0);
   const [photoPins, setPhotoPins] = useState<
-    { key: string; lat: number; lng: number; title: string; desc: string; pending: boolean }[]
+    { key: string; lat: number; lng: number; title: string; desc: string; pending: boolean; uri: string; author?: string }[]
   >([]);
+  const pickedPin = picked?.photoKey ? photoPins.find((p) => p.key === picked.photoKey) : undefined;
+  // The photo you tapped, big; swipe for the rest of the route's photos.
+  const openPinPhoto = (key: string) =>
+    setViewer({
+      photos: photoPins.map((p) => ({
+        key: p.key,
+        uri: p.uri,
+        author: p.author,
+        date: p.pending ? undefined : p.desc,
+        lat: p.lat,
+        lng: p.lng,
+        caption: p.pending ? p.title : undefined,
+      })),
+      index: Math.max(0, photoPins.findIndex((p) => p.key === key)),
+    });
   const [photoProgress, setPhotoProgress] = useState<{ d: number; tot: number } | null>(null);
   useFocusEffect(
     useCallback(() => {
@@ -192,6 +211,8 @@ export default function RouteDetailScreen() {
           title: tx("Your photo (not uploaded yet)", "Tu foto (aún sin subir)"),
           desc: `km ${(p.alongM / 1000).toFixed(1)}`,
           pending: true,
+          uri: p.uri,
+          author: undefined as string | undefined,
         }));
         const remote = await getRoutePhotos(id).catch(() => []);
         for (const r of remote) {
@@ -204,6 +225,8 @@ export default function RouteDetailScreen() {
             title: tx(`Photo by @${r.user}`, `Foto de @${r.user}`),
             desc: new Date(r.created_at).toLocaleDateString(),
             pending: false,
+            uri: r.photo,
+            author: r.user,
           });
         }
         if (alive) setPhotoPins(pins);
@@ -545,24 +568,20 @@ export default function RouteDetailScreen() {
           <Polyline coordinates={coords} strokeColor="#bf4e2a" strokeWidth={4} />
           {dogLayerOn && <TrailDogLayer layer={dogLayer} onPick={big ? pickDogLayer : undefined} />}
           {coords.length > 0 && (
-            <Marker
-              coordinate={coords[0]}
+            <EndMarker
+              kind={markers.separateFinish ? "start" : "startFinish"}
+              {...coords[0]}
               {...pin(markers.separateFinish ? tr("map.start") : tr("map.startFinish"), undefined, big)}
-              pinColor="#bf4e2a"
             />
           )}
           {markers.separateFinish && coords.length > 1 && (
-            <Marker
-              coordinate={coords[coords.length - 1]}
-              {...pin(tr("map.finish"), undefined, big)}
-              pinColor="#dc2626"
-            />
+            <EndMarker kind="finish" {...coords[coords.length - 1]} {...pin(tr("map.finish"), undefined, big)} />
           )}
-          {markers.kind === "out_and_back" && (
-            <Marker
-              coordinate={coords[markers.turnIndex]}
+          {markers.kind === "out_and_back" && coords[markers.turnIndex] && (
+            <EndMarker
+              kind="turn"
+              {...coords[markers.turnIndex]}
               {...pin(tr("map.turnAt", { km: markers.turnKm.toFixed(1) }), undefined, big)}
-              pinColor="#f59e0b"
             />
           )}
           {markers.arrows.map((a, i) => (
@@ -589,11 +608,19 @@ export default function RouteDetailScreen() {
           )}
           {/* Where each photo was taken (community uploads + your pending ones). */}
           {photoPins.map((ph) => (
-            <Marker
+            <PhotoPinMarker
               key={ph.key}
-              coordinate={{ latitude: ph.lat, longitude: ph.lng }}
-              {...pin(ph.title, ph.desc, big)}
-              pinColor={ph.pending ? "orange" : "azure"}
+              latitude={ph.lat}
+              longitude={ph.lng}
+              pending={ph.pending}
+              {...(big
+                ? {
+                    onPress: (e: { stopPropagation?: () => void }) => {
+                      e.stopPropagation?.();
+                      setPicked({ title: ph.title, description: ph.desc, photoKey: ph.key });
+                    },
+                  }
+                : { title: ph.title, description: ph.desc })}
             />
           ))}
     </>
@@ -727,6 +754,9 @@ export default function RouteDetailScreen() {
               if ((e.nativeEvent as { action?: string }).action !== "marker-press") setPicked(null);
             }}
             showsUserLocation
+            // Google's locate button sits at the top right: keep it below our
+            // close/layers/fit buttons instead of under the status bar.
+            mapPadding={{ top: insets.top + 116, right: insets.right, bottom: insets.bottom, left: insets.left }}
             {...mapThemeProps()}
             mapType={googleMapType(mapLayer)}
           >
@@ -795,6 +825,18 @@ export default function RouteDetailScreen() {
                   <Ionicons name="close" size={20} color="#746a5e" />
                 </Pressable>
               </View>
+              {pickedPin && (
+                <Pressable
+                  onPress={() => openPinPhoto(pickedPin.key)}
+                  accessibilityRole="imagebutton"
+                  accessibilityLabel={tx("See the photo", "Ver la foto")}
+                >
+                  <Image source={{ uri: pickedPin.uri }} style={styles.pickPhoto} contentFit="cover" transition={150} />
+                  <View style={styles.pickPhotoHint}>
+                    <Ionicons name="expand-outline" size={14} color="#fff" />
+                  </View>
+                </Pressable>
+              )}
               {pickedWp && pickedPhotos.length > 0 && (
                 <PoiPhotoStrip photos={pickedPhotos} onOpen={(i) => openPoiPhotos(pickedWp, i)} />
               )}
@@ -1415,6 +1457,18 @@ const styles = StyleSheet.create({
     backgroundColor: "#f8e4d9",
   },
   pickPhotosText: { color: "#8e3a1f", fontWeight: "800", fontSize: 13 },
+  pickPhoto: { width: "100%", height: 170, borderRadius: 12, backgroundColor: "#eae2d5" },
+  pickPhotoHint: {
+    position: "absolute",
+    right: 8,
+    bottom: 8,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: "rgba(34,32,29,0.7)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
   pickCard: {
     position: "absolute",
     left: 12,

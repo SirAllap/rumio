@@ -22,7 +22,7 @@ import {
 } from "react-native";
 import { MapLayerButton } from "@/components/MapLayerButton";
 import { googleMapType, useMapLayer } from "@/lib/mapLayer";
-import MapView, { LocalTile, Marker, Polyline, type Region } from "react-native-maps";
+import MapView, { LocalTile, Polyline, type Region } from "react-native-maps";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Button, LoadingState } from "@/components/ui";
@@ -115,6 +115,7 @@ import { explainPermission, PhotoPermissionError, takePhoto } from "@/lib/photos
 import { getPrefs } from "@/lib/prefs";
 import { dogNames } from "@/lib/dogs";
 import { dogSpots, nextDogAlert, spotAdvice, type DogSpot } from "@/lib/dogsOnRoute";
+import { EndMarker, MyPoiMarker, NumMarker } from "@/components/RouteMarkers";
 import { TrailDogLayer } from "@/components/TrailDogLayer";
 import { trailMapLayer, type TrailMapLayer } from "@/lib/trailMap";
 import { readForecast } from "@/lib/forecastCache";
@@ -1800,31 +1801,32 @@ export default function NavigateScreen() {
         {track.length > 1 && (
           <Polyline coordinates={track} strokeColor="#f59e0b" strokeWidth={3} />
         )}
-        <Marker
-          coordinate={coords[0]}
+        <EndMarker
+          kind={dir === "rev" ? "finish" : "start"}
+          {...coords[0]}
           title={dir === "rev" ? t("map.finish") : t("map.start")}
-          pinColor={dir === "rev" ? undefined : colors.primary}
         />
-        <Marker
-          coordinate={coords[coords.length - 1]}
+        <EndMarker
+          kind={dir === "rev" ? "start" : "finish"}
+          {...coords[coords.length - 1]}
           title={dir === "rev" ? t("map.start") : t("map.finish")}
-          pinColor={dir === "rev" ? colors.primary : undefined}
         />
         {myPois.map((pp, i) => (
-          <Marker
+          <MyPoiMarker
             key={`my-${pp.t}-${i}`}
-            coordinate={{ latitude: pp.latitude, longitude: pp.longitude }}
+            latitude={pp.latitude}
+            longitude={pp.longitude}
             title={pp.name}
             description={pp.note}
-            pinColor="violet"
           />
         ))}
         {waypointPins.map((w, i) => (
-          <Marker
+          <NumMarker
             key={`${w.latitude},${w.longitude},${i}`}
-            coordinate={{ latitude: w.latitude, longitude: w.longitude }}
+            latitude={w.latitude}
+            longitude={w.longitude}
+            num={i + 1}
             title={w.name}
-            pinColor={colors.waypoint}
           />
         ))}
       </MapView>

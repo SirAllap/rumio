@@ -2,6 +2,7 @@ import { useRouter } from "expo-router";
 import * as Location from "expo-location";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
+import { LocateButton } from "@/components/LocateButton";
 import { MapLayerButton } from "@/components/MapLayerButton";
 import { googleMapType, useMapLayer } from "@/lib/mapLayer";
 import MapView, { Marker, type Region } from "react-native-maps";
@@ -107,6 +108,8 @@ export function RoutesMap({ routes }: { routes: RouteListItem[] }) {
         style={styles.map}
         initialRegion={region}
         showsUserLocation={located}
+        showsMyLocationButton={false}
+        toolbarEnabled={false}
       >
         {pins.map((p) => (
           <Marker
@@ -119,6 +122,7 @@ export function RoutesMap({ routes }: { routes: RouteListItem[] }) {
         ))}
       </MapView>
       <MapLayerButton style={{ bottom: 16, right: 12 }} />
+      <LocateButton mapRef={mapRef} style={{ bottom: 70, right: 12 }} />
       {pins.length === 0 && (
         <View style={styles.badge}>
           <Text style={styles.badgeText}>{tx("No mapped routes in this view", "No hay rutas en esta zona del mapa")}</Text>

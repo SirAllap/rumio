@@ -4,7 +4,7 @@ import { setLanguage } from "./i18n";
 
 vi.stubEnv("EXPO_PUBLIC_GOOGLE_PLACES_API_KEY", "k1");
 
-const { fromGoogle, GOOGLE_MAX, photoCount, photoCredit, poiPhotos, googleMediaUrl } = await import("./poiPhotos");
+const { fromGoogle, GOOGLE_MAX, parseGooglePlace, photoCount, photoCredit, poiPhotos, googleMediaUrl } = await import("./poiPhotos");
 import type { Waypoint, WaypointPhoto } from "./types";
 
 beforeEach(() => setLanguage("es"));
@@ -67,5 +67,35 @@ describe("photoCredit", () => {
   it("counts photos", () => {
     expect(photoCount(1)).toBe("1 foto");
     expect(photoCount(5)).toBe("5 fotos");
+  });
+});
+
+describe("parseGooglePlace", () => {
+  it("reads what Google says about a place tapped on the map", () => {
+    const p = parseGooglePlace("PID", "Cascada Honda", {
+      displayName: { text: "Cascada Honda Benamahoma" },
+      primaryTypeDisplayName: { text: "Atracción turística" },
+      rating: 4.64,
+      userRatingCount: 212,
+      editorialSummary: { text: "Salto de agua junto al sendero." },
+      googleMapsUri: "https://maps.google.com/?cid=1",
+      photos: [{ name: "places/PID/photos/a" }],
+    });
+    expect(p.name).toBe("Cascada Honda Benamahoma");
+    expect(p.kind).toBe("Atracción turística");
+    expect(p.rating).toBe(4.64);
+    expect(p.ratings).toBe(212);
+    expect(p.mapsUrl).toBe("https://maps.google.com/?cid=1");
+    expect(p.photos).toHaveLength(1);
+    expect(p.photos[0].source).toBe("google");
+  });
+
+  it("falls back to the map's name and a Maps link when Google can't answer", () => {
+    const p = parseGooglePlace("PID 1", "Cascada Honda", null);
+    expect(p.name).toBe("Cascada Honda");
+    expect(p.rating).toBeNull();
+    expect(p.photos).toEqual([]);
+    expect(p.mapsUrl).toContain("query_place_id=PID%201");
+    expect(p.mapsUrl).toContain("query=Cascada%20Honda");
   });
 });

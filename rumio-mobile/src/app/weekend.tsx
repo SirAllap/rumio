@@ -26,7 +26,7 @@ const dayName = (iso: string) => {
 };
 
 const VERDICT: Record<string, { en: string; es: string; color: string }> = {
-  perfect: { en: "Perfect day", es: "Día perfecto", color: "#15803d" },
+  perfect: { en: "Perfect day", es: "Día perfecto", color: "#bf4e2a" },
   good: { en: "Good day", es: "Buen día", color: "#65a30d" },
   fair: { en: "So-so", es: "Regular", color: "#d97706" },
   bad: { en: "Bad weather", es: "Mal tiempo", color: "#dc2626" },

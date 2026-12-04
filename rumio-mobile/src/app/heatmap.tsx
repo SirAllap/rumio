@@ -89,7 +89,7 @@ export default function HeatmapScreen() {
   if (error) {
     return (
       <View style={styles.center}>
-        <Ionicons name="cloud-offline-outline" size={36} color="#9ca3af" />
+        <Ionicons name="cloud-offline-outline" size={36} color="#a39787" />
         <Text style={styles.muted}>Couldn&apos;t load the heatmap.</Text>
         <Pressable accessibilityRole="button"
           style={styles.retry}
@@ -106,7 +106,7 @@ export default function HeatmapScreen() {
   }
 
   if (!points) {
-    return <ActivityIndicator style={{ flex: 1 }} color="#15803d" />;
+    return <ActivityIndicator style={{ flex: 1 }} color="#bf4e2a" />;
   }
 
   if (!MAPS_ENABLED) {
@@ -122,7 +122,7 @@ export default function HeatmapScreen() {
             radius={50}
             opacity={0.75}
             gradient={{
-              colors: ["#bbf7d0", "#22c55e", "#15803d", "#f59e0b", "#dc2626"],
+              colors: ["#efc9b5", "#e07a52", "#bf4e2a", "#f59e0b", "#dc2626"],
               startPoints: [0.05, 0.25, 0.5, 0.75, 1],
               colorMapSize: 256,
             }}
@@ -134,7 +134,7 @@ export default function HeatmapScreen() {
               center={{ latitude: c.latitude, longitude: c.longitude }}
               radius={c.radius}
               strokeWidth={0}
-              fillColor={`rgba(21,128,61,${c.opacity})`}
+              fillColor={`rgba(191,78,42,${c.opacity})`}
             />
           ))
         )}
@@ -155,7 +155,7 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#fff" },
   map: { flex: 1 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12, padding: 24 },
-  muted: { color: "#6b7280" },
+  muted: { color: "#746a5e" },
   legend: {
     position: "absolute",
     bottom: 16,
@@ -168,14 +168,14 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: "#e5e7eb",
+    borderColor: "#e8dfd2",
   },
-  legendText: { color: "#374151", fontSize: 13, fontWeight: "600" },
+  legendText: { color: "#423c35", fontSize: 13, fontWeight: "600" },
   retry: {
     paddingHorizontal: 18,
     paddingVertical: 10,
     borderRadius: 10,
-    backgroundColor: "#15803d",
+    backgroundColor: "#bf4e2a",
   },
   retryText: { color: "#fff", fontWeight: "700" },
 });

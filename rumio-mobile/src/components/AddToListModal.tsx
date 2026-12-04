@@ -83,12 +83,12 @@ export function AddToListModal({
           <View style={styles.headerRow}>
             <Text style={styles.title}>{tx("Add to list", "Añadir a una lista")}</Text>
             <Pressable accessibilityRole="button" onPress={onClose} accessibilityLabel={tx("Close", "Cerrar")}>
-              <Ionicons name="close" size={22} color="#6b7280" />
+              <Ionicons name="close" size={22} color="#746a5e" />
             </Pressable>
           </View>
 
           {loading ? (
-            <ActivityIndicator style={{ marginVertical: 20 }} color="#15803d" />
+            <ActivityIndicator style={{ marginVertical: 20 }} color="#bf4e2a" />
           ) : collections.length === 0 ? (
             <Text style={styles.empty}>{tx("No lists yet — create one below.", "Aún no hay listas: crea una abajo.")}</Text>
           ) : (
@@ -101,7 +101,7 @@ export function AddToListModal({
               >
                 <Text style={styles.rowText}>{c.name}</Text>
                 {added.has(c.id) && (
-                  <Ionicons name="checkmark" size={18} color="#15803d" />
+                  <Ionicons name="checkmark" size={18} color="#bf4e2a" />
                 )}
               </Pressable>
             ))
@@ -144,28 +144,28 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginBottom: 8,
   },
-  title: { fontSize: 18, fontWeight: "700", color: "#111827" },
-  empty: { color: "#6b7280", paddingVertical: 16, textAlign: "center" },
+  title: { fontSize: 18, fontWeight: "700", color: "#22201d" },
+  empty: { color: "#746a5e", paddingVertical: 16, textAlign: "center" },
   row: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
     paddingVertical: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "#e5e7eb",
+    borderBottomColor: "#e8dfd2",
   },
-  rowText: { fontSize: 15, color: "#111827" },
+  rowText: { fontSize: 15, color: "#22201d" },
   createRow: { flexDirection: "row", gap: 8, marginTop: 14 },
   input: {
     flex: 1,
     borderWidth: 1,
-    borderColor: "#d1d5db",
+    borderColor: "#d6caba",
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
   addBtn: {
-    backgroundColor: "#15803d",
+    backgroundColor: "#bf4e2a",
     borderRadius: 8,
     paddingHorizontal: 18,
     justifyContent: "center",

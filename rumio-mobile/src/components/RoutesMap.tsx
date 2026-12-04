@@ -140,7 +140,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: "#e5e7eb",
+    borderColor: "#e8dfd2",
   },
-  badgeText: { color: "#374151", fontSize: 13, fontWeight: "600" },
+  badgeText: { color: "#423c35", fontSize: 13, fontWeight: "600" },
 });

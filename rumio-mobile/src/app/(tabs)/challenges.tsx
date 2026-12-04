@@ -70,7 +70,7 @@ export default function ChallengesScreen() {
     }
   }
 
-  if (loading) return <ActivityIndicator style={{ flex: 1 }} color="#15803d" />;
+  if (loading) return <ActivityIndicator style={{ flex: 1 }} color="#bf4e2a" />;
 
   return (
     <FlatList
@@ -140,39 +140,39 @@ export default function ChallengesScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#f9fafb" },
+  container: { flex: 1, backgroundColor: "#f6f1e9" },
   card: {
     backgroundColor: "#fff",
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#e5e7eb",
+    borderColor: "#e8dfd2",
     padding: 14,
     marginBottom: 12,
     gap: 4,
   },
-  title: { fontSize: 16, fontWeight: "700", color: "#111827" },
-  meta: { fontSize: 12, color: "#6b7280" },
-  desc: { fontSize: 14, color: "#374151" },
+  title: { fontSize: 16, fontWeight: "700", color: "#22201d" },
+  meta: { fontSize: 12, color: "#746a5e" },
+  desc: { fontSize: 14, color: "#423c35" },
   btn: {
     marginTop: 8,
-    backgroundColor: "#15803d",
+    backgroundColor: "#bf4e2a",
     paddingVertical: 10,
     borderRadius: 8,
     alignItems: "center",
   },
-  btnJoined: { backgroundColor: "#dcfce7" },
+  btnJoined: { backgroundColor: "#f8e4d9" },
   btnText: { color: "#fff", fontWeight: "700" },
-  btnTextJoined: { color: "#15803d" },
-  empty: { textAlign: "center", color: "#6b7280", marginTop: 40 },
+  btnTextJoined: { color: "#bf4e2a" },
+  empty: { textAlign: "center", color: "#746a5e", marginTop: 40 },
   progressWrap: { marginTop: 8, gap: 4 },
   progressHeader: { flexDirection: "row", justifyContent: "space-between" },
-  progressLabel: { fontSize: 12, fontWeight: "600", color: "#6b7280" },
-  progressDone: { color: "#15803d" },
+  progressLabel: { fontSize: 12, fontWeight: "600", color: "#746a5e" },
+  progressDone: { color: "#bf4e2a" },
   progressTrack: {
     height: 8,
     borderRadius: 4,
-    backgroundColor: "#e5e7eb",
+    backgroundColor: "#e8dfd2",
     overflow: "hidden",
   },
-  progressFill: { height: "100%", borderRadius: 4, backgroundColor: "#15803d" },
+  progressFill: { height: "100%", borderRadius: 4, backgroundColor: "#bf4e2a" },
 });

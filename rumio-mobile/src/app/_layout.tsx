@@ -32,13 +32,23 @@ function buildNavTheme() {
         colors: {
           ...DarkTheme.colors,
           primary: getBrandText(),
-          background: "#121614",
-          card: "#121614",
-          text: "#ecf1ed",
-          border: "#2a322d",
+          background: "#171513",
+          card: "#211e1b",
+          text: "#f3ece2",
+          border: "#34302b",
         },
       }
-    : DefaultTheme;
+    : {
+        ...DefaultTheme,
+        colors: {
+          ...DefaultTheme.colors,
+          primary: getBrandText(),
+          background: "#f6f1e9",
+          card: "#ffffff",
+          text: "#22201d",
+          border: "#e8dfd2",
+        },
+      };
 }
 
 export default function RootLayout() {
@@ -126,7 +136,13 @@ export default function RootLayout() {
             navigation state is kept by the container, so you stay where you were. */}
         <Fragment key={`${dark ? "dark" : "light"}-${lang}`}>
         <ThemeProvider value={buildNavTheme()}>
-        <Stack screenOptions={{ headerTintColor: getBrandText() }}>
+        <Stack
+          screenOptions={{
+            headerTintColor: darkFlag.dark ? "#f3ece2" : "#22201d",
+            headerTitleStyle: { fontWeight: "800" },
+            headerShadowVisible: false,
+          }}
+        >
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="route/[id]" options={{ title: t("hdr.route") }} />
           <Stack.Screen name="route/[id]/edit" options={{ title: t("hdr.edit") }} />

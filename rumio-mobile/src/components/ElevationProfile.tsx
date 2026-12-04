@@ -67,15 +67,15 @@ export function ElevationProfile({ profile, atKm }: { profile: [number, number][
           <Svg width={w} height={H}>
             <Defs>
               <LinearGradient id="elev" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0" stopColor="#16a34a" stopOpacity={0.45} />
-                <Stop offset="1" stopColor="#16a34a" stopOpacity={0.05} />
+                <Stop offset="0" stopColor="#d0613a" stopOpacity={0.45} />
+                <Stop offset="1" stopColor="#d0613a" stopOpacity={0.05} />
               </LinearGradient>
             </Defs>
             {yTicks.map((v) => (
               <Line key={`g${v}`} x1={PAD_L} x2={PAD_L + iw} y1={y(v)} y2={y(v)} stroke={colors.border} strokeWidth={1} />
             ))}
             <Path d={area} fill="url(#elev)" />
-            <Path d={line} fill="none" stroke="#15803d" strokeWidth={2.5} strokeLinejoin="round" />
+            <Path d={line} fill="none" stroke="#bf4e2a" strokeWidth={2.5} strokeLinejoin="round" />
             {atKm != null && atKm >= 0 && atKm <= totalKm && (
               <Line x1={x(atKm)} x2={x(atKm)} y1={PAD_T} y2={PAD_T + ih} stroke="#2563eb" strokeWidth={2} />
             )}

@@ -54,7 +54,7 @@ export function TagPrivacyFields({
           value={isPublic}
           onValueChange={onChangePublic}
           accessibilityLabel={tx("Public route", "Ruta pública")}
-          trackColor={{ true: "#15803d" }}
+          trackColor={{ true: "#bf4e2a" }}
         />
       </View>
     </View>
@@ -63,18 +63,18 @@ export function TagPrivacyFields({
 
 const styles = StyleSheet.create({
   wrap: { gap: 6 },
-  label: { fontSize: 13, fontWeight: "700", color: "#111827" },
-  hint: { fontSize: 12, color: "#6b7280", marginTop: 1 },
+  label: { fontSize: 13, fontWeight: "700", color: "#22201d" },
+  hint: { fontSize: 12, color: "#746a5e", marginTop: 1 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 2 },
   chip: {
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: "#d1d5db",
+    borderColor: "#d6caba",
   },
-  chipActive: { backgroundColor: "#dcfce7", borderColor: "#15803d" },
-  chipText: { color: "#4b5563", fontSize: 13 },
-  chipTextActive: { color: "#15803d", fontWeight: "700" },
+  chipActive: { backgroundColor: "#f8e4d9", borderColor: "#bf4e2a" },
+  chipText: { color: "#5f574d", fontSize: 13 },
+  chipTextActive: { color: "#bf4e2a", fontWeight: "700" },
   publicRow: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 6 },
 });

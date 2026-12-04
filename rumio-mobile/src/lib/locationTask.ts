@@ -125,7 +125,7 @@ export async function startBackgroundUpdates(
       foregroundService: {
         notificationTitle: notification.title,
         notificationBody: notification.body,
-        notificationColor: "#15803d",
+        notificationColor: "#bf4e2a",
       },
     });
     return true;

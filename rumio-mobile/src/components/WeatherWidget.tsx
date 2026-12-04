@@ -40,17 +40,17 @@ export function WeatherWidget({
   return (
     <View style={styles.card}>
       <View style={styles.header}>
-        <Ionicons name="cloud-outline" size={15} color="#15803d" />
+        <Ionicons name="cloud-outline" size={15} color="#bf4e2a" />
         <Text style={styles.headerText}>{tx("Weather at the start", "Tiempo en el inicio")}</Text>
       </View>
       {loading ? (
-        <ActivityIndicator style={styles.body} color="#15803d" />
+        <ActivityIndicator style={styles.body} color="#bf4e2a" />
       ) : weather ? (
         <View style={styles.body}>
           <Ionicons
             name={weatherIcon(weather.weathercode) as keyof typeof Ionicons.glyphMap}
             size={40}
-            color="#15803d"
+            color="#bf4e2a"
           />
           <Text style={styles.temp}>{Math.round(weather.temperature)}°C</Text>
           <View style={styles.detail}>
@@ -58,7 +58,7 @@ export function WeatherWidget({
               {weatherDescription(weather.weathercode)}
             </Text>
             <View style={styles.windRow}>
-              <Ionicons name="navigate-outline" size={13} color="#6b7280" />
+              <Ionicons name="navigate-outline" size={13} color="#746a5e" />
               <Text style={styles.wind}>
                 {tx(`${Math.round(weather.windspeed)} km/h wind`, `Viento ${Math.round(weather.windspeed)} km/h`)}
               </Text>
@@ -78,7 +78,7 @@ const styles = StyleSheet.create({
   card: {
     marginTop: 18,
     borderWidth: 1,
-    borderColor: "#e5e7eb",
+    borderColor: "#e8dfd2",
     borderRadius: 12,
     overflow: "hidden",
   },
@@ -86,22 +86,22 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    backgroundColor: "#f0fdf4",
+    backgroundColor: "#fbf1ea",
     paddingHorizontal: 14,
     paddingVertical: 8,
   },
   headerText: {
-    color: "#15803d",
+    color: "#bf4e2a",
     fontSize: 11,
     fontWeight: "800",
     letterSpacing: 0.5,
     textTransform: "uppercase",
   },
   body: { flexDirection: "row", alignItems: "center", gap: 14, padding: 14 },
-  temp: { fontSize: 34, fontWeight: "800", color: "#111827" },
+  temp: { fontSize: 34, fontWeight: "800", color: "#22201d" },
   detail: { flex: 1 },
-  desc: { fontWeight: "600", color: "#111827" },
+  desc: { fontWeight: "600", color: "#22201d" },
   windRow: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 2 },
-  wind: { color: "#6b7280", fontSize: 13 },
-  unavailable: { color: "#6b7280", padding: 14 },
+  wind: { color: "#746a5e", fontSize: 13 },
+  unavailable: { color: "#746a5e", padding: 14 },
 });

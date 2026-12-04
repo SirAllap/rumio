@@ -143,10 +143,10 @@ export function TripReports({ routeId }: { routeId: number }) {
                 accessibilityLabel={tx("Add a photo to this trip report", "Añadir foto a la crónica")}
               >
                 {photoPending === r.id ? (
-                  <ActivityIndicator size="small" color="#15803d" />
+                  <ActivityIndicator size="small" color="#bf4e2a" />
                 ) : (
                   <>
-                    <Ionicons name="camera-outline" size={15} color="#15803d" />
+                    <Ionicons name="camera-outline" size={15} color="#bf4e2a" />
                     <Text style={styles.addPhotoText}>{tx("Add photo", "Añadir foto")}</Text>
                   </>
                 )}
@@ -160,19 +160,19 @@ export function TripReports({ routeId }: { routeId: number }) {
 }
 
 const styles = StyleSheet.create({
-  title: { fontSize: 12, fontWeight: "800", color: "#6b7280", letterSpacing: 0.8, textTransform: "uppercase", marginTop: 18 },
+  title: { fontSize: 12, fontWeight: "800", color: "#746a5e", letterSpacing: 0.8, textTransform: "uppercase", marginTop: 18 },
   form: { flexDirection: "row", gap: 8, marginTop: 8, alignItems: "flex-start" },
   input: {
     flex: 1,
     borderWidth: 1,
-    borderColor: "#d1d5db",
+    borderColor: "#d6caba",
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 8,
     minHeight: 40,
   },
   shareBtn: {
-    backgroundColor: "#15803d",
+    backgroundColor: "#bf4e2a",
     borderRadius: 8,
     paddingHorizontal: 16,
     justifyContent: "center",
@@ -180,12 +180,12 @@ const styles = StyleSheet.create({
   },
   off: { opacity: 0.5 },
   shareText: { color: "#fff", fontWeight: "700" },
-  loginHint: { color: "#15803d", marginTop: 8 },
-  empty: { color: "#6b7280", marginTop: 10 },
+  loginHint: { color: "#bf4e2a", marginTop: 8 },
+  empty: { color: "#746a5e", marginTop: 10 },
   report: {
     marginTop: 12,
     borderWidth: 1,
-    borderColor: "#e5e7eb",
+    borderColor: "#e8dfd2",
     borderRadius: 10,
     padding: 10,
   },
@@ -194,16 +194,16 @@ const styles = StyleSheet.create({
     width: 26,
     height: 26,
     borderRadius: 13,
-    backgroundColor: "#dcfce7",
+    backgroundColor: "#f8e4d9",
     alignItems: "center",
     justifyContent: "center",
     overflow: "hidden",
   },
   avatarImg: { width: "100%", height: "100%" },
-  avatarText: { color: "#15803d", fontWeight: "800", fontSize: 12 },
-  reportUser: { fontWeight: "600", color: "#111827" },
-  reportDate: { marginLeft: "auto", color: "#6b7280", fontSize: 12 },
-  note: { marginTop: 6, color: "#374151", lineHeight: 20 },
+  avatarText: { color: "#bf4e2a", fontWeight: "800", fontSize: 12 },
+  reportUser: { fontWeight: "600", color: "#22201d" },
+  reportDate: { marginLeft: "auto", color: "#746a5e", fontSize: 12 },
+  note: { marginTop: 6, color: "#423c35", lineHeight: 20 },
   photos: { marginTop: 8 },
   photo: { width: 96, height: 96, borderRadius: 8, marginRight: 8 },
   addPhoto: {
@@ -213,12 +213,12 @@ const styles = StyleSheet.create({
     alignSelf: "flex-start",
     marginTop: 8,
     borderWidth: 1,
-    borderColor: "#15803d",
+    borderColor: "#bf4e2a",
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 6,
     minWidth: 110,
     justifyContent: "center",
   },
-  addPhotoText: { color: "#15803d", fontWeight: "600", fontSize: 13 },
+  addPhotoText: { color: "#bf4e2a", fontWeight: "600", fontSize: 13 },
 });

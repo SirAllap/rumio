@@ -10,7 +10,7 @@ import {
 
 import { colors, radius, spacing } from "@/lib/theme";
 
-type Variant = "primary" | "secondary" | "danger" | "ghost";
+type Variant = "primary" | "secondary" | "danger" | "ghost" | "ink";
 type Size = "md" | "lg";
 
 export interface ButtonProps {
@@ -26,15 +26,18 @@ export interface ButtonProps {
   accessibilityLabel?: string;
 }
 
-const FILLED: Variant[] = ["primary", "danger"];
+const FILLED: Variant[] = ["primary", "danger", "ink"];
 
 function bg(variant: Variant): string {
   if (variant === "primary") return colors.primary;
   if (variant === "danger") return colors.danger;
-  return colors.surface;
+  if (variant === "ink") return colors.ink;
+  if (variant === "secondary") return colors.primarySurface;
+  return "transparent";
 }
 
 function fg(variant: Variant): string {
+  if (variant === "ink") return colors.onInk;
   if (FILLED.includes(variant)) return colors.white;
   return variant === "ghost" ? colors.danger : colors.primary;
 }
@@ -92,14 +95,15 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: spacing.md,
-    paddingVertical: 12,
+    paddingVertical: 13,
     paddingHorizontal: spacing.xl,
-    borderRadius: radius.md,
+    borderRadius: radius.md + 2,
+    minHeight: 48,
   },
-  lg: { paddingVertical: 14 },
+  lg: { paddingVertical: 16, borderRadius: radius.lg },
   ghost: { paddingVertical: 6, paddingHorizontal: spacing.md },
-  bordered: { borderWidth: 1, borderColor: colors.primary },
+  bordered: {},
   fullWidth: { alignSelf: "stretch" },
   disabled: { opacity: 0.6 },
-  label: { fontWeight: "700", fontSize: 16 },
+  label: { fontWeight: "800", fontSize: 16, letterSpacing: 0.1 },
 });

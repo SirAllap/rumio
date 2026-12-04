@@ -11,7 +11,7 @@ import type { User } from "@/lib/types";
 
 interface ProfileHeaderProps {
   user: User;
-  /** Action-bar handlers. The green bar renders only when at least one is set. */
+  /** Action-bar handlers. The bar renders only when at least one is set. */
   onSearch?: () => void;
   onSettings?: () => void;
   onShare?: () => void;
@@ -23,7 +23,7 @@ interface ProfileHeaderProps {
 
 /**
  * Shared profile header used by both the self profile (tab) and a public profile
- * (pushed screen). Mirrors Wikiloc's layout: an optional green action bar, an
+ * (pushed screen). Mirrors Wikiloc's layout: an optional action bar, an
  * avatar with a route-count badge, name + "Member since …", and a
  * Following / Followers stat row. (rumio has no mutual-"buddies" concept, so the
  * third Wikiloc stat is intentionally dropped.)
@@ -117,7 +117,7 @@ function IconBtn({
       accessibilityLabel={label}
       hitSlop={8}
     >
-      <Ionicons name={name} size={22} color={colors.white} />
+      <Ionicons name={name} size={22} color={colors.text} />
     </Pressable>
   );
 }
@@ -148,7 +148,7 @@ function Stat({
 const styles = StyleSheet.create({
   wrap: { backgroundColor: colors.surface },
   bar: {
-    backgroundColor: colors.primary,
+    backgroundColor: colors.surface,
     flexDirection: "row",
     justifyContent: "flex-end",
     alignItems: "center",
@@ -168,12 +168,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 5,
     paddingVertical: 1,
     borderRadius: radius.sm,
-    backgroundColor: colors.text,
+    backgroundColor: colors.ink,
     alignItems: "center",
     borderWidth: 2,
     borderColor: colors.surface,
   },
-  countBadgeText: { color: colors.white, fontSize: 11, fontWeight: "800" },
+  countBadgeText: { color: colors.onInk, fontSize: 11, fontWeight: "800" },
   identityText: { flex: 1 },
   name: { ...typography.h2 },
   handle: { ...typography.caption, color: colors.textFaint },

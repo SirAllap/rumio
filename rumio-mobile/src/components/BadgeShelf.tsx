@@ -41,19 +41,19 @@ export function BadgeShelf({ username }: { username: string }) {
 
 const styles = StyleSheet.create({
   wrap: { alignSelf: "stretch", marginTop: 14 },
-  title: { fontSize: 13, fontWeight: "700", color: "#6b7280", marginBottom: 8 },
+  title: { fontSize: 13, fontWeight: "700", color: "#746a5e", marginBottom: 8 },
   row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   badge: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
     borderWidth: 1,
-    borderColor: "#bbf7d0",
-    backgroundColor: "#f0fdf4",
+    borderColor: "#efc9b5",
+    backgroundColor: "#fbf1ea",
     borderRadius: 999,
     paddingHorizontal: 10,
     paddingVertical: 6,
   },
   icon: { fontSize: 15 },
-  name: { fontSize: 13, fontWeight: "600", color: "#111827" },
+  name: { fontSize: 13, fontWeight: "600", color: "#22201d" },
 });

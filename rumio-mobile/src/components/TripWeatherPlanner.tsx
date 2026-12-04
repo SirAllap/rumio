@@ -243,7 +243,7 @@ export function TripWeatherPlanner({
   return (
     <View style={styles.card}>
       <View style={styles.header}>
-        <Ionicons name="calendar-outline" size={15} color="#15803d" />
+        <Ionicons name="calendar-outline" size={15} color="#bf4e2a" />
         <Text style={styles.headerText}>{tx("Plan ahead", "Planifica")}</Text>
       </View>
 
@@ -330,13 +330,13 @@ export function TripWeatherPlanner({
 
         {offline && (
           <View style={styles.offline}>
-            <Ionicons name="cloud-offline-outline" size={14} color="#6b7280" />
+            <Ionicons name="cloud-offline-outline" size={14} color="#746a5e" />
             <Text style={styles.offlineText}>{tx("Showing a saved forecast (offline).", "Previsión guardada (sin conexión).")}</Text>
           </View>
         )}
 
         {loading && !summary && (
-          <ActivityIndicator style={{ paddingVertical: 18 }} color="#15803d" />
+          <ActivityIndicator style={{ paddingVertical: 18 }} color="#bf4e2a" />
         )}
 
         {error && !summary && <Text style={styles.errorText}>{error}</Text>}
@@ -367,7 +367,7 @@ export function TripWeatherPlanner({
             {/* Best-time suggestion */}
             {best && (
               <View style={styles.best}>
-                <Ionicons name="sparkles-outline" size={16} color="#15803d" />
+                <Ionicons name="sparkles-outline" size={16} color="#bf4e2a" />
                 <Text style={styles.bestText}>
                   <Text style={styles.bestBold}>
                     {tx("Best start", "Mejor hora de salida")}: {best.time}
@@ -477,7 +477,7 @@ const styles = StyleSheet.create({
   card: {
     marginTop: 18,
     borderWidth: 1,
-    borderColor: "#e5e7eb",
+    borderColor: "#e8dfd2",
     borderRadius: 12,
     overflow: "hidden",
   },
@@ -485,85 +485,85 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    backgroundColor: "#f0fdf4",
+    backgroundColor: "#fbf1ea",
     paddingHorizontal: 14,
     paddingVertical: 8,
   },
   headerText: {
-    color: "#15803d",
+    color: "#bf4e2a",
     fontSize: 11,
     fontWeight: "800",
     letterSpacing: 0.5,
     textTransform: "uppercase",
   },
   body: { padding: 14, gap: 10 },
-  intro: { color: "#6b7280", fontSize: 13, lineHeight: 18 },
+  intro: { color: "#746a5e", fontSize: 13, lineHeight: 18 },
   inputRow: { flexDirection: "row", gap: 10 },
   field: {
     flex: 1,
     borderWidth: 1,
-    borderColor: "#e5e7eb",
+    borderColor: "#e8dfd2",
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
-  fieldLabel: { fontSize: 11, color: "#6b7280", fontWeight: "600" },
-  fieldValue: { fontSize: 16, fontWeight: "700", color: "#111827", marginTop: 2 },
+  fieldLabel: { fontSize: 11, color: "#746a5e", fontWeight: "600" },
+  fieldValue: { fontSize: 16, fontWeight: "700", color: "#22201d", marginTop: 2 },
   pickerDone: { alignSelf: "flex-end", paddingVertical: 6, paddingHorizontal: 4 },
-  pickerDoneText: { color: "#15803d", fontWeight: "700" },
-  finish: { color: "#6b7280", fontSize: 13 },
-  finishBold: { fontWeight: "700", color: "#111827" },
+  pickerDoneText: { color: "#bf4e2a", fontWeight: "700" },
+  finish: { color: "#746a5e", fontSize: 13 },
+  finishBold: { fontWeight: "700", color: "#22201d" },
   offline: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    backgroundColor: "#f3f4f6",
+    backgroundColor: "#efe8dd",
     borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 6,
   },
-  offlineText: { color: "#6b7280", fontSize: 12 },
-  errorText: { color: "#6b7280", fontSize: 13, paddingVertical: 4 },
+  offlineText: { color: "#746a5e", fontSize: 12 },
+  errorText: { color: "#746a5e", fontSize: 13, paddingVertical: 4 },
   summary: {
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    backgroundColor: "#f9fafb",
+    backgroundColor: "#f6f1e9",
     borderRadius: 10,
     padding: 12,
   },
   summaryEmoji: { fontSize: 34 },
   summaryBody: { flex: 1 },
-  summaryTemp: { fontSize: 22, fontWeight: "800", color: "#111827" },
-  summaryTempSub: { fontSize: 13, fontWeight: "400", color: "#6b7280" },
-  summaryDesc: { fontSize: 13, color: "#6b7280", marginTop: 2 },
-  summaryMeta: { fontSize: 12, color: "#6b7280", marginTop: 2 },
+  summaryTemp: { fontSize: 22, fontWeight: "800", color: "#22201d" },
+  summaryTempSub: { fontSize: 13, fontWeight: "400", color: "#746a5e" },
+  summaryDesc: { fontSize: 13, color: "#746a5e", marginTop: 2 },
+  summaryMeta: { fontSize: 12, color: "#746a5e", marginTop: 2 },
   best: {
     flexDirection: "row",
     alignItems: "flex-start",
     gap: 8,
     borderWidth: 1,
-    borderColor: "#bbf7d0",
-    backgroundColor: "#f0fdf4",
+    borderColor: "#efc9b5",
+    backgroundColor: "#fbf1ea",
     borderRadius: 10,
     padding: 10,
   },
-  bestText: { flex: 1, fontSize: 13, color: "#374151", lineHeight: 18 },
-  bestBold: { fontWeight: "700", color: "#111827" },
+  bestText: { flex: 1, fontSize: 13, color: "#423c35", lineHeight: 18 },
+  bestBold: { fontWeight: "700", color: "#22201d" },
   recs: { gap: 8 },
   recRow: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
   recDot: { width: 8, height: 8, borderRadius: 4, marginTop: 6 },
-  recText: { flex: 1, fontSize: 13, color: "#374151", lineHeight: 18 },
+  recText: { flex: 1, fontSize: 13, color: "#423c35", lineHeight: 18 },
   stripWrap: { gap: 6 },
-  stripLabel: { fontSize: 12, fontWeight: "600", color: "#6b7280" },
+  stripLabel: { fontSize: 12, fontWeight: "600", color: "#746a5e" },
   stripLabelWarn: { color: "#d97706" },
-  toggle: { fontSize: 12, fontWeight: "600", color: "#15803d" },
+  toggle: { fontSize: 12, fontWeight: "600", color: "#bf4e2a" },
   strip: { flexDirection: "row", gap: 8, paddingVertical: 2 },
   dayCell: {
     minWidth: 80,
     alignItems: "center",
     borderWidth: 1,
-    borderColor: "#e5e7eb",
+    borderColor: "#e8dfd2",
     borderRadius: 10,
     paddingHorizontal: 8,
     paddingVertical: 6,
@@ -572,13 +572,13 @@ const styles = StyleSheet.create({
     minWidth: 56,
     alignItems: "center",
     borderWidth: 1,
-    borderColor: "#e5e7eb",
+    borderColor: "#e8dfd2",
     borderRadius: 10,
     paddingHorizontal: 8,
     paddingVertical: 6,
   },
-  cellTime: { fontSize: 11, color: "#6b7280" },
+  cellTime: { fontSize: 11, color: "#746a5e" },
   cellEmoji: { fontSize: 18, lineHeight: 22 },
-  cellTemp: { fontSize: 14, fontWeight: "700", color: "#111827" },
+  cellTemp: { fontSize: 14, fontWeight: "700", color: "#22201d" },
   cellRain: { fontSize: 10, color: "#0284c7" },
 });

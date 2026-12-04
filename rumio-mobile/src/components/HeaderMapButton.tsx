@@ -13,7 +13,7 @@ export function HeaderMapButton() {
       accessibilityLabel={tx("Open heatmap", "Abrir mapa de calor")}
       accessibilityRole="button"
     >
-      <Ionicons name="flame-outline" size={24} color="#15803d" />
+      <Ionicons name="flame-outline" size={24} color="#bf4e2a" />
     </Pressable>
   );
 }

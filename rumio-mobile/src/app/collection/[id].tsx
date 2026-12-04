@@ -54,7 +54,7 @@ export default function CollectionScreen() {
     ]);
   }
 
-  if (loading) return <ActivityIndicator style={{ flex: 1 }} color="#15803d" />;
+  if (loading) return <ActivityIndicator style={{ flex: 1 }} color="#bf4e2a" />;
   if (!collection)
     return (
       <View style={styles.center}>
@@ -111,11 +111,11 @@ export default function CollectionScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#f9fafb" },
+  container: { flex: 1, backgroundColor: "#f6f1e9" },
   center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24 },
   header: { paddingBottom: 8, gap: 6 },
-  meta: { color: "#6b7280", fontSize: 13 },
-  desc: { color: "#374151", fontSize: 14, lineHeight: 20 },
+  meta: { color: "#746a5e", fontSize: 13 },
+  desc: { color: "#423c35", fontSize: 14, lineHeight: 20 },
   deleteBtn: {
     flexDirection: "row",
     alignItems: "center",
@@ -124,5 +124,5 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   deleteText: { color: "#dc2626", fontWeight: "600" },
-  empty: { textAlign: "center", color: "#6b7280", marginTop: 30 },
+  empty: { textAlign: "center", color: "#746a5e", marginTop: 30 },
 });

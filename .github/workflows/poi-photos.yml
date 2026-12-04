@@ -1,0 +1,88 @@
+name: POI photos (Wikimedia Commons + Google places)
+
+# Finds photos for routes' points of interest: free, geotagged photos from
+# Wikimedia Commons (stored with author and licence) and, for points that are a
+# real named place (a waterfall, a viewpoint…), its Google Maps place id — the
+# app then shows that place's photos live, credited. See core/poi_photos.py.
+# Points never checked go first; then it re-checks those older than 90 days.
+#
+# Needs the repository secrets DATABASE_URL (the Neon connection string) and,
+# for the Google part, GOOGLE_PLACES_API_KEY (skipped without it).
+
+on:
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "Max points this run (0 = all pending)"
+        default: "0"
+        required: true
+      title:
+        description: "Only routes whose title contains this (optional; re-checks them)"
+        default: ""
+        required: false
+  schedule:
+    - cron: "41 4 * * *"
+
+concurrency:
+  group: poi-photos
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  photos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    defaults:
+      run:
+        working-directory: rumio-api
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      GOOGLE_PLACES_API_KEY: ${{ secrets.GOOGLE_PLACES_API_KEY }}
+      DJANGO_DEBUG: "False"
+      DJANGO_ALLOWED_HOSTS: localhost
+      CORS_ALLOWED_ORIGINS: https://localhost
+      CSRF_TRUSTED_ORIGINS: https://localhost
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: rumio-api/requirements.txt
+      - name: GeoDjango native libraries
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gdal-bin libgdal-dev libgeos-dev libproj-dev
+      - run: pip install -r requirements.txt
+      - name: Check the database secret
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::Add the DATABASE_URL repository secret (the Neon connection string Render uses)."
+            exit 1
+          fi
+      - name: Apply database migrations
+        run: |
+          export DJANGO_SECRET_KEY="$(openssl rand -hex 32)"
+          python manage.py migrate --noinput
+      - name: POI photos
+        env:
+          LIMIT: ${{ inputs.limit || '0' }}
+          TITLE: ${{ inputs.title || '' }}
+        run: |
+          export DJANGO_SECRET_KEY="$(openssl rand -hex 32)"
+          case "$LIMIT" in ''|*[!0-9]*) echo "::error::limit must be a number"; exit 1;; esac
+          if [ -n "$TITLE" ]; then
+            python manage.py fetch_poi_photos --title "$TITLE" --force --limit "$LIMIT" --pause 1
+          else
+            timeout 320m python manage.py fetch_poi_photos --limit "$LIMIT" --pause 1.5 || echo "::warning::stopped early — the next run continues"
+          fi
+      - name: Summary
+        if: always()
+        run: |
+          export DJANGO_SECRET_KEY="$(openssl rand -hex 32)"
+          python manage.py shell -c "
+          from apps.routes.models import Waypoint
+          q = Waypoint.objects.all()
+          print(f'Points: {q.count()} · checked: {q.filter(photos_checked_at__isnull=False).count()} · with free photos: {q.exclude(web_photos=[]).count()} · with a Google place: {q.exclude(google_place_id=\"\").count()}')
+          " | tee -a "$GITHUB_STEP_SUMMARY"

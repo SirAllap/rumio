@@ -71,6 +71,23 @@ class DogSummaryTests(SimpleTestCase):
         self.assertEqual(s["water_km"], [])
         self.assertEqual(s["carry"], 0)
 
+    def test_path_inside_a_big_wood_gives_shade(self):
+        # Only an "area" (from is_in along the track): the wood's outline is far away.
+        data = {"elements": [{"type": "area", "tags": {"landuse": "forest", "leaf_type": "needleleaved", "name": "Pinsapar"}}]}
+        s = dogs.summarize(data, TRACK, date(2026, 7, 1))
+        self.assertTrue(s["shade"])
+        self.assertTrue(s["pine"])
+        self.assertIsNone(s.get("area"))
+        self.assertFalse(s["banned"])
+
+    def test_query_asks_inside_what_along_the_track(self):
+        long_track = [(-5.4 + i * 0.002, 37.0) for i in range(60)]
+        q = dogs.overpass_query(long_track)
+        self.assertEqual(q.count("is_in("), 1 + dogs.INSIDE_SAMPLES)
+        self.assertIn("area.f[", q)
+        short = dogs.overpass_query(TRACK)
+        self.assertGreaterEqual(short.count("is_in("), 2)
+
     def test_query_has_one_around_set_per_type(self):
         q = dogs.overpass_query(TRACK)
         self.assertEqual(q.count("around:"), 3)

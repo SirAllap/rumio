@@ -109,12 +109,28 @@ export interface CompletionPhoto {
   created_at: string;
 }
 
+/** A photo of a point of interest: a walker's, a free one from Wikimedia
+ *  Commons, or (fetched live on the phone) one from Google Maps. */
+export interface WaypointPhoto {
+  source: "rumio" | "commons" | "google";
+  url: string;
+  thumb: string;
+  author: string;
+  license: string;
+  /** Page to credit (Commons file page / Google contributor profile). */
+  page: string;
+  dist_m?: number;
+}
+
 export interface Waypoint {
   id: number;
   name: string;
   description: string;
   point: GeoPoint;
   photo: string | null;
+  /** Older servers / offline copies may not have these. */
+  photos?: WaypointPhoto[];
+  google_place_id?: string;
 }
 
 export interface RoutePhoto {

@@ -104,6 +104,20 @@ export function thin(track: LatLng[], stepM = 120, max = 250): LatLng[] {
   return out.filter((_, i) => i % k === 0 || i === out.length - 1);
 }
 
+/** How many points along the track we ask "what am I inside?". */
+export const INSIDE_SAMPLES = 9;
+
+/**
+ * "is_in" at points spread along the track. A path that runs *inside* a big
+ * wood never comes near the wood's outline, so the "around the track" search
+ * alone misses it (Majaceite, El Pinsapar…).
+ */
+export function insideAt(pts: LatLng[]): string {
+  const n = Math.min(INSIDE_SAMPLES, pts.length);
+  const picks = n <= 1 ? pts.slice(0, 1) : Array.from({ length: n }, (_, i) => pts[Math.round((i * (pts.length - 1)) / (n - 1))]);
+  return picks.map((p) => `is_in(${p.latitude.toFixed(5)},${p.longitude.toFixed(5)});`).join("");
+}
+
 export function overpassQuery(track: LatLng[]): string {
   const pts = thin(track);
   const poly = pts.map((p) => `${p.latitude.toFixed(5)},${p.longitude.toFixed(5)}`).join(",");
@@ -160,7 +174,8 @@ out tags;
 is_in(${s.latitude.toFixed(5)},${s.longitude.toFixed(5)})->.a;
 area.a[boundary~"^(protected_area|national_park)$"];
 out tags;
-area.a[~"^(natural|landuse)$"~"^(wood|forest|grassland|meadow)$"];
+(${insideAt(pts)})->.f;
+area.f[~"^(natural|landuse)$"~"^(wood|forest|grassland|meadow)$"];
 out tags;`;
 }
 
@@ -229,7 +244,7 @@ function addTerrain(t: Record<string, string>, into: TrailTerrain): boolean {
   const wood = t.natural === "wood" || t.landuse === "forest";
   if (wood) {
     into.wood = true;
-    if (t.leaf_type === "needleleaved" || t.wood === "coniferous" || /pin(ar|o|os|sapo)\b/i.test(t.name ?? "")) into.pine = true;
+    if (t.leaf_type === "needleleaved" || t.wood === "coniferous" || /pin(ar|o|os|sapo|sapar)\b/i.test(t.name ?? "")) into.pine = true;
     return true;
   }
   if (t.natural === "grassland" || t.landuse === "meadow" || t.landuse === "grass") {
@@ -408,7 +423,7 @@ export function parseOverpass(json: { elements?: OsmEl[] }, track: LatLng[]): Om
   return { pois: dedup, stretches: merge(raw), hazards: hz, terrain, area };
 }
 
-const key = (routeId: string | number) => `osm:trail:v2:${routeId}`;
+const key = (routeId: string | number) => `osm:trail:v3:${routeId}`;
 const TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 export function cachedTrailInfo(routeId: string | number): TrailInfo | undefined {

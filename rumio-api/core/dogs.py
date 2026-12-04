@@ -63,6 +63,33 @@ def thin(coords: list[tuple[float, float]], step_m: float = 120, max_pts: int = 
     return out
 
 
+#: How many points along the track we ask "what am I inside?".
+INSIDE_SAMPLES = 9
+
+
+_PINE_NAME = re.compile(r"pin(ar|o|os|sapo|sapar)\b", re.I)
+
+
+def is_pine(tags: dict) -> bool:
+    """A conifer wood (processionary caterpillars): by tags or by name ("Pinsapar")."""
+    return (
+        tags.get("leaf_type") == "needleleaved"
+        or tags.get("wood") == "coniferous"
+        or bool(_PINE_NAME.search(tags.get("name") or ""))
+    )
+
+
+def inside_at(pts: list[tuple[float, float]]) -> str:
+    """``is_in`` at points spread along the track (lng, lat pairs).
+
+    A path that runs *inside* a big wood never comes near the wood's outline, so
+    the "around the track" search alone misses it (Majaceite, El Pinsapar…).
+    """
+    n = min(INSIDE_SAMPLES, len(pts))
+    picks = pts[:1] if n <= 1 else [pts[round(i * (len(pts) - 1) / (n - 1))] for i in range(n)]
+    return "".join(f"is_in({lat:.5f},{lng:.5f});" for lng, lat in picks)
+
+
 def overpass_query(coords: list[tuple[float, float]]) -> str:
     pts = thin(coords)
     poly = ",".join(f"{lat:.5f},{lng:.5f}" for lng, lat in pts)
@@ -99,6 +126,9 @@ rel.r[landuse=forest];
 out tags;
 is_in({slat:.5f},{slng:.5f})->.a;
 area.a[boundary~"^(protected_area|national_park)$"];
+out tags;
+({inside_at(pts)})->.f;
+area.f[~"^(natural|landuse)$"~"^(wood|forest)$"];
 out tags;"""
 
 
@@ -202,11 +232,16 @@ def summarize(data: dict, coords: list[tuple[float, float]], today: date | None 
         elif typ in ("way", "relation"):
             if t.get("natural") == "wood" or t.get("landuse") == "forest":
                 shade = True
-                if t.get("leaf_type") == "needleleaved" or t.get("wood") == "coniferous":
+                if is_pine(t):
                     pine = True
             elif t.get("landuse") in ("meadow", "farmyard") or t.get("natural") == "grassland":
                 if t.get("meadow") == "pasture" or t.get("landuse") == "farmyard":
                     pasture = True
+        elif typ == "area" and (t.get("natural") == "wood" or t.get("landuse") == "forest"):
+            # A wood the path runs through (found by is_in, see inside_at).
+            shade = True
+            if is_pine(t):
+                pine = True
         elif typ == "area" and t.get("name") and area is None:
             area = t["name"]
             banned = area_banned(area, t.get("dog"), today)

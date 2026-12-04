@@ -141,6 +141,12 @@ class Waypoint(models.Model):
     description = models.TextField(blank=True)
     point = gis_models.PointField(srid=4326)
     photo = models.ImageField(upload_to="waypoints/", blank=True, null=True)
+    # Photos of this point found on the internet (core/poi_photos.py): free
+    # Wikimedia Commons photos with author and licence, and the Google place id
+    # when the point is a real named place (the app fetches its photos live).
+    web_photos = models.JSONField(default=list, blank=True)
+    google_place_id = models.CharField(max_length=300, blank=True)
+    photos_checked_at = models.DateTimeField(null=True, blank=True, db_index=True)
 
     def __str__(self):
         return self.name

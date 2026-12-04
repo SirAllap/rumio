@@ -35,6 +35,7 @@ from apps.social.serializers import (
 from core.dogs import flags as dog_flags
 from core.gpx import build_gpx_track
 from core.kml import build_kml
+from core.poi_photos import distance_m
 from core.provinces import match_province
 from core.push import send_push
 from core.regions import match_region
@@ -83,6 +84,39 @@ class _SnappedCoord(Func):
 
 
 _HEATMAP_CACHE_KEY = "route_heatmap_v1"
+
+
+#: A walker's photo belongs to a point of interest when taken this close to it.
+POI_PHOTO_RADIUS_M = 60
+
+
+def poi_community_photos(route, waypoints, request) -> dict[int, list[dict]]:
+    """Visible geotagged photos of the route, grouped by the point they were taken at."""
+    photos = list(
+        route.photos.select_related("user")
+        .filter(is_hidden=False, point__isnull=False)
+        .order_by("-created_at")[:200]
+    )
+    out: dict[int, list[dict]] = {}
+    for w in waypoints:
+        if not w.point:
+            continue
+        for ph in photos:
+            d = distance_m(w.point.y, w.point.x, ph.point.y, ph.point.x)
+            if d <= POI_PHOTO_RADIUS_M:
+                url = request.build_absolute_uri(ph.photo.url) if ph.photo else ""
+                out.setdefault(w.id, []).append(
+                    {
+                        "source": "rumio",
+                        "url": url,
+                        "thumb": url,
+                        "author": ph.user.username,
+                        "license": "",
+                        "page": "",
+                        "dist_m": int(round(d)),
+                    }
+                )
+    return out
 
 
 class RouteViewSet(viewsets.ModelViewSet):
@@ -741,7 +775,8 @@ class RouteViewSet(viewsets.ModelViewSet):
             return Response(serializer.data, status=status.HTTP_201_CREATED)
         # Waypoints belong to a single route (naturally bounded); cap as a
         # safety net and return a bare array to preserve the client contract.
-        qs = route.waypoints.all()[:500]
+        qs = list(route.waypoints.all()[:500])
+        ctx["nearby_photos"] = poi_community_photos(route, qs, request)
         serializer = WaypointSerializer(qs, many=True, context=ctx)
         return Response(serializer.data)
 

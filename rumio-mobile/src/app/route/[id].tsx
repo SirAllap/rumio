@@ -64,7 +64,6 @@ import {
 import { API_URL, WEB_URL } from "@/lib/config";
 import { notifySuccess, tapLight } from "@/lib/haptics";
 import { formatDistance, formatElevation, formatRouteTime, routeMinutes } from "@/lib/format";
-import { Image } from "expo-image";
 
 import { Button } from "@/components/ui";
 import { DriveTime } from "@/components/DriveTime";
@@ -86,6 +85,11 @@ import { routeMarkers } from "@/lib/activityStats";
 import { t as tr, useLang, tx } from "@/lib/i18n";
 import { NearbyRoutes } from "@/components/NearbyRoutes";
 import { RoutePhotos } from "@/components/RoutePhotos";
+import { PhotoViewer, type ViewerPhoto } from "@/components/PhotoViewer";
+import { PoiMarker, PoiPhotoStrip, PoiThumb, toViewer, usePoiPhotos } from "@/components/PoiPhotos";
+import { photoCount } from "@/lib/poiPhotos";
+import { DogLayerToggle, TrailDogLayer, useTrailInfo, type DogLayerPick } from "@/components/TrailDogLayer";
+import { TONE_COLOR, trailMapLayer, type Tone } from "@/lib/trailMap";
 import { StarsDisplay, StarsInput } from "@/components/Stars";
 import { TripReports } from "@/components/TripReports";
 import { colors, difficultyColor } from "@/lib/theme";
@@ -125,7 +129,20 @@ export default function RouteDetailScreen() {
   const [completed, setCompleted] = useState(seen?.is_completed ?? false);
   const [listModal, setListModal] = useState(false);
   const [bigMap, setBigMap] = useState(false);
-  const [picked, setPicked] = useState<{ title: string; description?: string } | null>(null);
+  // What the full-screen map card shows: a point of interest (with its number
+  // and photos) or a photo pin.
+  const [picked, setPicked] = useState<{
+    title: string;
+    description?: string;
+    wpId?: number;
+    num?: number;
+    tone?: Tone;
+  } | null>(null);
+  // OpenStreetMap's water, cattle grids, cliffs… drawn on the maps (on by
+  // default for walkers with dogs; the paw button switches it).
+  const [dogLayerOn, setDogLayerOn] = useState(() => getPrefs().dogs > 0);
+  // Full-screen photos of a point of interest.
+  const [viewer, setViewer] = useState<{ photos: ViewerPhoto[]; index: number } | null>(null);
   const smallMapRef = useRef<MapView>(null);
   const scrollRef = useRef<ScrollView>(null);
   // Where each part of the page starts (for the step-by-step plan to jump to).
@@ -150,6 +167,11 @@ export default function RouteDetailScreen() {
   // Status key being sent (spinner on that chip; all chips locked meanwhile).
   const [condBusy, setCondBusy] = useState<string | null>(null);
   const [waypoints, setWaypoints] = useState<Waypoint[]>(() => peek(() => getWaypoints(id)) ?? []);
+  const wpPhotos = usePoiPhotos(waypoints);
+  const openPoiPhotos = (w: Waypoint, index: number) =>
+    setViewer({ photos: toViewer(w.name, wpPhotos[w.id] ?? []), index });
+  const pickedWp = picked?.wpId != null ? waypoints.find((w) => w.id === picked.wpId) : undefined;
+  const pickedPhotos = pickedWp ? (wpPhotos[pickedWp.id] ?? []) : [];
   const [offlineSaved, setOfflineSaved] = useState(false);
   const [tilesProgress, setTilesProgress] = useState<{ d: number; tot: number } | null>(null);
   // Photos taken while following this route that aren't uploaded yet.
@@ -446,6 +468,11 @@ export default function RouteDetailScreen() {
       })) ?? [],
     [route]
   );
+  const trail = useTrailInfo(id, coords, true);
+  const layerPrefs = getPrefs();
+  // A handful of stretches over the track: cheap enough to work out each render.
+  const dogLayer = trailMapLayer(trail, coords, layerPrefs.dogsInfo, layerPrefs.dogs);
+  const pickDogLayer = (p: DogLayerPick) => setPicked({ title: p.title, description: p.description, tone: p.tone });
 
   // Everything the day plan needs: track, profile, walking time one way.
   const planRoute = useMemo<PlanRoute | undefined>(() => {
@@ -516,6 +543,7 @@ export default function RouteDetailScreen() {
             <LocalTile pathTemplate={localTileTemplate()} tileSize={256} zIndex={-1} />
           ) : null}
           <Polyline coordinates={coords} strokeColor="#bf4e2a" strokeWidth={4} />
+          {dogLayerOn && <TrailDogLayer layer={dogLayer} onPick={big ? pickDogLayer : undefined} />}
           {coords.length > 0 && (
             <Marker
               coordinate={coords[0]}
@@ -545,19 +573,20 @@ export default function RouteDetailScreen() {
               bearing={a.bearing}
             />
           ))}
-          {waypoints
-            .filter((w) => w.point?.coordinates?.length === 2)
-            .map((w) => (
-              <Marker
-                key={w.id}
-                coordinate={{
-                  latitude: w.point.coordinates[1],
-                  longitude: w.point.coordinates[0],
-                }}
-                {...pin(w.name, w.description || undefined, big)}
-                pinColor="#f59e0b"
+          {waypoints.map((w, i) =>
+            w.point?.coordinates?.length === 2 ? (
+              <PoiMarker
+                key={`${w.id}-${(wpPhotos[w.id]?.length ?? 0) > 0}`}
+                waypoint={w}
+                num={i + 1}
+                hasPhotos={(wpPhotos[w.id]?.length ?? 0) > 0}
+                callout={!big}
+                onPress={
+                  big ? () => setPicked({ title: w.name, description: w.description || undefined, wpId: w.id, num: i + 1 }) : undefined
+                }
               />
-            ))}
+            ) : null,
+          )}
           {/* Where each photo was taken (community uploads + your pending ones). */}
           {photoPins.map((ph) => (
             <Marker
@@ -723,10 +752,40 @@ export default function RouteDetailScreen() {
           >
             <Ionicons name="scan-outline" size={22} color="#bf4e2a" />
           </Pressable>
+          <DogLayerToggle
+            layer={dogLayer}
+            on={dogLayerOn}
+            onToggle={() => setDogLayerOn((v) => !v)}
+            style={{ top: insets.top + 64, left: 12 }}
+          />
           {picked ? (
             <View style={[styles.pickCard, { bottom: insets.bottom + 16 }]}>
-              <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
-                <Text style={styles.pickTitle}>{picked.title}</Text>
+              <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 10 }}>
+                {picked.num != null && (
+                  <View style={styles.pickNum}>
+                    <Text style={styles.pickNumText}>{picked.num}</Text>
+                  </View>
+                )}
+                {picked.tone && (
+                  <View style={[styles.pickNum, { backgroundColor: TONE_COLOR[picked.tone] }]}>
+                    <Ionicons name="paw" size={14} color="#fff" />
+                  </View>
+                )}
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={styles.pickTitle}>{picked.title}</Text>
+                  {pickedPhotos.length > 0 && (
+                    <Pressable
+                      onPress={() => pickedWp && openPoiPhotos(pickedWp, 0)}
+                      style={styles.pickPhotosPill}
+                      accessibilityRole="button"
+                    >
+                      <Ionicons name="images-outline" size={14} color="#8e3a1f" />
+                      <Text style={styles.pickPhotosText}>
+                        {tx(`See ${photoCount(pickedPhotos.length)}`, `Ver ${photoCount(pickedPhotos.length)}`)}
+                      </Text>
+                    </Pressable>
+                  )}
+                </View>
                 <Pressable
                   onPress={() => setPicked(null)}
                   hitSlop={10}
@@ -736,15 +795,21 @@ export default function RouteDetailScreen() {
                   <Ionicons name="close" size={20} color="#746a5e" />
                 </Pressable>
               </View>
+              {pickedWp && pickedPhotos.length > 0 && (
+                <PoiPhotoStrip photos={pickedPhotos} onOpen={(i) => openPoiPhotos(pickedWp, i)} />
+              )}
               {picked.description ? (
-                <ScrollView style={{ maxHeight: 180 }}>
+                <ScrollView style={{ maxHeight: pickedPhotos.length ? 120 : 180 }}>
                   <Text style={styles.pickBody}>{picked.description}</Text>
                 </ScrollView>
               ) : null}
             </View>
           ) : null}
+          {/* Inside the map's modal so it opens on top of it. */}
+          {bigMap && viewer && <PhotoViewer photos={viewer.photos} index={viewer.index} onClose={() => setViewer(null)} />}
         </View>
       </Modal>
+      {!bigMap && viewer && <PhotoViewer photos={viewer.photos} index={viewer.index} onClose={() => setViewer(null)} />}
       <View style={styles.content} onLayout={(e) => (contentY.current = e.nativeEvent.layout.y)}>
         <Text style={styles.title}>{route.title}</Text>
         <DogBadge route={planRoute} totalKm={route.distance_km} />
@@ -1067,13 +1132,7 @@ export default function RouteDetailScreen() {
                     <Text style={styles.waypointDesc}>{w.description}</Text>
                   )}
                 </View>
-                {w.photo && (
-                  <Image
-                    source={{ uri: w.photo }}
-                    style={styles.waypointPhoto}
-                    contentFit="cover"
-                  />
-                )}
+                <PoiThumb photos={wpPhotos[w.id] ?? []} onOpen={(idx) => openPoiPhotos(w, idx)} />
               </View>
             ))}
           </>
@@ -1334,6 +1393,28 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     shadowOffset: { width: 0, height: 2 },
   },
+  pickNum: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: "#f59e0b",
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 1,
+  },
+  pickNumText: { color: "#fff", fontWeight: "900", fontSize: 13 },
+  pickPhotosPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    alignSelf: "flex-start",
+    marginTop: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: "#f8e4d9",
+  },
+  pickPhotosText: { color: "#8e3a1f", fontWeight: "800", fontSize: 13 },
   pickCard: {
     position: "absolute",
     left: 12,
@@ -1348,7 +1429,7 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 3 },
   },
-  pickTitle: { flex: 1, fontSize: 16, fontWeight: "700", color: "#22201d" },
+  pickTitle: { fontSize: 17, fontWeight: "800", color: "#22201d" },
   pickBody: { fontSize: 14, lineHeight: 20, color: "#423c35" },
   content: { padding: 16, gap: 6 },
   title: { fontSize: 22, fontWeight: "800", color: "#22201d" },
@@ -1538,7 +1619,6 @@ const styles = StyleSheet.create({
   },
   waypointNumText: { color: "#fff", fontWeight: "800", fontSize: 12 },
   waypointBody: { flex: 1 },
-  waypointPhoto: { width: 56, height: 56, borderRadius: 8, backgroundColor: "#eae2d5" },
   waypointName: { fontWeight: "700", color: "#22201d" },
   waypointDesc: { color: "#5f574d", marginTop: 1, lineHeight: 19 },
 });

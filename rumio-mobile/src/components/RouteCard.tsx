@@ -28,7 +28,7 @@ export function RouteCard({
   /** Straight-line distance from the user to the route start, when known. */
   distanceFromMeKm?: number | null;
   /** Driving time there (``estimated`` without Google) and when it fits. */
-  trip?: { driveMin: number; estimated: boolean; advice: string; today: boolean } | null;
+  trip?: { driveMin: number; estimated: boolean; advice: string; today: boolean; worth?: "ok" | "far" | "short" } | null;
 }) {
   useLang();
   const region = provinceLabel(route.province) || regionLabel(route.region);
@@ -100,11 +100,20 @@ export function RouteCard({
           {trip ? (
             <View style={styles.tripRow}>
               <Ionicons
-                name={trip.today ? "sunny-outline" : "calendar-outline"}
+                name={
+                  trip.worth && trip.worth !== "ok"
+                    ? "alert-circle-outline"
+                    : trip.today
+                      ? "sunny-outline"
+                      : "calendar-outline"
+                }
                 size={13}
-                color={trip.today ? colors.primary : colors.textMuted}
+                color={trip.worth && trip.worth !== "ok" ? colors.diffModerate : trip.today ? colors.primary : colors.textMuted}
               />
-              <Text style={[styles.trip, trip.today && styles.tripToday]} numberOfLines={2}>
+              <Text
+                style={[styles.trip, trip.today && styles.tripToday, trip.worth && trip.worth !== "ok" && styles.tripWarn]}
+                numberOfLines={2}
+              >
                 {trip.advice}
               </Text>
             </View>
@@ -161,6 +170,7 @@ const styles = StyleSheet.create({
   tripRow: { flexDirection: "row", alignItems: "flex-start", gap: 5, marginTop: 4 },
   drive: { fontSize: 13, fontWeight: "700", color: colors.text },
   trip: { flex: 1, fontSize: 12, color: colors.textMuted, lineHeight: 16 },
+  tripWarn: { color: colors.diffModerate, fontWeight: "600" },
   tripToday: { color: colors.primary, fontWeight: "600" },
   dogs: { fontSize: 12, fontWeight: "700", color: colors.textMuted, marginTop: 2 },
   dogsGood: { color: colors.primary },

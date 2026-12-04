@@ -7,6 +7,9 @@ import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Tex
 
 import { EmptyState } from "@/components/ui";
 import { listRoutes } from "@/lib/api";
+import { formatDriveTime } from "@/components/RouteCard";
+import { getPrefs } from "@/lib/prefs";
+import { reachKm, worthFrom } from "@/lib/useDriveTimes";
 import { formatDistance, formatElevation, formatRouteTime } from "@/lib/format";
 import { tx, useLang } from "@/lib/i18n";
 import { colors, radius, spacing } from "@/lib/theme";
@@ -56,15 +59,23 @@ export default function WeekendScreen() {
         const pos = await Location.getLastKnownPositionAsync().catch(() => null);
         if (pos) near = `${pos.coords.longitude},${pos.coords.latitude}`;
       }
+      const max = getPrefs().maxDriveMin;
       const filters = near
-        ? { near, radius_km: 150, ordering: "rating" }
+        ? { near, radius_km: reachKm(max), ordering: "rating" }
         : { search: "Andalucía", ordering: "rating" };
-      setWhere(near ? tx("within 150 km of you", "a menos de 150 km de ti") : "Andalucía");
+      setWhere(
+        near
+          ? tx(`up to ${formatDriveTime(max)} by car, when the drive is worth it`, `hasta ${formatDriveTime(max)} en coche, y si el viaje compensa`)
+          : "Andalucía",
+      );
       const [p1, p2] = await Promise.all([
         listRoutes({ ...filters, page: 1 }),
         listRoutes({ ...filters, page: 2 }).catch(() => ({ results: [] as RouteListItem[] })),
       ]);
-      const routes = [...p1.results, ...p2.results].filter((r) => r.start_point?.coordinates);
+      const here = near ? { latitude: Number(near.split(",")[1]), longitude: Number(near.split(",")[0]) } : null;
+      const routes = [...p1.results, ...p2.results].filter(
+        (r) => r.start_point?.coordinates && worthFrom(here, r, max) === "ok",
+      );
       const forecasts = await fetchWeekendForecasts(
         routes.map((r) => ({
           latitude: r.start_point!.coordinates[1],

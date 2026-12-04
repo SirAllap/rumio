@@ -8,6 +8,8 @@ import { getPopularRoutes } from "@/lib/api";
 import { formatDistance } from "@/lib/format";
 import type { RouteListItem } from "@/lib/types";
 import { tx } from "@/lib/i18n";
+import { getPrefs } from "@/lib/prefs";
+import { lastKnownPos, worthFrom } from "@/lib/useDriveTimes";
 
 export function PopularRoutes() {
   const router = useRouter();
@@ -15,8 +17,13 @@ export function PopularRoutes() {
 
   useEffect(() => {
     let active = true;
-    getPopularRoutes()
-      .then((r) => active && setRoutes(r))
+    // Popular across the app, but only those worth the drive from where you are.
+    Promise.all([getPopularRoutes(), lastKnownPos()])
+      .then(([r, pos]) => {
+        if (!active) return;
+        const max = getPrefs().maxDriveMin;
+        setRoutes(r.filter((x) => worthFrom(pos, x, max) === "ok"));
+      })
       .catch(() => active && setRoutes([]));
     return () => {
       active = false;

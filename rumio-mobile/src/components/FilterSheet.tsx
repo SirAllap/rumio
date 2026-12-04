@@ -13,10 +13,12 @@ import {
   View,
 } from "react-native";
 
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
 import { RangeSlider } from "@/components/RangeSlider";
 import { listRoutes } from "@/lib/api";
 import { DOG_FILTERS, dogFilterCount, isHotDay, processionaryPeak, type DogFilterKey } from "@/lib/dogFilters";
-import { t, tx, useLang } from "@/lib/i18n";
+import { getLanguage, t, tx, useLang } from "@/lib/i18n";
 import { getPrefs } from "@/lib/prefs";
 import { getWeather } from "@/lib/weather";
 import { usePremium } from "@/lib/premium";
@@ -49,6 +51,9 @@ type Props = {
  * draft and only commits on Apply; the footer shows a live result count.
  */
 export function FilterSheet({ visible, initial, onClose, onApply }: Props) {
+  // The header used a fixed top padding: on phones with a tall status bar the
+  // close and reset buttons ended up under it and couldn't be tapped.
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const isPremium = usePremium();
   useLang();
@@ -185,17 +190,17 @@ export function FilterSheet({ visible, initial, onClose, onApply }: Props) {
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
       <View style={styles.container}>
-        <View style={styles.header}>
+        <View style={[styles.header, { paddingTop: Math.max(insets.top, spacing.lg) + spacing.md }]}>
           <Pressable
             onPress={onClose}
-            hitSlop={8}
+            hitSlop={12}
             accessibilityRole="button"
             accessibilityLabel={t("f.close")}
           >
             <Ionicons name="close" size={26} color={colors.text} />
           </Pressable>
           <Text style={styles.headerTitle}>{t("f.title")}</Text>
-          <Pressable onPress={reset} hitSlop={8} accessibilityRole="button">
+          <Pressable onPress={reset} hitSlop={12} accessibilityRole="button">
             <Text style={styles.reset}>{t("f.reset")}</Text>
           </Pressable>
         </View>
@@ -255,7 +260,7 @@ export function FilterSheet({ visible, initial, onClose, onApply }: Props) {
               upper={elevUpper}
               onChange={setElevation}
               formatValue={(v, isMax) =>
-                `${isMax ? "+" : ""}${v.toLocaleString()} m`
+                `${isMax ? "+" : ""}${v.toLocaleString(getLanguage() === "es" ? "es-ES" : "en-GB")} m`
               }
             />
           </Section>
@@ -469,7 +474,7 @@ export function FilterSheet({ visible, initial, onClose, onApply }: Props) {
           </View>
         </ScrollView>
 
-        <View style={styles.footer}>
+        <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, spacing.md) + spacing.md }]}>
           <Pressable
             style={styles.applyBtn}
             onPress={() => {
@@ -484,11 +489,11 @@ export function FilterSheet({ visible, initial, onClose, onApply }: Props) {
               <Text style={styles.applyText}>
                 {count != null
                   ? t("f.showN", {
-                      n: count.toLocaleString(),
+                      n: count.toLocaleString(getLanguage() === "es" ? "es-ES" : "en-GB"),
                       unit: count === 1 ? t("f.trail") : t("f.trails"),
                     })
                   : t("f.showResults")}
-                {activeCount > 0 ? ` · ${t("f.activeN", { n: activeCount })}` : ""}
+                {activeCount > 0 ? ` · ${activeCount === 1 ? t("f.active1") : t("f.activeN", { n: activeCount })}` : ""}
               </Text>
             )}
           </Pressable>
@@ -520,7 +525,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: spacing.xl,
-    paddingTop: spacing.xxl + spacing.lg,
     paddingBottom: spacing.lg,
     backgroundColor: colors.surface,
     borderBottomWidth: 1,
@@ -640,7 +644,6 @@ const styles = StyleSheet.create({
   monthTextActive: { color: colors.primary, fontWeight: "700" },
   footer: {
     padding: spacing.xl,
-    paddingBottom: spacing.xxl + spacing.md,
     backgroundColor: colors.surface,
     borderTopWidth: 1,
     borderTopColor: colors.border,

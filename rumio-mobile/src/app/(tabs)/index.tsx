@@ -18,6 +18,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { EdgeFade } from "@/components/EdgeFade";
+import { useHideServerWakeBar } from "@/components/ServerWakeBar";
 import { AdBanner } from "@/components/AdBanner";
 import { HeaderBell } from "@/components/HeaderBell";
 import { HeaderMapButton } from "@/components/HeaderMapButton";
@@ -70,6 +71,8 @@ export default function ExploreScreen() {
   // Why downloaded routes are showing instead of the live list: the server is
   // still waking up (free tier cold start), or there's really no connection.
   const [offlineMode, setOfflineMode] = useState<false | "waking" | "offline">(false);
+  // Our own banner says it (with more detail): don't also show the app-wide bar.
+  useHideServerWakeBar(offlineMode !== false);
   const [totalCount, setTotalCount] = useState<number | null>(null);
 
   // Monotonic request id: lets us ignore responses from superseded queries so a

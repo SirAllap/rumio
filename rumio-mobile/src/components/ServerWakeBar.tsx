@@ -1,3 +1,4 @@
+import { useEffect, useSyncExternalStore } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -5,6 +6,28 @@ import { useOffline } from "@/lib/connectivity";
 import { tx } from "@/lib/i18n";
 import { useServerSlow } from "@/lib/netActivity";
 import { colors, spacing } from "@/lib/theme";
+
+// Screens that already say the server is waking (Explore's banner) hide the bar,
+// so the same message doesn't show twice and cover the content.
+let hidden = 0;
+const listeners = new Set<() => void>();
+const subscribe = (fn: () => void) => {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+};
+
+/** While ``active``, the app-wide "connecting" bar stays hidden. */
+export function useHideServerWakeBar(active: boolean) {
+  useEffect(() => {
+    if (!active) return;
+    hidden += 1;
+    listeners.forEach((fn) => fn());
+    return () => {
+      hidden -= 1;
+      listeners.forEach((fn) => fn());
+    };
+  }, [active]);
+}
 
 /**
  * App-wide bar shown while any request to the server is taking long (the free
@@ -15,7 +38,8 @@ export function ServerWakeBar() {
   const slow = useServerSlow();
   const offline = useOffline();
   const insets = useSafeAreaInsets();
-  if (!slow && !offline) return null;
+  const suppressed = useSyncExternalStore(subscribe, () => hidden > 0);
+  if ((!slow && !offline) || suppressed) return null;
   if (offline) {
     return (
       <View pointerEvents="none" style={[styles.wrap, { bottom: insets.bottom + 72 }]}>

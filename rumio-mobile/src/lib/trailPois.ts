@@ -423,7 +423,7 @@ export function parseOverpass(json: { elements?: OsmEl[] }, track: LatLng[]): Om
   return { pois: dedup, stretches: merge(raw), hazards: hz, terrain, area };
 }
 
-const key = (routeId: string | number) => `osm:trail:v2:${routeId}`;
+const key = (routeId: string | number) => `osm:trail:v3:${routeId}`;
 const TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 export function cachedTrailInfo(routeId: string | number): TrailInfo | undefined {

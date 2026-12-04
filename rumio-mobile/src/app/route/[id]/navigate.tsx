@@ -115,6 +115,8 @@ import { explainPermission, PhotoPermissionError, takePhoto } from "@/lib/photos
 import { getPrefs } from "@/lib/prefs";
 import { dogNames } from "@/lib/dogs";
 import { dogSpots, nextDogAlert, spotAdvice, type DogSpot } from "@/lib/dogsOnRoute";
+import { TrailDogLayer } from "@/components/TrailDogLayer";
+import { trailMapLayer, type TrailMapLayer } from "@/lib/trailMap";
 import { readForecast } from "@/lib/forecastCache";
 import { groundTemps, heatLevel, dogFeels, groupSensitivity, heatRank } from "@/lib/petCare";
 import { trailInfo } from "@/lib/trailPois";
@@ -196,6 +198,8 @@ export default function NavigateScreen() {
   const [profile, setProfile] = useState<[number, number][]>([]);
   const [plannedMin, setPlannedMin] = useState(0);
   const [track, setTrack] = useState<LatLng[]>([]);
+  // With dogs: water, cattle grids, cliffs… from OpenStreetMap on the map.
+  const [dogLayer, setDogLayer] = useState<TrailMapLayer | null>(null);
   const [condition, setCondition] = useState<"bad" | "ok" | "great" | null>(null);
   const [note, setNote] = useState("");
   const [deviations, setDeviations] = useState(0);
@@ -438,7 +442,10 @@ export default function NavigateScreen() {
           if (PLACES_ENABLED) void vetsNear(path[0].latitude, path[0].longitude).catch(() => undefined);
           trailInfo(id, path)
             .then((info) => {
-              if (alive) dogSpotsFwdRef.current = dogSpots(info);
+              if (!alive) return;
+              dogSpotsFwdRef.current = dogSpots(info);
+              const pr = getPrefs();
+              setDogLayer(trailMapLayer(info, path, pr.dogsInfo, pr.dogs));
             })
             .catch(() => undefined);
           const now = new Date();
@@ -1789,6 +1796,7 @@ export default function NavigateScreen() {
           <LocalTile pathTemplate={localTileTemplate()} tileSize={256} zIndex={-1} />
         ) : null}
         <Polyline coordinates={coords} strokeColor={colors.mapTrack} strokeWidth={5} />
+        {dogLayer && <TrailDogLayer layer={dogLayer} />}
         {track.length > 1 && (
           <Polyline coordinates={track} strokeColor="#f59e0b" strokeWidth={3} />
         )}

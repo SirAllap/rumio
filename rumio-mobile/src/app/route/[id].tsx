@@ -88,6 +88,8 @@ import { RoutePhotos } from "@/components/RoutePhotos";
 import { PhotoViewer, type ViewerPhoto } from "@/components/PhotoViewer";
 import { PoiMarker, PoiPhotoStrip, PoiThumb, toViewer, usePoiPhotos } from "@/components/PoiPhotos";
 import { photoCount } from "@/lib/poiPhotos";
+import { DogLayerToggle, TrailDogLayer, useTrailInfo, type DogLayerPick } from "@/components/TrailDogLayer";
+import { TONE_COLOR, trailMapLayer, type Tone } from "@/lib/trailMap";
 import { StarsDisplay, StarsInput } from "@/components/Stars";
 import { TripReports } from "@/components/TripReports";
 import { colors, difficultyColor } from "@/lib/theme";
@@ -129,7 +131,16 @@ export default function RouteDetailScreen() {
   const [bigMap, setBigMap] = useState(false);
   // What the full-screen map card shows: a point of interest (with its number
   // and photos) or a photo pin.
-  const [picked, setPicked] = useState<{ title: string; description?: string; wpId?: number; num?: number } | null>(null);
+  const [picked, setPicked] = useState<{
+    title: string;
+    description?: string;
+    wpId?: number;
+    num?: number;
+    tone?: Tone;
+  } | null>(null);
+  // OpenStreetMap's water, cattle grids, cliffs… drawn on the maps (on by
+  // default for walkers with dogs; the paw button switches it).
+  const [dogLayerOn, setDogLayerOn] = useState(() => getPrefs().dogs > 0);
   // Full-screen photos of a point of interest.
   const [viewer, setViewer] = useState<{ photos: ViewerPhoto[]; index: number } | null>(null);
   const smallMapRef = useRef<MapView>(null);
@@ -457,6 +468,11 @@ export default function RouteDetailScreen() {
       })) ?? [],
     [route]
   );
+  const trail = useTrailInfo(id, coords, true);
+  const layerPrefs = getPrefs();
+  // A handful of stretches over the track: cheap enough to work out each render.
+  const dogLayer = trailMapLayer(trail, coords, layerPrefs.dogsInfo, layerPrefs.dogs);
+  const pickDogLayer = (p: DogLayerPick) => setPicked({ title: p.title, description: p.description, tone: p.tone });
 
   // Everything the day plan needs: track, profile, walking time one way.
   const planRoute = useMemo<PlanRoute | undefined>(() => {
@@ -527,6 +543,7 @@ export default function RouteDetailScreen() {
             <LocalTile pathTemplate={localTileTemplate()} tileSize={256} zIndex={-1} />
           ) : null}
           <Polyline coordinates={coords} strokeColor="#bf4e2a" strokeWidth={4} />
+          {dogLayerOn && <TrailDogLayer layer={dogLayer} onPick={big ? pickDogLayer : undefined} />}
           {coords.length > 0 && (
             <Marker
               coordinate={coords[0]}
@@ -735,12 +752,23 @@ export default function RouteDetailScreen() {
           >
             <Ionicons name="scan-outline" size={22} color="#bf4e2a" />
           </Pressable>
+          <DogLayerToggle
+            layer={dogLayer}
+            on={dogLayerOn}
+            onToggle={() => setDogLayerOn((v) => !v)}
+            style={{ top: insets.top + 64, left: 12 }}
+          />
           {picked ? (
             <View style={[styles.pickCard, { bottom: insets.bottom + 16 }]}>
               <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 10 }}>
                 {picked.num != null && (
                   <View style={styles.pickNum}>
                     <Text style={styles.pickNumText}>{picked.num}</Text>
+                  </View>
+                )}
+                {picked.tone && (
+                  <View style={[styles.pickNum, { backgroundColor: TONE_COLOR[picked.tone] }]}>
+                    <Ionicons name="paw" size={14} color="#fff" />
                   </View>
                 )}
                 <View style={{ flex: 1, gap: 2 }}>

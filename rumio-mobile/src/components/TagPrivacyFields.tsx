@@ -54,7 +54,7 @@ export function TagPrivacyFields({
           value={isPublic}
           onValueChange={onChangePublic}
           accessibilityLabel={tx("Public route", "Ruta pública")}
-          trackColor={{ true: "#bf4e2a" }}
+          trackColor={{ true: "#bf4e2a", false: "#d9cfc2" }} thumbColor="#ffffff"
         />
       </View>
     </View>
@@ -73,8 +73,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#d6caba",
   },
-  chipActive: { backgroundColor: "#f8e4d9", borderColor: "#bf4e2a" },
+  chipActive: { backgroundColor: "#22201d", borderColor: "#22201d" },
   chipText: { color: "#5f574d", fontSize: 13 },
-  chipTextActive: { color: "#bf4e2a", fontWeight: "700" },
+  chipTextActive: { color: "#f6f1e9", fontWeight: "800" },
   publicRow: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 6 },
 });

@@ -146,6 +146,7 @@ const styles = StyleSheet.create({
   },
   createRow: { flexDirection: "row", gap: spacing.md, marginTop: spacing.lg },
   input: {
+    color: "#22201d",
     flex: 1,
     borderWidth: 1,
     borderColor: colors.borderStrong,

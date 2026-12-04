@@ -1500,6 +1500,7 @@ const styles = StyleSheet.create({
   rateLabel: { fontSize: 13, color: "#5f574d" },
   commentForm: { flexDirection: "row", gap: 8, marginTop: 8 },
   commentInput: {
+    color: "#22201d",
     flex: 1,
     height: 42,
     borderWidth: 1,

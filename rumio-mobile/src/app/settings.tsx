@@ -363,7 +363,7 @@ export default function SettingsScreen() {
             value={prefs.voice}
             onValueChange={(v) => choose({ voice: v })}
             accessibilityLabel={t("set.voice")}
-            trackColor={{ true: "#bf4e2a" }}
+            trackColor={{ true: "#bf4e2a", false: "#d9cfc2" }} thumbColor="#ffffff"
           />
         </View>
         <Text style={styles.label}>{tx("My walking pace", "Mi ritmo al andar")}</Text>
@@ -483,7 +483,7 @@ export default function SettingsScreen() {
                 setDevPremium(v);
                 setDevPremiumState(v);
               }}
-              trackColor={{ true: "#bf4e2a" }}
+              trackColor={{ true: "#bf4e2a", false: "#d9cfc2" }} thumbColor="#ffffff"
             />
           </View>
           <Text style={styles.toggleHint}>
@@ -558,7 +558,7 @@ function Toggle({
       <Switch
         value={value}
         onValueChange={onChange}
-        trackColor={{ true: "#bf4e2a" }}
+        trackColor={{ true: "#bf4e2a", false: "#d9cfc2" }} thumbColor="#ffffff"
         accessibilityLabel={label}
       />
     </View>
@@ -665,6 +665,7 @@ const styles = StyleSheet.create({
   chipTextActive: { color: "#f6f1e9", fontWeight: "800" },
   label: { fontSize: 13, color: "#746a5e", marginTop: 10, marginBottom: 4 },
   input: {
+    color: "#22201d",
     height: 44,
     borderWidth: 1,
     borderColor: "#e8dfd2",

@@ -426,8 +426,8 @@ export function FilterSheet({ visible, initial, onClose, onApply }: Props) {
                   if (!on) return patch({ following: undefined });
                   if (gate()) patch({ following: true });
                 }}
-                trackColor={{ true: colors.primaryBorder, false: colors.border }}
-                thumbColor={draft.following ? colors.primary : "#f4f3f4"}
+                trackColor={{ true: colors.primary, false: colors.border }}
+                thumbColor="#ffffff"
               />
             </View>
           </View>

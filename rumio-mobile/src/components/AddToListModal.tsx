@@ -157,6 +157,7 @@ const styles = StyleSheet.create({
   rowText: { fontSize: 15, color: "#22201d" },
   createRow: { flexDirection: "row", gap: 8, marginTop: 14 },
   input: {
+    color: "#22201d",
     flex: 1,
     borderWidth: 1,
     borderColor: "#d6caba",

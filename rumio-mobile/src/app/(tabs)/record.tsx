@@ -1196,6 +1196,7 @@ const styles = StyleSheet.create({
   form: { gap: 10 },
   waypointNote: { color: "#bf4e2a", fontSize: 13, fontWeight: "600" },
   input: {
+    color: "#22201d",
     height: 44,
     borderWidth: 1,
     borderColor: "#e8dfd2",

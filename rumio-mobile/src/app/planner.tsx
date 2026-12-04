@@ -172,6 +172,7 @@ const styles = StyleSheet.create({
     borderColor: "#e8dfd2",
     borderRadius: 10,
     paddingHorizontal: 12,
+    color: "#22201d",
   },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: {
@@ -181,9 +182,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#d6caba",
   },
-  chipActive: { backgroundColor: "#f8e4d9", borderColor: "#bf4e2a" },
+  chipActive: { backgroundColor: "#22201d", borderColor: "#22201d" },
   chipText: { color: "#5f574d", fontSize: 13 },
-  chipTextActive: { color: "#bf4e2a", fontWeight: "700" },
+  chipTextActive: { color: "#f6f1e9", fontWeight: "800" },
   save: {
     backgroundColor: "#bf4e2a",
     paddingVertical: 14,

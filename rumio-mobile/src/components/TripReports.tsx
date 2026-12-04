@@ -163,6 +163,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 12, fontWeight: "800", color: "#746a5e", letterSpacing: 0.8, textTransform: "uppercase", marginTop: 18 },
   form: { flexDirection: "row", gap: 8, marginTop: 8, alignItems: "flex-start" },
   input: {
+    color: "#22201d",
     flex: 1,
     borderWidth: 1,
     borderColor: "#d6caba",

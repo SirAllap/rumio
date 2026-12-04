@@ -76,6 +76,15 @@ export function blendedSpeed(movedM: number, movingSeconds: number): number {
 
 /** Sunset (UTC instant) for a place and day (NOAA approximation); null in polar day/night. */
 export function sunsetUtc(lat: number, lng: number, date: Date): Date | null {
+  return sunEventUtc(lat, lng, date, 1);
+}
+
+/** Sunrise (UTC instant) for a place and day; null in polar day/night. */
+export function sunriseUtc(lat: number, lng: number, date: Date): Date | null {
+  return sunEventUtc(lat, lng, date, -1);
+}
+
+function sunEventUtc(lat: number, lng: number, date: Date, sign: 1 | -1): Date | null {
   const start = Date.UTC(date.getUTCFullYear(), 0, 0);
   const dayOfYear = Math.floor((date.getTime() - start) / 86400000);
   const g = ((2 * Math.PI) / 365) * (dayOfYear - 1);
@@ -100,7 +109,7 @@ export function sunsetUtc(lat: number, lng: number, date: Date): Date | null {
     Math.tan(lat * rad) * Math.tan(decl);
   if (cosHa > 1 || cosHa < -1) return null;
   const ha = Math.acos(cosHa) / rad;
-  const minutes = 720 - 4 * (lng - ha) - eq;
+  const minutes = 720 - 4 * (lng - sign * ha) - eq;
   return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()) + minutes * 60000);
 }
 

@@ -230,6 +230,7 @@ class RouteViewSet(viewsets.ModelViewSet):
 
         # Spatial: near "lng,lat" within radius_km.
         near = params.get("near")
+        self._near_point = None
         if near:
             try:
                 lng, lat = (float(v) for v in near.split(","))
@@ -246,6 +247,7 @@ class RouteViewSet(viewsets.ModelViewSet):
                 qs = qs.annotate(
                     path_geog=Cast("path", output_field=GeometryField(geography=True))
                 ).filter(path_geog__dwithin=(point, D(km=radius_km)))
+                self._near_point = point
 
         # "Con perros": dog facts worked out from OpenStreetMap (see core/dogs.py).
         def on(name):
@@ -324,6 +326,14 @@ class RouteViewSet(viewsets.ModelViewSet):
 
     def _apply_ordering(self, qs):
         key = self.request.query_params.get("ordering", "recent")
+        point = getattr(self, "_near_point", None)
+        if key == "near" and point is not None:
+            # Closest trailhead first (ground distance to where it starts).
+            return qs.annotate(
+                start_dist=Distance(
+                    Cast("start_point", output_field=GeometryField(geography=True)), point
+                )
+            ).order_by("start_dist", "id")
         fields = self._ORDERING.get(key, self._ORDERING["recent"])
         if key in ("rating", "popular"):
             # Push NULL aggregates to the end regardless of direction.

@@ -22,10 +22,13 @@ import {
 export function RouteCard({
   route,
   distanceFromMeKm,
+  trip,
 }: {
   route: RouteListItem;
   /** Straight-line distance from the user to the route start, when known. */
   distanceFromMeKm?: number | null;
+  /** Driving time there (``estimated`` without Google) and when it fits. */
+  trip?: { driveMin: number; estimated: boolean; advice: string; today: boolean } | null;
 }) {
   useLang();
   const region = provinceLabel(route.province) || regionLabel(route.region);
@@ -83,6 +86,30 @@ export function RouteCard({
             )}
           </View>
 
+          {trip ? (
+            <View style={styles.tripRow}>
+              <Ionicons name="car-outline" size={14} color={colors.text} />
+              <Text style={styles.drive}>
+                {tx(
+                  `${trip.estimated ? "~" : ""}${formatDriveTime(trip.driveMin)} by car`,
+                  `${trip.estimated ? "~" : ""}${formatDriveTime(trip.driveMin)} en coche`,
+                )}
+              </Text>
+            </View>
+          ) : null}
+          {trip ? (
+            <View style={styles.tripRow}>
+              <Ionicons
+                name={trip.today ? "sunny-outline" : "calendar-outline"}
+                size={13}
+                color={trip.today ? colors.primary : colors.textMuted}
+              />
+              <Text style={[styles.trip, trip.today && styles.tripToday]} numberOfLines={2}>
+                {trip.advice}
+              </Text>
+            </View>
+          ) : null}
+
           {dogs ? (
             <Text style={[styles.dogs, dogs.good && styles.dogsGood]} numberOfLines={1}>
               {dogs.text}
@@ -123,7 +150,18 @@ function Metric({
   );
 }
 
+/** "45 min", "2 h 50 min" for the drive. */
+export function formatDriveTime(min: number): string {
+  const h = Math.floor(min / 60);
+  const m = Math.round(min % 60);
+  return h ? (m ? `${h} h ${m} min` : `${h} h`) : `${m} min`;
+}
+
 const styles = StyleSheet.create({
+  tripRow: { flexDirection: "row", alignItems: "flex-start", gap: 5, marginTop: 4 },
+  drive: { fontSize: 13, fontWeight: "700", color: colors.text },
+  trip: { flex: 1, fontSize: 12, color: colors.textMuted, lineHeight: 16 },
+  tripToday: { color: colors.primary, fontWeight: "600" },
   dogs: { fontSize: 12, fontWeight: "700", color: colors.textMuted, marginTop: 2 },
   dogsGood: { color: colors.primary },
   card: {

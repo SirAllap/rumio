@@ -36,6 +36,8 @@ import {
 } from "@/lib/types";
 
 const RATINGS = [3, 4] as const;
+/** "Cerca de ti": how far the start may be from where you are. */
+export const NEAR_RADII = [25, 50, 100, 200] as const;
 
 type Props = {
   visible: boolean;
@@ -87,6 +89,36 @@ export function FilterSheet({ visible, initial, onClose, onApply }: Props) {
       max_distance: hi < DISTANCE_MAX_KM ? hi : undefined,
     });
   }
+  // "Cerca de ti" is how far the route is from you — a different thing from
+  // the route's own length above it (people set 0–100 km there expecting this).
+  const [locating, setLocating] = useState(false);
+  async function setNear(km: number | null) {
+    if (km == null) {
+      setDraft((d) => {
+        const { near, radius_km, ...rest } = d;
+        void near;
+        void radius_km;
+        return { ...rest, ordering: rest.ordering === "near" ? "recent" : rest.ordering };
+      });
+      return;
+    }
+    let near = draft.near;
+    if (!near) {
+      setLocating(true);
+      try {
+        const { status } = await Location.requestForegroundPermissionsAsync();
+        if (status !== "granted") return;
+        const loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+        near = `${loc.coords.longitude},${loc.coords.latitude}`;
+      } catch {
+        return;
+      } finally {
+        setLocating(false);
+      }
+    }
+    patch({ near, radius_km: km, ordering: "near" });
+  }
+
   function setElevation(lo: number, hi: number) {
     patch({
       min_elevation: lo > 0 ? lo : undefined,
@@ -174,6 +206,7 @@ export function FilterSheet({ visible, initial, onClose, onApply }: Props) {
   if (draft.min_rating) activeCount++;
   if (selectedTags.length) activeCount++;
   if (draft.min_distance != null || draft.max_distance != null) activeCount++;
+  if (draft.near) activeCount++;
   if (draft.min_elevation != null || draft.max_elevation != null) activeCount++;
   if (draft.following) activeCount++;
   if (selectedMonths.length) activeCount++;
@@ -235,7 +268,31 @@ export function FilterSheet({ visible, initial, onClose, onApply }: Props) {
             </View>
           </Section>
 
-          {/* Distance */}
+          {/* How far from you */}
+          <Section title={tx("Near you", "Cerca de ti")}>
+            <View style={styles.wrap}>
+              {[null, ...NEAR_RADII].map((km) => {
+                const active = km == null ? !draft.near : Boolean(draft.near) && draft.radius_km === km;
+                return (
+                  <Pressable
+                    key={km ?? "any"}
+                    onPress={() => void setNear(km)}
+                    disabled={locating}
+                    style={[styles.chip, active && styles.chipActive]}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                  >
+                    <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                      {km == null ? tx("Anywhere", "Da igual") : tx(`Up to ${km} km`, `A ≤${km} km`)}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+              {locating ? <ActivityIndicator color={colors.primary} /> : null}
+            </View>
+          </Section>
+
+          {/* Route length */}
           <Section title={t("f.distance")}>
             <RangeSlider
               min={0}
@@ -394,7 +451,10 @@ export function FilterSheet({ visible, initial, onClose, onApply }: Props) {
           {/* Sort */}
           <Section title={t("f.sort")}>
             <View style={styles.wrap}>
-              {ROUTE_ORDERING.map((o) => {
+              {[
+                ...(draft.near ? [{ value: "near", label: tx("Closest", "Más cerca") }] : []),
+                ...ROUTE_ORDERING,
+              ].map((o) => {
                 const active = (draft.ordering ?? "recent") === o.value;
                 return (
                   <Pressable

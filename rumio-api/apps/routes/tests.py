@@ -328,6 +328,22 @@ class RouteAPITests(APITestCase):
         far = self.client.get("/api/routes/?near=-3.70,40.41&radius_km=10")
         self.assertEqual(far.data["count"], 0)
 
+    def test_near_ordering_puts_the_closest_trailhead_first(self):
+        self.authenticate()
+        far = gpx_upload().read().decode().replace("37.3", "37.6")
+        self.client.post(
+            "/api/routes/",
+            {"title": "Further", "activity_type": "hiking", "gpx_file": SimpleUploadedFile("f.gpx", far.encode(), content_type="application/gpx+xml")},
+            format="multipart",
+        )
+        self.client.post(
+            "/api/routes/",
+            {"title": "Closer", "activity_type": "hiking", "gpx_file": gpx_upload()},
+            format="multipart",
+        )
+        resp = self.client.get("/api/routes/?near=-5.85,37.33&radius_km=100&ordering=near")
+        self.assertEqual([r["title"] for r in resp.data["results"]], ["Closer", "Further"])
+
     def test_like_and_comment(self):
         self.authenticate()
         create = self.client.post(

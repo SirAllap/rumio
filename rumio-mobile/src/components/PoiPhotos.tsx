@@ -124,6 +124,8 @@ export function PoiMarker({
       coordinate={{ latitude: lat, longitude: lng }}
       anchor={{ x: 0.5, y: 0.5 }}
       tracksViewChanges={track}
+      // Above the start/finish and photo markers.
+      zIndex={6}
       title={callout ? waypoint.name : undefined}
       description={callout ? waypoint.description || undefined : undefined}
       onPress={

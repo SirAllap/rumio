@@ -34,7 +34,7 @@ PLACES_TEXT = "https://places.googleapis.com/v1/places:searchText"
 #: standing there). A named place (a waterfall, a gorge) is often photographed
 #: from a bit further away.
 COMMONS_RADIUS_M = 120
-COMMONS_RADIUS_NAMED_M = 300
+COMMONS_RADIUS_NAMED_M = 250
 COMMONS_MAX = 4
 #: A Google place counts as the same point only this close, and with a shared
 #: meaningful word in the name.
@@ -61,7 +61,7 @@ _GENERIC = {
     "girar", "derecha", "izquierda", "recto", "continua", "sigue", "rio",
     "arroyo", "fuente", "puente", "valla", "cancela", "portillo", "puerta",
     "pared", "cuesta", "llano", "orilla", "margen", "agua", "sombra", "descanso",
-    "comer", "parada", "mirador", "cascada", "ermita", "cueva", "presa",
+    "comer", "parada", "nacimiento", "panel", "pasarela", "madera", "medio", "sobre", "mirador", "cascada", "ermita", "cueva", "presa",
     "embalse", "molino", "castillo", "iglesia", "playa", "cala", "pico", "cima",
     "cumbre", "collado", "puerto", "garganta", "charca", "poza", "salto",
 }
@@ -84,8 +84,20 @@ def words(name: str) -> set[str]:
 
 
 def place_words(name: str) -> set[str]:
-    """The words that make a name a *place* ("lobo" in "Cascada Salto del Lobo")."""
-    return {w for w in words(name) if w not in _GENERIC}
+    """The proper nouns that make a name a *place* ("lobo" in "Cascada Salto del Lobo").
+
+    Only capitalised words count: "Puente sobre el río" or "Pasarela de madera"
+    describe a spot, they don't name one.
+    """
+    name = re.sub(r"\(.*?\)", " ", name)
+    out = set()
+    for raw in re.findall(r"[^\W\d_]+", name):
+        if not raw[0].isupper():
+            continue
+        w = _norm(raw)
+        if len(w) > 2 and w not in _STOP and w not in _GENERIC:
+            out.add(w)
+    return out
 
 
 def is_named_place(name: str) -> bool:

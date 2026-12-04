@@ -24,8 +24,9 @@ import {
   View,
 } from "react-native";
 import { MapLayerButton } from "@/components/MapLayerButton";
+import { EndMarker, NumMarker } from "@/components/RouteMarkers";
 import { googleMapType, useMapLayer } from "@/lib/mapLayer";
-import MapView, { Marker, Polyline } from "react-native-maps";
+import MapView, { Polyline } from "react-native-maps";
 
 import {
   ApiError,
@@ -749,36 +750,26 @@ export default function RecordScreen() {
             }}
           >
             <Polyline coordinates={effectiveCoords} strokeColor="#bf4e2a" strokeWidth={4} />
-            {!stopped && coords.length > 0 && (
-              <Marker coordinate={coords[coords.length - 1]} />
-            )}
             {stopped && effectiveCoords.length > 1 && (
-              <Marker
-                coordinate={effectiveCoords[0]}
-                title={t("map.start")}
-                pinColor="#bf4e2a"
-              />
+              <EndMarker kind="start" {...effectiveCoords[0]} title={t("map.start")} />
             )}
-            {stopped && summary && effectiveCoords.length > 1 && summary.kind === "out_and_back" && (
-              <Marker
-                coordinate={effectiveCoords[summary.turnIndex]}
+            {stopped && summary && effectiveCoords.length > 1 && summary.kind === "out_and_back" && effectiveCoords[summary.turnIndex] && (
+              <EndMarker
+                kind="turn"
+                {...effectiveCoords[summary.turnIndex]}
                 title={t("map.turnAt", { km: (summary.turnDistanceM / 1000).toFixed(1) })}
-                pinColor="#f59e0b"
               />
             )}
             {stopped && effectiveCoords.length > 1 && (
-              <Marker
-                coordinate={effectiveCoords[effectiveCoords.length - 1]}
-                title={t("map.finish")}
-                pinColor="#dc2626"
-              />
+              <EndMarker kind="finish" {...effectiveCoords[effectiveCoords.length - 1]} title={t("map.finish")} />
             )}
             {waypointCoords.map((w, i) => (
-              <Marker
+              <NumMarker
                 key={`${w.latitude},${w.longitude},${i}`}
-                coordinate={{ latitude: w.latitude, longitude: w.longitude }}
+                latitude={w.latitude}
+                longitude={w.longitude}
+                num={i + 1}
                 title={w.name}
-                pinColor="#f59e0b"
               />
             ))}
           </MapView>

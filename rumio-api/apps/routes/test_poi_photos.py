@@ -25,6 +25,9 @@ class NameTests(SimpleTestCase):
             "Enlace con camino ancho (~650 m)",
             "Vadeo del río y rocas",
             "Cascada",
+            "Puente sobre el río (5)",
+            "Pasarela de madera",
+            "Inicio · Panel del sendero (El Bosque)",
         ):
             self.assertFalse(P.is_named_place(name), name)
 
@@ -32,6 +35,8 @@ class NameTests(SimpleTestCase):
         self.assertEqual(P.place_words("Cascada Salto del Lobo"), {"lobo"})
         self.assertTrue(P.is_named_place("Inicio del sendero – río Guadiamar"))
         self.assertEqual(P.place_words("Mirador de la Peña"), {"pena"})
+        self.assertEqual(P.place_words("Nacimiento de Benamahoma"), {"benamahoma"})
+        self.assertEqual(P.place_words("Final · Ecomuseo del Agua"), {"ecomuseo"})
 
     def test_distance(self):
         self.assertAlmostEqual(P.distance_m(LAT, LON, LAT + 0.001, LON), 111, delta=1)

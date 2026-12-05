@@ -82,6 +82,12 @@
       ],
       "expo-notifications",
       [
+        "expo-sensors",
+        {
+          "motionPermission": "Rumio counts your steps while you follow a route, for the summary at the end."
+        }
+      ],
+      [
         "react-native-google-mobile-ads",
         {
           "androidAppId": "ca-app-pub-3940256099942544~3347511713",

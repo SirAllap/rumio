@@ -28,6 +28,8 @@ export interface ActiveNav {
   myPois?: MyPoi[];
   /** Where photos were taken. */
   photoSpots?: { latitude: number; longitude: number; t: number; km: number }[];
+  /** Steps counted by the phone's sensor so far. */
+  steps?: number;
 }
 
 export interface MyPoi {

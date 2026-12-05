@@ -1,3 +1,4 @@
+import { openDirections } from "@/lib/directions";
 import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from "react-native";
@@ -70,7 +71,6 @@ export function VetNearby({ lat, lng, auto = true, compact }: { lat: number; lng
         list.map((o) => {
           const open = openText(o);
           const p = o.place;
-          const directions = `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}&destination_place_id=${p.id}`;
           return (
             <View key={p.id} style={styles.vet}>
               <Text style={styles.name}>
@@ -88,7 +88,7 @@ export function VetNearby({ lat, lng, auto = true, compact }: { lat: number; lng
                     <Text style={styles.actionText}>{p.phone}</Text>
                   </Pressable>
                 ) : null}
-                <Pressable style={styles.action} onPress={() => Linking.openURL(directions).catch(() => undefined)} accessibilityRole="button">
+                <Pressable style={styles.action} onPress={() => void openDirections(p.lat, p.lng, { placeId: p.id })} accessibilityRole="button">
                   <Ionicons name="navigate-outline" size={15} color={colors.primary} />
                   <Text style={styles.actionText}>{tx("Directions", "Cómo llegar")}</Text>
                 </Pressable>

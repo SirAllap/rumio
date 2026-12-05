@@ -1,3 +1,4 @@
+import { openDirections } from "@/lib/directions";
 import { Ionicons } from "@expo/vector-icons";
 import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
 
@@ -29,7 +30,6 @@ export function PlaceCard({ s, hideDogs }: { s: Suggestion; hideDogs?: boolean }
   const dogs = hideDogs
     ? null
     : p.dogs ? tx("🐕 Dogs welcome", "🐕 Admite perros") : p.terrace ? tx("☀️ Terrace", "☀️ Terraza") : s.dogFriendly === null ? tx("Terrace: no data", "Terraza: sin datos") : null;
-  const directions = `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}&destination_place_id=${p.id}`;
   return (
     <View style={styles.place}>
       <View style={{ flexDirection: "row", justifyContent: "space-between", gap: spacing.md }}>
@@ -63,7 +63,7 @@ export function PlaceCard({ s, hideDogs }: { s: Suggestion; hideDogs?: boolean }
         {p.phone ? (
           <Action icon="call-outline" label={tx("Call", "Llamar")} onPress={() => Linking.openURL(`tel:${p.phone!.replace(/\s/g, "")}`)} />
         ) : null}
-        <Action icon="navigate-outline" label={tx("Directions", "Cómo llegar")} onPress={() => Linking.openURL(directions)} />
+        <Action icon="navigate-outline" label={tx("Directions", "Cómo llegar")} onPress={() => void openDirections(p.lat, p.lng, { placeId: p.id })} />
         {p.mapsUri ? <Action icon="map-outline" label={tx("See in Maps", "Ver en Maps")} onPress={() => Linking.openURL(p.mapsUri!)} /> : null}
       </View>
     </View>

@@ -1,3 +1,4 @@
+import { openDirections } from "@/lib/directions";
 import { Ionicons } from "@expo/vector-icons";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import * as Location from "expo-location";
@@ -1314,9 +1315,7 @@ export default function NavigateScreen() {
   const howToGetThere = () => {
     const s = active().path[0];
     if (!s) return;
-    void Linking.openURL(
-      `https://www.google.com/maps/dir/?api=1&destination=${s.latitude},${s.longitude}&travelmode=driving`,
-    ).catch(() => undefined);
+    void openDirections(s.latitude, s.longitude);
   };
 
   const sharePosition = () => {

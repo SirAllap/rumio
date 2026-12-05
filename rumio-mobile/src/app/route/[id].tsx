@@ -1,3 +1,4 @@
+import { openDirections } from "@/lib/directions";
 import { Ionicons } from "@expo/vector-icons";
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -89,7 +90,7 @@ import { RoutePhotos } from "@/components/RoutePhotos";
 import { PhotoViewer, type ViewerPhoto } from "@/components/PhotoViewer";
 import { EndMarker, PhotoPinMarker } from "@/components/RouteMarkers";
 import { GooglePlaceInfo } from "@/components/GooglePlaceInfo";
-import { carouselToViewer, CrowdStats, hasGuide, PhotoCarousel, RouteGuideView, useGuidePhotos, VariantToggle } from "@/components/RouteGuide";
+import { carouselToViewer, CrowdStats, hasGuide, HeroSwitch, PhotoCarousel, RouteGuideView, useGuidePhotos, VariantToggle } from "@/components/RouteGuide";
 import { LocateButton } from "@/components/LocateButton";
 import { PoiMarker, PoiPhotoStrip, PoiThumb, toViewer, usePoiPhotos } from "@/components/PoiPhotos";
 import { photoCount } from "@/lib/poiPhotos";
@@ -182,6 +183,10 @@ export default function RouteDetailScreen() {
   const pickedWp = picked?.wpId != null ? waypoints.find((w) => w.id === picked.wpId) : undefined;
   const pickedPhotos = pickedWp ? (wpPhotos[pickedWp.id] ?? []) : [];
   const guidePhotos = useGuidePhotos(route?.guide);
+  // One header at the top: the guide's photos or the map (photos first when there are any).
+  const [heroPick, setHeroPick] = useState<"photos" | "map" | null>(null);
+  const hasPhotos = !!guidePhotos?.length;
+  const hero = heroPick ?? (hasPhotos ? "photos" : "map");
   const [offlineSaved, setOfflineSaved] = useState(false);
   const [tilesProgress, setTilesProgress] = useState<{ d: number; tot: number } | null>(null);
   // Photos taken while following this route that aren't uploaded yet.
@@ -672,6 +677,9 @@ export default function RouteDetailScreen() {
   const goStart = () => router.push(premium ? `/route/${id}/start` : "/premium");
   const prefsNow = getPrefs();
   const steps: PlanStep[] = [
+    ...(hasGuide(route.guide)
+      ? [{ key: "guide", title: tx("The route guide", "La guía de la ruta"), sub: tx("Where to start, the walk in stages and what to watch out for", "Dónde empezar, la ruta por tramos y qué tener en cuenta"), onPress: () => jump("guide") }]
+      : []),
     { key: "when", title: tx("When to go", "Cuándo ir"), sub: tx("Best start time, weather and daylight", "La mejor hora, el tiempo y la luz del día"), onPress: () => jump("plan") },
     ...(coords.length > 1
       ? [
@@ -681,7 +689,7 @@ export default function RouteDetailScreen() {
             sub: tx("Directions by car to the start", "Indicaciones en coche hasta el inicio"),
             onPress: () => {
               const st = coords[0];
-              void Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${st.latitude},${st.longitude}`).catch(() => undefined);
+              void openDirections(st.latitude, st.longitude);
             },
           },
         ]
@@ -724,11 +732,19 @@ export default function RouteDetailScreen() {
                 ),
         }}
       />
-      {guidePhotos?.length ? (
-        <PhotoCarousel photos={guidePhotos} onOpen={(i) => setViewer({ photos: carouselToViewer(guidePhotos), index: i })} />
+      {hasPhotos && hero === "photos" && guidePhotos ? (
+        <View>
+          <PhotoCarousel photos={guidePhotos} onOpen={(i) => setViewer({ photos: carouselToViewer(guidePhotos), index: i })} />
+          <HeroSwitch value="photos" onChange={setHeroPick} />
+        </View>
       ) : null}
-      {region && !MAPS_ENABLED && <MapUnavailable style={styles.map} />}
-      {region && MAPS_ENABLED && (
+      {hero === "map" && region && !MAPS_ENABLED && (
+        <View>
+          <MapUnavailable style={styles.map} />
+          {hasPhotos ? <HeroSwitch value="map" onChange={setHeroPick} /> : null}
+        </View>
+      )}
+      {hero === "map" && region && MAPS_ENABLED && (
         <View style={styles.map}>
         <MapView
           ref={smallMapRef}
@@ -749,6 +765,7 @@ export default function RouteDetailScreen() {
         >
           <Ionicons name="expand-outline" size={22} color="#bf4e2a" />
         </Pressable>
+        {hasPhotos ? <HeroSwitch value="map" onChange={setHeroPick} /> : null}
         </View>
       )}
       <Modal visible={bigMap} animationType="slide" onRequestClose={() => setBigMap(false)}>
@@ -1096,6 +1113,8 @@ export default function RouteDetailScreen() {
         </View>
 
         <CrowdStats crowd={route.crowd} guide={route.guide} es={getLanguage() === "es"} />
+        <View onLayout={(e) => (anchors.current.guide = e.nativeEvent.layout.y)} />
+        {hasGuide(route.guide) ? <RouteGuideView guide={route.guide} /> : null}
 
         {route.elevation_profile?.length > 1 && (
           <>
@@ -1107,7 +1126,6 @@ export default function RouteDetailScreen() {
         {displayDescription(route.description) ? (
           <Text style={styles.description}>{displayDescription(route.description)}</Text>
         ) : null}
-        {hasGuide(route.guide) ? <RouteGuideView guide={route.guide} /> : null}
 
         <View onLayout={(e) => (anchors.current.plan = e.nativeEvent.layout.y)} />
         <WeatherWidget

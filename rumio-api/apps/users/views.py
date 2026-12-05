@@ -353,7 +353,9 @@ class UserRoutesView(generics.ListAPIView):
     def get_queryset(self):
         user = get_object_or_404(User, username=self.kwargs["username"])
         qs = (
-            Route.objects.filter(user=user, is_hidden=False)
+            # Variants (the loop of an out-and-back…) live inside their main
+            # route's toggle, not as separate cards.
+            Route.objects.filter(user=user, is_hidden=False, variant_of__isnull=True)
             .select_related("user")
             .annotate(likes_total=Count("likes", distinct=True))
         )

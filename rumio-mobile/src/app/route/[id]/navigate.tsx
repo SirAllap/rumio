@@ -37,7 +37,9 @@ import {
   getWaypoints,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { formatClock, formatDistance, formatDuration, formatSpeed } from "@/lib/format";
+import { formatClock, formatDistance, formatDuration, formatElevation, formatSpeed } from "@/lib/format";
+import { startStepCounter } from "@/lib/stepCounter";
+import { bestSteps, formatSteps, paceText, stepMilestone, walkClimb } from "@/lib/walkStats";
 import {
   cumulativeDistances,
   distanceAlong,
@@ -54,7 +56,7 @@ import {
   relativeBearing,
 } from "@/lib/guidance";
 import { notifySuccess, tapLight, warn } from "@/lib/haptics";
-import { t, tx, useLang } from "@/lib/i18n";
+import { getLanguage, t, tx, useLang } from "@/lib/i18n";
 import { MAPS_ENABLED } from "@/lib/maps";
 import { mapThemeProps } from "@/lib/mapStyle";
 import {
@@ -199,7 +201,7 @@ export default function NavigateScreen() {
   const [startMs, setStartMs] = useState<number | null>(null);
   const [profile, setProfile] = useState<[number, number][]>([]);
   const [plannedMin, setPlannedMin] = useState(0);
-  const [track, setTrack] = useState<LatLng[]>([]);
+  const [track, setTrack] = useState<(LatLng & { ele?: number | null })[]>([]);
   // With dogs: water, cattle grids, cliffs… from OpenStreetMap on the map.
   const [dogLayer, setDogLayer] = useState<TrailMapLayer | null>(null);
   const [condition, setCondition] = useState<"bad" | "ok" | "great" | null>(null);
@@ -207,6 +209,10 @@ export default function NavigateScreen() {
   const [deviations, setDeviations] = useState(0);
   const [walkedM, setWalkedM] = useState(0);
   const [movingSecs, setMovingSecs] = useState(0);
+  // Step sensor: steps saved before an app restart + steps since this subscription.
+  const stepBase = useRef(0);
+  const stepLive = useRef(0);
+  const [steps, setSteps] = useState<number | null>(null);
   // Navigation preferences (thresholds, alerts) read once per session.
   const prefs = useRef(getPrefs()).current;
   const OFF_ROUTE_M = prefs.offRouteM;
@@ -880,6 +886,7 @@ export default function NavigateScreen() {
     track: trackRef.current.map((p) => [p.latitude, p.longitude, p.ele ?? null, p.t ?? null]),
     myPois: myPoisRef.current,
     photoSpots: photoSpotsRef.current,
+    steps: stepBase.current + stepLive.current,
   });
   const snapshotRef = useRef(snapshot);
   snapshotRef.current = snapshot;
@@ -929,6 +936,9 @@ export default function NavigateScreen() {
     myPoisRef.current = ses.myPois ?? [];
     setMyPois(myPoisRef.current);
     photoSpotsRef.current = ses.photoSpots ?? [];
+    stepBase.current = ses.steps ?? 0;
+    stepLive.current = 0;
+    if (ses.steps) setSteps(ses.steps);
     // Fixes the background service saved while the app was closed.
     let last = trackRef.current[trackRef.current.length - 1];
     let lastT: number | null = null;
@@ -1233,6 +1243,27 @@ export default function NavigateScreen() {
       }
     };
   }, [coords.length]);
+
+  // Pedometer while walking. Stops at the summary; the count survives restarts.
+  useEffect(() => {
+    if (!started || finished) return;
+    let stop: (() => void) | null = null;
+    let alive = true;
+    void startStepCounter((n) => {
+      stepLive.current = n;
+      setSteps(stepBase.current + n);
+    }).then((fn) => {
+      if (alive) stop = fn;
+      else fn?.();
+    });
+    return () => {
+      alive = false;
+      stop?.();
+      // A new subscription counts from zero again: keep what we have.
+      stepBase.current += stepLive.current;
+      stepLive.current = 0;
+    };
+  }, [started, finished]);
 
   // 1 Hz clock (elapsed time) + stillness check.
   useEffect(() => {
@@ -1688,6 +1719,7 @@ export default function NavigateScreen() {
         d: formatDistance((walkedM || alongM) / 1000),
         time: formatClock(elapsedS),
         avg,
+        steps: formatSteps(bestSteps(steps, walkedM || alongM).steps, getLanguage() === "es" ? "." : ","),
       }),
     });
   };
@@ -1775,6 +1807,14 @@ export default function NavigateScreen() {
   const stoppedS = Math.max(0, elapsedS - Math.round(movingSecs));
   const avgSum = movingSecs > 0 ? (walkedM / movingSecs) * 3.6 : null;
   const vsPlan = plannedMin > 0 && elapsedS > 0 ? Math.round(elapsedS / 60 - plannedMin) : null;
+  // End-of-walk "hito": steps, pace, climb and altitude of what you actually walked.
+  const sumM = walkedM || alongM;
+  const stepInfo = bestSteps(steps, sumM);
+  const thousands = getLanguage() === "es" ? "." : ",";
+  const milestone = stepMilestone(stepInfo.steps);
+  const paceSum = paceText(sumM, movingSecs);
+  const avgTotal = elapsedS > 60 && sumM > 0 ? (sumM / elapsedS) * 3.6 : null;
+  const myClimb = finished ? walkClimb(track, prof, sumM / 1000) : null;
 
   return (
     <View style={styles.container}>
@@ -2072,12 +2112,46 @@ export default function NavigateScreen() {
             <Text style={styles.arrived}>
               {arrived ? `${t("nav.arrived")} 🎉` : t("nav.sum.title")}
             </Text>
+            <View style={styles.hito}>
+              <View style={styles.hitoIcon}>
+                <Ionicons name="footsteps" size={26} color={colors.primary} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.hitoSteps}>
+                  {stepInfo.approx ? "≈ " : ""}
+                  {formatSteps(stepInfo.steps, thousands)}{" "}
+                  <Text style={styles.hitoUnit}>{tx("steps", "pasos")}</Text>
+                </Text>
+                <Text style={styles.muted}>
+                  {stepInfo.approx
+                    ? tx("Estimated from the distance", "Aprox., calculados con la distancia")
+                    : tx("Counted by your phone", "Contados por el móvil")}
+                  {" · "}
+                  {formatDistance(sumM / 1000)}
+                </Text>
+                {milestone && (
+                  <Text style={styles.hitoBadge}>
+                    🏅{" "}
+                    {tx(
+                      `Over ${formatSteps(Number(milestone), ",")} steps today!`,
+                      `¡Más de ${formatSteps(Number(milestone), ".")} pasos hoy!`,
+                    )}
+                  </Text>
+                )}
+              </View>
+            </View>
             <View style={styles.grid}>
               <Metric label={t("rec.time")} value={formatClock(elapsedS)} />
               <Metric label={t("rec.moving")} value={formatClock(movingSecs)} />
               <Metric label={t("nav.sum.stopped")} value={formatClock(stoppedS)} />
-              <Metric label={t("rec.distance")} value={formatDistance((walkedM || alongM) / 1000)} />
-              <Metric label={t("nav.sum.avg")} value={avgSum != null ? formatSpeed(avgSum) : "—"} />
+              <Metric label={t("rec.distance")} value={formatDistance(sumM / 1000)} />
+              <Metric label={tx("Avg moving", "Media en marcha")} value={avgSum != null ? formatSpeed(avgSum) : "—"} />
+              <Metric label={tx("Avg overall", "Media total")} value={avgTotal != null ? formatSpeed(avgTotal) : "—"} />
+              <Metric label={tx("Pace", "Ritmo")} value={paceSum ? `${paceSum} /km` : "—"} />
+              <Metric label={tx("Climb", "Subida")} value={myClimb ? `+${formatElevation(myClimb.upM)}` : "—"} />
+              <Metric label={tx("Descent", "Bajada")} value={myClimb ? `−${formatElevation(myClimb.downM)}` : "—"} />
+              <Metric label={tx("Highest", "Alt. máx.")} value={myClimb ? formatElevation(myClimb.maxM) : "—"} />
+              <Metric label={tx("Lowest", "Alt. mín.")} value={myClimb ? formatElevation(myClimb.minM) : "—"} />
               <Metric label={t("nav.sum.devs")} value={String(deviations)} />
             </View>
             {vsPlan != null && (
@@ -2221,7 +2295,15 @@ export default function NavigateScreen() {
               <View style={styles.shareRow}>
                 <Text style={styles.shareStat}>⏱ {formatClock(elapsedS)}</Text>
                 {avgSum != null && <Text style={styles.shareStat}>⚡ {formatSpeed(avgSum)}</Text>}
-                {prof.length > 1 && <Text style={styles.shareStat}>⛰ +{climbTotals(prof).upM} m</Text>}
+                {myClimb ? (
+                  <Text style={styles.shareStat}>⛰ +{formatElevation(myClimb.upM)}</Text>
+                ) : (
+                  prof.length > 1 && <Text style={styles.shareStat}>⛰ +{climbTotals(prof).upM} m</Text>
+                )}
+                <Text style={styles.shareStat}>
+                  👣 {stepInfo.approx ? "≈" : ""}
+                  {formatSteps(stepInfo.steps, thousands)}
+                </Text>
                 {photoSpotsRef.current.length > 0 && (
                   <Text style={styles.shareStat}>📷 {photoSpotsRef.current.length}</Text>
                 )}
@@ -2362,6 +2444,7 @@ export default function NavigateScreen() {
                 `Done: ${formatDistance(walkedM / 1000)} in ${formatClock(elapsedS)}`,
                 `Hecho: ${formatDistance(walkedM / 1000)} en ${formatClock(elapsedS)}`,
               )}
+              {steps != null && steps > 0 ? ` · 👣 ${formatSteps(steps, getLanguage() === "es" ? "." : ",")}` : ""}
             </Text>
 
             {prof.length > 1 ? (
@@ -2709,6 +2792,27 @@ const styles = StyleSheet.create({
   },
   menuText: { fontSize: 15, fontWeight: "600", color: colors.text },
   grid: { flexDirection: "row", flexWrap: "wrap", rowGap: spacing.md },
+  hito: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    padding: spacing.md,
+    borderRadius: radius.lg,
+    backgroundColor: colors.primarySurfaceFaint,
+    borderWidth: 1,
+    borderColor: colors.primaryBorder,
+  },
+  hitoIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.primarySurface,
+  },
+  hitoSteps: { fontSize: 28, fontWeight: "900", color: colors.text, letterSpacing: -0.5 },
+  hitoUnit: { fontSize: 15, fontWeight: "700", color: colors.textMuted },
+  hitoBadge: { marginTop: 4, fontSize: 13, fontWeight: "800", color: colors.primary },
   legend: { flexDirection: "row", alignItems: "center", gap: 6 },
   legendLine: { width: 16, height: 4, borderRadius: 2 },
   label: { fontSize: 13, fontWeight: "700", color: colors.text },

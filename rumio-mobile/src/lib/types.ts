@@ -101,6 +101,56 @@ export interface RouteDetail extends RouteListItem {
   completions_count: number;
   is_liked: boolean;
   is_saved: boolean;
+  /** Hand-written guide (empty object when the route has none). */
+  guide?: RouteGuide | Record<string, never>;
+  /** The same walk done other ways (out-and-back / loop); [] when just one. */
+  variants?: RouteVariant[];
+  /** What walkers who did it say: time taken and months they go. */
+  crowd?: RouteCrowd;
+  variant_label?: string;
+}
+
+export interface RouteGuideStage {
+  title: string;
+  text: string;
+}
+
+export interface RouteGuide {
+  summary: string;
+  highlights?: string[];
+  start?: { text: string; lat?: number; lng?: number; parking?: string; place_id?: string };
+  stages?: RouteGuideStage[];
+  warnings?: string[];
+  facts?: {
+    signposted?: boolean | null;
+    water?: string;
+    dogs?: string;
+    permit?: string;
+    autocaravana?: boolean | null;
+    season?: string;
+    best_months?: number[];
+    duration_text?: string;
+  };
+  photos?: { place_id: string; caption?: string }[];
+  sources?: { title: string; url: string }[];
+}
+
+export interface RouteVariant {
+  id: number;
+  label: string;
+  route_type: string;
+  distance_km: number;
+  elevation_gain_m: number;
+  duration_min: number;
+  popular: boolean;
+}
+
+export interface RouteCrowd {
+  count: number;
+  timed: number;
+  median_min: number | null;
+  /** Completions per month, January first. */
+  months: number[];
 }
 
 export interface CompletionPhoto {
@@ -147,6 +197,7 @@ export interface Completion {
   user_avatar: string | null;
   completed_on: string;
   note: string;
+  duration_min?: number | null;
   photos: CompletionPhoto[];
   created_at: string;
 }

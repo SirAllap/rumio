@@ -1648,7 +1648,7 @@ export default function NavigateScreen() {
     // even if the app is closed before this finishes.
     await markRouteReady(routeId);
     try {
-      await completeRoute(routeId, conditionNote()).catch(() => undefined); // already done is fine
+      await completeRoute(routeId, conditionNote(), elapsedS / 60).catch(() => undefined); // already done is fine
       const sent = await flushPending(routeId, (d, tot) => setUploadProgress(tot ? { d, tot } : null));
       setUploadProgress(null);
       for (const p of myPoisRef.current) {

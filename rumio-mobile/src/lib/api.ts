@@ -841,10 +841,15 @@ export const getFollowing = (username: string, page = 1) =>
     auth: true,
   });
 
-export const completeRoute = (id: number, note = "") =>
+/** Mark a route as done. ``durationMin`` (start to finish, stops included)
+ *  feeds "lo que tarda la gente"; it's dropped when implausible. */
+export const completeRoute = (id: number, note = "", durationMin?: number) =>
   apiFetch<void>(`/api/routes/${id}/complete/`, {
     method: "POST",
-    body: { note },
+    body:
+      durationMin != null && durationMin >= 5 && durationMin <= 3 * 24 * 60
+        ? { note, duration_min: Math.round(durationMin) }
+        : { note },
     auth: true,
   });
 

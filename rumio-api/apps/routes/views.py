@@ -127,7 +127,7 @@ class RouteViewSet(viewsets.ModelViewSet):
         # Avg is unaffected by the like-join row multiplication (each rating is
         # duplicated uniformly), and the counts use distinct — so all three
         # annotations are safe together.
-        base = Route.objects.select_related("user").annotate(
+        base = Route.objects.select_related("user", "variant_of").annotate(
             likes_total=Count("likes", distinct=True),
             rating_avg=Avg("reviews__rating"),
             rating_count=Count("reviews", distinct=True),
@@ -135,6 +135,10 @@ class RouteViewSet(viewsets.ModelViewSet):
         # Detail view also surfaces comment/completion counts — annotate them
         # here (instead of per-field COUNT() queries in the serializer) only
         # for retrieve so list endpoints don't pay for the extra joins.
+        if self.action == "list":
+            # Variants show up inside their main route (the toggle), not as
+            # separate cards.
+            base = base.filter(variant_of__isnull=True)
         if self.action == "retrieve":
             base = base.annotate(
                 comments_total=Count("comments", distinct=True),

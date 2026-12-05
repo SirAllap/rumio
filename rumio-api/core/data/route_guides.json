@@ -1,0 +1,806 @@
+{
+  "shared": {
+    "majaceite": {
+      "summary": "Uno de los paseos de río más bonitos de Grazalema: el Majaceite entre adelfas, alisos y fresnos, con puentes, molinos antiguos y pozas. Lineal y sin dificultad, ideal para ir con perros.",
+      "highlights": [
+        "Bosque de ribera con sombra casi todo el camino",
+        "Puentes de madera y restos de molinos",
+        "Agua cerca durante todo el recorrido"
+      ],
+      "start": {
+        "text": "Se empieza en El Bosque, junto al río al final del pueblo (zona de la piscina / hotel), y se sube suave río arriba hasta Benamahoma. También se puede hacer al revés.",
+        "lat": 36.7617,
+        "lng": -5.5065,
+        "parking": "En El Bosque, junto al inicio del sendero",
+        "place_id": "ChIJs1HV-HIUDQ0RRa7gSr5F2Yg"
+      },
+      "stages": [
+        {
+          "title": "Salida de El Bosque",
+          "text": "Senda junto al río entre huertas y adelfas."
+        },
+        {
+          "title": "Puentes y molinos",
+          "text": "Varios cruces del río por puentes y restos de antiguos molinos harineros."
+        },
+        {
+          "title": "Llegada a Benamahoma",
+          "text": "Último tramo con algo más de subida hasta el nacimiento y el pueblo. Lineal: vuelta por el mismo camino o en coche."
+        }
+      ],
+      "warnings": [
+        "Lineal (unos 5,2 km por sentido): de ida y vuelta son más de 10 km.",
+        "Perros atados; el río tiene corrientes tras las lluvias.",
+        "Las adelfas son tóxicas: que los perros no las muerdan."
+      ],
+      "facts": {
+        "signposted": true,
+        "water": "Río todo el camino; fuentes en los pueblos",
+        "dogs": "Sí, atados",
+        "permit": "No hace falta",
+        "autocaravana": false,
+        "season": "Todo el año; en verano mejor temprano",
+        "best_months": [
+          3,
+          4,
+          5,
+          10,
+          11
+        ],
+        "duration_text": "Unas 2 h por sentido; 4–5 h ida y vuelta con paradas"
+      },
+      "photos": [
+        {
+          "place_id": "ChIJs1HV-HIUDQ0RRa7gSr5F2Yg",
+          "caption": "Sendero río Majaceite"
+        },
+        {
+          "place_id": "ChIJyaQPDckVDQ0RxiLst4yP1r0",
+          "caption": "Molino del agua"
+        }
+      ],
+      "sources": [
+        {
+          "title": "Ventana del Visitante – Junta de Andalucía",
+          "url": "https://www.juntadeandalucia.es/medioambiente/portal/web/ventanadelvisitante"
+        }
+      ]
+    }
+  },
+  "routes": [
+    {
+      "id": 1366,
+      "expect": "Salto del Lobo",
+      "variant_label": "Ida y vuelta",
+      "duration_min": 150,
+      "guide": {
+        "summary": "Paseo fácil por las dehesas del río Guadiamar hasta una cascada de varios saltos escondida entre encinas. Mucho campo abierto, ganado suelto y un final que compensa: pozas, rocas para sentarse y el ruido del agua.",
+        "highlights": [
+          "Cascada de varios saltos con pozas (lleva agua en invierno y primavera)",
+          "Dehesa con vacas y caballos pastando junto al camino",
+          "Casi sin desnivel: apta para ir sin prisa con perros"
+        ],
+        "start": {
+          "text": "Se aparca en el ensanche de la N-433 en El Alisar, cerca de El Garrobo (término de El Castillo de las Guardas). Hay hueco para varios coches e incluso autocaravanas. Se entra a la finca por el hueco del quitamiedos y se sigue el río por la orilla izquierda, aguas abajo.",
+          "lat": 37.65104,
+          "lng": -6.21789,
+          "parking": "Ensanche junto a la N-433 en El Alisar",
+          "place_id": "ChIJEcRgE7A7Eg0RPPJLKR6-rXY"
+        },
+        "stages": [
+          {
+            "title": "Del arcén al río",
+            "text": "Cruza el hueco del quitamiedos y baja hasta el cauce del Guadiamar. A partir de aquí el río es la guía: siempre a tu derecha."
+          },
+          {
+            "title": "Las dehesas",
+            "text": "Unos 3 km de sendero de ganado entre encinas y pastos. Es normal cruzarse con vacas y caballos: pasa despacio, sin meterte entre madres y crías, y con los perros atados."
+          },
+          {
+            "title": "El Salto del Lobo",
+            "text": "El río se encajona y cae en varios saltos. Buen sitio para parar a comer. Las rocas mojadas resbalan mucho: mejor mirar desde arriba que bajar a la poza."
+          },
+          {
+            "title": "La vuelta",
+            "text": "Se vuelve por la misma orilla (la opción más hecha). Si el río va bajo puedes cruzar por las pasaderas de hormigón y volver por la otra orilla: es la variante circular."
+          }
+        ],
+        "warnings": [
+          "Hay ganado suelto (vacas y caballos): perros atados y cierra las cancelas que abras.",
+          "No está señalizada: lleva la ruta descargada en el móvil.",
+          "No hay fuentes: lleva agua para ti y para los perros.",
+          "Rocas muy resbaladizas en la cascada, sobre todo con el río crecido.",
+          "En verano apenas hay sombra y la cascada suele estar seca."
+        ],
+        "facts": {
+          "signposted": false,
+          "water": "Sin fuentes; solo el río",
+          "dogs": "Sí, atados por el ganado",
+          "permit": "No hace falta",
+          "autocaravana": true,
+          "season": "Mejor de noviembre a abril, con el río llevando agua",
+          "best_months": [
+            2,
+            3,
+            4,
+            11,
+            12
+          ],
+          "duration_text": "3–4 h con paradas (fotos, bocadillo, cascada)"
+        },
+        "photos": [
+          {
+            "place_id": "ChIJEcRgE7A7Eg0RPPJLKR6-rXY",
+            "caption": "Salto del Lobo"
+          }
+        ],
+        "sources": [
+          {
+            "title": "Mil y una rutas – Cascada Salto del Lobo",
+            "url": "https://milyunarutas.com/cascada-salto-del-lobo-sevilla/"
+          },
+          {
+            "title": "Wikiloc – rutas del Salto del Lobo",
+            "url": "https://es.wikiloc.com/"
+          }
+        ]
+      }
+    },
+    {
+      "id": 1367,
+      "expect": "Salto del Lobo",
+      "variant_of": 1366,
+      "variant_label": "Circular",
+      "duration_min": 155,
+      "guide": {}
+    },
+    {
+      "id": 592,
+      "expect": "Caminito del Rey",
+      "guide": {
+        "summary": "Pasarelas colgadas en la pared del Desfiladero de los Gaitanes, a cien metros sobre el Guadalhorce. Es lineal, de norte a sur, y se recorre con casco y por turnos.",
+        "highlights": [
+          "Pasarelas sobre el vacío en el Desfiladero de los Gaitanes",
+          "Puente colgante final sobre el río",
+          "Vistas al antiguo camino y a las vías del tren"
+        ],
+        "start": {
+          "text": "La entrada es por el acceso norte (Ardales). Desde el aparcamiento de El Kiosko hay un túnel y un paseo de unos 2,7 km hasta el control. La ruta termina en El Chorro, desde donde un autobús lanzadera te devuelve al aparcamiento.",
+          "lat": 36.9213,
+          "lng": -4.7911,
+          "parking": "Aparcamientos junto al embalse (acceso norte, Ardales)",
+          "place_id": "ChIJAY_6EZO-cg0RuNT7qui7mlk"
+        },
+        "stages": [
+          {
+            "title": "Del aparcamiento al control",
+            "text": "Paseo por pista y túnel hasta la caseta de acceso. Llega con margen: piden estar media hora antes de tu turno."
+          },
+          {
+            "title": "Gaitanejo",
+            "text": "Primer cañón, el más estrecho. Las pasaderas van pegadas a la roca."
+          },
+          {
+            "title": "Valle del Hoyo",
+            "text": "Tramo abierto entre pinos, con zonas de sombra para descansar."
+          },
+          {
+            "title": "Los Gaitanes y el puente",
+            "text": "La parte más vertical, con el puente colgante al final. Después se baja hasta El Chorro."
+          }
+        ],
+        "warnings": [
+          "Hay que reservar entrada con antelación; los fines de semana se agota.",
+          "Normalmente no se admiten perros: compruébalo en la web oficial antes de ir.",
+          "Lineal: cuenta con el autobús de vuelta o con dejar un coche en El Chorro.",
+          "Cierra con viento fuerte o lluvia intensa."
+        ],
+        "facts": {
+          "signposted": true,
+          "water": "Lleva agua; no hay fuentes dentro",
+          "dogs": "No admitidos normalmente",
+          "permit": "Entrada con reserva obligatoria",
+          "autocaravana": false,
+          "season": "Todo el año, mejor primavera y otoño",
+          "best_months": [
+            3,
+            4,
+            5,
+            10,
+            11
+          ],
+          "duration_text": "3–4 h en total contando accesos y lanzadera"
+        },
+        "photos": [
+          {
+            "place_id": "ChIJo3-17Pa-cg0Rsw43oo7JwHw",
+            "caption": "Puente colgante"
+          },
+          {
+            "place_id": "ChIJlTm4BwC_cg0RTdKY5KMaji0",
+            "caption": "Desfiladero de los Gaitanes"
+          },
+          {
+            "place_id": "ChIJAY_6EZO-cg0RuNT7qui7mlk",
+            "caption": "Acceso norte"
+          }
+        ],
+        "sources": [
+          {
+            "title": "Caminito del Rey – web oficial",
+            "url": "https://www.caminitodelrey.info/"
+          }
+        ]
+      }
+    },
+    {
+      "id": 65,
+      "expect": "Garganta Verde",
+      "guide": {
+        "summary": "Bajada a un cañón profundo de la Sierra de Grazalema, con buitres leonados volando sobre tu cabeza y, al fondo, la Ermita: una gran cueva tallada por el agua.",
+        "highlights": [
+          "Colonia de buitres leonados a la vista",
+          "La Ermita, una enorme oquedad en el fondo del cañón",
+          "Paredes de más de 400 m"
+        ],
+        "start": {
+          "text": "Aparcamiento señalizado del sendero en la carretera CA-9104, entre Zahara de la Sierra y Grazalema. El sendero baja directamente hasta el cauce.",
+          "lat": 36.8084,
+          "lng": -5.3922,
+          "parking": "Aparcamiento del sendero en la CA-9104",
+          "place_id": "ChIJlbPPpd8_DQ0ROmPxRyWL5Ow"
+        },
+        "stages": [
+          {
+            "title": "Mirador de buitres",
+            "text": "Primer tramo por ladera con vistas al cañón y a los buitres."
+          },
+          {
+            "title": "La bajada",
+            "text": "Escaleras y zigzag hasta el fondo; la vuelta es toda de subida, guarda fuerzas."
+          },
+          {
+            "title": "La Ermita",
+            "text": "Cueva enorme en el lecho del río. Aquí se da la vuelta."
+          }
+        ],
+        "warnings": [
+          "Necesita permiso gratuito del Centro de Visitantes de El Bosque (cupo diario).",
+          "Del 1 de junio al 15 de octubre hay restricciones por riesgo de incendio.",
+          "Puede cerrarse en época de cría de buitres o con lluvia."
+        ],
+        "facts": {
+          "signposted": true,
+          "water": "Sin fuentes",
+          "dogs": "Atados",
+          "permit": "Permiso gratuito (Centro de Visitantes El Bosque)",
+          "autocaravana": false,
+          "season": "Otoño y primavera",
+          "best_months": [
+            3,
+            4,
+            5,
+            10,
+            11
+          ],
+          "duration_text": "3–4 h ida y vuelta con paradas"
+        },
+        "photos": [
+          {
+            "place_id": "ChIJlbPPpd8_DQ0ROmPxRyWL5Ow",
+            "caption": "Garganta Verde"
+          }
+        ],
+        "sources": [
+          {
+            "title": "Ventana del Visitante – Junta de Andalucía",
+            "url": "https://www.juntadeandalucia.es/medioambiente/portal/web/ventanadelvisitante"
+          }
+        ]
+      }
+    },
+    {
+      "id": 596,
+      "expect": "Pinsapar",
+      "guide": {
+        "summary": "El bosque de pinsapos más famoso de Andalucía: un abeto que solo queda en unas pocas sierras del sur. Se cruza la Sierra del Pinar entre Grazalema y Benamahoma.",
+        "highlights": [
+          "Bosque de pinsapos, un abeto relicto del sur",
+          "Vistas a Zahara y su embalse",
+          "Senda clásica (PR-A 347)"
+        ],
+        "start": {
+          "text": "La mayoría empieza arriba, en el acceso de la carretera CA-9104 de Grazalema a Zahara, y baja hasta Benamahoma. El trazado de esta ficha va en sentido contrario.",
+          "lat": 36.7681,
+          "lng": -5.3811,
+          "parking": "Aparcamiento del sendero en la CA-9104 (plazas limitadas)",
+          "place_id": "ChIJQWkf1xc-DQ0RYxJ2zOo-0PQ"
+        },
+        "stages": [
+          {
+            "title": "Subida al collado",
+            "text": "Primer tramo en subida constante por ladera abierta."
+          },
+          {
+            "title": "El pinsapar",
+            "text": "Bosque cerrado y fresco; el tramo más bonito."
+          },
+          {
+            "title": "Bajada a Benamahoma",
+            "text": "Descenso largo hasta el pueblo. Lineal: organiza la vuelta."
+          }
+        ],
+        "warnings": [
+          "Necesita permiso del Centro de Visitantes de El Bosque (tel. 956 709 733).",
+          "Del 1 de junio al 15 de octubre solo con guía autorizado.",
+          "Lineal: deja un coche en cada punta o pide un taxi."
+        ],
+        "facts": {
+          "signposted": true,
+          "water": "Fuentes en Benamahoma",
+          "dogs": "Atados",
+          "permit": "Permiso del Centro de Visitantes El Bosque",
+          "autocaravana": false,
+          "season": "Otoño a primavera",
+          "best_months": [
+            3,
+            4,
+            5,
+            10,
+            11
+          ],
+          "duration_text": "5–6 h con paradas"
+        },
+        "photos": [
+          {
+            "place_id": "ChIJM24c8owVDQ0RIpSyEGHu-vk",
+            "caption": "Pinsapar de Grazalema"
+          },
+          {
+            "place_id": "ChIJQWkf1xc-DQ0RYxJ2zOo-0PQ",
+            "caption": "Sendero del Pinsapar"
+          }
+        ],
+        "sources": [
+          {
+            "title": "Ventana del Visitante – Junta de Andalucía",
+            "url": "https://www.juntadeandalucia.es/medioambiente/portal/web/ventanadelvisitante"
+          }
+        ]
+      }
+    },
+    {
+      "id": 594,
+      "expect": "Borosa",
+      "guide": {
+        "summary": "El sendero más famoso de Cazorla: un río de aguas turquesas, la Cerrada de Elías con pasarelas de madera, cascadas y, quien siga, túneles excavados en la roca hasta las lagunas.",
+        "highlights": [
+          "Pasarelas de la Cerrada de Elías",
+          "Agua turquesa y cascadas",
+          "Túneles hasta la Laguna de Valdeazores (versión larga)"
+        ],
+        "start": {
+          "text": "Desde la carretera A-319, desvío a la piscifactoría del río Borosa; allí se aparca y empieza la senda. El trazado de esta ficha va de arriba abajo y termina en la piscifactoría.",
+          "lat": 38.0155,
+          "lng": -2.8622,
+          "parking": "Aparcamiento de la piscifactoría",
+          "place_id": "ChIJ5ZbK3AAJbw0R0t1lRZ5oAc0"
+        },
+        "stages": [
+          {
+            "title": "Pista junto al río",
+            "text": "Llano y fácil, con el río al lado."
+          },
+          {
+            "title": "Cerrada de Elías",
+            "text": "A unos 4–5 km: pasarelas de madera dentro del cañón. Para muchos es el punto de vuelta."
+          },
+          {
+            "title": "Central y túneles",
+            "text": "Más arriba, la subida a la central y los túneles (linterna) hasta las lagunas: unos 23 km ida y vuelta."
+          }
+        ],
+        "warnings": [
+          "En los túneles hace falta linterna.",
+          "La versión hasta las lagunas es larga: sal temprano.",
+          "Muy concurrido en puentes y fines de semana."
+        ],
+        "facts": {
+          "signposted": true,
+          "water": "Fuentes en el camino",
+          "dogs": "Atados",
+          "permit": "No hace falta",
+          "autocaravana": false,
+          "season": "Primavera y otoño",
+          "best_months": [
+            4,
+            5,
+            6,
+            10
+          ],
+          "duration_text": "Cerrada de Elías: 3 h i/v · Lagunas: 7–8 h"
+        },
+        "photos": [
+          {
+            "place_id": "ChIJqwiZJwALbw0RRcBpO23NSU4",
+            "caption": "Cerrada de Elías"
+          },
+          {
+            "place_id": "ChIJLTLaMVoJbw0R3K1ajIFSP4o",
+            "caption": "Río Borosa"
+          },
+          {
+            "place_id": "ChIJK0XzHH0Kbw0R2M5OWo_O1ls",
+            "caption": "Laguna de Valdeazores"
+          }
+        ],
+        "sources": [
+          {
+            "title": "Ventana del Visitante – Junta de Andalucía",
+            "url": "https://www.juntadeandalucia.es/medioambiente/portal/web/ventanadelvisitante"
+          }
+        ]
+      }
+    },
+    {
+      "id": 595,
+      "expect": "Cahorros",
+      "guide": {
+        "summary": "Desfiladero del río Monachil a un paso de Granada: puente colgante, pasos agarrado a asideros de hierro bajo la roca y cascadas pequeñas.",
+        "highlights": [
+          "Puente colgante de 63 m",
+          "Pasos con asideros metálicos bajo la roca",
+          "Cerca de Granada"
+        ],
+        "start": {
+          "text": "Se aparca en Monachil, en la zona de la calle Huenes, y se sigue el río aguas arriba. Hay versiones circulares de 6 a 9,5 km.",
+          "lat": 37.1305,
+          "lng": -3.5355,
+          "parking": "Calle Huenes, Monachil (se llena pronto)",
+          "place_id": "ChIJc5_X1ETkcQ0Rxvyb6BIlypc"
+        },
+        "stages": [
+          {
+            "title": "Hasta el puente",
+            "text": "Senda junto al río hasta el puente colgante."
+          },
+          {
+            "title": "El desfiladero",
+            "text": "Pasos estrechos agachado, con asideros en la roca."
+          },
+          {
+            "title": "La vuelta",
+            "text": "Se cierra el círculo por la ladera con vistas al valle."
+          }
+        ],
+        "warnings": [
+          "El puente y los asideros pueden imponer a perros grandes.",
+          "Muy concurrido los fines de semana: ve temprano.",
+          "Aparcamiento escaso en el pueblo."
+        ],
+        "facts": {
+          "signposted": true,
+          "water": "Fuentes en Monachil",
+          "dogs": "Atados; ojo en el puente",
+          "permit": "No hace falta",
+          "autocaravana": false,
+          "season": "Todo el año salvo pleno verano",
+          "best_months": [
+            3,
+            4,
+            5,
+            10,
+            11
+          ],
+          "duration_text": "3–4 h con paradas"
+        },
+        "photos": [
+          {
+            "place_id": "ChIJc5_X1ETkcQ0Rxvyb6BIlypc",
+            "caption": "Los Cahorros"
+          },
+          {
+            "place_id": "ChIJSUWNpIvlcQ0RNDBKJQ5Xw-o",
+            "caption": "Desfiladero"
+          }
+        ],
+        "sources": [
+          {
+            "title": "Ventana del Visitante – Junta de Andalucía",
+            "url": "https://www.juntadeandalucia.es/medioambiente/portal/web/ventanadelvisitante"
+          }
+        ]
+      }
+    },
+    {
+      "id": 593,
+      "expect": "Estrella",
+      "guide": {
+        "summary": "Senda histórica por el valle del Genil hacia la cara norte de Sierra Nevada, con el Mulhacén y la Alcazaba de fondo. Larga, pero sin pasos difíciles.",
+        "highlights": [
+          "Vistas a la cara norte del Mulhacén y la Alcazaba",
+          "Castaños centenarios",
+          "Antigua mina de la Estrella"
+        ],
+        "start": {
+          "text": "Desde Güéjar Sierra, carretera hasta el Barranco de San Juan, donde se aparca. La senda sale junto al antiguo tranvía de Sierra Nevada.",
+          "lat": 37.1335,
+          "lng": -3.39,
+          "parking": "Barranco de San Juan",
+          "place_id": "ChIJZ_asovfdcQ0R5Crm-0FKMsk"
+        },
+        "stages": [
+          {
+            "title": "Por el valle",
+            "text": "Senda ancha junto al Genil."
+          },
+          {
+            "title": "Castaños y mina",
+            "text": "Castaños gigantes y restos de la mina."
+          },
+          {
+            "title": "Cortijo de la Estrella",
+            "text": "Punto habitual de vuelta, con vistas a las cumbres."
+          }
+        ],
+        "warnings": [
+          "Unos 19 km ida y vuelta: sal temprano.",
+          "No hay agua fiable: lleva de sobra.",
+          "En invierno puede haber hielo en la parte alta."
+        ],
+        "facts": {
+          "signposted": true,
+          "water": "Sin fuentes fiables",
+          "dogs": "Atados",
+          "permit": "No hace falta",
+          "autocaravana": false,
+          "season": "Primavera y otoño",
+          "best_months": [
+            4,
+            5,
+            6,
+            10,
+            11
+          ],
+          "duration_text": "Unas 6–7 h ida y vuelta"
+        },
+        "photos": [
+          {
+            "place_id": "ChIJZ_asovfdcQ0R5Crm-0FKMsk",
+            "caption": "Vereda de la Estrella"
+          }
+        ],
+        "sources": [
+          {
+            "title": "Ventana del Visitante – Junta de Andalucía",
+            "url": "https://www.juntadeandalucia.es/medioambiente/portal/web/ventanadelvisitante"
+          }
+        ]
+      }
+    },
+    {
+      "id": 1139,
+      "expect": "Torcal",
+      "guide": {
+        "summary": "Subida desde abajo hasta el corazón del Torcal: formas de caliza apiladas como platos, cabras montesas y vistas hasta el mar en días claros.",
+        "highlights": [
+          "Rocas de caliza con formas imposibles",
+          "Cabras montesas",
+          "Rutas cortas extra desde el centro de visitantes"
+        ],
+        "start": {
+          "text": "Empieza en la parte baja, junto a la carretera A-7075, y sube hasta el Centro de Visitantes del Torcal Alto (A-7075 km 41,8). Arriba salen las rutas verde y amarilla.",
+          "lat": 36.962,
+          "lng": -4.5151,
+          "parking": "Aparcamiento de abajo (arriba suele llenarse)",
+          "place_id": "ChIJiQHeDOCNcg0RWzgoKuqQVHc"
+        },
+        "stages": [
+          {
+            "title": "La subida",
+            "text": "Unos 3,5 km con pendiente fuerte y piedra suelta."
+          },
+          {
+            "title": "Centro de visitantes",
+            "text": "Fuente, baños y mirador. Tel. 952 24 33 24."
+          },
+          {
+            "title": "Extra: ruta verde",
+            "text": "Circuito corto entre las rocas desde el centro."
+          }
+        ],
+        "warnings": [
+          "Piedra caliza muy resbaladiza con lluvia.",
+          "Niebla frecuente: no salgas de la senda marcada.",
+          "Perros atados (hay ganado y cabras)."
+        ],
+        "facts": {
+          "signposted": true,
+          "water": "En el centro de visitantes",
+          "dogs": "Atados",
+          "permit": "No hace falta",
+          "autocaravana": false,
+          "season": "Todo el año salvo días de niebla o calor",
+          "best_months": [
+            3,
+            4,
+            5,
+            10,
+            11
+          ],
+          "duration_text": "2–3 h ida y vuelta"
+        },
+        "photos": [
+          {
+            "place_id": "ChIJiQHeDOCNcg0RWzgoKuqQVHc",
+            "caption": "Torcal de Antequera"
+          },
+          {
+            "place_id": "ChIJI3dUxeGNcg0R_NrXFZoYtK4",
+            "caption": "Centro de visitantes"
+          }
+        ],
+        "sources": [
+          {
+            "title": "Ventana del Visitante – Junta de Andalucía",
+            "url": "https://www.juntadeandalucia.es/medioambiente/portal/web/ventanadelvisitante"
+          }
+        ]
+      }
+    },
+    {
+      "id": 1140,
+      "expect": "Chillar",
+      "guide": {
+        "summary": "Circular por las lomas de la Sierra Almijara sobre el valle del río Chíllar, con vistas al mar de Nerja. Exigente por el desnivel, mucho más tranquila que la famosa ruta por dentro del río.",
+        "highlights": [
+          "Vistas al Mediterráneo y a Nerja",
+          "Pinares de la Almijara",
+          "Opción de bajar a los Cahorros del Chíllar"
+        ],
+        "start": {
+          "text": "Se sale de la zona de El Pinarillo / Fuente del Esparto, al norte de Nerja. En verano las barreras de acceso pueden estar cerradas por riesgo de incendio.",
+          "lat": 36.8001,
+          "lng": -3.8904,
+          "parking": "Zona de El Pinarillo (plazas limitadas)",
+          "place_id": "ChIJs90meBYlcg0RDw5iNl3Ou1M"
+        },
+        "stages": [
+          {
+            "title": "Subida a las lomas",
+            "text": "Pendiente fuerte entre pinos."
+          },
+          {
+            "title": "Cresta",
+            "text": "Vistas abiertas al mar y al cañón del Chíllar."
+          },
+          {
+            "title": "Bajada",
+            "text": "Se cierra el círculo volviendo al punto de inicio."
+          }
+        ],
+        "warnings": [
+          "En verano el acceso puede cerrarse por riesgo de incendio.",
+          "Mucho sol: evita las horas centrales.",
+          "Sin agua en el recorrido."
+        ],
+        "facts": {
+          "signposted": false,
+          "water": "Sin fuentes",
+          "dogs": "Atados; cuidado con el calor",
+          "permit": "No hace falta",
+          "autocaravana": false,
+          "season": "Otoño a primavera",
+          "best_months": [
+            1,
+            2,
+            3,
+            4,
+            11,
+            12
+          ],
+          "duration_text": "3 h con paradas"
+        },
+        "photos": [
+          {
+            "place_id": "ChIJs90meBYlcg0RDw5iNl3Ou1M",
+            "caption": "Río Chíllar"
+          },
+          {
+            "place_id": "ChIJ_9EgeoUkcg0RSnwKiG8DB4g",
+            "caption": "Los Cahorros del Chíllar"
+          }
+        ],
+        "sources": [
+          {
+            "title": "Ventana del Visitante – Junta de Andalucía",
+            "url": "https://www.juntadeandalucia.es/medioambiente/portal/web/ventanadelvisitante"
+          }
+        ]
+      }
+    },
+    {
+      "id": 318,
+      "expect": "MAJACEITE",
+      "guide": "majaceite"
+    },
+    {
+      "id": 304,
+      "expect": "Majaceite",
+      "guide": "majaceite"
+    },
+    {
+      "id": 1092,
+      "expect": "Ragua",
+      "guide": {
+        "summary": "Travesía de varios días por la cresta de Sierra Nevada entre el Puerto de la Ragua y el Mulhacén. No es una ruta de un día: se hace por etapas durmiendo en refugios.",
+        "highlights": [
+          "Cumbres de más de 3.000 m",
+          "Lagunas de alta montaña",
+          "Refugios en ruta"
+        ],
+        "start": {
+          "text": "Normalmente se empieza en el Puerto de la Ragua (A-337), donde hay aparcamiento y albergue, y se avanza hacia el oeste por la cresta.",
+          "lat": 37.1122,
+          "lng": -3.0315,
+          "parking": "Puerto de la Ragua",
+          "place_id": "ChIJm0KefcMtcA0RM3P4IDZRrMg"
+        },
+        "stages": [
+          {
+            "title": "Ragua – Cerro Pelado",
+            "text": "Primera etapa por lomas amplias."
+          },
+          {
+            "title": "Cresta central",
+            "text": "Varios tresmiles seguidos, terreno expuesto al viento."
+          },
+          {
+            "title": "Mulhacén",
+            "text": "La cumbre más alta de la península."
+          }
+        ],
+        "warnings": [
+          "Travesía de varios días: planifica refugios y agua.",
+          "Tiempo cambiante en alta montaña: consulta el parte.",
+          "Con nieve necesita material invernal.",
+          "El desnivel de esta ficha sale a 0 m por un fallo de datos."
+        ],
+        "facts": {
+          "signposted": false,
+          "water": "Fuentes y neveros según la época",
+          "dogs": "Atados; en el Parque Nacional hay restricciones",
+          "permit": "No para caminar; reserva de refugio guardado",
+          "autocaravana": true,
+          "season": "Julio a septiembre sin nieve",
+          "best_months": [
+            7,
+            8,
+            9
+          ],
+          "duration_text": "2–3 días"
+        },
+        "photos": [
+          {
+            "place_id": "ChIJm0KefcMtcA0RM3P4IDZRrMg",
+            "caption": "Puerto de la Ragua"
+          },
+          {
+            "place_id": "ChIJ5XzzqO7EcQ0RZQs8zzRx3eo",
+            "caption": "Mulhacén"
+          },
+          {
+            "place_id": "ChIJGWCQL_AtcA0RkfwH9PGCsaU",
+            "caption": "Refugio Poqueira"
+          }
+        ],
+        "sources": [
+          {
+            "title": "Ventana del Visitante – Junta de Andalucía",
+            "url": "https://www.juntadeandalucia.es/medioambiente/portal/web/ventanadelvisitante"
+          }
+        ]
+      }
+    }
+  ]
+}

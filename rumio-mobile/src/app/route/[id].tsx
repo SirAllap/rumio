@@ -83,12 +83,13 @@ import { getPrefs } from "@/lib/prefs";
 import type { PlanRoute } from "@/components/DayPlanCard";
 import { DogBadge, DogsOnRoute } from "@/components/DogsOnRoute";
 import { routeMarkers } from "@/lib/activityStats";
-import { t as tr, useLang, tx } from "@/lib/i18n";
+import { getLanguage, t as tr, useLang, tx } from "@/lib/i18n";
 import { NearbyRoutes } from "@/components/NearbyRoutes";
 import { RoutePhotos } from "@/components/RoutePhotos";
 import { PhotoViewer, type ViewerPhoto } from "@/components/PhotoViewer";
 import { EndMarker, PhotoPinMarker } from "@/components/RouteMarkers";
 import { GooglePlaceInfo } from "@/components/GooglePlaceInfo";
+import { carouselToViewer, CrowdStats, hasGuide, PhotoCarousel, RouteGuideView, useGuidePhotos, VariantToggle } from "@/components/RouteGuide";
 import { LocateButton } from "@/components/LocateButton";
 import { PoiMarker, PoiPhotoStrip, PoiThumb, toViewer, usePoiPhotos } from "@/components/PoiPhotos";
 import { photoCount } from "@/lib/poiPhotos";
@@ -180,6 +181,7 @@ export default function RouteDetailScreen() {
     setViewer({ photos: toViewer(w.name, wpPhotos[w.id] ?? []), index });
   const pickedWp = picked?.wpId != null ? waypoints.find((w) => w.id === picked.wpId) : undefined;
   const pickedPhotos = pickedWp ? (wpPhotos[pickedWp.id] ?? []) : [];
+  const guidePhotos = useGuidePhotos(route?.guide);
   const [offlineSaved, setOfflineSaved] = useState(false);
   const [tilesProgress, setTilesProgress] = useState<{ d: number; tot: number } | null>(null);
   // Photos taken while following this route that aren't uploaded yet.
@@ -722,6 +724,9 @@ export default function RouteDetailScreen() {
                 ),
         }}
       />
+      {guidePhotos?.length ? (
+        <PhotoCarousel photos={guidePhotos} onOpen={(i) => setViewer({ photos: carouselToViewer(guidePhotos), index: i })} />
+      ) : null}
       {region && !MAPS_ENABLED && <MapUnavailable style={styles.map} />}
       {region && MAPS_ENABLED && (
         <View style={styles.map}>
@@ -870,6 +875,11 @@ export default function RouteDetailScreen() {
       {!bigMap && viewer && <PhotoViewer photos={viewer.photos} index={viewer.index} onClose={() => setViewer(null)} />}
       <View style={styles.content} onLayout={(e) => (contentY.current = e.nativeEvent.layout.y)}>
         <Text style={styles.title}>{route.title}</Text>
+        <VariantToggle
+          variants={route.variants ?? []}
+          currentId={route.id}
+          onPick={(vid) => router.replace(`/route/${vid}`)}
+        />
         <DogBadge route={planRoute} totalKm={route.distance_km} />
         {/* Wikiloc-style pill row: activity · difficulty · rating, matching RouteCard. */}
         <View style={styles.pillRow}>
@@ -1085,6 +1095,8 @@ export default function RouteDetailScreen() {
           </View>
         </View>
 
+        <CrowdStats crowd={route.crowd} guide={route.guide} es={getLanguage() === "es"} />
+
         {route.elevation_profile?.length > 1 && (
           <>
             <Text style={styles.sectionTitle}>{tx("ELEVATION PROFILE", "PERFIL DE ALTURA")}</Text>
@@ -1095,6 +1107,7 @@ export default function RouteDetailScreen() {
         {displayDescription(route.description) ? (
           <Text style={styles.description}>{displayDescription(route.description)}</Text>
         ) : null}
+        {hasGuide(route.guide) ? <RouteGuideView guide={route.guide} /> : null}
 
         <View onLayout={(e) => (anchors.current.plan = e.nativeEvent.layout.y)} />
         <WeatherWidget

@@ -115,7 +115,7 @@ class CompletionSerializer(serializers.ModelSerializer):
         model = Completion
         fields = (
             "id", "user", "user_avatar", "completed_on",
-            "note", "photos", "created_at",
+            "note", "duration_min", "photos", "created_at",
         )
         read_only_fields = ("id", "user", "created_at")
 
@@ -125,6 +125,12 @@ class CompletionSerializer(serializers.ModelSerializer):
             return None
         request = self.context.get("request")
         return request.build_absolute_uri(avatar.url) if request else avatar.url
+
+    def validate_duration_min(self, value):
+        # Up to three days; anything else is a phone left recording.
+        if value is not None and not 5 <= value <= 3 * 24 * 60:
+            raise serializers.ValidationError("Implausible duration.")
+        return value
 
     def validate_completed_on(self, value):
         # Reject future dates (can't have completed a route in the future) and

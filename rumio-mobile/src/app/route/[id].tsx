@@ -160,6 +160,10 @@ export default function RouteDetailScreen() {
   const [tab, setTab] = useState<RouteTab>("summary");
   const tabY = useRef(0);
   const scrollYRef = useRef(0);
+  // Once the bar scrolls out of view, a copy is pinned over the list (a sticky
+  // header doesn't get taps on Android once it has moved).
+  const [pinned, setPinned] = useState(false);
+  const pinnedRef = useRef(false);
   const pickTab = (t: RouteTab) => {
     setTab(t);
     if (scrollYRef.current > tabY.current) scrollRef.current?.scrollTo({ y: tabY.current, animated: false });
@@ -676,6 +680,7 @@ export default function RouteDetailScreen() {
     );
   }
 
+  const openMap = coords.length > 1 && MAPS_ENABLED ? () => setBigMap(true) : undefined;
   const goStart = () => router.push(premium ? `/route/${id}/start` : "/premium");
 
   return (
@@ -684,8 +689,15 @@ export default function RouteDetailScreen() {
       ref={scrollRef}
       style={styles.container}
       contentContainerStyle={{ paddingBottom: coords.length > 1 ? 120 : 24 }}
-      stickyHeaderIndices={[1]}
-      onScroll={(e) => (scrollYRef.current = e.nativeEvent.contentOffset.y)}
+      onScroll={(e) => {
+        const y = e.nativeEvent.contentOffset.y;
+        scrollYRef.current = y;
+        const pin = tabY.current > 0 && y >= tabY.current;
+        if (pin !== pinnedRef.current) {
+          pinnedRef.current = pin;
+          setPinned(pin);
+        }
+      }}
       scrollEventThrottle={32}
     >
     <View onLayout={(e) => (tabY.current = e.nativeEvent.layout.height)}>
@@ -977,7 +989,7 @@ export default function RouteDetailScreen() {
         />
 
     </View>
-    <RouteTabBar value={tab} onChange={pickTab} />
+    <RouteTabBar value={tab} onChange={pickTab} onMap={openMap} />
     <View style={styles.content}>
       {tab === "summary" ? (
         <>
@@ -1375,6 +1387,11 @@ export default function RouteDetailScreen() {
       ) : null}
     </View>
     </ScrollView>
+    {pinned ? (
+      <View style={styles.pinnedBar}>
+        <RouteTabBar value={tab} onChange={pickTab} onMap={openMap} pinned />
+      </View>
+    ) : null}
     {coords.length > 1 ? (
       <View style={[styles.sticky, { paddingBottom: Math.max(insets.bottom, 10) }]}>
         <Pressable
@@ -1428,6 +1445,7 @@ function Stat({
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#f6f1e9" },
+  pinnedBar: { position: "absolute", top: 0, left: 0, right: 0, zIndex: 5 },
   container: { flex: 1, backgroundColor: "#f6f1e9" },
   sticky: {
     position: "absolute",

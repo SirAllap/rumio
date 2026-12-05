@@ -107,6 +107,17 @@ class Route(Moderatable):
     dog_blockers = models.PositiveSmallIntegerField(null=True, blank=True)
     dog_banned = models.BooleanField(null=True, blank=True)
 
+    # A hand-written guide, like a good hiking blog's (core/data/route_guides.json): summary,
+    # where to start and park, the walk in stages, warnings, practical facts,
+    # photos (Google place ids, fetched live by the app) and its sources.
+    guide = models.JSONField(default=dict, blank=True)
+    # Variants of the same walk (out-and-back / loop…): the variants point to
+    # the main one, which is the most popular. Only the main one is listed.
+    variant_of = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.SET_NULL, related_name="variants"
+    )
+    variant_label = models.CharField(max_length=60, blank=True, default="")
+
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

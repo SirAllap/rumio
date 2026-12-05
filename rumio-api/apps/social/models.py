@@ -251,6 +251,9 @@ class Completion(models.Model):
     )
     completed_on = models.DateField(default=timezone.localdate)
     note = models.TextField(blank=True)
+    # How long it took, start to finish with stops (when followed in the app):
+    # "lo que tarda la gente" on the route page.
+    duration_min = models.PositiveIntegerField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

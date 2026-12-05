@@ -1527,3 +1527,113 @@ class PruneTestRoutesTests(TestCase):
     def test_keep_user_spares_extra_owner(self):
         call_command("prune_test_routes", yes=True, keep_users=["tester"])
         self.assertEqual(Route.objects.count(), 3)
+
+
+class GuidesAndVariantsTests(APITestCase):
+    """Hand-written guides, out-and-back/loop variants and "lo que tarda la gente"."""
+
+    def _route(self, title, **kw):
+        track = LineString(*_TRACK, srid=4326)
+        return Route.objects.create(
+            user=self.user,
+            title=title,
+            path=track,
+            start_point=Point(_TRACK[0], srid=4326),
+            bbox=track.envelope,
+            gpx_file=SimpleUploadedFile(f"{title}.gpx", b"<gpx/>"),
+            **kw,
+        )
+
+    def setUp(self):
+        self.user = User.objects.create_user(username="walker", email="w@x.com", password="x")
+        self.main = self._route("Salto – ida y vuelta", route_type="out_and_back", guide={"summary": "Cascada"})
+        self.loop = self._route("Salto – circular", route_type="loop", variant_of=self.main, variant_label="Circular")
+
+    def test_list_shows_only_the_main_route(self):
+        ids = [r["id"] for r in self.client.get("/api/routes/").data["results"]]
+        self.assertIn(self.main.id, ids)
+        self.assertNotIn(self.loop.id, ids)
+
+    def test_detail_lists_variants_main_first_and_shares_the_guide(self):
+        data = self.client.get(f"/api/routes/{self.loop.id}/").data
+        self.assertEqual([v["id"] for v in data["variants"]], [self.main.id, self.loop.id])
+        self.assertTrue(data["variants"][0]["popular"])
+        self.assertFalse(data["variants"][1]["popular"])
+        self.assertEqual(data["variants"][1]["label"], "Circular")
+        self.assertEqual(data["guide"]["summary"], "Cascada")
+
+    def test_hidden_variant_and_lone_route_have_no_toggle(self):
+        Route.objects.filter(pk=self.loop.pk).update(is_hidden=True)
+        self.assertEqual(self.client.get(f"/api/routes/{self.main.id}/").data["variants"], [])
+
+    def test_crowd_median_and_months(self):
+        from datetime import date
+
+        from apps.social.models import Completion
+
+        for minutes, day in [(180, date(2026, 3, 1)), (200, date(2026, 3, 8)), (None, date(2026, 11, 2)), (240, date(2026, 4, 4))]:
+            Completion.objects.create(user=self.user, route=self.main, duration_min=minutes, completed_on=day)
+        crowd = self.client.get(f"/api/routes/{self.main.id}/").data["crowd"]
+        self.assertEqual(crowd["count"], 4)
+        self.assertEqual(crowd["timed"], 3)
+        self.assertEqual(crowd["median_min"], 200)
+        self.assertEqual(crowd["months"][2], 2)
+        self.assertEqual(crowd["months"][10], 1)
+
+    def test_completion_takes_a_plausible_duration(self):
+        self.client.force_authenticate(self.user)
+        ok = self.client.post(f"/api/routes/{self.main.id}/complete/", {"duration_min": 195}, format="json")
+        self.assertEqual(ok.status_code, 201)
+        self.assertEqual(ok.data["duration_min"], 195)
+        bad = self.client.post(f"/api/routes/{self.main.id}/complete/", {"duration_min": 2}, format="json")
+        self.assertEqual(bad.status_code, 400)
+
+    def test_load_route_guides_checks_titles_and_links_variants(self):
+        import json
+        import tempfile
+
+        other = self._route("Otra ruta")
+        data = {
+            "shared": {"g": {"summary": "Compartida"}},
+            "routes": [
+                {"id": self.main.id, "expect": "salto", "guide": "g", "variant_label": "Ida y vuelta", "duration_min": 150},
+                {"id": other.id, "expect": "Caminito", "guide": {"summary": "No"}},
+                {"id": 999999, "expect": "x", "guide": {}},
+            ],
+        }
+        Route.objects.filter(pk=self.loop.pk).update(variant_of=None)
+        data["routes"].append({"id": self.loop.id, "expect": "Salto", "variant_of": self.main.id, "variant_label": "Circular"})
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+            json.dump(data, f)
+
+        call_command("load_route_guides", file=f.name)  # dry run
+        self.main.refresh_from_db()
+        self.assertEqual(self.main.duration_min, 0)
+
+        call_command("load_route_guides", file=f.name, apply=True)
+        self.main.refresh_from_db()
+        self.loop.refresh_from_db()
+        other.refresh_from_db()
+        self.assertEqual(self.main.guide, {"summary": "Compartida"})
+        self.assertEqual(self.main.duration_min, 150)
+        self.assertEqual(self.main.variant_label, "Ida y vuelta")
+        self.assertEqual(self.loop.variant_of_id, self.main.id)
+        self.assertEqual(other.guide, {})  # title didn't match: skipped
+
+    def test_shipped_guides_file_is_valid(self):
+        import json
+
+        from apps.routes.management.commands.load_route_guides import DEFAULT_FILE
+
+        data = json.loads(DEFAULT_FILE.read_text(encoding="utf-8"))
+        for e in data["routes"]:
+            guide = e.get("guide")
+            if isinstance(guide, str):
+                self.assertIn(guide, data["shared"])
+                guide = data["shared"][guide]
+            if e.get("variant_of"):
+                self.assertEqual(guide, {})
+                continue
+            for key in ("summary", "start", "stages", "warnings", "facts", "photos", "sources"):
+                self.assertIn(key, guide, f"{e['id']} misses {key}")
+            self.assertTrue(all(1 <= m <= 12 for m in guide["facts"]["best_months"]))

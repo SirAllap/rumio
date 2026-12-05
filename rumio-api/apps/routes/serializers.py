@@ -182,6 +182,48 @@ class RouteDetailSerializer(serializers.ModelSerializer):
     latest_condition = serializers.SerializerMethodField()
     is_completed = serializers.SerializerMethodField()
     completions_count = serializers.SerializerMethodField()
+    variant_label = serializers.CharField(read_only=True)
+    guide = serializers.SerializerMethodField()
+    variants = serializers.SerializerMethodField()
+    crowd = serializers.SerializerMethodField()
+
+    def get_guide(self, obj) -> dict:
+        # Variants share their main route's guide unless they have their own.
+        if obj.guide:
+            return obj.guide
+        return obj.variant_of.guide if obj.variant_of_id and obj.variant_of else {}
+
+    def get_variants(self, obj) -> list:
+        """The same walk done other ways (out-and-back, loop…), main one first."""
+        main = obj.variant_of if obj.variant_of_id else obj
+        group = [main, *main.variants.filter(is_public=True, is_hidden=False).order_by("id")]
+        if len(group) < 2:
+            return []
+        return [
+            {
+                "id": r.id,
+                "label": r.variant_label or r.get_route_type_display() or r.title,
+                "route_type": r.route_type,
+                "distance_km": r.distance_km,
+                "elevation_gain_m": r.elevation_gain_m,
+                "duration_min": r.duration_min,
+                "popular": r.id == main.id,
+            }
+            for r in group
+        ]
+
+    def get_crowd(self, obj) -> dict:
+        """What people who did it say: how long it took them and when they go."""
+        rows = list(obj.completions.values_list("duration_min", "completed_on"))
+        times = sorted(d for d, _ in rows if d)
+        months = [0] * 12
+        for _, day in rows:
+            months[day.month - 1] += 1
+        median = None
+        if times:
+            mid = len(times) // 2
+            median = times[mid] if len(times) % 2 else round((times[mid - 1] + times[mid]) / 2)
+        return {"count": len(rows), "timed": len(times), "median_min": median, "months": months}
 
     def get_likes_count(self, obj) -> int:
         # Reuse the viewset's annotate(likes_total=...) to avoid a COUNT query.
@@ -235,6 +277,10 @@ class RouteDetailSerializer(serializers.ModelSerializer):
             "latest_condition",
             "is_completed",
             "completions_count",
+            "guide",
+            "variants",
+            "crowd",
+            "variant_label",
             "is_liked",
             "is_saved",
             "created_at",

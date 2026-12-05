@@ -33,6 +33,8 @@ const BG: Record<string, string> = {
   "#f8e4d9": "#3a2820",
   "#efc9b5": "#5a3726",
   "#fef3c7": "#3a2f10",
+  "#e6f2ea": "#1b2a20",
+  "#e6eef8": "#1a2333",
   "#fee2e2": "#3b1a1a",
   "#e8dfd2": "#34302b",
   "#d6caba": "#443f38",
@@ -58,6 +60,8 @@ const TEXT: Record<string, string> = {
   "#b45309": "#fbbf24",
   "#d97706": "#fbbf24",
   "#0284c7": "#38bdf8",
+  "#2f6b45": "#86c79c",
+  "#2f5a8a": "#8fb6e3",
 };
 
 const BORDER: Record<string, string> = {

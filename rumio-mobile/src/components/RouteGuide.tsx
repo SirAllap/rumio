@@ -65,7 +65,7 @@ export function HeroSwitch({ value, onChange }: { value: "photos" | "map"; onCha
             accessibilityRole="tab"
             accessibilityState={{ selected: on }}
           >
-            <Ionicons name={v === "photos" ? "images-outline" : "map-outline"} size={14} color={on ? "#22201d" : "#ffffff"} />
+            <Ionicons name={v === "photos" ? "images-outline" : "map-outline"} size={14} color={on ? "#1c1a17" : "#ffffff"} />
             <Text style={[styles.heroText, on && styles.heroTextOn]}>{v === "photos" ? tx("Photos", "Fotos") : tx("Map", "Mapa")}</Text>
           </Pressable>
         );
@@ -218,6 +218,50 @@ export function CrowdStats({ crowd, guide, es }: { crowd?: RouteCrowd; guide: Ro
   );
 }
 
+/** "Open in Waze" (the app chosen in Settings) plus the other two choices. */
+export function DirectionsButtons({ lat, lng }: { lat: number; lng: number }) {
+  const preferred = getPrefs().navApp;
+  return (
+    <>
+      <Pressable
+        onPress={() => void openDirections(lat, lng)}
+        style={({ pressed }) => [styles.btn, pressed && { opacity: 0.7 }]}
+        accessibilityRole="link"
+      >
+        <Ionicons name="navigate-outline" size={16} color="#fff" />
+        <Text style={styles.btnText}>
+          {preferred === "ask" ? tx("Get directions", "Cómo llegar") : tx(`Open in ${navAppLabel(preferred)}`, `Abrir en ${navAppLabel(preferred)}`)}
+        </Text>
+      </Pressable>
+      <View style={styles.altRow}>
+        {(["google", "waze", "ask"] as const)
+          .filter((a) => a !== preferred)
+          .map((a) => (
+            <Pressable
+              key={a}
+              onPress={() => void openDirections(lat, lng, { app: a })}
+              style={({ pressed }) => [styles.altBtn, pressed && { opacity: 0.7 }]}
+              accessibilityRole="link"
+            >
+              <Text style={styles.altText}>{a === "ask" ? tx("Other app…", "Otra app…") : navAppLabel(a)}</Text>
+            </Pressable>
+          ))}
+      </View>
+    </>
+  );
+}
+
+/** "How to get there" for routes without a guide: just directions to the start. */
+export function GetThereCard({ lat, lng }: { lat: number; lng: number }) {
+  return (
+    <View style={styles.card}>
+      <Text style={styles.cardTitle}>{tx("HOW TO GET THERE", "CÓMO LLEGAR")}</Text>
+      <Text style={styles.body}>{tx("Directions by car to the start of the route.", "Indicaciones en coche hasta el inicio de la ruta.")}</Text>
+      <DirectionsButtons lat={lat} lng={lng} />
+    </View>
+  );
+}
+
 function FactRow({ icon, label, value }: { icon: keyof typeof Ionicons.glyphMap; label: string; value: string }) {
   return (
     <View style={styles.factRow}>
@@ -232,28 +276,20 @@ function FactRow({ icon, label, value }: { icon: keyof typeof Ionicons.glyphMap;
 
 const yesNo = (v: boolean | null | undefined, yes: string, no: string) => (v == null ? "" : v ? yes : no);
 
-/** The guide's body: summary, how to start, stages, warnings, practical facts, sources. */
-export function RouteGuideView({ guide }: { guide: RouteGuide }) {
+/**
+ * The guide's body. ``part="practical"``: how to start (directions) and what to
+ * watch out for — the first things to read before going. ``part="story"``: the
+ * summary, the walk in stages, practical facts and sources.
+ */
+export function RouteGuideView({ guide, part }: { guide: RouteGuide; part: "practical" | "story" }) {
   const { start, stages = [], warnings = [], facts = {}, highlights = [], sources = [] } = guide;
   const hasStart = start?.lat != null && start?.lng != null;
-  const preferred = getPrefs().navApp;
   const signposted = yesNo(facts.signposted, tx("Yes", "Sí"), tx("No — take the track on your phone", "No: lleva el track en el móvil"));
   const camper = yesNo(facts.autocaravana, tx("Fits campervans", "Caben autocaravanas"), tx("Not for campervans", "No apto para autocaravanas"));
   return (
     <View style={{ gap: 4 }}>
-      <Text style={styles.sectionTitle}>{tx("THE GUIDE", "LA GUÍA")}</Text>
-      <Text style={styles.lead}>{guide.summary}</Text>
-      {highlights.length ? (
-        <View style={{ gap: 4, marginTop: 6 }}>
-          {highlights.map((h) => (
-            <View key={h} style={styles.row}>
-              <Ionicons name="sparkles-outline" size={14} color="#bf4e2a" style={{ marginTop: 2 }} />
-              <Text style={styles.body}>{h}</Text>
-            </View>
-          ))}
-        </View>
-      ) : null}
-
+      {part === "practical" ? (
+        <>
       {start?.text ? (
         <View style={styles.card}>
           <Text style={styles.cardTitle}>{tx("HOW TO GET STARTED", "CÓMO EMPEZAR")}</Text>
@@ -265,33 +301,36 @@ export function RouteGuideView({ guide }: { guide: RouteGuide }) {
           ) : null}
           <Text style={[styles.body, { marginTop: 4 }]}>{start.text}</Text>
           {hasStart ? (
-            <>
-              <Pressable
-                onPress={() => void openDirections(start.lat!, start.lng!)}
-                style={({ pressed }) => [styles.btn, pressed && { opacity: 0.7 }]}
-                accessibilityRole="link"
-              >
-                <Ionicons name="navigate-outline" size={16} color="#fff" />
-                <Text style={styles.btnText}>
-                  {preferred === "ask" ? tx("Get directions", "Cómo llegar") : tx(`Open in ${navAppLabel(preferred)}`, `Abrir en ${navAppLabel(preferred)}`)}
-                </Text>
-              </Pressable>
-              <View style={styles.altRow}>
-                {(["google", "waze", "ask"] as const)
-                  .filter((a) => a !== preferred)
-                  .map((a) => (
-                    <Pressable
-                      key={a}
-                      onPress={() => void openDirections(start.lat!, start.lng!, { app: a })}
-                      style={({ pressed }) => [styles.altBtn, pressed && { opacity: 0.7 }]}
-                      accessibilityRole="link"
-                    >
-                      <Text style={styles.altText}>{a === "ask" ? tx("Other app…", "Otra app…") : navAppLabel(a)}</Text>
-                    </Pressable>
-                  ))}
-              </View>
-            </>
+            <DirectionsButtons lat={start.lat!} lng={start.lng!} />
           ) : null}
+        </View>
+      ) : null}
+
+      {warnings.length ? (
+        <View style={[styles.card, styles.warnCard]}>
+          <Text style={[styles.cardTitle, { color: "#92400e" }]}>{tx("WATCH OUT", "OJO CON")}</Text>
+          {warnings.map((w) => (
+            <View key={w} style={styles.row}>
+              <Ionicons name="alert-circle-outline" size={15} color="#b45309" style={{ marginTop: 2 }} />
+              <Text style={styles.body}>{w}</Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
+
+        </>
+      ) : (
+        <>
+      <Text style={styles.sectionTitle}>{tx("THE GUIDE", "LA GUÍA")}</Text>
+      <Text style={styles.lead}>{guide.summary}</Text>
+      {highlights.length ? (
+        <View style={{ gap: 4, marginTop: 6 }}>
+          {highlights.map((h) => (
+            <View key={h} style={styles.row}>
+              <Ionicons name="sparkles-outline" size={14} color="#bf4e2a" style={{ marginTop: 2 }} />
+              <Text style={styles.body}>{h}</Text>
+            </View>
+          ))}
         </View>
       ) : null}
 
@@ -313,18 +352,6 @@ export function RouteGuideView({ guide }: { guide: RouteGuide }) {
             </View>
           ))}
         </>
-      ) : null}
-
-      {warnings.length ? (
-        <View style={[styles.card, styles.warnCard]}>
-          <Text style={[styles.cardTitle, { color: "#92400e" }]}>{tx("WATCH OUT", "OJO CON")}</Text>
-          {warnings.map((w) => (
-            <View key={w} style={styles.row}>
-              <Ionicons name="alert-circle-outline" size={15} color="#b45309" style={{ marginTop: 2 }} />
-              <Text style={styles.body}>{w}</Text>
-            </View>
-          ))}
-        </View>
       ) : null}
 
       <View style={styles.card}>
@@ -349,6 +376,8 @@ export function RouteGuideView({ guide }: { guide: RouteGuide }) {
           ))}
         </View>
       ) : null}
+        </>
+      )}
     </View>
   );
 }
@@ -366,9 +395,10 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(20,18,16,0.72)",
   },
   heroBtn: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999 },
-  heroBtnOn: { backgroundColor: "#ffffff" },
+  // Not in the dark-mode palette on purpose: it sits on a photo/map in both themes.
+  heroBtnOn: { backgroundColor: "#fefefe" },
   heroText: { color: "#ffffff", fontSize: 13, fontWeight: "800" },
-  heroTextOn: { color: "#22201d" },
+  heroTextOn: { color: "#1c1a17" },
   captionText: { color: "#fff", fontWeight: "700", fontSize: 14 },
   creditText: { color: "rgba(255,255,255,0.85)", fontSize: 11 },
   counter: {

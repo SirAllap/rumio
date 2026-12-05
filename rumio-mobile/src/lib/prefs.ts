@@ -45,9 +45,12 @@ export interface Prefs {
   dogsInfo: Dog[];
   /** Furthest you usually drive for a day out (minutes each way). */
   maxDriveMin: MaxDrive;
+  /** App that opens "how to get there": Google Maps, Waze, or the phone's chooser. */
+  navApp: NavApp;
 }
 
 export type MaxDrive = 60 | 90 | 120 | 180;
+export type NavApp = "google" | "waze" | "ask";
 
 const DEFAULTS: Prefs = {
   language: "auto",
@@ -67,6 +70,7 @@ const DEFAULTS: Prefs = {
   dogs: 0,
   dogsInfo: [],
   maxDriveMin: 120,
+  navApp: "google",
 };
 const FILE_NAME = "rumio-prefs.json";
 const prefsFile = () => new File(Paths.document, FILE_NAME);
@@ -101,6 +105,7 @@ function parsePrefs(raw: Partial<Prefs>): Prefs {
     mapLayer: parseMapLayer(raw.mapLayer),
     people: clampInt(raw.people, 1, 10, 1),
     maxDriveMin: ([60, 90, 180] as const).find((v) => v === raw.maxDriveMin) ?? 120,
+    navApp: raw.navApp === "waze" || raw.navApp === "ask" ? raw.navApp : "google",
     ...dogsOf(raw),
   };
 }

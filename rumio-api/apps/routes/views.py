@@ -839,8 +839,8 @@ class RouteViewSet(viewsets.ModelViewSet):
         # Cast start_point to geography so distance and the radius are measured
         # in metres, not the geometry column's native degrees (SRID 4326).
         qs = (
-            Route.objects.filter(is_public=True, is_hidden=False)
-            .exclude(pk=route.pk)
+            Route.objects.filter(is_public=True, is_hidden=False, variant_of__isnull=True)
+            .exclude(pk__in=[route.pk, route.variant_of_id or 0])
             .annotate(
                 start_geog=Cast(
                     "start_point", output_field=GeometryField(geography=True)
@@ -862,7 +862,7 @@ class RouteViewSet(viewsets.ModelViewSet):
         """The most popular public routes — recent likes weighted, then all-time."""
         since = timezone.now() - timedelta(days=30)
         qs = (
-            Route.objects.filter(is_public=True, is_hidden=False)
+            Route.objects.filter(is_public=True, is_hidden=False, variant_of__isnull=True)
             .select_related("user")
             .annotate(
                 likes_total=Count("likes", distinct=True),
@@ -888,7 +888,7 @@ class RouteViewSet(viewsets.ModelViewSet):
             "following_id", flat=True
         )
         qs = (
-            Route.objects.filter(is_public=True, is_hidden=False, user_id__in=following_ids)
+            Route.objects.filter(is_public=True, is_hidden=False, variant_of__isnull=True, user_id__in=following_ids)
             .exclude(user_id__in=blocked_user_ids(request.user))
             .select_related("user")
             .annotate(likes_total=Count("likes", distinct=True))

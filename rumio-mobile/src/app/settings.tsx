@@ -351,6 +351,22 @@ export default function SettingsScreen() {
             "Con la ficha de tus perros: avisos de calor para cada uno, agua que llevar, alertas en el camino (pasos canadienses, cortados, carreteras), riesgos de temporada, veterinarios cerca y primeros auxilios.",
           )}
         </Text>
+        <Text style={styles.label}>{tx("Directions by car with", "Para llegar en coche, abrir")}</Text>
+        <Chips
+          value={prefs.navApp}
+          onChange={(v) => choose({ navApp: v })}
+          options={[
+            ["google", "Google Maps"],
+            ["waze", "Waze"],
+            ["ask", tx("Ask each time", "Preguntar")],
+          ]}
+        />
+        <Text style={styles.toggleHint}>
+          {tx(
+            "Used by every \"How to get there\" button. \"Ask each time\" shows the phone's list of maps apps.",
+            "Lo usan todos los botones de \"Cómo llegar\". \"Preguntar\" te enseña la lista de apps de mapas del móvil.",
+          )}
+        </Text>
         <Text style={styles.label}>{tx("How far you usually drive for a day out", "Hasta dónde soléis ir en el día")}</Text>
         <Chips
           value={String(prefs.maxDriveMin) as "60" | "90" | "120" | "180"}

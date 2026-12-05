@@ -68,8 +68,8 @@ import { formatDistance, formatElevation, formatRouteTime, routeMinutes } from "
 
 import { Button } from "@/components/ui";
 import { DriveTime } from "@/components/DriveTime";
-import { PlanSteps, QuickActions, type PlanStep } from "@/components/PlanSteps";
-import { dogNames } from "@/lib/dogs";
+import { QuickActions } from "@/components/PlanSteps";
+import { KeyStats, type RouteTab, RouteTabBar } from "@/components/RouteTabs";
 import { PLACES_ENABLED } from "@/lib/places";
 import { MapUnavailable } from "@/components/MapUnavailable";
 import { MAPS_ENABLED } from "@/lib/maps";
@@ -89,7 +89,7 @@ import { RoutePhotos } from "@/components/RoutePhotos";
 import { PhotoViewer, type ViewerPhoto } from "@/components/PhotoViewer";
 import { EndMarker, PhotoPinMarker } from "@/components/RouteMarkers";
 import { GooglePlaceInfo } from "@/components/GooglePlaceInfo";
-import { carouselToViewer, CrowdStats, hasGuide, PhotoCarousel, RouteGuideView, useGuidePhotos, VariantToggle } from "@/components/RouteGuide";
+import { carouselToViewer, CrowdStats, GetThereCard, hasGuide, HeroSwitch, PhotoCarousel, RouteGuideView, useGuidePhotos, VariantToggle } from "@/components/RouteGuide";
 import { LocateButton } from "@/components/LocateButton";
 import { PoiMarker, PoiPhotoStrip, PoiThumb, toViewer, usePoiPhotos } from "@/components/PoiPhotos";
 import { photoCount } from "@/lib/poiPhotos";
@@ -155,8 +155,15 @@ export default function RouteDetailScreen() {
   const smallMapRef = useRef<MapView>(null);
   const scrollRef = useRef<ScrollView>(null);
   // Where each part of the page starts (for the step-by-step plan to jump to).
-  const anchors = useRef<Record<string, number>>({});
-  const contentY = useRef(0);
+  // Sections of the page (tabs under the cover). Switching tabs while scrolled
+  // down brings the bar back to the top of the screen, not the cover.
+  const [tab, setTab] = useState<RouteTab>("summary");
+  const tabY = useRef(0);
+  const scrollYRef = useRef(0);
+  const pickTab = (t: RouteTab) => {
+    setTab(t);
+    if (scrollYRef.current > tabY.current) scrollRef.current?.scrollTo({ y: tabY.current, animated: false });
+  };
   const bigMapRef = useRef<MapView>(null);
   const insets = useSafeAreaInsets();
   const [comments, setComments] = useState<Comment[]>(() => peek(() => getComments(id)) ?? []);
@@ -182,6 +189,10 @@ export default function RouteDetailScreen() {
   const pickedWp = picked?.wpId != null ? waypoints.find((w) => w.id === picked.wpId) : undefined;
   const pickedPhotos = pickedWp ? (wpPhotos[pickedWp.id] ?? []) : [];
   const guidePhotos = useGuidePhotos(route?.guide);
+  // One header at the top: the guide's photos or the map (photos first when there are any).
+  const [heroPick, setHeroPick] = useState<"photos" | "map" | null>(null);
+  const hasPhotos = !!guidePhotos?.length;
+  const hero = heroPick ?? (hasPhotos ? "photos" : "map");
   const [offlineSaved, setOfflineSaved] = useState(false);
   const [tilesProgress, setTilesProgress] = useState<{ d: number; tot: number } | null>(null);
   // Photos taken while following this route that aren't uploaded yet.
@@ -665,36 +676,19 @@ export default function RouteDetailScreen() {
     );
   }
 
-  const jump = (key: string) => {
-    const y = anchors.current[key];
-    if (y != null) scrollRef.current?.scrollTo({ y: Math.max(0, contentY.current + y - 12), animated: true });
-  };
   const goStart = () => router.push(premium ? `/route/${id}/start` : "/premium");
-  const prefsNow = getPrefs();
-  const steps: PlanStep[] = [
-    { key: "when", title: tx("When to go", "Cuándo ir"), sub: tx("Best start time, weather and daylight", "La mejor hora, el tiempo y la luz del día"), onPress: () => jump("plan") },
-    ...(coords.length > 1
-      ? [
-          {
-            key: "how",
-            title: tx("How to get there", "Cómo llegar"),
-            sub: tx("Directions by car to the start", "Indicaciones en coche hasta el inicio"),
-            onPress: () => {
-              const st = coords[0];
-              void Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${st.latitude},${st.longitude}`).catch(() => undefined);
-            },
-          },
-        ]
-      : []),
-    ...(prefsNow.dogs > 0
-      ? [{ key: "dogs", title: tx(`With ${dogNames(prefsNow.dogsInfo, prefsNow.dogs)}`, `Con ${dogNames(prefsNow.dogsInfo, prefsNow.dogs)}`), sub: tx("Water, tricky spots and the rules", "Agua, pasos delicados y normas"), onPress: () => jump("dogs") }]
-      : []),
-    { key: "what", title: tx("What you'll find", "Qué te vas a encontrar"), sub: tx("Points of interest, photos and trail conditions", "Puntos de interés, fotos y estado del camino"), onPress: () => jump("what") },
-  ];
 
   return (
     <View style={styles.screen}>
-    <ScrollView ref={scrollRef} style={styles.container} contentContainerStyle={{ paddingBottom: coords.length > 1 ? 120 : 24 }}>
+    <ScrollView
+      ref={scrollRef}
+      style={styles.container}
+      contentContainerStyle={{ paddingBottom: coords.length > 1 ? 120 : 24 }}
+      stickyHeaderIndices={[1]}
+      onScroll={(e) => (scrollYRef.current = e.nativeEvent.contentOffset.y)}
+      scrollEventThrottle={32}
+    >
+    <View onLayout={(e) => (tabY.current = e.nativeEvent.layout.height)}>
       <Stack.Screen
         options={{
           title: route.title,
@@ -724,11 +718,19 @@ export default function RouteDetailScreen() {
                 ),
         }}
       />
-      {guidePhotos?.length ? (
-        <PhotoCarousel photos={guidePhotos} onOpen={(i) => setViewer({ photos: carouselToViewer(guidePhotos), index: i })} />
+      {hasPhotos && hero === "photos" && guidePhotos ? (
+        <View>
+          <PhotoCarousel photos={guidePhotos} onOpen={(i) => setViewer({ photos: carouselToViewer(guidePhotos), index: i })} />
+          <HeroSwitch value="photos" onChange={setHeroPick} />
+        </View>
       ) : null}
-      {region && !MAPS_ENABLED && <MapUnavailable style={styles.map} />}
-      {region && MAPS_ENABLED && (
+      {hero === "map" && region && !MAPS_ENABLED && (
+        <View>
+          <MapUnavailable style={styles.map} />
+          {hasPhotos ? <HeroSwitch value="map" onChange={setHeroPick} /> : null}
+        </View>
+      )}
+      {hero === "map" && region && MAPS_ENABLED && (
         <View style={styles.map}>
         <MapView
           ref={smallMapRef}
@@ -749,6 +751,7 @@ export default function RouteDetailScreen() {
         >
           <Ionicons name="expand-outline" size={22} color="#bf4e2a" />
         </Pressable>
+        {hasPhotos ? <HeroSwitch value="map" onChange={setHeroPick} /> : null}
         </View>
       )}
       <Modal visible={bigMap} animationType="slide" onRequestClose={() => setBigMap(false)}>
@@ -873,7 +876,7 @@ export default function RouteDetailScreen() {
         </View>
       </Modal>
       {!bigMap && viewer && <PhotoViewer photos={viewer.photos} index={viewer.index} onClose={() => setViewer(null)} />}
-      <View style={styles.content} onLayout={(e) => (contentY.current = e.nativeEvent.layout.y)}>
+      <View style={styles.content}>
         <Text style={styles.title}>{route.title}</Text>
         <VariantToggle
           variants={route.variants ?? []}
@@ -936,21 +939,6 @@ export default function RouteDetailScreen() {
             </Text>
           </View>
         )}
-        {route.featured_rank != null && (
-          <View style={styles.featuredBox}>
-            <Text style={styles.featuredTitle}>★ {tx("Emblematic route", "Ruta emblemática")}</Text>
-            {route.featured_blurb ? <Text style={styles.featuredText}>{route.featured_blurb}</Text> : null}
-          </View>
-        )}
-        {route.tags.length > 0 && (
-          <View style={styles.tagRow}>
-            {route.tags.map((t) => (
-              <Text key={t} style={styles.tag}>
-                {ROUTE_TAGS[t] ?? t}
-              </Text>
-            ))}
-          </View>
-        )}
         <Pressable
           onPress={() => router.push(`/user/${route.user}`)}
           accessibilityRole="link"
@@ -966,213 +954,15 @@ export default function RouteDetailScreen() {
           </Text>
         )}
 
-        <PlanSteps title={tx("Your plan, step by step", "Tu plan, paso a paso")} steps={steps} />
-        {coords.length > 1 ? (
-          <QuickActions
-            items={[
-              {
-                key: "offline",
-                icon: offlineSaved ? "checkmark-circle" : premium ? "cloud-download-outline" : "lock-closed-outline",
-                label: offlineSaved ? tr("d.dlDone") : tx("Save offline", "Sin conexión"),
-                on: offlineSaved,
-                busy: tilesProgress != null,
-                onPress: toggleOffline,
-              },
-              { key: "map", icon: "map-outline", label: tx("Big map", "Mapa grande"), onPress: () => setBigMap(true) },
-              ...(PLACES_ENABLED
-                ? [
-                    {
-                      key: "after",
-                      icon: "restaurant-outline" as const,
-                      label: tx("Eat after", "Comer después"),
-                      onPress: () =>
-                        router.push({
-                          pathname: "/after-route",
-                          params: {
-                            lat: String(coords[0].latitude),
-                            lng: String(coords[0].longitude),
-                            at: String(Date.now() + routeMinutes(route) * 60_000),
-                            name: route.title,
-                          },
-                        }),
-                    },
-                  ]
-                : []),
-            ]}
-          />
-        ) : null}
-        {tilesProgress && (
-          <Text style={{ fontSize: 12, color: "#746a5e", textAlign: "center", marginTop: 6 }}>
-            {tx(
-              `Downloading the map for offline use… ${Math.round((tilesProgress.d / tilesProgress.tot) * 100)}%`,
-              `Descargando el mapa para usarlo sin conexión… ${Math.round((tilesProgress.d / tilesProgress.tot) * 100)} %`,
-            )}
-          </Text>
-        )}
-        {coords.length > 1 && PLACES_ENABLED ? <DriveTime to={{ lat: coords[0].latitude, lng: coords[0].longitude }} /> : null}
-
-        {pendingPhotos > 0 && (
-          <Button
-            title={
-              photoProgress
-                ? tx(
-                    `Uploading ${Math.min(photoProgress.d + 1, photoProgress.tot)} of ${photoProgress.tot}…`,
-                    `Subiendo ${Math.min(photoProgress.d + 1, photoProgress.tot)} de ${photoProgress.tot}…`,
-                  )
-                : tx(`Upload ${pendingPhotos} photo(s) from your walk`, `Subir ${pendingPhotos} foto(s) de tu ruta`)
-            }
-            icon="cloud-upload-outline"
-            fullWidth
-            loading={uploadingPhotos && !photoProgress}
-            disabled={uploadingPhotos}
-            onPress={uploadPendingPhotos}
-            style={{ marginTop: 8 }}
-          />
-        )}
-
-        <View style={styles.actionRow}>
-          <Pressable
-            style={styles.likeBtn}
-            onPress={toggleLike}
-            accessibilityRole="button"
-            accessibilityState={{ selected: liked }}
-            accessibilityLabel={liked ? tr("d.unlike") : tr("d.like")}
-          >
-            <Ionicons
-              name={liked ? "heart" : "heart-outline"}
-              size={20}
-              color={liked ? "#dc2626" : "#bf4e2a"}
-            />
-            <Text style={styles.likeText}>{likes}</Text>
-          </Pressable>
-          <Pressable
-            style={styles.likeBtn}
-            onPress={toggleCompleted}
-            accessibilityRole="button"
-            accessibilityState={{ selected: completed }}
-            accessibilityLabel={
-              completed ? tx("Remove completion", "Quitar hecha") : tx("Mark as done", "Marcar como hecha")
-            }
-          >
-            <Ionicons
-              name={completed ? "checkmark-circle" : "checkmark-circle-outline"}
-              size={20}
-              color="#bf4e2a"
-            />
-            <Text style={styles.likeText}>{completed ? tx("Done", "Hecha") : tx("Mark done", "Marcar hecha")}</Text>
-          </Pressable>
-          <Pressable
-            style={styles.likeBtn}
-            onPress={toggleSave}
-            accessibilityRole="button"
-            accessibilityState={{ selected: saved }}
-            accessibilityLabel={saved ? tx("Remove from saved", "Quitar de guardadas") : tx("Save this route", "Guardar ruta")}
-          >
-            <Ionicons
-              name={saved ? "bookmark" : "bookmark-outline"}
-              size={20}
-              color="#bf4e2a"
-            />
-            <Text style={styles.likeText}>{saved ? tx("Saved", "Guardada") : tx("Save", "Guardar")}</Text>
-          </Pressable>
-        </View>
-
-        {/* Route facts, like the web's "Trail stats" card. */}
-        <View style={styles.factsCard}>
-          <Text style={styles.factsTitle}>{tx("ROUTE FACTS", "DATOS DE LA RUTA")}</Text>
-          <View style={styles.factsGrid}>
-            <Fact label={tr("d.distance")} value={formatDistance(route.distance_km)} />
-            <Fact label={tx("Time", "Tiempo")} value={formatRouteTime(route)} />
-            <Fact label={tx("Climb", "Desnivel +")} value={`+${formatElevation(facts.up)}`} />
-            <Fact label={tx("Descent", "Desnivel −")} value={`−${formatElevation(facts.down)}`} />
-            {facts.max != null && <Fact label={tx("Highest point", "Altitud máx.")} value={formatElevation(facts.max)} />}
-            {facts.min != null && <Fact label={tx("Lowest point", "Altitud mín.")} value={formatElevation(facts.min)} />}
-            <Fact label={tr("d.difficulty")} value={DIFFICULTY_LABELS[route.difficulty] ?? route.difficulty ?? "—"} />
-            <Fact
-              label={tx("Type", "Tipo")}
-              value={ROUTE_TYPE_LABELS[route.route_type] ?? (route.route_type || "—")}
-            />
-          </View>
-        </View>
-
-        <CrowdStats crowd={route.crowd} guide={route.guide} es={getLanguage() === "es"} />
-
-        {route.elevation_profile?.length > 1 && (
-          <>
-            <Text style={styles.sectionTitle}>{tx("ELEVATION PROFILE", "PERFIL DE ALTURA")}</Text>
-            <ElevationProfile profile={route.elevation_profile} />
-          </>
-        )}
-
-        {displayDescription(route.description) ? (
-          <Text style={styles.description}>{displayDescription(route.description)}</Text>
-        ) : null}
-        {hasGuide(route.guide) ? <RouteGuideView guide={route.guide} /> : null}
-
-        <View onLayout={(e) => (anchors.current.plan = e.nativeEvent.layout.y)} />
-        <WeatherWidget
-          lat={route.start_point?.coordinates[1] ?? null}
-          lng={route.start_point?.coordinates[0] ?? null}
+        <KeyStats
+          items={[
+            { label: tr("d.distance"), value: formatDistance(route.distance_km) },
+            { label: tx("Climb", "Desnivel"), value: `+${formatElevation(facts.up)}` },
+            { label: tx("Time", "Tiempo"), value: formatRouteTime(route) },
+            { label: tr("d.difficulty"), value: DIFFICULTY_LABELS[route.difficulty] ?? route.difficulty ?? "—" },
+          ]}
         />
-
-        <TripWeatherPlanner
-          lat={route.start_point?.coordinates[1] ?? null}
-          lng={route.start_point?.coordinates[0] ?? null}
-          durationMin={routeMinutes(route)}
-          route={planRoute}
-        />
-
-        <View onLayout={(e) => (anchors.current.dogs = e.nativeEvent.layout.y)} />
-        <DogsOnRoute route={planRoute} totalKm={route.distance_km} />
-
-        <View style={styles.exportRow}>
-          <Pressable
-            style={styles.exportBtn}
-            onPress={() => {
-              if (!user) {
-                router.push("/login");
-                return;
-              }
-              setListModal(true);
-            }}
-            accessibilityRole="button"
-            accessibilityLabel={tx("Add to list", "Añadir a una lista")}
-          >
-            <Ionicons name="list-outline" size={16} color="#bf4e2a" />
-            <Text style={styles.exportText}>{tr("d.addToList")}</Text>
-          </Pressable>
-          <Pressable
-            style={styles.exportBtn}
-            onPress={() => Linking.openURL(`${API_URL}/api/routes/${id}/gpx/`)}
-            accessibilityRole="button"
-            accessibilityLabel={tx("Download GPX", "Descargar GPX")}
-          >
-            <Ionicons name="download-outline" size={16} color="#bf4e2a" />
-            <Text style={styles.exportText}>GPX</Text>
-          </Pressable>
-          <Pressable
-            style={styles.exportBtn}
-            onPress={() => Linking.openURL(`${API_URL}/api/routes/${id}/kml/`)}
-            accessibilityRole="button"
-            accessibilityLabel={tx("Download KML", "Descargar KML")}
-          >
-            <Ionicons name="download-outline" size={16} color="#bf4e2a" />
-            <Text style={styles.exportText}>KML</Text>
-          </Pressable>
-          <Pressable
-            style={styles.exportBtn}
-            onPress={() =>
-              Share.share({
-                message: `${route.title} on Rumio — ${WEB_URL}/routes/${id}`,
-              })
-            }
-            accessibilityRole="button"
-            accessibilityLabel={tx("Share this route", "Compartir ruta")}
-          >
-            <Ionicons name="share-outline" size={16} color="#bf4e2a" />
-            <Text style={styles.exportText}>{tx("Share", "Compartir")}</Text>
-          </Pressable>
-        </View>
+      </View>
         <AddToListModal
           routeId={Number(id)}
           visible={listModal}
@@ -1186,166 +976,404 @@ export default function RouteDetailScreen() {
           label="route"
         />
 
-        <View onLayout={(e) => (anchors.current.what = e.nativeEvent.layout.y)} />
-        {waypoints.length > 0 && (
-          <>
-            <Text style={styles.sectionTitle}>
-              {tr("d.waypoints", { n: waypoints.length })}
+    </View>
+    <RouteTabBar value={tab} onChange={pickTab} />
+    <View style={styles.content}>
+      {tab === "summary" ? (
+        <>
+            <View style={styles.actionRow}>
+              <Pressable
+                style={styles.likeBtn}
+                onPress={toggleLike}
+                accessibilityRole="button"
+                accessibilityState={{ selected: liked }}
+                accessibilityLabel={liked ? tr("d.unlike") : tr("d.like")}
+              >
+                <Ionicons
+                  name={liked ? "heart" : "heart-outline"}
+                  size={20}
+                  color={liked ? "#dc2626" : "#bf4e2a"}
+                />
+                <Text style={styles.likeText}>{likes}</Text>
+              </Pressable>
+              <Pressable
+                style={styles.likeBtn}
+                onPress={toggleCompleted}
+                accessibilityRole="button"
+                accessibilityState={{ selected: completed }}
+                accessibilityLabel={
+                  completed ? tx("Remove completion", "Quitar hecha") : tx("Mark as done", "Marcar como hecha")
+                }
+              >
+                <Ionicons
+                  name={completed ? "checkmark-circle" : "checkmark-circle-outline"}
+                  size={20}
+                  color="#bf4e2a"
+                />
+                <Text style={styles.likeText}>{completed ? tx("Done", "Hecha") : tx("Mark done", "Marcar hecha")}</Text>
+              </Pressable>
+              <Pressable
+                style={styles.likeBtn}
+                onPress={toggleSave}
+                accessibilityRole="button"
+                accessibilityState={{ selected: saved }}
+                accessibilityLabel={saved ? tx("Remove from saved", "Quitar de guardadas") : tx("Save this route", "Guardar ruta")}
+              >
+                <Ionicons
+                  name={saved ? "bookmark" : "bookmark-outline"}
+                  size={20}
+                  color="#bf4e2a"
+                />
+                <Text style={styles.likeText}>{saved ? tx("Saved", "Guardada") : tx("Save", "Guardar")}</Text>
+              </Pressable>
+            </View>
+
+            <CrowdStats crowd={route.crowd} guide={route.guide} es={getLanguage() === "es"} />
+            {route.elevation_profile?.length > 1 && (
+              <>
+                <Text style={styles.sectionTitle}>{tx("ELEVATION PROFILE", "PERFIL DE ALTURA")}</Text>
+                <ElevationProfile profile={route.elevation_profile} />
+              </>
+            )}
+
+            {waypoints.length > 0 && (
+              <>
+                <Text style={styles.sectionTitle}>
+                  {tr("d.waypoints", { n: waypoints.length })}
+                </Text>
+                {waypoints.map((w, i) => (
+                  <View key={w.id} style={styles.waypoint}>
+                    <View style={styles.waypointNum}>
+                      <Text style={styles.waypointNumText}>{i + 1}</Text>
+                    </View>
+                    <View style={styles.waypointBody}>
+                      <Text style={styles.waypointName}>{w.name}</Text>
+                      {!!w.description && (
+                        <Text style={styles.waypointDesc}>{w.description}</Text>
+                      )}
+                    </View>
+                    <PoiThumb photos={wpPhotos[w.id] ?? []} onOpen={(idx) => openPoiPhotos(w, idx)} />
+                  </View>
+                ))}
+              </>
+            )}
+
+            {route.featured_rank != null && (
+              <View style={styles.featuredBox}>
+                <Text style={styles.featuredTitle}>★ {tx("Emblematic route", "Ruta emblemática")}</Text>
+                {route.featured_blurb ? <Text style={styles.featuredText}>{route.featured_blurb}</Text> : null}
+              </View>
+            )}
+            {route.tags.length > 0 && (
+              <View style={styles.tagRow}>
+                {route.tags.map((t) => (
+                  <Text key={t} style={styles.tag}>
+                    {ROUTE_TAGS[t] ?? t}
+                  </Text>
+                ))}
+              </View>
+            )}
+            {displayDescription(route.description) ? (
+              <Text style={styles.description}>{displayDescription(route.description)}</Text>
+            ) : null}
+
+            {/* Route facts, like the web's "Trail stats" card. */}
+            <View style={styles.factsCard}>
+              <Text style={styles.factsTitle}>{tx("ROUTE FACTS", "DATOS DE LA RUTA")}</Text>
+              <View style={styles.factsGrid}>
+                <Fact label={tr("d.distance")} value={formatDistance(route.distance_km)} />
+                <Fact label={tx("Time", "Tiempo")} value={formatRouteTime(route)} />
+                <Fact label={tx("Climb", "Desnivel +")} value={`+${formatElevation(facts.up)}`} />
+                <Fact label={tx("Descent", "Desnivel −")} value={`−${formatElevation(facts.down)}`} />
+                {facts.max != null && <Fact label={tx("Highest point", "Altitud máx.")} value={formatElevation(facts.max)} />}
+                {facts.min != null && <Fact label={tx("Lowest point", "Altitud mín.")} value={formatElevation(facts.min)} />}
+                <Fact label={tr("d.difficulty")} value={DIFFICULTY_LABELS[route.difficulty] ?? route.difficulty ?? "—"} />
+                <Fact
+                  label={tx("Type", "Tipo")}
+                  value={ROUTE_TYPE_LABELS[route.route_type] ?? (route.route_type || "—")}
+                />
+              </View>
+            </View>
+
+            <NearbyRoutes routeId={Number(id)} />
+        </>
+      ) : null}
+      {tab === "before" ? (
+        <>
+            {hasGuide(route.guide) ? (
+          <RouteGuideView guide={route.guide} part="practical" />
+        ) : coords.length > 1 ? (
+          <GetThereCard lat={coords[0].latitude} lng={coords[0].longitude} />
+        ) : null}
+            {coords.length > 1 && PLACES_ENABLED ? <DriveTime to={{ lat: coords[0].latitude, lng: coords[0].longitude }} /> : null}
+
+            <WeatherWidget
+              lat={route.start_point?.coordinates[1] ?? null}
+              lng={route.start_point?.coordinates[0] ?? null}
+            />
+
+            <TripWeatherPlanner
+              lat={route.start_point?.coordinates[1] ?? null}
+              lng={route.start_point?.coordinates[0] ?? null}
+              durationMin={routeMinutes(route)}
+              route={planRoute}
+            />
+
+            <DogsOnRoute route={planRoute} totalKm={route.distance_km} />
+
+            {coords.length > 1 ? (
+              <QuickActions
+                items={[
+                  {
+                    key: "offline",
+                    icon: offlineSaved ? "checkmark-circle" : premium ? "cloud-download-outline" : "lock-closed-outline",
+                    label: offlineSaved ? tr("d.dlDone") : tx("Save offline", "Sin conexión"),
+                    on: offlineSaved,
+                    busy: tilesProgress != null,
+                    onPress: toggleOffline,
+                  },
+                  { key: "map", icon: "map-outline", label: tx("Big map", "Mapa grande"), onPress: () => setBigMap(true) },
+                  ...(PLACES_ENABLED
+                    ? [
+                        {
+                          key: "after",
+                          icon: "restaurant-outline" as const,
+                          label: tx("Eat after", "Comer después"),
+                          onPress: () =>
+                            router.push({
+                              pathname: "/after-route",
+                              params: {
+                                lat: String(coords[0].latitude),
+                                lng: String(coords[0].longitude),
+                                at: String(Date.now() + routeMinutes(route) * 60_000),
+                                name: route.title,
+                              },
+                            }),
+                        },
+                      ]
+                    : []),
+                ]}
+              />
+            ) : null}
+            {tilesProgress && (
+              <Text style={{ fontSize: 12, color: "#746a5e", textAlign: "center", marginTop: 6 }}>
+                {tx(
+                  `Downloading the map for offline use… ${Math.round((tilesProgress.d / tilesProgress.tot) * 100)}%`,
+                  `Descargando el mapa para usarlo sin conexión… ${Math.round((tilesProgress.d / tilesProgress.tot) * 100)} %`,
+                )}
+              </Text>
+            )}
+            {hasGuide(route.guide) ? <RouteGuideView guide={route.guide} part="story" /> : null}
+
+            <View style={styles.exportRow}>
+              <Pressable
+                style={styles.exportBtn}
+                onPress={() => {
+                  if (!user) {
+                    router.push("/login");
+                    return;
+                  }
+                  setListModal(true);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={tx("Add to list", "Añadir a una lista")}
+              >
+                <Ionicons name="list-outline" size={16} color="#bf4e2a" />
+                <Text style={styles.exportText}>{tr("d.addToList")}</Text>
+              </Pressable>
+              <Pressable
+                style={styles.exportBtn}
+                onPress={() => Linking.openURL(`${API_URL}/api/routes/${id}/gpx/`)}
+                accessibilityRole="button"
+                accessibilityLabel={tx("Download GPX", "Descargar GPX")}
+              >
+                <Ionicons name="download-outline" size={16} color="#bf4e2a" />
+                <Text style={styles.exportText}>GPX</Text>
+              </Pressable>
+              <Pressable
+                style={styles.exportBtn}
+                onPress={() => Linking.openURL(`${API_URL}/api/routes/${id}/kml/`)}
+                accessibilityRole="button"
+                accessibilityLabel={tx("Download KML", "Descargar KML")}
+              >
+                <Ionicons name="download-outline" size={16} color="#bf4e2a" />
+                <Text style={styles.exportText}>KML</Text>
+              </Pressable>
+              <Pressable
+                style={styles.exportBtn}
+                onPress={() =>
+                  Share.share({
+                    message: `${route.title} on Rumio — ${WEB_URL}/routes/${id}`,
+                  })
+                }
+                accessibilityRole="button"
+                accessibilityLabel={tx("Share this route", "Compartir ruta")}
+              >
+                <Ionicons name="share-outline" size={16} color="#bf4e2a" />
+                <Text style={styles.exportText}>{tx("Share", "Compartir")}</Text>
+              </Pressable>
+            </View>
+        </>
+      ) : null}
+      {tab === "people" ? (
+        <>
+            {pendingPhotos > 0 && (
+              <Button
+                title={
+                  photoProgress
+                    ? tx(
+                        `Uploading ${Math.min(photoProgress.d + 1, photoProgress.tot)} of ${photoProgress.tot}…`,
+                        `Subiendo ${Math.min(photoProgress.d + 1, photoProgress.tot)} de ${photoProgress.tot}…`,
+                      )
+                    : tx(`Upload ${pendingPhotos} photo(s) from your walk`, `Subir ${pendingPhotos} foto(s) de tu ruta`)
+                }
+                icon="cloud-upload-outline"
+                fullWidth
+                loading={uploadingPhotos && !photoProgress}
+                disabled={uploadingPhotos}
+                onPress={uploadPendingPhotos}
+                style={{ marginTop: 8 }}
+              />
+            )}
+
+            <Text style={styles.sectionTitle}>{tr("d.conditions")}</Text>
+            <Text style={styles.condHint}>
+              {myCondition
+                ? tx("Tap your status again to remove it.", "Toca tu estado otra vez para quitarlo.")
+                : tx("How did you find it? Tap one.", "¿Cómo lo encontraste? Toca uno.")}
             </Text>
-            {waypoints.map((w, i) => (
-              <View key={w.id} style={styles.waypoint}>
-                <View style={styles.waypointNum}>
-                  <Text style={styles.waypointNumText}>{i + 1}</Text>
+            <View style={styles.tagRow}>
+              {Object.entries(CONDITION_LABELS).map(([key, label]) => {
+                const mine = myCondition?.status === key;
+                const sending = condBusy === key;
+                return (
+                  <Pressable
+                    key={key}
+                    style={[styles.condChip, mine && styles.condChipMine, !!condBusy && !sending && styles.condChipLocked]}
+                    onPress={() => reportCondition(key)}
+                    disabled={!!condBusy}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: mine, busy: sending }}
+                    accessibilityLabel={label}
+                  >
+                    {sending ? (
+                      <ActivityIndicator size="small" color={mine ? "#fff" : "#bf4e2a"} />
+                    ) : mine ? (
+                      <Ionicons name="checkmark" size={14} color="#fff" />
+                    ) : null}
+                    <Text style={[styles.condChipText, mine && styles.condChipTextMine]}>{label}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            {conditions.slice(0, 5).map((c) => {
+              const own = !!user && c.user === user.username;
+              const canRemove = own || !!user?.can_moderate;
+              return (
+                <View key={c.id} style={styles.comment}>
+                  <View style={styles.commentHead}>
+                    <Text style={styles.commentUser}>{CONDITION_LABELS[c.status] ?? c.status_label}</Text>
+                    <View style={styles.condMeta}>
+                      <Text style={styles.author}>
+                        {c.user} · {new Date(c.created_at).toLocaleDateString()}
+                      </Text>
+                      {canRemove &&
+                        (condBusy === `del-${c.id}` ? (
+                          <ActivityIndicator size="small" color="#746a5e" />
+                        ) : (
+                          <Pressable
+                            onPress={() => removeCondition(c)}
+                            disabled={!!condBusy}
+                            hitSlop={10}
+                            accessibilityRole="button"
+                            accessibilityLabel={tx("Remove", "Quitar")}
+                          >
+                            <Ionicons name="close-circle" size={20} color="#a39787" />
+                          </Pressable>
+                        ))}
+                    </View>
+                  </View>
+                  {!!c.note && <Text style={styles.commentBody}>{c.note}</Text>}
                 </View>
-                <View style={styles.waypointBody}>
-                  <Text style={styles.waypointName}>{w.name}</Text>
-                  {!!w.description && (
-                    <Text style={styles.waypointDesc}>{w.description}</Text>
-                  )}
+              );
+            })}
+
+            <RoutePhotos routeId={Number(id)} />
+
+            <TripReports routeId={Number(id)} />
+
+            <View style={styles.reviewHead}>
+              <Text style={styles.sectionTitle}>{tr("d.reviews", { n: route.reviews_count })}</Text>
+              <StarsDisplay value={route.rating_avg} count={route.reviews_count} />
+            </View>
+            <View style={styles.rateRow}>
+              <Text style={styles.rateLabel}>
+                {myRating ? tx("Your rating", "Tu valoración") : tx("Tap to rate", "Toca para valorar")}
+              </Text>
+              <StarsInput value={myRating} onChange={rate} size={30} />
+              {rateGuard.busy ? <ActivityIndicator size="small" color="#f59e0b" /> : null}
+            </View>
+            {reviews.map((rv) => (
+              <View key={rv.id} style={styles.comment}>
+                <View style={styles.commentHead}>
+                  <Text style={styles.commentUser}>{rv.user}</Text>
+                  <StarsDisplay value={rv.rating} size={12} />
                 </View>
-                <PoiThumb photos={wpPhotos[w.id] ?? []} onOpen={(idx) => openPoiPhotos(w, idx)} />
+                {!!rv.body && <Text style={styles.commentBody}>{rv.body}</Text>}
               </View>
             ))}
-          </>
-        )}
 
-        <RoutePhotos routeId={Number(id)} />
-
-        <Text style={styles.sectionTitle}>{tr("d.conditions")}</Text>
-        <Text style={styles.condHint}>
-          {myCondition
-            ? tx("Tap your status again to remove it.", "Toca tu estado otra vez para quitarlo.")
-            : tx("How did you find it? Tap one.", "¿Cómo lo encontraste? Toca uno.")}
-        </Text>
-        <View style={styles.tagRow}>
-          {Object.entries(CONDITION_LABELS).map(([key, label]) => {
-            const mine = myCondition?.status === key;
-            const sending = condBusy === key;
-            return (
+            <Text style={styles.sectionTitle}>{tr("d.comments", { n: comments.length })}</Text>
+            <View style={styles.commentForm}>
+              <TextInput
+                style={styles.commentInput}
+                placeholder={user ? tr("d.addComment") : tr("d.loginComment")}
+                value={body}
+                onChangeText={setBody}
+                editable={!!user && !commentGuard.busy}
+              />
               <Pressable
-                key={key}
-                style={[styles.condChip, mine && styles.condChipMine, !!condBusy && !sending && styles.condChipLocked]}
-                onPress={() => reportCondition(key)}
-                disabled={!!condBusy}
+                style={[styles.sendBtn, (!!commentGuard.busy || (!!user && !body.trim())) && { opacity: 0.5 }]}
+                onPress={submitComment}
+                disabled={!!commentGuard.busy}
                 accessibilityRole="button"
-                accessibilityState={{ selected: mine, busy: sending }}
-                accessibilityLabel={label}
+                accessibilityState={{ busy: !!commentGuard.busy }}
+                accessibilityLabel={tx("Post comment", "Publicar comentario")}
               >
-                {sending ? (
-                  <ActivityIndicator size="small" color={mine ? "#fff" : "#bf4e2a"} />
-                ) : mine ? (
-                  <Ionicons name="checkmark" size={14} color="#fff" />
-                ) : null}
-                <Text style={[styles.condChipText, mine && styles.condChipTextMine]}>{label}</Text>
+                {commentGuard.busy ? (
+                  <ActivityIndicator size="small" color="#fff" />
+                ) : (
+                  <Ionicons name="send" size={16} color="#fff" />
+                )}
               </Pressable>
-            );
-          })}
-        </View>
-        {conditions.slice(0, 5).map((c) => {
-          const own = !!user && c.user === user.username;
-          const canRemove = own || !!user?.can_moderate;
-          return (
-            <View key={c.id} style={styles.comment}>
-              <View style={styles.commentHead}>
-                <Text style={styles.commentUser}>{CONDITION_LABELS[c.status] ?? c.status_label}</Text>
-                <View style={styles.condMeta}>
-                  <Text style={styles.author}>
-                    {c.user} · {new Date(c.created_at).toLocaleDateString()}
-                  </Text>
-                  {canRemove &&
-                    (condBusy === `del-${c.id}` ? (
-                      <ActivityIndicator size="small" color="#746a5e" />
-                    ) : (
-                      <Pressable
-                        onPress={() => removeCondition(c)}
-                        disabled={!!condBusy}
-                        hitSlop={10}
-                        accessibilityRole="button"
-                        accessibilityLabel={tx("Remove", "Quitar")}
-                      >
-                        <Ionicons name="close-circle" size={20} color="#a39787" />
-                      </Pressable>
-                    ))}
+            </View>
+            {comments.map((c) => (
+              <View key={c.id} style={styles.comment}>
+                <View style={styles.commentHead}>
+                  <Pressable
+                    onPress={() => router.push(`/user/${c.user}`)}
+                    accessibilityRole="link"
+                    accessibilityLabel={tx(`View ${c.user}'s profile`, `Ver perfil de ${c.user}`)}
+                  >
+                    <Text style={styles.commentUser}>{c.user}</Text>
+                  </Pressable>
+                  {user?.username === c.user && (
+                    <Pressable
+                      onPress={() => removeComment(c.id)}
+                      accessibilityRole="button"
+                      accessibilityLabel={tx("Delete comment", "Borrar comentario")}
+                    >
+                      <Ionicons name="trash-outline" size={16} color="#dc2626" />
+                    </Pressable>
+                  )}
                 </View>
+                <Text style={styles.commentBody}>{c.body}</Text>
               </View>
-              {!!c.note && <Text style={styles.commentBody}>{c.note}</Text>}
-            </View>
-          );
-        })}
+            ))}
 
-        <TripReports routeId={Number(id)} />
-
-        <View style={styles.reviewHead}>
-          <Text style={styles.sectionTitle}>{tr("d.reviews", { n: route.reviews_count })}</Text>
-          <StarsDisplay value={route.rating_avg} count={route.reviews_count} />
-        </View>
-        <View style={styles.rateRow}>
-          <Text style={styles.rateLabel}>
-            {myRating ? tx("Your rating", "Tu valoración") : tx("Tap to rate", "Toca para valorar")}
-          </Text>
-          <StarsInput value={myRating} onChange={rate} size={30} />
-          {rateGuard.busy ? <ActivityIndicator size="small" color="#f59e0b" /> : null}
-        </View>
-        {reviews.map((rv) => (
-          <View key={rv.id} style={styles.comment}>
-            <View style={styles.commentHead}>
-              <Text style={styles.commentUser}>{rv.user}</Text>
-              <StarsDisplay value={rv.rating} size={12} />
-            </View>
-            {!!rv.body && <Text style={styles.commentBody}>{rv.body}</Text>}
-          </View>
-        ))}
-
-        <Text style={styles.sectionTitle}>{tr("d.comments", { n: comments.length })}</Text>
-        <View style={styles.commentForm}>
-          <TextInput
-            style={styles.commentInput}
-            placeholder={user ? tr("d.addComment") : tr("d.loginComment")}
-            value={body}
-            onChangeText={setBody}
-            editable={!!user && !commentGuard.busy}
-          />
-          <Pressable
-            style={[styles.sendBtn, (!!commentGuard.busy || (!!user && !body.trim())) && { opacity: 0.5 }]}
-            onPress={submitComment}
-            disabled={!!commentGuard.busy}
-            accessibilityRole="button"
-            accessibilityState={{ busy: !!commentGuard.busy }}
-            accessibilityLabel={tx("Post comment", "Publicar comentario")}
-          >
-            {commentGuard.busy ? (
-              <ActivityIndicator size="small" color="#fff" />
-            ) : (
-              <Ionicons name="send" size={16} color="#fff" />
-            )}
-          </Pressable>
-        </View>
-        {comments.map((c) => (
-          <View key={c.id} style={styles.comment}>
-            <View style={styles.commentHead}>
-              <Pressable
-                onPress={() => router.push(`/user/${c.user}`)}
-                accessibilityRole="link"
-                accessibilityLabel={tx(`View ${c.user}'s profile`, `Ver perfil de ${c.user}`)}
-              >
-                <Text style={styles.commentUser}>{c.user}</Text>
-              </Pressable>
-              {user?.username === c.user && (
-                <Pressable
-                  onPress={() => removeComment(c.id)}
-                  accessibilityRole="button"
-                  accessibilityLabel={tx("Delete comment", "Borrar comentario")}
-                >
-                  <Ionicons name="trash-outline" size={16} color="#dc2626" />
-                </Pressable>
-              )}
-            </View>
-            <Text style={styles.commentBody}>{c.body}</Text>
-          </View>
-        ))}
-
-        <NearbyRoutes routeId={Number(id)} />
-      </View>
+        </>
+      ) : null}
+    </View>
     </ScrollView>
     {coords.length > 1 ? (
       <View style={[styles.sticky, { paddingBottom: Math.max(insets.bottom, 10) }]}>

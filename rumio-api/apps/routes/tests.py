@@ -1554,6 +1554,15 @@ class GuidesAndVariantsTests(APITestCase):
         self.assertIn(self.main.id, ids)
         self.assertNotIn(self.loop.id, ids)
 
+    def test_profile_popular_and_nearby_show_only_the_main_route(self):
+        ids = [r["id"] for r in self.client.get("/api/users/walker/routes/").data["results"]]
+        self.assertEqual(ids, [self.main.id])
+        popular = [r["id"] for r in self.client.get("/api/routes/popular/").data]
+        self.assertNotIn(self.loop.id, popular)
+        near = [r["id"] for r in self.client.get(f"/api/routes/{self.loop.id}/nearby/").data]
+        self.assertNotIn(self.main.id, near)
+        self.assertNotIn(self.loop.id, near)
+
     def test_detail_lists_variants_main_first_and_shares_the_guide(self):
         data = self.client.get(f"/api/routes/{self.loop.id}/").data
         self.assertEqual([v["id"] for v in data["variants"]], [self.main.id, self.loop.id])

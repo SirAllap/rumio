@@ -3,7 +3,9 @@ import { useEffect, useState } from "react";
 import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 
 import type { ViewerPhoto } from "@/components/PhotoViewer";
+import { navAppLabel, openDirections } from "@/lib/directions";
 import { tx } from "@/lib/i18n";
+import { getPrefs } from "@/lib/prefs";
 import { fetchGooglePlacePhotos, photoCredit } from "@/lib/poiPhotos";
 import { type CarouselPhoto, hasGuide, hm, interleavePhotos, monthBars, type RouteDetailGuide } from "@/lib/routeGuide";
 import type { RouteCrowd, RouteGuide, RouteVariant } from "@/lib/types";
@@ -46,13 +48,39 @@ export function carouselToViewer(photos: CarouselPhoto[]): ViewerPhoto[] {
   }));
 }
 
+/** Same height as the route page's map, so switching doesn't jump. */
+export const HERO_H = 280;
+
+/** "Fotos | Mapa" switch over the top of the route page. */
+export function HeroSwitch({ value, onChange }: { value: "photos" | "map"; onChange: (v: "photos" | "map") => void }) {
+  return (
+    <View style={styles.heroSwitch} accessibilityRole="tablist">
+      {(["photos", "map"] as const).map((v) => {
+        const on = v === value;
+        return (
+          <Pressable
+            key={v}
+            onPress={() => onChange(v)}
+            style={[styles.heroBtn, on && styles.heroBtnOn]}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: on }}
+          >
+            <Ionicons name={v === "photos" ? "images-outline" : "map-outline"} size={14} color={on ? "#1c1a17" : "#ffffff"} />
+            <Text style={[styles.heroText, on && styles.heroTextOn]}>{v === "photos" ? tx("Photos", "Fotos") : tx("Map", "Mapa")}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 /** Swipeable photos across the top of the route page. */
 export function PhotoCarousel({ photos, onOpen }: { photos: CarouselPhoto[]; onOpen: (index: number) => void }) {
   const { width } = useWindowDimensions();
   const [page, setPage] = useState(0);
   if (!photos.length) return null;
   return (
-    <View style={{ width, height: 240 }}>
+    <View style={{ width, height: HERO_H }}>
       <ScrollView
         horizontal
         pagingEnabled
@@ -68,7 +96,7 @@ export function PhotoCarousel({ photos, onOpen }: { photos: CarouselPhoto[]; onO
             accessibilityRole="imagebutton"
             accessibilityLabel={p.caption || tx("Photo", "Foto")}
           >
-            <Image source={{ uri: p.url }} style={{ width, height: 240 }} resizeMode="cover" />
+            <Image source={{ uri: p.url }} style={{ width, height: HERO_H }} resizeMode="cover" />
             <View style={styles.caption}>
               {p.caption ? <Text style={styles.captionText} numberOfLines={1}>{p.caption}</Text> : null}
               <Text style={styles.creditText} numberOfLines={1}>{photoCredit(p)}</Text>
@@ -190,6 +218,50 @@ export function CrowdStats({ crowd, guide, es }: { crowd?: RouteCrowd; guide: Ro
   );
 }
 
+/** "Open in Waze" (the app chosen in Settings) plus the other two choices. */
+export function DirectionsButtons({ lat, lng }: { lat: number; lng: number }) {
+  const preferred = getPrefs().navApp;
+  return (
+    <>
+      <Pressable
+        onPress={() => void openDirections(lat, lng)}
+        style={({ pressed }) => [styles.btn, pressed && { opacity: 0.7 }]}
+        accessibilityRole="link"
+      >
+        <Ionicons name="navigate-outline" size={16} color="#fff" />
+        <Text style={styles.btnText}>
+          {preferred === "ask" ? tx("Get directions", "Cómo llegar") : tx(`Open in ${navAppLabel(preferred)}`, `Abrir en ${navAppLabel(preferred)}`)}
+        </Text>
+      </Pressable>
+      <View style={styles.altRow}>
+        {(["google", "waze", "ask"] as const)
+          .filter((a) => a !== preferred)
+          .map((a) => (
+            <Pressable
+              key={a}
+              onPress={() => void openDirections(lat, lng, { app: a })}
+              style={({ pressed }) => [styles.altBtn, pressed && { opacity: 0.7 }]}
+              accessibilityRole="link"
+            >
+              <Text style={styles.altText}>{a === "ask" ? tx("Other app…", "Otra app…") : navAppLabel(a)}</Text>
+            </Pressable>
+          ))}
+      </View>
+    </>
+  );
+}
+
+/** "How to get there" for routes without a guide: just directions to the start. */
+export function GetThereCard({ lat, lng }: { lat: number; lng: number }) {
+  return (
+    <View style={styles.card}>
+      <Text style={styles.cardTitle}>{tx("HOW TO GET THERE", "CÓMO LLEGAR")}</Text>
+      <Text style={styles.body}>{tx("Directions by car to the start of the route.", "Indicaciones en coche hasta el inicio de la ruta.")}</Text>
+      <DirectionsButtons lat={lat} lng={lng} />
+    </View>
+  );
+}
+
 function FactRow({ icon, label, value }: { icon: keyof typeof Ionicons.glyphMap; label: string; value: string }) {
   return (
     <View style={styles.factRow}>
@@ -204,30 +276,20 @@ function FactRow({ icon, label, value }: { icon: keyof typeof Ionicons.glyphMap;
 
 const yesNo = (v: boolean | null | undefined, yes: string, no: string) => (v == null ? "" : v ? yes : no);
 
-/** The guide's body: summary, how to start, stages, warnings, practical facts, sources. */
-export function RouteGuideView({ guide }: { guide: RouteGuide }) {
+/**
+ * The guide's body. ``part="practical"``: how to start (directions) and what to
+ * watch out for — the first things to read before going. ``part="story"``: the
+ * summary, the walk in stages, practical facts and sources.
+ */
+export function RouteGuideView({ guide, part }: { guide: RouteGuide; part: "practical" | "story" }) {
   const { start, stages = [], warnings = [], facts = {}, highlights = [], sources = [] } = guide;
-  const directions =
-    start?.lat != null && start?.lng != null
-      ? `https://www.google.com/maps/dir/?api=1&destination=${start.lat},${start.lng}`
-      : null;
+  const hasStart = start?.lat != null && start?.lng != null;
   const signposted = yesNo(facts.signposted, tx("Yes", "Sí"), tx("No — take the track on your phone", "No: lleva el track en el móvil"));
   const camper = yesNo(facts.autocaravana, tx("Fits campervans", "Caben autocaravanas"), tx("Not for campervans", "No apto para autocaravanas"));
   return (
     <View style={{ gap: 4 }}>
-      <Text style={styles.sectionTitle}>{tx("THE GUIDE", "LA GUÍA")}</Text>
-      <Text style={styles.lead}>{guide.summary}</Text>
-      {highlights.length ? (
-        <View style={{ gap: 4, marginTop: 6 }}>
-          {highlights.map((h) => (
-            <View key={h} style={styles.row}>
-              <Ionicons name="sparkles-outline" size={14} color="#bf4e2a" style={{ marginTop: 2 }} />
-              <Text style={styles.body}>{h}</Text>
-            </View>
-          ))}
-        </View>
-      ) : null}
-
+      {part === "practical" ? (
+        <>
       {start?.text ? (
         <View style={styles.card}>
           <Text style={styles.cardTitle}>{tx("HOW TO GET STARTED", "CÓMO EMPEZAR")}</Text>
@@ -238,16 +300,37 @@ export function RouteGuideView({ guide }: { guide: RouteGuide }) {
             </View>
           ) : null}
           <Text style={[styles.body, { marginTop: 4 }]}>{start.text}</Text>
-          {directions ? (
-            <Pressable
-              onPress={() => void Linking.openURL(directions).catch(() => undefined)}
-              style={({ pressed }) => [styles.btn, pressed && { opacity: 0.7 }]}
-              accessibilityRole="link"
-            >
-              <Ionicons name="navigate-outline" size={16} color="#fff" />
-              <Text style={styles.btnText}>{tx("Open in Google Maps", "Abrir en Google Maps")}</Text>
-            </Pressable>
+          {hasStart ? (
+            <DirectionsButtons lat={start.lat!} lng={start.lng!} />
           ) : null}
+        </View>
+      ) : null}
+
+      {warnings.length ? (
+        <View style={[styles.card, styles.warnCard]}>
+          <Text style={[styles.cardTitle, { color: "#92400e" }]}>{tx("WATCH OUT", "OJO CON")}</Text>
+          {warnings.map((w) => (
+            <View key={w} style={styles.row}>
+              <Ionicons name="alert-circle-outline" size={15} color="#b45309" style={{ marginTop: 2 }} />
+              <Text style={styles.body}>{w}</Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
+
+        </>
+      ) : (
+        <>
+      <Text style={styles.sectionTitle}>{tx("THE GUIDE", "LA GUÍA")}</Text>
+      <Text style={styles.lead}>{guide.summary}</Text>
+      {highlights.length ? (
+        <View style={{ gap: 4, marginTop: 6 }}>
+          {highlights.map((h) => (
+            <View key={h} style={styles.row}>
+              <Ionicons name="sparkles-outline" size={14} color="#bf4e2a" style={{ marginTop: 2 }} />
+              <Text style={styles.body}>{h}</Text>
+            </View>
+          ))}
         </View>
       ) : null}
 
@@ -269,18 +352,6 @@ export function RouteGuideView({ guide }: { guide: RouteGuide }) {
             </View>
           ))}
         </>
-      ) : null}
-
-      {warnings.length ? (
-        <View style={[styles.card, styles.warnCard]}>
-          <Text style={[styles.cardTitle, { color: "#92400e" }]}>{tx("WATCH OUT", "OJO CON")}</Text>
-          {warnings.map((w) => (
-            <View key={w} style={styles.row}>
-              <Ionicons name="alert-circle-outline" size={15} color="#b45309" style={{ marginTop: 2 }} />
-              <Text style={styles.body}>{w}</Text>
-            </View>
-          ))}
-        </View>
       ) : null}
 
       <View style={styles.card}>
@@ -305,12 +376,29 @@ export function RouteGuideView({ guide }: { guide: RouteGuide }) {
           ))}
         </View>
       ) : null}
+        </>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  caption: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: "rgba(0,0,0,0.45)" },
+  caption: { position: "absolute", left: 0, right: 0, bottom: 0, paddingLeft: 12, paddingRight: 170, paddingVertical: 8, backgroundColor: "rgba(0,0,0,0.45)" },
+  heroSwitch: {
+    position: "absolute",
+    right: 12,
+    bottom: 12,
+    flexDirection: "row",
+    padding: 3,
+    gap: 2,
+    borderRadius: 999,
+    backgroundColor: "rgba(20,18,16,0.72)",
+  },
+  heroBtn: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999 },
+  // Not in the dark-mode palette on purpose: it sits on a photo/map in both themes.
+  heroBtnOn: { backgroundColor: "#fefefe" },
+  heroText: { color: "#ffffff", fontSize: 13, fontWeight: "800" },
+  heroTextOn: { color: "#1c1a17" },
   captionText: { color: "#fff", fontWeight: "700", fontSize: 14 },
   creditText: { color: "rgba(255,255,255,0.85)", fontSize: 11 },
   counter: {
@@ -353,6 +441,9 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   btnText: { color: "#fff", fontWeight: "800", fontSize: 14 },
+  altRow: { flexDirection: "row", gap: 8, marginTop: 8 },
+  altBtn: { flex: 1, alignItems: "center", paddingVertical: 8, borderRadius: 10, borderWidth: 1, borderColor: "#e8dfd2" },
+  altText: { fontSize: 13, fontWeight: "700", color: "#8e3a1f" },
   stage: { flexDirection: "row", gap: 10 },
   stageRail: { alignItems: "center", width: 24 },
   stageDot: { width: 24, height: 24, borderRadius: 12, backgroundColor: "#bf4e2a", alignItems: "center", justifyContent: "center" },

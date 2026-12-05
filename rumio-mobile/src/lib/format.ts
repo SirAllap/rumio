@@ -9,16 +9,21 @@ export function formatDuration(minutes: number): string {
   return h > 0 ? `${h}h ${m}min` : `${m}min`;
 }
 
+/** Decimal comma in Spanish: "4,44 km", "3,8 km/h". */
+function dec(s: string): string {
+  return getLanguage() === "es" ? s.replace(".", ",") : s;
+}
+
 export function formatDistance(km: number): string {
   if (getUnits() === "imperial") {
     const mi = km / KM_PER_MI;
-    return mi < 0.1 ? `${Math.round(km * 1000 * FT_PER_M)} ft` : `${mi.toFixed(2)} mi`;
+    return mi < 0.1 ? `${Math.round(km * 1000 * FT_PER_M)} ft` : dec(`${mi.toFixed(2)} mi`);
   }
   if (km < 1) return `${Math.round(km * 1000)} m`;
   // Fewer decimals as the number grows: "59 km", "12.4 km", "5.69 km".
   if (km >= 100) return `${Math.round(km)} km`;
-  if (km >= 10) return `${km.toFixed(1).replace(/\.0$/, "")} km`;
-  return `${km.toFixed(2)} km`;
+  if (km >= 10) return dec(`${km.toFixed(1).replace(/\.0$/, "")} km`);
+  return dec(`${km.toFixed(2)} km`);
 }
 
 /** Elevation in whole metres (or feet when the user prefers imperial). */
@@ -31,8 +36,8 @@ export function formatElevation(meters: number): string {
 /** Speed from km/h: "4.7 km/h" or "2.9 mph". */
 export function formatSpeed(kmh: number): string {
   return getUnits() === "imperial"
-    ? `${(kmh / KM_PER_MI).toFixed(1)} mph`
-    : `${kmh.toFixed(1)} km/h`;
+    ? dec(`${(kmh / KM_PER_MI).toFixed(1)} mph`)
+    : dec(`${kmh.toFixed(1)} km/h`);
 }
 
 /** Elapsed time as H:MM:SS (or M:SS under an hour) from a second count. */

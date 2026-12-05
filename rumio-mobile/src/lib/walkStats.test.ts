@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { bestSteps, climbFromHeights, estimateSteps, paceText, stepMilestone, walkClimb } from "./walkStats";
+import { bestSteps, climbFromHeights, eleAt, estimateSteps, stepMilestone, walkClimb } from "./walkStats";
 
 describe("walkStats", () => {
   it("estimates steps from distance", () => {
@@ -22,9 +22,14 @@ describe("walkStats", () => {
     expect(bestSteps(40, 150)).toEqual({ steps: 40, approx: false });
   });
 
-  it("formats pace on moving time", () => {
-    expect(paceText(5000, 3750)).toBe("12:30");
-    expect(paceText(50, 600)).toBeNull();
+  it("interpolates the height along the profile", () => {
+    const prof: [number, number][] = [
+      [0, 100],
+      [2, 300],
+    ];
+    expect(eleAt(prof, 1)).toBe(200);
+    expect(eleAt(prof, 5)).toBe(300);
+    expect(eleAt([], 1)).toBeNull();
   });
 
   it("measures climb with hysteresis and altitude range", () => {

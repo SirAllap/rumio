@@ -37,9 +37,10 @@ import {
   getWaypoints,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { formatClock, formatDistance, formatDuration, formatElevation, formatSpeed } from "@/lib/format";
+import { formatClock, formatDistance, formatDuration, formatElevation, formatPace, formatSpeed } from "@/lib/format";
 import { startStepCounter } from "@/lib/stepCounter";
-import { bestSteps, formatSteps, paceText, stepMilestone, walkClimb } from "@/lib/walkStats";
+import { bestSteps, eleAt, formatSteps, stepMilestone, walkClimb } from "@/lib/walkStats";
+import { useHideServerWakeBar } from "@/components/ServerWakeBar";
 import {
   cumulativeDistances,
   distanceAlong,
@@ -130,7 +131,7 @@ import { notifyArrival, notifyDogCheck } from "@/lib/planAlerts";
 import { usePremium } from "@/lib/premium";
 import { colors, radius, shadows, spacing } from "@/lib/theme";
 import { speak, stopSpeaking } from "@/lib/voice";
-import { useMapOnline } from "@/lib/connectivity";
+import { useMapOnline, useOffline } from "@/lib/connectivity";
 
 // GPS fixes worse than this accuracy (m) are ignored, as in the recorder.
 const GPS_ACCURACY_LIMIT_M = 50;
@@ -213,6 +214,14 @@ export default function NavigateScreen() {
   const stepBase = useRef(0);
   const stepLive = useRef(0);
   const [steps, setSteps] = useState<number | null>(null);
+  // GPS height, for "Altitud" when you're off the route's profile.
+  const [gpsAlt, setGpsAlt] = useState<number | null>(null);
+  // Folded panel: just the next instruction and what's left, more map.
+  const [compact, setCompact] = useState(false);
+  const offline = useOffline();
+  // The app-wide "no connection" bar would sit on top of this panel; the
+  // panel shows its own small "no signal" pill instead.
+  useHideServerWakeBar(true);
   // Navigation preferences (thresholds, alerts) read once per session.
   const prefs = useRef(getPrefs()).current;
   const OFF_ROUTE_M = prefs.offRouteM;
@@ -594,6 +603,8 @@ export default function NavigateScreen() {
         }
       }
       setSpeedMs(spd);
+      const alt = loc.coords.altitude;
+      if (alt != null) setGpsAlt((was) => (was != null && Math.abs(was - alt) < 2 ? was : Math.round(alt)));
 
       const fwd = fwdRef.current;
       if (fwd.path.length < 2) return;
@@ -1777,10 +1788,12 @@ export default function NavigateScreen() {
   const endB = endpointName(wpForNames, coords[coords.length - 1]);
   const legDest = (dir === "rev" ? endA : endB) ?? (leg === 2 ? tx("the start", "el inicio") : tx("the end", "el final"));
   const fmtMin = (sec: number | null) => (sec == null ? "—" : `≈ ${formatDuration(Math.max(1, Math.round(sec / 60)))}`);
-  const avgKmh = movingSecs > 60 && walkedM > 150 ? (walkedM / movingSecs) * 3.6 : null;
   // Elevation profile in the direction being followed, with your position.
   const prof = dir === "rev" && profile.length > 1 ? reverseProfile(profile) : profile;
   const climb = prof.length > 1 ? nextClimb(prof, alongM / 1000) : null;
+  // Height now: the route's terrain profile while on it (steadier than GPS), else GPS.
+  const profAlt = prof.length > 1 && offRouteM != null && offRouteM < 60 ? eleAt(prof, alongM / 1000) : null;
+  const altNow = profAlt ?? gpsAlt;
 
   let bannerText: string | null = null;
   let bannerKind: "danger" | "info" | "warn" | "neutral" = "info";
@@ -1812,7 +1825,7 @@ export default function NavigateScreen() {
   const stepInfo = bestSteps(steps, sumM);
   const thousands = getLanguage() === "es" ? "." : ",";
   const milestone = stepMilestone(stepInfo.steps);
-  const paceSum = paceText(sumM, movingSecs);
+  const paceSum = sumM >= 100 && movingSecs >= 60 ? formatPace(sumM, movingSecs) : null;
   const avgTotal = elapsedS > 60 && sumM > 0 ? (sumM / elapsedS) * 3.6 : null;
   const myClimb = finished ? walkClimb(track, prof, sumM / 1000) : null;
 
@@ -2114,53 +2127,81 @@ export default function NavigateScreen() {
             </Text>
             <View style={styles.hito}>
               <View style={styles.hitoIcon}>
-                <Ionicons name="footsteps" size={26} color={colors.primary} />
+                <Ionicons name="footsteps" size={24} color={colors.primary} />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.hitoSteps}>
+                <Text style={styles.hitoSteps} numberOfLines={1} adjustsFontSizeToFit>
                   {stepInfo.approx ? "≈ " : ""}
-                  {formatSteps(stepInfo.steps, thousands)}{" "}
-                  <Text style={styles.hitoUnit}>{tx("steps", "pasos")}</Text>
+                  {formatSteps(stepInfo.steps, thousands)}
                 </Text>
-                <Text style={styles.muted}>
-                  {stepInfo.approx
-                    ? tx("Estimated from the distance", "Aprox., calculados con la distancia")
-                    : tx("Counted by your phone", "Contados por el móvil")}
-                  {" · "}
+                <Text style={styles.hitoUnit} numberOfLines={1}>
+                  {tx("steps", "pasos")}
+                  {stepInfo.approx ? tx(" (approx.)", " (aprox.)") : ""}
+                </Text>
+              </View>
+              <View style={styles.hitoSep} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.hitoSteps} numberOfLines={1} adjustsFontSizeToFit>
                   {formatDistance(sumM / 1000)}
                 </Text>
-                {milestone && (
-                  <Text style={styles.hitoBadge}>
-                    🏅{" "}
-                    {tx(
-                      `Over ${formatSteps(Number(milestone), ",")} steps today!`,
-                      `¡Más de ${formatSteps(Number(milestone), ".")} pasos hoy!`,
-                    )}
-                  </Text>
-                )}
+                <Text style={styles.hitoUnit} numberOfLines={1}>
+                  {tx("walked", "recorridos")}
+                </Text>
               </View>
             </View>
-            <View style={styles.grid}>
-              <Metric label={t("rec.time")} value={formatClock(elapsedS)} />
-              <Metric label={t("rec.moving")} value={formatClock(movingSecs)} />
-              <Metric label={t("nav.sum.stopped")} value={formatClock(stoppedS)} />
-              <Metric label={t("rec.distance")} value={formatDistance(sumM / 1000)} />
-              <Metric label={tx("Avg moving", "Media en marcha")} value={avgSum != null ? formatSpeed(avgSum) : "—"} />
-              <Metric label={tx("Avg overall", "Media total")} value={avgTotal != null ? formatSpeed(avgTotal) : "—"} />
-              <Metric label={tx("Pace", "Ritmo")} value={paceSum ? `${paceSum} /km` : "—"} />
-              <Metric label={tx("Climb", "Subida")} value={myClimb ? `+${formatElevation(myClimb.upM)}` : "—"} />
-              <Metric label={tx("Descent", "Bajada")} value={myClimb ? `−${formatElevation(myClimb.downM)}` : "—"} />
-              <Metric label={tx("Highest", "Alt. máx.")} value={myClimb ? formatElevation(myClimb.maxM) : "—"} />
-              <Metric label={tx("Lowest", "Alt. mín.")} value={myClimb ? formatElevation(myClimb.minM) : "—"} />
-              <Metric label={t("nav.sum.devs")} value={String(deviations)} />
-            </View>
-            {vsPlan != null && (
-              <Text style={[styles.preSub, { color: vsPlan <= 0 ? colors.primary : "#b45309" }]}>
-                {vsPlan <= 0
-                  ? t("nav.sum.faster", { m: Math.abs(vsPlan) })
-                  : t("nav.sum.slower", { m: vsPlan })}
+            {milestone && (
+              <Text style={styles.hitoBadge}>
+                🏅{" "}
+                {tx(
+                  `Over ${formatSteps(Number(milestone), ",")} steps today!`,
+                  `¡Más de ${formatSteps(Number(milestone), ".")} pasos hoy!`,
+                )}
               </Text>
             )}
+            <View style={styles.sumCard}>
+              <SumRow
+                items={[
+                  { label: tx("Total time", "Tiempo total"), value: formatClock(elapsedS) },
+                  { label: tx("Moving", "En marcha"), value: formatClock(movingSecs) },
+                  { label: tx("Stopped", "Parado"), value: formatClock(stoppedS) },
+                ]}
+              />
+              <View style={styles.sumDivider} />
+              <SumRow
+                items={[
+                  { label: tx("Avg moving", "Media en marcha"), value: avgSum != null ? formatSpeed(avgSum) : "—" },
+                  { label: tx("Avg overall", "Media total"), value: avgTotal != null ? formatSpeed(avgTotal) : "—" },
+                  { label: tx("Pace", "Ritmo"), value: paceSum ?? "—" },
+                ]}
+              />
+              <View style={styles.sumDivider} />
+              <SumRow
+                items={[
+                  { label: tx("Climb", "Subida"), value: myClimb ? `+${formatElevation(myClimb.upM)}` : "—" },
+                  { label: tx("Descent", "Bajada"), value: myClimb ? `−${formatElevation(myClimb.downM)}` : "—" },
+                  {
+                    label: tx("Lowest–highest", "Alt. mín–máx"),
+                    value: myClimb
+                      ? `${formatElevation(myClimb.minM).split(" ")[0]}–${formatElevation(myClimb.maxM).split(" ")[0]}`
+                      : "—",
+                  },
+                ]}
+              />
+            </View>
+            <Text style={styles.sumNote}>
+              {[
+                deviations === 0
+                  ? tx("No detours", "Sin desvíos")
+                  : tx(`${deviations} detour(s)`, `${deviations} ${deviations === 1 ? "desvío" : "desvíos"}`),
+                vsPlan == null
+                  ? null
+                  : vsPlan <= 0
+                    ? t("nav.sum.faster", { m: Math.abs(vsPlan) })
+                    : t("nav.sum.slower", { m: vsPlan }),
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </Text>
             {track.length > 1 && (
               <View style={styles.legend}>
                 <View style={[styles.legendLine, { backgroundColor: colors.mapTrack }]} />
@@ -2373,27 +2414,53 @@ export default function NavigateScreen() {
           </ScrollView>
         ) : (
           <>
-            <View style={styles.headRow}>
-              {leg === 1 && walkedM < 300 ? (
-                // Early on only: "I started from the other end". Later, use "Turn back".
-                <Pressable style={styles.dirChip} onPress={reverse} accessibilityRole="button">
-                  <Ionicons name="swap-horizontal" size={14} color={colors.primary} />
-                  <Text style={styles.dirText}>
-                    {dirLabel} · {t("nav.dir.reverse")}
-                  </Text>
-                </Pressable>
-              ) : (
-                <View style={styles.dirChip}>
-                  <Ionicons name={leg === 2 ? "return-down-back" : "arrow-forward"} size={14} color={colors.primary} />
-                  <Text style={styles.dirText}>{leg === 2 ? tx("Way back", "De vuelta") : dirLabel}</Text>
+            <Pressable
+              onPress={() => setCompact((c) => !c)}
+              style={styles.grabber}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel={compact ? tx("Show more", "Mostrar más") : tx("Fold the panel", "Plegar el panel")}
+            >
+              <View style={styles.grabBar} />
+            </Pressable>
+            {!compact && (
+              <View style={styles.headRow}>
+                {leg === 1 && walkedM < 300 ? (
+                  // Early on only: "I started from the other end". Later, use "Turn back".
+                  <Pressable style={styles.dirChip} onPress={reverse} accessibilityRole="button">
+                    <Ionicons name="swap-horizontal" size={14} color={colors.primary} />
+                    <Text style={styles.dirText}>
+                      {dirLabel} · {t("nav.dir.reverse")}
+                    </Text>
+                  </Pressable>
+                ) : (
+                  <View style={styles.dirChip}>
+                    <Ionicons
+                      name={leg === 2 ? "return-down-back" : "arrow-forward"}
+                      size={14}
+                      color={colors.primary}
+                    />
+                    <Text style={styles.dirText}>
+                      {leg === 2 ? tx("Way back", "De vuelta") : dirLabel}
+                      {phase ? ` · ${phase === "out" ? t("nav.phase.out") : t("nav.phase.back")}` : ""}
+                    </Text>
+                  </View>
+                )}
+                <View style={styles.headPills}>
+                  {offline && (
+                    <View style={styles.pill}>
+                      <Ionicons name="cloud-offline-outline" size={12} color={colors.textMuted} />
+                      <Text style={styles.pillText}>{tx("No signal", "Sin cobertura")}</Text>
+                    </View>
+                  )}
+                  {bgMode && (
+                    <View style={styles.pill}>
+                      <Ionicons name="lock-closed" size={11} color={colors.textMuted} />
+                    </View>
+                  )}
                 </View>
-              )}
-              <Text style={styles.phase}>
-                {phase ? (phase === "out" ? t("nav.phase.out") : t("nav.phase.back")) + " · " : ""}
-                {formatClock(elapsedS)}
-                {bgMode ? " · 🔒" : ""}
-              </Text>
-            </View>
+              </View>
+            )}
 
             {relBearing != null && (
               <View style={styles.hintRow}>
@@ -2405,7 +2472,7 @@ export default function NavigateScreen() {
                     style={{ transform: [{ rotate: `${relBearing}deg` }] }}
                   />
                 </View>
-                <Text style={styles.hintText}>
+                <Text style={styles.hintText} numberOfLines={2}>
                   {isOff ? t("nav.hint.off") : t(`nav.hint.${hintFor(relBearing)}`)}
                 </Text>
               </View>
@@ -2413,13 +2480,13 @@ export default function NavigateScreen() {
 
             {/* What's left, always saying "to where" — no surprise jumps. */}
             <View style={styles.leftBox}>
-              <Text style={styles.leftLabel}>
+              <Text style={styles.leftLabel} numberOfLines={1}>
                 {tx(`To ${legDest}`, `Hasta ${legDest}`)}
               </Text>
-              <Text style={styles.leftValue}>
+              <Text style={[styles.leftValue, compact && { fontSize: 24 }]} numberOfLines={1} adjustsFontSizeToFit>
                 {formatDistance(remainingM / 1000)} · {fmtMin(legEtaS)}
               </Text>
-              {roundTrip && leg === 1 && (
+              {roundTrip && leg === 1 && !compact && (
                 <Text style={styles.leftSub}>
                   {tx(
                     `With the way back: ${formatDistance(remainingAllM / 1000)} · ${fmtMin(etaS)}`,
@@ -2428,104 +2495,147 @@ export default function NavigateScreen() {
                 </Text>
               )}
             </View>
-            <View style={styles.metrics}>
-              <Metric
-                label={roundTrip && leg === 1 ? tx("Back at", "Llegada final") : t("nav.eta")}
-                value={arrival ? clockTime(arrival) : "—"}
-              />
-              <Metric label={tx("Avg speed", "Vel. media")} value={avgKmh != null ? formatSpeed(avgKmh) : "—"} />
-              <Metric
-                label={tx("Climb left", "Subida restante")}
-                value={upLeftM != null ? `+${Math.round(upLeftM)} m` : "—"}
-              />
-            </View>
-            <Text style={styles.doneLine}>
-              {tx(
-                `Done: ${formatDistance(walkedM / 1000)} in ${formatClock(elapsedS)}`,
-                `Hecho: ${formatDistance(walkedM / 1000)} en ${formatClock(elapsedS)}`,
-              )}
-              {steps != null && steps > 0 ? ` · 👣 ${formatSteps(steps, getLanguage() === "es" ? "." : ",")}` : ""}
-            </Text>
 
-            {prof.length > 1 ? (
-              <LiveProfile profile={prof} atKm={alongM / 1000} />
-            ) : (
-              <View style={styles.bar} accessibilityRole="progressbar">
-                <View style={[styles.barFill, { width: `${Math.round(progress * 100)}%` }]} />
-                {turn && totalM > 0 && (
-                  <View style={[styles.barTick, { left: `${(turn.alongM / totalM) * 100}%` }]} />
+            {!compact && (
+              <>
+                {/* Live numbers, big enough to read while walking. */}
+                <View style={styles.strip}>
+                  <LiveStat label={tx("Time", "Tiempo")} value={formatClock(elapsedS)} />
+                  <LiveStat label={tx("Done", "Hecho")} value={formatDistance(walkedM / 1000)} />
+                  <LiveStat
+                    label={tx("Steps", "Pasos")}
+                    value={steps != null && steps > 0 ? formatSteps(steps, getLanguage() === "es" ? "." : ",") : "—"}
+                  />
+                  <LiveStat
+                    label={roundTrip && leg === 1 ? tx("Back at", "Vuelta") : tx("Arrival", "Llegada")}
+                    value={arrival ? clockTime(arrival) : "—"}
+                  />
+                </View>
+
+                {prof.length > 1 ? (
+                  <LiveProfile
+                    profile={prof}
+                    atKm={alongM / 1000}
+                    info={[
+                      altNow != null ? formatElevation(altNow) : null,
+                      upLeftM != null && upLeftM >= 5
+                        ? tx(`+${formatElevation(upLeftM)} to climb`, `+${formatElevation(upLeftM)} por subir`)
+                        : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  />
+                ) : (
+                  <View style={styles.bar} accessibilityRole="progressbar">
+                    <View style={[styles.barFill, { width: `${Math.round(progress * 100)}%` }]} />
+                    {turn && totalM > 0 && (
+                      <View style={[styles.barTick, { left: `${(turn.alongM / totalM) * 100}%` }]} />
+                    )}
+                  </View>
                 )}
-              </View>
-            )}
-            {climb && climb.inKm < 3 && (
-              <Text style={styles.next}>
-                <Ionicons name="trending-up" size={13} color={colors.primary} />{" "}
-                {climb.inKm < 0.05
-                  ? t("nav.climb.now", {
-                      m: Math.round(climb.gainM),
-                      d: formatDistance(climb.lengthKm),
-                      g: Math.round(climb.gradePct),
-                    })
-                  : t("nav.climb.in", {
-                      in: formatDistance(climb.inKm),
-                      m: Math.round(climb.gainM),
-                      d: formatDistance(climb.lengthKm),
-                      g: Math.round(climb.gradePct),
-                    })}
-              </Text>
-            )}
 
-            {turnDistM != null && turnDistM <= TURN_HINT_M && (
-              <Text style={styles.next}>
-                <Ionicons name="return-down-back" size={13} color={colors.primary} />{" "}
-                {t("nav.turn.in", { d: formatDistance(turnDistM / 1000) })}
-              </Text>
-            )}
-            {nextPhoto && (
-              <Text style={styles.next}>
-                <Ionicons name="camera" size={13} color={colors.primary} />{" "}
-                {t("nav.photo.near", {
-                  d: formatDistance(nextPhoto.distM / 1000),
-                  user: nextPhoto.user,
-                })}
-              </Text>
-            )}
-            {nextWp && (
-              <Text style={styles.next}>
-                <Ionicons name="flag" size={13} color={colors.waypoint} />{" "}
-                {distToNextM < 25
-                  ? `${tx("You're at", "Estás en")}: ${nextWp.name}`
-                  : `${t("nav.next")}: ${nextWp.name} · ${formatDistance(distToNextM / 1000)}`}
-              </Text>
-            )}
-            {pendingCount > 0 && (
-              <Text style={styles.muted}>{t("nav.photo.pending", { n: pendingCount })}</Text>
-            )}
+                {/* What's coming, most important first, two at most. */}
+                {(() => {
+                  const ahead: {
+                    key: string;
+                    icon: keyof typeof Ionicons.glyphMap;
+                    color: string;
+                    text: string;
+                  }[] = [];
+                  if (turnDistM != null && turnDistM <= TURN_HINT_M)
+                    ahead.push({
+                      key: "turn",
+                      icon: "return-down-back",
+                      color: colors.primary,
+                      text: t("nav.turn.in", {
+                        d: formatDistance(turnDistM / 1000),
+                      }),
+                    });
+                  if (nextWp)
+                    ahead.push({
+                      key: "wp",
+                      icon: "flag",
+                      color: colors.waypoint,
+                      text:
+                        distToNextM < 25
+                          ? `${tx("You're at", "Estás en")}: ${nextWp.name}`
+                          : `${nextWp.name} · ${formatDistance(distToNextM / 1000)}`,
+                    });
+                  if (climb && climb.inKm < 3)
+                    ahead.push({
+                      key: "climb",
+                      icon: "trending-up",
+                      color: colors.primary,
+                      text:
+                        climb.inKm < 0.05
+                          ? t("nav.climb.now", {
+                              m: Math.round(climb.gainM),
+                              d: formatDistance(climb.lengthKm),
+                              g: Math.round(climb.gradePct),
+                            })
+                          : t("nav.climb.in", {
+                              in: formatDistance(climb.inKm),
+                              m: Math.round(climb.gainM),
+                              d: formatDistance(climb.lengthKm),
+                              g: Math.round(climb.gradePct),
+                            }),
+                    });
+                  if (nextPhoto)
+                    ahead.push({
+                      key: "photo",
+                      icon: "camera",
+                      color: colors.primary,
+                      text:
+                        nextPhoto.distM < 25
+                          ? tx(`Here: photo by @${nextPhoto.user}`, `Aquí: foto de @${nextPhoto.user}`)
+                          : t("nav.photo.near", {
+                              d: formatDistance(nextPhoto.distM / 1000),
+                              user: nextPhoto.user,
+                            }),
+                    });
+                  return ahead.length > 0 ? (
+                    <View style={styles.ahead}>
+                      {ahead.slice(0, 2).map((x) => (
+                        <View key={x.key} style={styles.aheadRow}>
+                          <View style={styles.aheadIcon}>
+                            <Ionicons name={x.icon} size={14} color={x.color} />
+                          </View>
+                          <Text style={styles.aheadText} numberOfLines={1}>
+                            {x.text}
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
+                  ) : null;
+                })()}
+                {pendingCount > 0 && <Text style={styles.muted}>{t("nav.photo.pending", { n: pendingCount })}</Text>}
 
-            <View style={styles.row}>
-              <Button
-                title={pendingCount > 0 ? `${t("nav.photo")} (${pendingCount})` : t("nav.photo")}
-                icon="camera"
-                onPress={onPhoto}
-                loading={busy}
-                style={{ flex: 1 }}
-              />
-              <Button
-                title={leg === 2 ? tx("Back ✓", "Volviendo ✓") : tx("Turn back", "Dar la vuelta")}
-                variant="secondary"
-                icon="return-down-back"
-                onPress={turnHere}
-                disabled={leg === 2}
-                style={{ flex: 1 }}
-              />
-              <Button
-                title={tx("Finish", "Terminar")}
-                variant="ink"
-                icon="flag"
-                onPress={finishNow}
-                style={{ flex: 1 }}
-              />
-            </View>
+                <View style={styles.row}>
+                  <Button
+                    title={pendingCount > 0 ? `${t("nav.photo")} (${pendingCount})` : t("nav.photo")}
+                    icon="camera"
+                    onPress={onPhoto}
+                    loading={busy}
+                    style={{ flex: 1 }}
+                  />
+                  <Button
+                    title={leg === 2 ? tx("Returning", "Volviendo") : tx("Go back", "Volver")}
+                    variant="secondary"
+                    icon="return-down-back"
+                    onPress={turnHere}
+                    disabled={leg === 2}
+                    style={{ flex: 1 }}
+                  />
+                  <Button
+                    title={tx("Finish", "Terminar")}
+                    variant="ink"
+                    icon="flag"
+                    onPress={finishNow}
+                    style={{ flex: 1 }}
+                  />
+                </View>
+              </>
+            )}
           </>
         )}
       </View>
@@ -2536,7 +2646,7 @@ export default function NavigateScreen() {
 const PROFILE_BARS = 48;
 
 /** Elevation profile drawn with Views: walked part in green, your position marked. */
-function LiveProfile({ profile, atKm }: { profile: [number, number][]; atKm: number }) {
+function LiveProfile({ profile, atKm, info }: { profile: [number, number][]; atKm: number; info: string }) {
   const bars = useMemo(() => {
     const els = profile.map((p) => p[1]);
     let lo = Infinity;
@@ -2554,28 +2664,71 @@ function LiveProfile({ profile, atKm }: { profile: [number, number][]; atKm: num
       while (j < profile.length - 1 && profile[j + 1][0] < km) j++;
       out.push({ h: 0.12 + 0.88 * ((profile[j][1] - lo) / span), km });
     }
-    return out;
+    return { out, lo, hi, totalKm };
   }, [profile]);
+  const kmDone = Math.max(0, Math.min(atKm, bars.totalKm)).toFixed(1);
   return (
-    <View style={styles.profile} accessibilityLabel="Perfil de altura">
-      {bars.map((b, i) => (
+    <View>
+      <View style={styles.profile} accessibilityLabel="Perfil de altura">
+        {bars.out.map((b, i) => (
+          <View
+            key={i}
+            style={[
+              styles.profileBar,
+              { height: `${Math.round(b.h * 100)}%` },
+              b.km <= atKm ? styles.profileDone : null,
+            ]}
+          />
+        ))}
         <View
-          key={i}
           style={[
-            styles.profileBar,
-            { height: `${Math.round(b.h * 100)}%` },
-            b.km <= atKm ? styles.profileDone : null,
+            styles.profileMe,
+            {
+              left: `${Math.min(100, (atKm / (profile[profile.length - 1][0] || 1)) * 100)}%`,
+            },
           ]}
         />
+      </View>
+      <View style={styles.profileLabels}>
+        <Text style={styles.profileLabel}>{info}</Text>
+        <Text style={styles.profileLabel}>
+          {tx(
+            `${kmDone} of ${formatDistance(bars.totalKm)}`,
+            `${kmDone.replace(".", ",")} de ${formatDistance(bars.totalKm)}`,
+          )}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+function LiveStat({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.liveStat}>
+      <Text style={styles.liveStatValue} numberOfLines={1} adjustsFontSizeToFit>
+        {value}
+      </Text>
+      <Text style={styles.liveStatLabel} numberOfLines={1}>
+        {label}
+      </Text>
+    </View>
+  );
+}
+
+/** One row of the summary card: three numbers in equal columns. */
+function SumRow({ items }: { items: { label: string; value: string }[] }) {
+  return (
+    <View style={styles.sumRow}>
+      {items.map((it) => (
+        <View key={it.label} style={styles.sumCell}>
+          <Text style={styles.sumValue} numberOfLines={1} adjustsFontSizeToFit>
+            {it.value}
+          </Text>
+          <Text style={styles.sumLabel} numberOfLines={1}>
+            {it.label}
+          </Text>
+        </View>
       ))}
-      <View
-        style={[
-          styles.profileMe,
-          {
-            left: `${Math.min(100, (atKm / (profile[profile.length - 1][0] || 1)) * 100)}%`,
-          },
-        ]}
-      />
     </View>
   );
 }
@@ -2617,15 +2770,6 @@ function RoundBtn({
     >
       <Ionicons name={icon} size={20} color={colors.white} />
     </Pressable>
-  );
-}
-
-function Metric({ label, value }: { label: string; value: string }) {
-  return (
-    <View style={[styles.metric, { minWidth: "33%" }]}>
-      <Text style={styles.metricLabel}>{label}</Text>
-      <Text style={styles.metricValue}>{value}</Text>
-    </View>
   );
 }
 
@@ -2702,7 +2846,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  hintText: { fontSize: 19, fontWeight: "800", color: colors.text, flex: 1, letterSpacing: -0.2 },
+  hintText: { fontSize: 18, fontWeight: "700", color: colors.text, flex: 1, letterSpacing: -0.2 },
   metrics: { flexDirection: "row", justifyContent: "space-around" },
   metric: { alignItems: "center" },
   metricLabel: { fontSize: 12, color: colors.textMuted },
@@ -2746,7 +2890,7 @@ const styles = StyleSheet.create({
   },
   leftBox: { gap: 2 },
   leftLabel: { fontSize: 12, color: colors.textMuted, fontWeight: "600" },
-  leftValue: { fontSize: 30, fontWeight: "900", color: colors.text, letterSpacing: -0.6 },
+  leftValue: { fontSize: 26, fontWeight: "800", color: colors.text, letterSpacing: -0.5 },
   leftSub: { fontSize: 13, color: colors.textMuted, fontWeight: "600" },
   doneLine: { fontSize: 12, color: colors.textMuted },
   modalBack: { flex: 1, backgroundColor: "rgba(0,0,0,0.35)" },
@@ -2810,9 +2954,70 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     backgroundColor: colors.primarySurface,
   },
-  hitoSteps: { fontSize: 28, fontWeight: "900", color: colors.text, letterSpacing: -0.5 },
-  hitoUnit: { fontSize: 15, fontWeight: "700", color: colors.textMuted },
-  hitoBadge: { marginTop: 4, fontSize: 13, fontWeight: "800", color: colors.primary },
+  hitoSteps: { fontSize: 22, fontWeight: "800", color: colors.text, letterSpacing: -0.4 },
+  hitoUnit: { fontSize: 12, color: colors.textMuted },
+  hitoSep: {
+    width: 1,
+    alignSelf: "stretch",
+    backgroundColor: colors.primaryBorder,
+  },
+  hitoBadge: {
+    fontSize: 14,
+    fontWeight: "800",
+    color: colors.primary,
+    textAlign: "center",
+  },
+  sumCard: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingHorizontal: 4 },
+  sumDivider: { height: 1, backgroundColor: colors.border, marginHorizontal: 12 },
+  sumRow: { flexDirection: "row", paddingVertical: 10 },
+  sumCell: { flex: 1, alignItems: "center", paddingHorizontal: 4 },
+  sumValue: { fontSize: 16, fontWeight: "700", color: colors.text },
+  sumLabel: { fontSize: 11, color: colors.textMuted, marginTop: 1 },
+  sumNote: { fontSize: 13, color: colors.textMuted, textAlign: "center" },
+  grabber: {
+    alignSelf: "center",
+    paddingHorizontal: 24,
+    paddingVertical: 2,
+    marginTop: -8,
+    marginBottom: -6,
+  },
+  grabBar: {
+    width: 40,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: colors.borderStrong,
+  },
+  headPills: { flexDirection: "row", gap: 6, alignItems: "center" },
+  pill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: colors.chipBg,
+  },
+  pillText: { fontSize: 11, fontWeight: "700", color: colors.textMuted },
+  strip: {
+    flexDirection: "row",
+    backgroundColor: colors.chipBg,
+    borderRadius: radius.md,
+    paddingVertical: 8,
+  },
+  liveStat: { flex: 1, alignItems: "center", paddingHorizontal: 2 },
+  liveStatLabel: { fontSize: 11, color: colors.textMuted, marginTop: 1 },
+  liveStatValue: { fontSize: 16, fontWeight: "700", color: colors.text },
+  ahead: { gap: 6 },
+  aheadRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  aheadIcon: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.primarySurfaceFaint,
+  },
+  aheadText: { flex: 1, fontSize: 13.5, color: colors.text },
   legend: { flexDirection: "row", alignItems: "center", gap: 6 },
   legendLine: { width: 16, height: 4, borderRadius: 2 },
   label: { fontSize: 13, fontWeight: "700", color: colors.text },
@@ -2846,4 +3051,10 @@ const styles = StyleSheet.create({
   profileBar: { flex: 1, backgroundColor: colors.border, borderTopLeftRadius: 2, borderTopRightRadius: 2 },
   profileDone: { backgroundColor: colors.primary },
   profileMe: { position: "absolute", top: 0, bottom: 0, width: 2, marginLeft: -1, backgroundColor: "#2563eb" },
+  profileLabels: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginTop: 3,
+  },
+  profileLabel: { fontSize: 11, color: colors.textMuted, fontWeight: "600" },
 });

@@ -25,16 +25,6 @@ export function bestSteps(counted: number | null, walkedM: number): { steps: num
   return { steps: est, approx: true };
 }
 
-/** Minutes per km as "12:30 min/km" (pace on the moving time). */
-export function paceText(walkedM: number, movingS: number): string | null {
-  if (walkedM < 100 || movingS < 60) return null;
-  const secPerKm = movingS / (walkedM / 1000);
-  if (!isFinite(secPerKm) || secPerKm > 3600) return null;
-  const m = Math.floor(secPerKm / 60);
-  const s = Math.round(secPerKm % 60);
-  return s === 60 ? `${m + 1}:00` : `${m}:${String(s).padStart(2, "0")}`;
-}
-
 export interface ClimbStats {
   upM: number;
   downM: number;
@@ -103,4 +93,19 @@ export function stepMilestone(steps: number): string | null {
 /** 12345 → "12.345" (Spanish) / "12,345" (English). */
 export function formatSteps(n: number, sep = "."): string {
   return String(Math.max(0, Math.round(n))).replace(/\B(?=(\d{3})+(?!\d))/g, sep);
+}
+
+/** Height at `km` along a [km, ele] profile, interpolated; null outside it. */
+export function eleAt(profile: [number, number][], km: number): number | null {
+  if (profile.length < 2) return null;
+  if (km <= profile[0][0]) return profile[0][1];
+  for (let i = 1; i < profile.length; i++) {
+    const [k1, e1] = profile[i];
+    if (km <= k1) {
+      const [k0, e0] = profile[i - 1];
+      const f = k1 > k0 ? (km - k0) / (k1 - k0) : 0;
+      return e0 + (e1 - e0) * f;
+    }
+  }
+  return profile[profile.length - 1][1];
 }

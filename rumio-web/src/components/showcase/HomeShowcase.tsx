@@ -23,10 +23,9 @@ import {
   WifiOff,
 } from "lucide-react";
 
-import { featuredRoutes, provinceCounts, regionCount, routeDetails } from "@/lib/showcase/data";
+import { featuredRoutes, listShowcase, provinceCounts, regionCount, routeDetails } from "@/lib/showcase/data";
 import { APP, PROVINCES, PROVINCE_ROUTE_PHOTO } from "@/lib/showcase/editorial";
 import { coverPhoto, loadCards } from "@/lib/showcase/load";
-import { LEGEND } from "@/lib/showcase/model";
 import { placePhoto, type Photo } from "@/lib/showcase/photos";
 
 import { RouteCard } from "./cards";
@@ -49,13 +48,24 @@ const FEATS = [
   { icon: Camera, t: "Fotos en el mapa", s: "Las tuyas y las de otros senderistas." },
 ];
 
-export async function provincePhotos(): Promise<Record<string, Photo | null>> {
+export interface ProvincePic {
+  photo: Photo | null;
+  /** Map image of a route in the province, shown when there is no photo. */
+  thumb: string | null;
+}
+
+export async function provincePhotos(): Promise<Record<string, ProvincePic>> {
   const details = await routeDetails(Object.values(PROVINCE_ROUTE_PHOTO));
   const out = await Promise.all(
     PROVINCES.map(async (p) => {
       const rid = PROVINCE_ROUTE_PHOTO[p.key];
-      const photo = rid ? await coverPhoto(details.get(rid), 480) : await placePhoto(p.photo.place, p.photo.caption, p.photo.index, 480);
-      return [p.key, photo] as const;
+      const d = rid ? details.get(rid) : undefined;
+      const [photo, top] = await Promise.all([
+        rid ? coverPhoto(d, 480) : placePhoto(p.photo.place, p.photo.caption, p.photo.index, 480),
+        d?.thumbnail ? null : listShowcase({ province: p.key }),
+      ]);
+      const thumb = d?.thumbnail ?? top?.results.find((r) => r.thumbnail)?.thumbnail ?? null;
+      return [p.key, { photo, thumb }] as const;
     }),
   );
   return Object.fromEntries(out);
@@ -68,7 +78,7 @@ export function ProvinceTiles({
   seven = false,
 }: {
   counts: Record<string, number>;
-  photos: Record<string, Photo | null>;
+  photos: Record<string, ProvincePic>;
   except?: string;
   seven?: boolean;
 }) {
@@ -76,9 +86,13 @@ export function ProvinceTiles({
     <div className={`provs${seven ? " seven" : ""}`}>
       {PROVINCES.filter((p) => p.key !== except).map((p) => (
         <Link key={p.key} className="prov" href={`/rutas/${p.key}`}>
-          <Pic photo={photos[p.key]} alt={photos[p.key]?.caption ?? `Paisaje de ${p.name}`} />
+          <Pic
+            photo={photos[p.key]?.photo ?? null}
+            fallback={photos[p.key]?.thumb}
+            alt={photos[p.key]?.photo?.caption ?? `Mapa de una ruta de ${p.name}`}
+          />
           <b>{p.name}</b>
-          <span>{counts[p.key] ?? 0} rutas</span>
+          <span>{counts[p.key] ? `${counts[p.key]} rutas` : "Ver rutas"}</span>
         </Link>
       ))}
     </div>
@@ -104,7 +118,7 @@ export async function HomeShowcase() {
 
   return (
     <Showcase header={<Header over />}>
-      <section className="hero">
+      <section className={`hero${hero ? "" : " nopic"}`}>
         {hero && <div className="bg" style={{ backgroundImage: `url(${hero.src})` }} />}
         <div className="wrap heroin">
           <h1>Las mejores rutas de senderismo de Andalucía</h1>
@@ -148,9 +162,11 @@ export async function HomeShowcase() {
       </section>
       <div className="statbar">
         <div className="wrap">
-          <span>
-            <b>{total}</b>rutas
-          </span>
+          {total > 0 && (
+            <span>
+              <b>{total}</b>rutas
+            </span>
+          )}
           <span>
             <b>{PROVINCES.length}</b>provincias
           </span>
@@ -180,10 +196,9 @@ export async function HomeShowcase() {
               </span>
               <h2 style={{ marginTop: 8 }}>Rutas destacadas</h2>
               <p className="muted">Las favoritas de Andalucía, con guía completa y fotos.</p>
-              <p className="legend">{LEGEND}</p>
             </div>
             <Link className="link hide-m" href="/rutas">
-              Ver las {total} rutas <ArrowRight className="i s" aria-hidden />
+              {total > 0 ? `Ver las ${total} rutas` : "Ver todas las rutas"} <ArrowRight className="i s" aria-hidden />
             </Link>
           </div>
           <div className="grid4">
@@ -205,7 +220,7 @@ export async function HomeShowcase() {
           <div className="cats2">
             {CATS.map((c, i) => (
               <Link key={c.title} className="cat2" href={c.href}>
-                <Pic photo={catPhotos[i]} alt="" />
+                <Pic photo={catPhotos[i]} fallback={details.get(c.route)?.thumbnail} alt="" />
                 <div>
                   <b>{c.title}</b>
                   <span>{c.sub}</span>
@@ -233,7 +248,7 @@ export async function HomeShowcase() {
 
       <section className="sec tight" style={{ paddingTop: 0 }}>
         <div className="wrap">
-          <div className="final">
+          <div className={`final${final ? "" : " nopic"}`}>
             <Pic photo={final} alt="" />
             <div>
               <h2>¿Ya sabes dónde vas este finde?</h2>

@@ -21,9 +21,6 @@ export const TYPE: Record<string, string> = {
   point_to_point: "Lineal",
 };
 
-export const LEGEND =
-  "i/v = ida y vuelta · por sentido = distancia de un sentido · solo ida = no se vuelve andando · ≈ = estimado";
-
 export type TagIcon = "dog" | "droplets" | "trees" | "ticket" | "signpost";
 
 export interface CardModel {

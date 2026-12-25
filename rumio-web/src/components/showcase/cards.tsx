@@ -51,7 +51,7 @@ export function RouteCard({ m }: { m: CardModel }) {
             <Dog className="i s" aria-hidden /> {m.dogBadge}
           </span>
         )}
-        <Trace m={m} />
+        {m.photo && <Trace m={m} />}
       </div>
       <div>
         <div className="t">

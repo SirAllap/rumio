@@ -74,7 +74,7 @@ export interface Figures {
   mode: WalkMode;
   /** Distance as walked (doubled for out-and-back linear routes). */
   distanceKm: number;
-  /** Label for the distance, e.g. "10,2 km i/v". */
+  /** Label for the distance, e.g. "10,2 km ida y vuelta". */
   distanceLabel: string;
   /** Metres climbed as walked, 0 when unknown. */
   up: number;
@@ -85,7 +85,7 @@ export interface Figures {
 }
 
 const TAG: Record<WalkMode, string> = {
-  iv: "i/v",
+  iv: "ida y vuelta",
   ida: "solo ida",
   unknown: "por sentido",
   loop: "circular",

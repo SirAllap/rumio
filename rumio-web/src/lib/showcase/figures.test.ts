@@ -41,7 +41,7 @@ describe("figures", () => {
   it("doubles a linear route that is walked back (out and back)", () => {
     const f = figures({ ...base, id: 318, route_type: "point_to_point" });
     expect(f.mode).toBe("iv");
-    expect(f.distanceLabel).toBe("10,2 km i/v");
+    expect(f.distanceLabel).toBe("10,2 km ida y vuelta");
     expect(f.up).toBeGreaterThan(235); // up + down of the one-way trace
     expect(f.time).toBe("2 h 55");
     expect(f.estimated).toBe(false);

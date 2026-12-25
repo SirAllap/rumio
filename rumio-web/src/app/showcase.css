@@ -737,3 +737,37 @@ html.is-desk .sc .instdesk{display:flex!important}
 .sc .gal1 .g1{grid-row:auto;position:relative;display:block}
 .sc .gal1 img{object-fit:cover}
 @media (max-width:900px){.sc .gal1{grid-template-rows:260px}}
+
+/* Without photos (no Places key, or a place with none): a drawn contour
+   backdrop instead of a flat grey block. */
+.sc .hero.nopic,.sc .phero.nopic,.sc .final.nopic{background:radial-gradient(120% 90% at 85% 10%,rgba(191,78,42,.38),transparent 60%),radial-gradient(90% 80% at 0% 100%,rgba(61,107,74,.35),transparent 60%),#221d19}
+.sc .hero.nopic::after,.sc .phero.nopic::before,.sc .final.nopic::before{content:"";position:absolute;inset:0;background:url(/topo.svg) center/cover no-repeat;opacity:.9;pointer-events:none}
+.sc .hero.nopic::before{background:linear-gradient(180deg,rgba(15,12,9,.25),transparent 35%,transparent 70%,rgba(15,12,9,.35))}
+.sc .phero.nopic::after{background:none}
+.sc .final.nopic::after{background:none}
+.sc .hero.nopic .heroin,.sc .final.nopic>div{position:relative;z-index:2}
+.sc .phero.nopic .wrap{z-index:2}
+.sc .hero.nopic h1,.sc .hero.nopic .sub{text-shadow:none}
+.sc .hero.nopic{height:600px}
+/* Map images in province tiles keep the white label readable. */
+.sc .prov img.mapph{filter:saturate(.7) contrast(.95)}
+
+@media (max-width:640px){
+  .sc .hero.nopic{height:auto;padding:120px 0 34px}
+  .sc .hero{height:auto;min-height:520px;padding:110px 0 30px}
+  .sc .hero h1{font-size:36px}
+  .sc .phero{height:auto;padding:96px 0 0}
+  .sc .phero h1{font-size:28px}
+  .sc .phero p{font-size:15px}
+  /* Compact list rows: map/photo left, facts right. */
+  .sc .row{grid-template-columns:104px 1fr;gap:12px;padding:10px;border-radius:16px}
+  .sc .row .ph{height:104px;border-radius:12px}
+  .sc .row .num{top:6px;left:6px;width:24px;height:24px;font-size:12px;border-radius:7px}
+  .sc .row .fav{display:none}
+  .sc .row .body{padding:0;gap:5px}
+  .sc .row .t{font-size:16px;line-height:1.25}
+  .sc .row .where{font-size:12.5px}
+  .sc .row .meta{font-size:13px;flex-wrap:wrap;row-gap:2px}
+  .sc .row p.d{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:13.5px}
+  .sc .row .tags{margin-top:2px}
+}

@@ -57,7 +57,7 @@ import {
 import { AREA, HOW } from "@/lib/showcase/editorial";
 import { climb, distanceKm, figures, hm, km, km1, smooth, walkHours } from "@/lib/showcase/figures";
 import { coverPhoto, loadCards } from "@/lib/showcase/load";
-import { DIFF, dogsRefused, LEGEND, needsPermit, provinceName, routeTitle, TYPE } from "@/lib/showcase/model";
+import { DIFF, dogsRefused, needsPermit, provinceName, routeTitle, TYPE } from "@/lib/showcase/model";
 import type { Photo } from "@/lib/showcase/photos";
 
 import { RouteCard } from "./cards";
@@ -523,7 +523,7 @@ export async function ShowcaseRoutePage({ r }: { r: ShowcaseRouteDetail }) {
               </div>
               <div>
                 <b>{f.estimated ? `≈${f.time}` : f.time}</b>
-                <span>Caminando{iv ? ", i/v" : ""}</span>
+                <span>Caminando{iv ? ", ida y vuelta" : ""}</span>
               </div>
             </div>
             <div className="kpi">
@@ -532,7 +532,7 @@ export async function ShowcaseRoutePage({ r }: { r: ShowcaseRouteDetail }) {
               </div>
               <div>
                 <b>{f.up ? `+${f.up} m` : "—"}</b>
-                <span>Subida{iv ? ", i/v" : ""}</span>
+                <span>Subida{iv ? ", ida y vuelta" : ""}</span>
               </div>
             </div>
             <div className="kpi">
@@ -831,7 +831,6 @@ export async function ShowcaseRoutePage({ r }: { r: ShowcaseRouteDetail }) {
               <div>
                 <h2>Rutas cerca de esta</h2>
                 <p className="muted">Ordenadas por distancia desde el inicio.</p>
-                <p className="legend">{LEGEND}</p>
               </div>
               {provKey && (
                 <Link className="link" href={`/rutas/${provKey}`}>

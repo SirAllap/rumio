@@ -771,3 +771,8 @@ html.is-desk .sc .instdesk{display:flex!important}
   .sc .row p.d{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:13.5px}
   .sc .row .tags{margin-top:2px}
 }
+
+/* Horizontal swipe rows: no visible scrollbar (Android Chrome draws one). */
+.sc .quick,.sc .grid4,.sc .toolbar .wrap,.sc .provs.seven{scrollbar-width:none;-ms-overflow-style:none}
+.sc .quick::-webkit-scrollbar,.sc .grid4::-webkit-scrollbar,.sc .toolbar .wrap::-webkit-scrollbar,.sc .provs.seven::-webkit-scrollbar{display:none}
+@media (max-width:900px){.sc .quick{margin-left:-18px;margin-right:-18px;padding:0 18px 2px;scroll-padding:0 18px}}

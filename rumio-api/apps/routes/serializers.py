@@ -186,6 +186,32 @@ class RouteDetailSerializer(serializers.ModelSerializer):
     guide = serializers.SerializerMethodField()
     variants = serializers.SerializerMethodField()
     crowd = serializers.SerializerMethodField()
+    dogs = serializers.SerializerMethodField()
+
+    def get_dogs(self, obj) -> dict | None:
+        """Dog facts for the route page: the card flags plus the details behind them.
+
+        Null until the route has been checked against OpenStreetMap.
+        """
+        if obj.dog_checked_at is None:
+            return None
+        info = obj.dog_info or {}
+        return {
+            "water": obj.dog_water,
+            "shade": obj.dog_shade,
+            "blockers": obj.dog_blockers,
+            "banned": obj.dog_banned,
+            "pasture": bool(info.get("pasture")),
+            "pine": bool(info.get("pine")),
+            "water_km": info.get("water_km") or [],
+            "river_km": info.get("river_km") or 0,
+            "longest_dry_km": info.get("longest_dry_km"),
+            "carry": info.get("carry") or 0,
+            "cliffs": info.get("cliffs") or 0,
+            "roads": info.get("roads") or 0,
+            "area": info.get("area") or None,
+            "checked_at": obj.dog_checked_at.isoformat(),
+        }
 
     def get_guide(self, obj) -> dict:
         # Variants share their main route's guide unless they have their own.
@@ -280,6 +306,7 @@ class RouteDetailSerializer(serializers.ModelSerializer):
             "guide",
             "variants",
             "crowd",
+            "dogs",
             "variant_label",
             "is_liked",
             "is_saved",

@@ -7,7 +7,7 @@
 //   - Everything else (RSC/data fetches, API calls, dynamic responses):
 //     NOT cached — pass straight through to the network so users never see
 //     stale route lists/details after a content change or deploy (#165).
-const VERSION = "v2";
+const VERSION = "v3";
 const STATIC_CACHE = `rumio-static-${VERSION}`;
 const OFFLINE_URL = "/offline.html";
 

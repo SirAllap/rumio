@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Mountain, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 
 import { AccountMenu } from "@/components/layout/AccountMenu";
 import { NotificationBell } from "@/components/layout/NotificationBell";
@@ -25,8 +25,9 @@ export function Navbar() {
   return (
     <header data-global-chrome className="sticky top-0 z-30 border-b bg-background/95 backdrop-blur">
       <div className="container flex h-14 items-center justify-between gap-2">
-        <Link href="/" className="flex items-center gap-2 font-bold text-primary">
-          <Mountain className="h-5 w-5" />
+        <Link href="/" className="flex items-center gap-2 font-bold text-foreground">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/icon.png" alt="" width={28} height={28} className="h-7 w-7 rounded-lg" />
           Rumio
         </Link>
 

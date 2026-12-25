@@ -141,7 +141,7 @@ export async function listShowcase(query: ListQuery) {
 }
 
 export async function regionCount(region = "andalucia"): Promise<number> {
-  const data = await get<Paginated<unknown>>(`/api/routes/?region=${region}&activity_type=hiking,walking`);
+  const data = await get<Paginated<unknown>>(`/api/routes/?region=${region}&activity_type=hiking,walking&ordering=popular`, 600);
   return data?.count ?? 0;
 }
 
@@ -177,7 +177,10 @@ export async function routeConditions(id: number): Promise<ConditionReport[]> {
 export async function provinceCounts(): Promise<Record<string, number>> {
   const counts = await Promise.all(
     PROVINCES.map(async (p) => {
-      const data = await get<Paginated<unknown>>(`/api/routes/?region=andalucia&activity_type=hiking,walking&province=${p.key}`);
+      const data = await get<Paginated<unknown>>(
+        `/api/routes/?region=andalucia&activity_type=hiking,walking&province=${p.key}&ordering=popular`,
+        600,
+      );
       return [p.key, data?.count ?? 0] as const;
     }),
   );

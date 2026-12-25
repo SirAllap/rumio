@@ -4,7 +4,6 @@ import { ChevronDown, ChevronRight, Clock, Dog, Download, Droplets, Mail, MapPin
 import { featuredRoutes, FILTERS, listShowcase, provinceCounts, routeDetail, type ListQuery } from "@/lib/showcase/data";
 import { GENERIC_FAQ, PROVINCE_BY_KEY, PROVINCE_ROUTE_PHOTO } from "@/lib/showcase/editorial";
 import { coverPhoto, loadCards } from "@/lib/showcase/load";
-import { LEGEND } from "@/lib/showcase/model";
 import { placePhoto } from "@/lib/showcase/photos";
 
 import { RouteRow } from "./cards";
@@ -73,7 +72,7 @@ export async function RouteList({ query }: { query: ListQuery }) {
 
   return (
     <Showcase header={<Header active="rutas" />}>
-      <section className="phero">
+      <section className={`phero${hero ? "" : " nopic"}`}>
         <Pic photo={hero} alt={hero?.caption ?? ""} />
         <div className="wrap">
           <nav className="crumb" aria-label="Migas de pan">
@@ -120,7 +119,6 @@ export async function RouteList({ query }: { query: ListQuery }) {
       </div>
       <div className="wrap split">
         <div className="list">
-          <p className="legend lg-list">{LEGEND}</p>
           {cards.length === 0 && (
             <div className="empty-list">
               No hemos encontrado rutas con estos filtros. <Link href={base}>Ver todas las rutas de {where}</Link>

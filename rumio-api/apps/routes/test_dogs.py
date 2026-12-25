@@ -157,6 +157,21 @@ class DogAPITests(APITestCase):
         self.assertEqual(by[wet.id]["dogs"]["water"], True)
         self.assertTrue(by[wet.id]["dogs"]["pine"])
 
+    def test_route_detail_carries_dog_details(self):
+        now = timezone.now()
+        info = {"water_km": [0.8, 2.1], "river_km": 3.2, "longest_dry_km": 1.4, "pasture": True, "carry": 1, "area": "Parque Natural Sierra de Grazalema"}
+        checked = _route(self.user, "Río", dog_checked_at=now, dog_water=True, dog_shade=True, dog_blockers=1, dog_banned=False, dog_info=info)
+        unknown = _route(self.user, "Sin mirar")
+
+        dogs_ = self.client.get(f"/api/routes/{checked.id}/").data["dogs"]
+        self.assertEqual(dogs_["water_km"], [0.8, 2.1])
+        self.assertEqual(dogs_["river_km"], 3.2)
+        self.assertTrue(dogs_["pasture"] and dogs_["water"] and dogs_["shade"])
+        self.assertEqual(dogs_["carry"], 1)
+        self.assertEqual(dogs_["cliffs"], 0)
+        self.assertEqual(dogs_["area"], "Parque Natural Sierra de Grazalema")
+        self.assertIsNone(self.client.get(f"/api/routes/{unknown.id}/").data["dogs"])
+
     def test_app_uploads_dog_info(self):
         route = _route(self.user)
         url = f"/api/routes/{route.id}/dog-info/"

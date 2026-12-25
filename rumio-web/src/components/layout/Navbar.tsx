@@ -23,7 +23,7 @@ export function Navbar() {
   const pathname = usePathname();
 
   return (
-    <header className="sticky top-0 z-30 border-b bg-background/95 backdrop-blur">
+    <header data-global-chrome className="sticky top-0 z-30 border-b bg-background/95 backdrop-blur">
       <div className="container flex h-14 items-center justify-between gap-2">
         <Link href="/" className="flex items-center gap-2 font-bold text-primary">
           <Mountain className="h-5 w-5" />

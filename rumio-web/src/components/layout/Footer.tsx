@@ -5,7 +5,7 @@ import { LEGAL } from "@/lib/legal";
 export function Footer() {
   const year = new Date().getFullYear();
   return (
-    <footer className="mt-12 border-t pb-20 pt-8 md:pb-8">
+    <footer data-global-chrome className="mt-12 border-t pb-20 pt-8 md:pb-8">
       <div className="container flex flex-col items-center gap-3 text-sm text-muted-foreground sm:flex-row sm:justify-between">
         <p>
           © {year} {LEGAL.appName}

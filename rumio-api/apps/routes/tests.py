@@ -878,6 +878,19 @@ class RouteAPITests(APITestCase):
         self.assertEqual(high.data["count"], 1)
         self.assertEqual(high.data["results"][0]["id"], rid)
 
+    def test_activity_filter_accepts_several_types(self):
+        self.authenticate()
+        for title, kind in (("Hike", "hiking"), ("Walk", "walking"), ("Ride", "cycling")):
+            resp = self.client.post(
+                "/api/routes/",
+                {"title": title, "activity_type": kind, "gpx_file": gpx_upload()},
+                format="multipart",
+            )
+            self.assertEqual(resp.status_code, 201, resp.data)
+        self.assertEqual(self.client.get("/api/routes/?activity_type=hiking").data["count"], 1)
+        both = self.client.get("/api/routes/?activity_type=hiking,walking")
+        self.assertEqual({r["title"] for r in both.data["results"]}, {"Hike", "Walk"})
+
     def test_save_and_list_saved(self):
         self.authenticate()
         rid = self._create_route("Saveme")

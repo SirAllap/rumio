@@ -166,9 +166,11 @@ class RouteViewSet(viewsets.ModelViewSet):
                 qs = qs.filter(region=region_param)
             return qs.order_by("featured_rank", "id")
 
+        # One activity, or several comma-separated ("hiking,walking").
         activity_type = params.get("activity_type")
         if activity_type:
-            qs = qs.filter(activity_type=activity_type)
+            kinds = [a.strip() for a in activity_type.split(",") if a.strip()]
+            qs = qs.filter(activity_type__in=kinds) if len(kinds) > 1 else qs.filter(activity_type=activity_type.strip())
 
         difficulty = params.get("difficulty")
         if difficulty:

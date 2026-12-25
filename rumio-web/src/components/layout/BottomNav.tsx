@@ -51,7 +51,7 @@ export function BottomNav() {
   const right = items.slice(2);
 
   return (
-    <nav
+    <nav data-global-chrome
       className="fixed inset-x-0 bottom-0 z-20 border-t bg-background/95 backdrop-blur md:hidden"
       style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
       aria-label="Primary"

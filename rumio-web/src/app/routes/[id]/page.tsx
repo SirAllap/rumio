@@ -37,6 +37,10 @@ import {
   formatElevation,
 } from "@/lib/utils";
 import { getWeather } from "@/lib/weather";
+import { isShowcaseRoute, routeSummary, ShowcaseRoutePage } from "@/components/showcase/RoutePage";
+import type { ShowcaseRouteDetail } from "@/lib/showcase/data";
+
+import "../../showcase.css";
 
 // Memoized per request so generateMetadata and the page body share a single
 // getRoute() call instead of fetching twice (#139).
@@ -57,6 +61,7 @@ export async function generateMetadata(
   const params = await props.params;
   const route = await loadRoute(params.id);
   if (!route) return { title: "Route not found" };
+  if (isShowcaseRoute(route as unknown as ShowcaseRouteDetail)) return showcaseMetadata(route as unknown as ShowcaseRouteDetail);
 
   const description =
     route.description?.slice(0, 160) ||
@@ -85,6 +90,23 @@ export async function generateMetadata(
       description,
       images: route.thumbnail ? [route.thumbnail] : undefined,
     },
+  };
+}
+
+function showcaseMetadata(r: ShowcaseRouteDetail): Metadata {
+  const { title, f, lede } = routeSummary(r);
+  const pageTitle = `${title}: ${f.distanceLabel}, mapa y GPX · Rumio`;
+  const description = (
+    `${title}: ${f.distanceLabel}${f.up ? `, +${f.up} m` : ""}, ${f.time} caminando. ` +
+    (lede || "Dónde aparcar, perros, tiempo, mapa y GPX.")
+  ).slice(0, 160);
+  const images = r.thumbnail ? [{ url: r.thumbnail }] : undefined;
+  return {
+    title: { absolute: pageTitle },
+    description,
+    alternates: { canonical: `/routes/${r.id}` },
+    openGraph: { title: pageTitle, description, type: "article", locale: "es_ES", siteName: "Rumio", url: `/routes/${r.id}`, images },
+    twitter: { card: "summary_large_image", title: pageTitle, description, images: r.thumbnail ? [r.thumbnail] : undefined },
   };
 }
 
@@ -140,6 +162,9 @@ export default async function RoutePage(
   const params = await props.params;
   const route = await loadRoute(params.id);
   if (!route) notFound();
+  if (isShowcaseRoute(route as unknown as ShowcaseRouteDetail)) {
+    return <ShowcaseRoutePage r={route as unknown as ShowcaseRouteDetail} />;
+  }
 
   const start = route.start_point?.coordinates;
   const activityLabel = ACTIVITY_LABELS[route.activity_type] ?? route.activity_type;

@@ -8,8 +8,8 @@ export default function manifest(): MetadataRoute.Manifest {
       "Discover, plan and share hiking, cycling and trail running routes.",
     start_url: "/",
     display: "standalone",
-    background_color: "#ffffff",
-    theme_color: "#15803d",
+    background_color: "#f6f1e9",
+    theme_color: "#bf4e2a",
     categories: ["sports", "navigation", "travel", "lifestyle"],
     // Dropped the redundant favicon.ico entry (favicon is wired via metadata).
     icons: [
@@ -25,9 +25,12 @@ export default function manifest(): MetadataRoute.Manifest {
         type: "image/png",
         purpose: "any",
       },
-      // NOTE: a 192px maskable icon (/icons/maskable-192.png) should be added
-      // for crisper small-size maskable rendering; the 512 maskable below is
-      // the only one currently shipped.
+      {
+        src: "/icons/maskable-192.png",
+        sizes: "192x192",
+        type: "image/png",
+        purpose: "maskable",
+      },
       {
         src: "/icons/maskable-512.png",
         sizes: "512x512",

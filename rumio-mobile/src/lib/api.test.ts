@@ -152,6 +152,20 @@ describe("apiFetch token refresh / retry-on-401", () => {
     expect(store.get(REFRESH_KEY)).toBeUndefined();
   });
 
+  it("keeps the session when the refresh hits a server error (API waking up)", async () => {
+    fetchMock
+      .mockResolvedValueOnce(makeResponse({ status: 401 }))
+      // Render cold start / deploy: a 503, not a verdict on the token
+      .mockResolvedValueOnce(makeResponse({ status: 503 }));
+
+    await expect(apiFetch("/api/thing/", { auth: true })).rejects.toBeInstanceOf(
+      ApiError,
+    );
+
+    expect(store.get(ACCESS_KEY)).toBe("access-1");
+    expect(store.get(REFRESH_KEY)).toBe("refresh-1");
+  });
+
   it("does not attempt a refresh for unauthenticated requests", async () => {
     fetchMock.mockResolvedValueOnce(makeResponse({ status: 401 }));
 

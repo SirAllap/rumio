@@ -367,7 +367,10 @@ SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(
         minutes=env.int("ACCESS_TOKEN_LIFETIME_MINUTES", default=15)
     ),
-    "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
+    # Long-lived refresh tokens: people stay signed in for a year on their
+    # phone. Each refresh rotates the token, so the year restarts with use, and
+    # logout / blacklisting still revoke it at once.
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=env.int("REFRESH_TOKEN_LIFETIME_DAYS", default=365)),
     # Rotate refresh tokens and blacklist the old one so logout is enforceable.
     "ROTATE_REFRESH_TOKENS": True,
     "BLACKLIST_AFTER_ROTATION": True,

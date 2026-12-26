@@ -20,8 +20,8 @@ export const API_URL =
 export const REFRESH_COOKIE = "rumio_rt";
 const COOKIE_PATH = "/api/auth/session";
 
-// Matches REFRESH_TOKEN_LIFETIME on the backend (7 days).
-const REFRESH_MAX_AGE = 60 * 60 * 24 * 7;
+// Matches REFRESH_TOKEN_LIFETIME on the backend (365 days).
+const REFRESH_MAX_AGE = 60 * 60 * 24 * 365;
 
 export function refreshCookie(value: string) {
   return {

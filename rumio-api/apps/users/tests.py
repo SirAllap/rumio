@@ -76,6 +76,15 @@ class LogoutTests(APITestCase):
         self.assertIn("refresh", refreshed.data)
         self.assertNotEqual(refreshed.data["refresh"], self.tokens["refresh"])
 
+    def test_refresh_token_lasts_a_year(self):
+        from datetime import timedelta
+
+        from rest_framework_simplejwt.tokens import RefreshToken
+
+        token = RefreshToken(self.tokens["refresh"])
+        lifetime = token["exp"] - token["iat"]
+        self.assertGreaterEqual(lifetime, int(timedelta(days=365).total_seconds()))
+
 
 class _FakeResp:
     """Minimal context-manager stand-in for urlopen()'s response."""

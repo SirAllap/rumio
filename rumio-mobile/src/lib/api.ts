@@ -271,8 +271,15 @@ async function doRefresh(): Promise<boolean> {
     // Network error — keep tokens; let the caller fail and retry later.
     return false;
   }
-  if (!res.ok) {
+  if (res.status === 400 || res.status === 401) {
+    // The server rejected the refresh token itself (expired, blacklisted,
+    // malformed): the session is really over.
     await clearTokens();
+    return false;
+  }
+  if (!res.ok) {
+    // Server waking up, deploying, rate-limiting… — not a verdict on the
+    // session. Keep the tokens and let the caller retry later.
     return false;
   }
   const data = (await res.json()) as { access: string; refresh?: string };

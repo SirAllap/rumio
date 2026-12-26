@@ -32,11 +32,15 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   }
 
   const data = await upstream.json().catch(() => ({}));
-  if (!upstream.ok) {
+  if (upstream.status === 400 || upstream.status === 401) {
     // The refresh token is invalid/expired/blacklisted — drop the dead cookie.
     const res = NextResponse.json(data, { status: upstream.status });
     res.cookies.delete(clearCookie);
     return res;
+  }
+  if (!upstream.ok) {
+    // API waking up, deploying or rate-limiting: keep the session cookie.
+    return NextResponse.json(data, { status: upstream.status });
   }
 
   const res = NextResponse.json({ access: data.access });

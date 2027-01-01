@@ -45,7 +45,7 @@ describe("figures", () => {
     expect(f.mode).toBe("iv");
     expect(f.distanceLabel).toBe("10,2 km ida y vuelta");
     expect(f.up).toBe(climb(PROFILE)![0] + climb(PROFILE)![1]); // up + down of the one-way trace
-    expect(f.time).toBe("4 h 05");
+    expect(f.time).toBe("4 h"); // (10.21 / 4.2 + 226 / 500) * 1.4
     expect(f.estimated).toBe(false);
   });
 

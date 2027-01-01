@@ -10,7 +10,7 @@ import { ProfileHeader } from "@/components/ProfileHeader";
 import { ProfileStats } from "@/components/ProfileStats";
 import { ProfileTabs, type ProfileTabItem } from "@/components/ProfileTabs";
 import { RouteCard } from "@/components/RouteCard";
-import { Button, EmptyState, LoadingState } from "@/components/ui";
+import { Button, LoadingState } from "@/components/ui";
 import { createCollection, getUserRoutes, listMyCollections, peek } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { listAllPending } from "@/lib/pendingPhotos";
@@ -18,7 +18,7 @@ import { t, useLang, tx } from "@/lib/i18n";
 import { colors, radius, spacing } from "@/lib/theme";
 import type { Collection, RouteListItem } from "@/lib/types";
 
-type Tab = "routes" | "lists" | "planned";
+type Tab = "routes" | "lists";
 
 export default function ProfileScreen() {
   const { user, loading } = useAuth();
@@ -128,7 +128,6 @@ export default function ProfileScreen() {
   const tabs: ProfileTabItem<Tab>[] = [
     { key: "routes", label: t("p.yourRoutes"), count: user.routes_count },
     { key: "lists", label: t("p.lists"), count: collections.length },
-    { key: "planned", label: t("p.planned"), count: 0 },
   ];
 
   return (
@@ -153,7 +152,7 @@ export default function ProfileScreen() {
         <>
           <ProfileHeader
             user={user}
-            onSearch={() => router.push("/")}
+            onSearch={() => router.push("/explore")}
             onSettings={() => router.push("/settings")}
             onShare={shareProfile}
             onPressFollowers={() =>
@@ -205,14 +204,6 @@ export default function ProfileScreen() {
             {tab === "lists" && (
               <CollectionRowList collections={collections} onCreate={createList} />
             )}
-            {tab === "planned" && (
-              <EmptyState
-                icon="map-outline"
-                title={t("p.planFirst")}
-                subtitle={t("p.planFirstSub")}
-                action={{ label: t("p.planRoute"), onPress: () => router.push("/planner") }}
-              />
-            )}
           </View>
         </>
       }
@@ -228,16 +219,16 @@ export default function ProfileScreen() {
 }
 
 const SHORTCUTS: {
-  href: "/saved" | "/history" | "/import-gpx" | "/offline" | "/planner" | "/heatmap";
+  href: "/feed" | "/challenges" | "/history" | "/planner" | "/heatmap" | "/dog-diary";
   icon: keyof typeof Ionicons.glyphMap;
   en: string;
   es: string;
 }[] = [
-  { href: "/saved", icon: "bookmark-outline", en: "Saved", es: "Guardadas" },
   { href: "/history", icon: "stats-chart-outline", en: "History", es: "Historial" },
-  { href: "/import-gpx", icon: "cloud-upload-outline", en: "Import GPX", es: "Importar GPX" },
-  { href: "/offline", icon: "download-outline", en: "Downloaded", es: "Descargadas" },
-  { href: "/planner", icon: "create-outline", en: "Plan", es: "Planificar" },
+  { href: "/dog-diary", icon: "paw-outline", en: "Dog diary", es: "Diario perros" },
+  { href: "/planner", icon: "create-outline", en: "Draw a route", es: "Dibujar ruta" },
+  { href: "/feed", icon: "people-outline", en: "Community", es: "Comunidad" },
+  { href: "/challenges", icon: "trophy-outline", en: "Challenges", es: "Retos" },
   { href: "/heatmap", icon: "flame-outline", en: "Heatmap", es: "Mapa de calor" },
 ];
 

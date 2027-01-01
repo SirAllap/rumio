@@ -6,6 +6,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { listRoutes } from "@/lib/api";
 import { formatDistance, formatElevation } from "@/lib/format";
+import { displayTitle } from "@/lib/routeText";
 import { tx, useLang } from "@/lib/i18n";
 import { colors, radius, spacing } from "@/lib/theme";
 import type { RouteListItem } from "@/lib/types";
@@ -77,7 +78,7 @@ export function FeaturedRoutes() {
             </View>
             <View style={styles.body}>
               <Text style={styles.name} numberOfLines={2}>
-                {r.title}
+                {displayTitle(r.title)}
               </Text>
               {r.featured_blurb ? (
                 <Text style={styles.blurb} numberOfLines={3}>
@@ -97,10 +98,10 @@ export function FeaturedRoutes() {
 
 const styles = StyleSheet.create({
   wrap: { paddingTop: spacing.lg, gap: 4 },
-  head: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: spacing.lg },
+  head: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: spacing.xl },
   title: { fontSize: 18, fontWeight: "800", color: colors.text },
-  sub: { fontSize: 13, color: colors.textMuted, paddingHorizontal: spacing.lg },
-  row: { gap: 12, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
+  sub: { fontSize: 13, color: colors.textMuted, paddingHorizontal: spacing.xl },
+  row: { gap: 12, paddingHorizontal: spacing.xl, paddingVertical: spacing.md },
   card: {
     width: 250,
     borderRadius: radius.lg,

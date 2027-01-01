@@ -82,6 +82,7 @@ export function DayPlanSection({
   setOutAndBack,
   startPt,
   endPt,
+  outing,
 }: {
   plan: DayPlan;
   route: PlanRoute;
@@ -89,6 +90,8 @@ export function DayPlanSection({
   setOutAndBack: (v: boolean) => void;
   startPt: { lat: number; lng: number };
   endPt: { lat: number; lng: number };
+  /** On an outing's page, which already shows when to leave and owns the reminders. */
+  outing?: { leave?: Date };
 }) {
   const [leave, setLeave] = useState<Date | undefined>();
   const [alerts, setAlerts] = useState<"none" | "busy" | "set" | "denied">(() => (hasPlanAlerts(route.id) ? "set" : "none"));
@@ -127,9 +130,10 @@ export function DayPlanSection({
         </View>
       )}
 
-      <Departure startPt={startPt} start={plan.start} onLeave={setLeave} />
+      {outing ? null : <Departure startPt={startPt} start={plan.start} onLeave={setLeave} />}
 
       <View style={styles.timeline}>
+        {outing?.leave ? <Row time={clock(outing.leave)} icon="car-outline" text={tx("Leave home", "Salís de casa")} /> : null}
         <Row time={clock(plan.start)} icon="walk-outline" text={tx("Start walking", "Empiezas a andar")} />
         {rows.map(({ at, stop }) => (
           <Row
@@ -186,6 +190,7 @@ export function DayPlanSection({
             </Text>
           </Pressable>
         )}
+        {outing ? null : (
         <Pressable
           style={[styles.action, alerts === "set" && !stale && styles.actionOn]}
           accessibilityRole="button"
@@ -213,6 +218,7 @@ export function DayPlanSection({
                 : tx("Remind me", "Avísame")}
           </Text>
         </Pressable>
+        )}
       </View>
       <Text style={styles.hint}>
         {alerts === "denied"

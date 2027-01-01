@@ -25,7 +25,7 @@ const CARD_KEYS: (keyof RouteListItem)[] = [
   "id", "title", "user", "activity_type", "difficulty", "route_type", "region",
   "province", "featured_rank", "featured_blurb", "tags", "distance_km",
   "elevation_gain_m", "duration_min", "thumbnail", "start_point", "likes_count",
-  "rating_avg", "rating_count", "created_at",
+  "rating_avg", "rating_count", "dogs", "created_at",
 ];
 
 /** Only what a card needs — the full track/profile lives in the per-route file. */

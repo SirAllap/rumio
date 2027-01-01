@@ -27,3 +27,15 @@ export function authorLine(user: string): string {
   if (user === "openstreetmap") return "OpenStreetMap";
   return getLanguage() === "es" ? `de ${user}` : `by ${user}`;
 }
+
+const SMALL = new Set(["de", "del", "la", "las", "los", "el", "y", "a", "al", "en", "por"]);
+
+/** "RÍO MAJACEITE" → "Río Majaceite": imported names that shout. Others untouched. */
+export function displayTitle(title: string): string {
+  if (!/\p{Lu}{4}/u.test(title) || /\p{Ll}/u.test(title)) return title;
+  return title
+    .toLocaleLowerCase("es")
+    .split(" ")
+    .map((w, i) => (i > 0 && SMALL.has(w) ? w : w.replace(/\p{L}/u, (c) => c.toLocaleUpperCase("es"))))
+    .join(" ");
+}

@@ -10,6 +10,8 @@ import {
 import * as api from "./api";
 import { registerDeviceForPush, unregisterDeviceForPush } from "./push";
 import { clearApiCache, loadApiCache } from "./apiCache";
+import { clearOutings, getOutings } from "./outings";
+import { cancelPlanAlerts } from "./planAlerts";
 import { cacheUser, clearCachedUser, getCachedUser } from "./session";
 import type { User } from "./types";
 
@@ -65,7 +67,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (err instanceof api.ApiError && (err.status === 401 || err.status === 403)) {
         await api.clearTokens();
         await clearCachedUser();
-        clearApiCache();
+        for (const o of getOutings()) void cancelPlanAlerts(o.route.id);
+    clearOutings();
+    clearApiCache();
         setUser(null);
       } else if (api.hasSession()) {
         // Offline / transient: keep the user signed in by restoring the cached

@@ -303,6 +303,8 @@ const en = {
   "r.mapUnavailable": "Map preview unavailable — recording still works.",
   "r.wpNote": "{n} waypoint(s) will be saved with this route.",
   // Tabs + Explore
+  "tab.home": "Home",
+  "tab.mine": "My routes",
   "tab.explore": "Explore",
   "tab.feed": "Feed",
   "tab.record": "Record",
@@ -660,6 +662,8 @@ const es: Record<Key, string> = {
   "r.routeTitle": "Título de la ruta",
   "r.mapUnavailable": "Vista previa del mapa no disponible: la grabación sigue funcionando.",
   "r.wpNote": "{n} punto(s) se guardarán con esta ruta.",
+  "tab.home": "Inicio",
+  "tab.mine": "Mis rutas",
   "tab.explore": "Explorar",
   "tab.feed": "Comunidad",
   "tab.record": "Grabar",

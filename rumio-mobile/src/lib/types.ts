@@ -74,6 +74,8 @@ export interface RouteDogs {
   banned: boolean | null;
   pasture: boolean;
   pine: boolean;
+  /** An official trail closed to dogs: which one and the rule it comes from. */
+  official_ban?: { trail: string; source: string } | null;
 }
 
 export interface Review {

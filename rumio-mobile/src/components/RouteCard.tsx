@@ -9,7 +9,7 @@ import { getPrefs } from "@/lib/prefs";
 import { formatDistance, formatElevation, formatRouteTime } from "@/lib/format";
 import { t, useLang, tx } from "@/lib/i18n";
 import { provinceLabel, regionLabel } from "@/lib/regions";
-import { authorLine } from "@/lib/routeText";
+import { authorLine, displayTitle } from "@/lib/routeText";
 import { colors, difficultyColor, radius, shadows, spacing } from "@/lib/theme";
 import {
   ACTIVITY_ICONS,
@@ -71,7 +71,7 @@ export function RouteCard({
 
         <View style={styles.body}>
           <Text style={styles.title} numberOfLines={2}>
-            {route.title}
+            {displayTitle(route.title)}
           </Text>
           <View style={styles.authorRow}>
             <Text style={styles.author} numberOfLines={1}>

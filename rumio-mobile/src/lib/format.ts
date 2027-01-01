@@ -82,12 +82,25 @@ export function formatPace(distanceM: number, elapsedSec: number): string {
   return `${m}:${String(s).padStart(2, "0")} /${imperial ? "mi" : "km"}`;
 }
 
+type Timed = { duration_min: number; distance_km: number; elevation_gain_m: number };
+
+/**
+ * The time somebody really took, or 0. Files without times are stored by the
+ * server as a flat 4.5 km/h, climb ignored: that's a guess, and a dangerous one
+ * in the mountains, so it doesn't count.
+ */
+export function recordedMinutes(r: Pick<Timed, "duration_min" | "distance_km">): number {
+  const flat = (r.distance_km / 4.5) * 60;
+  return r.duration_min > 0 && Math.abs(r.duration_min - flat) > 1 ? r.duration_min : 0;
+}
+
 /**
  * A route's time in minutes: the stored value, or — for tracks without
  * timestamps (stored as 0) — a walking estimate with breaks included.
  */
 export function routeMinutes(r: { duration_min: number; distance_km: number; elevation_gain_m: number }): number {
-  if (r.duration_min > 0) return r.duration_min;
+  const real = recordedMinutes(r);
+  if (real > 0) return real;
   // Normal pace (4.2 km/h, 500 m up per hour) plus 20 % for breaks — the same
   // model as lib/navigation.ts routeTimes().
   return Math.round(((r.distance_km / 4.2) * 60 + (r.elevation_gain_m / 500) * 60) * 1.2);
@@ -97,5 +110,5 @@ export function routeMinutes(r: { duration_min: number; distance_km: number; ele
 export function formatRouteTime(r: { duration_min: number; distance_km: number; elevation_gain_m: number }): string {
   const m = routeMinutes(r);
   if (m <= 0) return "—";
-  return r.duration_min > 0 ? formatDuration(m) : `≈ ${formatDuration(m)}`;
+  return recordedMinutes(r) > 0 ? formatDuration(m) : `≈ ${formatDuration(m)}`;
 }

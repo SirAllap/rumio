@@ -3,7 +3,8 @@
  *
  * One rule everywhere: distances and climbs are shown for how the route is
  * normally walked (linear routes that are walked back are doubled), and times
- * are walking time without stops (Naismith-style: 4 km/h plus 1 h per 600 m up).
+ * include the stops: 4.2 km/h plus 1 h per 500 m up, and 40 % on top. Same model
+ * as the app and the API (rumio-api/core/times.py).
  */
 import { HOW } from "./editorial";
 
@@ -14,6 +15,7 @@ export interface FigureInput {
   route_type: string;
   distance_km: number;
   elevation_profile?: Profile | null;
+  duration_min?: number;
 }
 
 /** Smoothed climb of a GPS profile: [metres up, metres down], or null if too short. */
@@ -54,7 +56,7 @@ export function hm(hours: number): string {
 }
 
 export function walkHours(km: number, up: number): number {
-  return km / 4 + up / 600;
+  return (km / 4.2 + up / 500) * 1.4;
 }
 
 /** "5,1 km" under 10 km, "21 km" above. */
@@ -78,8 +80,10 @@ export interface Figures {
   distanceLabel: string;
   /** Metres climbed as walked, 0 when unknown. */
   up: number;
-  /** Walking time label. */
+  /** Total time label, stops included. */
   time: string;
+  /** The same, in hours. */
+  hours: number;
   /** True when there is no measured profile: figures are estimates. */
   estimated: boolean;
 }
@@ -114,13 +118,19 @@ export function figures(r: FigureInput): Figures {
     else if (mode === "ida") up = dir === "up" ? c[0] : c[1];
     else up = c[0];
   }
+  // The app shows the API's minutes: use the same ones unless they're for another
+  // way of walking it, or come from an unsmoothed climb.
+  const own = walkHours(distanceKm, up);
+  const api = (r.duration_min ?? 0) / 60;
+  const hours = Math.abs(api - own) <= own * 0.1 ? api : own;
   const tag = linear || mode === "loop" ? TAG[mode] : TAG.iv;
   return {
     mode,
     distanceKm,
     distanceLabel: `${km1(distanceKm)} ${tag}`,
     up,
-    time: hm(walkHours(distanceKm, up)),
+    time: hm(hours),
+    hours,
     estimated: !c,
   };
 }

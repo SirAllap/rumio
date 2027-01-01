@@ -61,12 +61,13 @@ export function HeroSwitch({ value, onChange }: { value: "photos" | "map"; onCha
           <Pressable
             key={v}
             onPress={() => onChange(v)}
-            style={[styles.heroBtn, on && styles.heroBtnOn]}
+            // Inline: over a photo it stays light in dark mode too.
+            style={[styles.heroBtn, on && { backgroundColor: "#ffffff" }]}
             accessibilityRole="tab"
             accessibilityState={{ selected: on }}
           >
             <Ionicons name={v === "photos" ? "images-outline" : "map-outline"} size={14} color={on ? "#1c1a17" : "#ffffff"} />
-            <Text style={[styles.heroText, on && styles.heroTextOn]}>{v === "photos" ? tx("Photos", "Fotos") : tx("Map", "Mapa")}</Text>
+            <Text style={[styles.heroText, { color: on ? "#1c1a17" : "#ffffff" }]}>{v === "photos" ? tx("Photos", "Fotos") : tx("Map", "Mapa")}</Text>
           </Pressable>
         );
       })}
@@ -396,9 +397,7 @@ const styles = StyleSheet.create({
   },
   heroBtn: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999 },
   // Not in the dark-mode palette on purpose: it sits on a photo/map in both themes.
-  heroBtnOn: { backgroundColor: "#fefefe" },
   heroText: { color: "#ffffff", fontSize: 13, fontWeight: "800" },
-  heroTextOn: { color: "#1c1a17" },
   captionText: { color: "#fff", fontWeight: "700", fontSize: 14 },
   creditText: { color: "rgba(255,255,255,0.85)", fontSize: 11 },
   counter: {

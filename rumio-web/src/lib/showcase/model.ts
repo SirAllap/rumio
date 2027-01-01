@@ -106,7 +106,7 @@ export function cardModel(
   const prof = d?.elevation_profile ?? null;
   const unrated = !guide && !climb(prof);
   const [diffLabel, diffColor] = unrated ? ["Sin valorar", "unrated"] : (DIFF[r.difficulty] ?? DIFF.moderate);
-  const f = figures({ id: r.id, route_type: r.route_type, distance_km: r.distance_km, elevation_profile: prof });
+  const f = figures({ id: r.id, route_type: r.route_type, distance_km: r.distance_km, elevation_profile: prof, duration_min: r.duration_min });
   // Without a profile, fall back to the stored climb when it looks sane.
   const up = f.estimated
     ? r.elevation_gain_m > 0 && r.elevation_gain_m < 130 * r.distance_km

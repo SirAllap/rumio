@@ -60,6 +60,7 @@ export interface ShowcaseRoute {
   featured_rank: number | null;
   featured_blurb: string;
   distance_km: number;
+  duration_min: number;
   elevation_gain_m: number;
   thumbnail: string | null;
   start_point: GeoPoint | null;
@@ -74,6 +75,7 @@ export interface ShowcaseRouteDetail extends Omit<ShowcaseRoute, "dogs" | "ratin
   elevation_profile: Profile;
   guide: Guide;
   dogs: DogDetails | null;
+  waypoints?: { name: string; google_place_id?: string }[];
   reviews_count: number;
   completions_count: number;
   likes_count: number;

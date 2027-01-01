@@ -97,12 +97,12 @@ describe("navigation", () => {
     expect(r.index).toBeGreaterThanOrEqual(4);
   });
   it("estimates the Majaceite like the guides (1h35 walking one way, plus stops)", () => {
-    const { movingMin, totalMin } = routeTimes(4.84, 186, 60, "normal");
+    const { movingMin, totalMin } = routeTimes(4.84, 186, "normal");
     expect(movingMin).toBeGreaterThan(85);
     expect(movingMin).toBeLessThan(100);
     expect(totalMin).toBeGreaterThan(120);
     expect(totalMin).toBeLessThan(140);
-    expect(routeTimes(4.84, 186, 60, "relaxed").totalMin).toBeGreaterThan(totalMin);
+    expect(routeTimes(4.84, 186, "relaxed").totalMin).toBeGreaterThan(totalMin);
   });
   it("sums climb and descent ahead with a noise filter", () => {
     const p: [number, number][] = [[0, 100], [1, 101], [2, 150], [3, 120], [4, 122], [5, 180]];

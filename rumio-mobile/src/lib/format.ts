@@ -97,16 +97,38 @@ export function recordedMinutes(r: Omit<Timed, "elevation_gain_m">): number {
   return r.duration_min > 0 && Math.abs(r.duration_min - flat) > 1 ? r.duration_min : 0;
 }
 
+export type Pace = "relaxed" | "normal" | "fast";
+
+/** Flat speed (km/h) and how many metres of climb cost one hour. */
+export const PACES: Record<Pace, { flatKmh: number; upMph: number }> = {
+  relaxed: { flatKmh: 3.5, upMph: 400 },
+  normal: { flatKmh: 4.2, upMph: 500 },
+  fast: { flatKmh: 5.0, upMph: 650 },
+};
+
+/** Time in motion (min) for a distance and its climb. */
+export function movingMinutes(distanceKm: number, upM: number, pace: Pace = "normal"): number {
+  const p = PACES[pace];
+  return (distanceKm / p.flatKmh + upM / p.upMph) * 60;
+}
+
+// Kept by prefs.ts, like the units: every time shown goes at your pace.
+let myPace: Pace = "normal";
+export const setPaceValue = (p: Pace) => {
+  myPace = p;
+};
+
 /**
- * A route's total time in minutes, stops included: what somebody took, or an
- * estimate from distance and climb.
+ * A route's total time in minutes, stops included, at your pace: what somebody
+ * took, or an estimate from distance and climb. Every screen that says how long
+ * a route is gets it from here, so they all say the same.
  */
-export function routeMinutes(r: Timed): number {
-  if (r.duration_estimated && r.duration_min > 0) return r.duration_min;
-  const real = recordedMinutes(r);
-  if (real > 0) return real;
-  // Normal pace: 4.2 km/h, 500 m up per hour.
-  return Math.round((r.distance_km / 4.2 + r.elevation_gain_m / 500) * 60 * STOPS);
+export function routeMinutes(r: Timed, pace: Pace = myPace): number {
+  const normal = movingMinutes(r.distance_km, r.elevation_gain_m);
+  const base = r.duration_estimated && r.duration_min > 0 ? r.duration_min : recordedMinutes(r) || normal * STOPS;
+  const mine = normal > 0 ? (base * movingMinutes(r.distance_km, r.elevation_gain_m, pace)) / normal : base;
+  // An estimate to the minute would be false precision (the website rounds too).
+  return recordedMinutes(r) > 0 ? Math.round(mine) : Math.round(mine / 5) * 5;
 }
 
 /** Like formatDuration, with "≈" when the time is an estimate. */

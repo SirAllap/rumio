@@ -49,43 +49,34 @@ import { mapThemeProps } from "@/lib/mapStyle";
 import { useAuth } from "@/lib/auth";
 import { listPending, markRouteReady, uploadRoutePhotos } from "@/lib/pendingPhotos";
 import {
-  downloadRouteTiles,
   hasOfflineTiles,
   localTileTemplate,
   OFFLINE_MAPS_ENABLED,
-  removeRouteTilesMarker,
 } from "@/lib/offlineTiles";
 import { usePremium } from "@/lib/premium";
-import {
-  getOfflineRoute,
-  isRouteOffline,
-  removeRouteOffline,
-  saveRouteOffline,
-} from "@/lib/offline";
+import { getOfflineRoute, isRouteOffline } from "@/lib/offline";
 import { API_URL, WEB_URL } from "@/lib/config";
 import { notifySuccess, tapLight } from "@/lib/haptics";
-import { formatDistance, formatElevation, formatRouteTime, routeMinutes } from "@/lib/format";
+import { formatDistance, formatElevation, formatRouteTime } from "@/lib/format";
 
 import { Button } from "@/components/ui";
 import { GoPanel } from "@/components/GoPanel";
 import { MoreText } from "@/components/MoreText";
 import { upcoming, useOutings } from "@/lib/outings";
 import { usePlanner } from "@/components/outing/usePlanner";
-import { DriveTime } from "@/components/DriveTime";
-import { QuickActions } from "@/components/PlanSteps";
+import { GetThere } from "@/components/GetThere";
+import { InfoRow } from "@/components/InfoRow";
 import { KeyStats, type RouteTab, RouteTabBar } from "@/components/RouteTabs";
-import { PLACES_ENABLED } from "@/lib/places";
 import { MapUnavailable } from "@/components/MapUnavailable";
 import { MAPS_ENABLED } from "@/lib/maps";
 import { AddToListModal } from "@/components/AddToListModal";
 import { ReportModal } from "@/components/ReportModal";
 import { ArrowMarker } from "@/components/ArrowMarker";
 import { ElevationProfile } from "@/components/ElevationProfile";
-import { climbTotals } from "@/lib/navigation";
 import { toPlanRoute } from "@/lib/planRoute";
 import { getPrefs } from "@/lib/prefs";
 import type { PlanRoute } from "@/components/DayPlanCard";
-import { DogBadge, DogsOnRoute } from "@/components/DogsOnRoute";
+import { DogsOnRoute } from "@/components/DogsOnRoute";
 import { routeMarkers } from "@/lib/activityStats";
 import { getLanguage, t as tr, useLang, tx } from "@/lib/i18n";
 import { NearbyRoutes } from "@/components/NearbyRoutes";
@@ -93,9 +84,10 @@ import { RoutePhotos } from "@/components/RoutePhotos";
 import { PhotoViewer, type ViewerPhoto } from "@/components/PhotoViewer";
 import { EndMarker, PhotoPinMarker } from "@/components/RouteMarkers";
 import { GooglePlaceInfo } from "@/components/GooglePlaceInfo";
-import { ParkingRow } from "@/components/ParkingRow";
-import { parkingOf } from "@/lib/parking";
-import { carouselToViewer, CrowdStats, GetThereCard, hasGuide, HeroSwitch, PhotoCarousel, RouteGuideView, useGuidePhotos, VariantToggle } from "@/components/RouteGuide";
+import { downloadRoute, removeDownload, useDownload } from "@/lib/routeDownload";
+import { driveFor } from "@/lib/useDriveTimes";
+import { usePos } from "@/lib/useRoutePool";
+import { carouselToViewer, CrowdStats, GuideStory, GuideWarnings, hasGuide, HeroSwitch, PhotoCarousel, useGuidePhotos, VariantToggle } from "@/components/RouteGuide";
 import { LocateButton } from "@/components/LocateButton";
 import { interleavePhotos } from "@/lib/routeGuide";
 import { PoiMarker, PoiPhotoStrip, PoiThumb, toViewer, usePoiPhotos } from "@/components/PoiPhotos";
@@ -104,15 +96,11 @@ import { DogLayerToggle, TrailDogLayer, useTrailInfo, type DogLayerPick } from "
 import { TONE_COLOR, trailMapLayer, type Tone } from "@/lib/trailMap";
 import { StarsDisplay, StarsInput } from "@/components/Stars";
 import { TripReports } from "@/components/TripReports";
-import { colors, difficultyColor } from "@/lib/theme";
-import { TripWeatherPlanner } from "@/components/TripWeatherPlanner";
-import { WeatherWidget } from "@/components/WeatherWidget";
+import { colors } from "@/lib/theme";
 import {
-  ACTIVITY_ICONS,
   ACTIVITY_LABELS,
   CONDITION_LABELS,
   DIFFICULTY_LABELS,
-  ROUTE_TYPE_LABELS,
   ROUTE_TAGS,
   type Comment,
   type ConditionReport,
@@ -140,6 +128,7 @@ export default function RouteDetailScreen() {
   const [saved, setSaved] = useState(seen?.is_saved ?? false);
   const [completed, setCompleted] = useState(seen?.is_completed ?? false);
   const planner = usePlanner();
+  const { pos } = usePos();
   const outings = useOutings();
   const planned = upcoming(outings, new Date()).find((o) => String(o.route.id) === String(id));
   const [allPoints, setAllPoints] = useState(false);
@@ -213,8 +202,7 @@ export default function RouteDetailScreen() {
   const [heroPick, setHeroPick] = useState<"photos" | "map" | null>(null);
   const hasPhotos = !!guidePhotos?.length;
   const hero = heroPick ?? (hasPhotos ? "photos" : "map");
-  const [offlineSaved, setOfflineSaved] = useState(false);
-  const [tilesProgress, setTilesProgress] = useState<{ d: number; tot: number } | null>(null);
+  const onPhone = useDownload(Number(id));
   // Photos taken while following this route that aren't uploaded yet.
   const [pendingPhotos, setPendingPhotos] = useState(0);
   const [photoPins, setPhotoPins] = useState<
@@ -309,7 +297,6 @@ export default function RouteDetailScreen() {
   const [reportVisible, setReportVisible] = useState(false);
 
   useEffect(() => {
-    setOfflineSaved(isRouteOffline(id));
     // Offline first: a downloaded route shows at once, then the network copy
     // (likes, reviews…) replaces it when it arrives.
     void getOfflineRoute(id).then((cached) => {
@@ -356,22 +343,9 @@ export default function RouteDetailScreen() {
       router.push("/premium");
       return;
     }
-    if (!route) return;
-    if (offlineSaved) {
-      await removeRouteOffline(id);
-      removeRouteTilesMarker(id);
-      setOfflineSaved(false);
-    } else {
-      await saveRouteOffline(route, waypoints);
-      setOfflineSaved(true);
-      // The topographic map around the route, so it shows without signal.
-      if (OFFLINE_MAPS_ENABLED) {
-        setTilesProgress({ d: 0, tot: 1 });
-        const n = await downloadRouteTiles(id, coords, (d, tot) => setTilesProgress({ d, tot }));
-        setTilesProgress(null);
-        if (n === 0) Alert.alert(tx("Map", "Mapa"), tx("Couldn't download the map (no signal?).", "No se pudo descargar el mapa (¿sin cobertura?)."));
-      }
-    }
+    if (onPhone === "yes") return removeDownload(Number(id));
+    await downloadRoute(Number(id));
+    if (!isRouteOffline(id)) toast(tx("Couldn't download it. Is there signal?", "No se pudo descargar. ¿Hay cobertura?"));
   }
 
   // Your live report (the server keeps one per person, updated on re-tap).
@@ -541,18 +515,6 @@ export default function RouteDetailScreen() {
     () => routeMarkers(coords, route?.route_type || undefined),
     [coords, route?.route_type],
   );
-  const facts = useMemo(() => {
-    const prof = route?.elevation_profile ?? [];
-    if (prof.length < 2) return { up: route?.elevation_gain_m ?? 0, down: 0, max: null as number | null, min: null as number | null };
-    const c = climbTotals(prof);
-    let max = -Infinity;
-    let min = Infinity;
-    for (const [, e] of prof) {
-      max = Math.max(max, e);
-      min = Math.min(min, e);
-    }
-    return { up: c.upM, down: c.downM, max, min };
-  }, [route]);
 
 
   // Same pins and track for the small map and the full-screen one. In full
@@ -576,7 +538,7 @@ export default function RouteDetailScreen() {
 
   const renderMapContent = (big: boolean) => (
     <>
-{mapLayer === "standard" && !mapOnline && OFFLINE_MAPS_ENABLED && offlineSaved && hasOfflineTiles(id) ? (
+{mapLayer === "standard" && !mapOnline && OFFLINE_MAPS_ENABLED && onPhone === "yes" && hasOfflineTiles(id) ? (
             <LocalTile pathTemplate={localTileTemplate()} tileSize={256} zIndex={-1} />
           ) : null}
           <Polyline coordinates={coords} strokeColor="#bf4e2a" strokeWidth={4} />
@@ -679,7 +641,6 @@ export default function RouteDetailScreen() {
     void Share.share({ message: `${what}\n${WEB_URL}/routes/${id}` }).catch(() => undefined);
   };
 
-  const openMap = coords.length > 1 && MAPS_ENABLED ? () => setBigMap(true) : undefined;
   const goStart = () => router.push(premium ? `/route/${id}/start` : "/premium");
 
   return (
@@ -702,7 +663,8 @@ export default function RouteDetailScreen() {
     <View onLayout={(e) => (tabY.current = e.nativeEvent.layout.height)}>
       <Stack.Screen
         options={{
-          title: route.title,
+          // The name is right below, in full.
+          title: tx("Route", "Ruta"),
           headerRight: () => (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
               <Pressable
@@ -904,85 +866,39 @@ export default function RouteDetailScreen() {
           currentId={route.id}
           onPick={(vid) => router.replace(`/route/${vid}`)}
         />
-        <DogBadge route={planRoute} totalKm={route.distance_km} banned={route.dogs?.banned === true} />
-        {/* Wikiloc-style pill row: activity · difficulty · rating, matching RouteCard. */}
-        <View style={styles.pillRow}>
-          <View style={styles.activityPill}>
-            <Ionicons
-              name={ACTIVITY_ICONS[route.activity_type] ?? "navigate-outline"}
-              size={13}
-              color="#bf4e2a"
-            />
-            <Text style={styles.activityPillText}>
-              {ACTIVITY_LABELS[route.activity_type] ?? route.activity_type}
+        <Text style={styles.meta}>
+          {[
+            ACTIVITY_LABELS[route.activity_type] ?? route.activity_type,
+            DIFFICULTY_LABELS[route.difficulty] ?? route.difficulty,
+            markers.kind ? tr(`map.kind.${markers.kind}`) : null,
+            route.featured_rank != null ? tx("Emblematic", "Emblemática") : null,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </Text>
+        <View style={styles.by}>
+          <Pressable
+            onPress={() => router.push(`/user/${route.user}`)}
+            hitSlop={12}
+            accessibilityRole="link"
+            accessibilityLabel={tx(`View ${route.user}'s profile`, `Ver perfil de ${route.user}`)}
+          >
+            <Text style={styles.author}>
+              {authorLine(route.user)}
+              {route.completions_count > 0 ? tx(` · done by ${route.completions_count}`, ` · la han hecho ${route.completions_count}`) : ""}
             </Text>
-          </View>
-          <View style={styles.difficultyPill}>
-            <View
-              style={[
-                styles.difficultyDot,
-                { backgroundColor: difficultyColor(route.difficulty) },
-              ]}
-            />
-            <Text
-              style={[
-                styles.difficultyPillText,
-                { color: difficultyColor(route.difficulty) },
-              ]}
-            >
-              {DIFFICULTY_LABELS[route.difficulty] ?? route.difficulty}
-            </Text>
-          </View>
-          {route.rating_avg != null && (
-            <StarsDisplay value={route.rating_avg} count={route.reviews_count} size={13} />
-          )}
+          </Pressable>
+          {route.rating_avg != null ? <StarsDisplay value={route.rating_avg} count={route.reviews_count} size={14} /> : null}
         </View>
-        {markers.kind !== "" && (
-          <View style={styles.kindChip}>
-            <Ionicons
-              name={
-                markers.kind === "loop"
-                  ? "refresh"
-                  : markers.kind === "out_and_back"
-                    ? "swap-horizontal"
-                    : "arrow-forward"
-              }
-              size={14}
-              color="#8e3a1f"
-            />
-            <Text style={styles.kindChipText}>
-              {tr(`map.kind.${markers.kind}`)}
-              {markers.kind === "out_and_back"
-                ? ` · ${tr("map.turnAt", { km: markers.turnKm.toFixed(1).replace(".", tx(".", ",")) })}`
-                : markers.kind === "point_to_point"
-                  ? tx(" · both directions · out and back optional", " · en los dos sentidos · ida y vuelta opcional")
-                  : ""}
-            </Text>
-          </View>
-        )}
-        <Pressable
-          onPress={() => router.push(`/user/${route.user}`)}
-          accessibilityRole="link"
-          accessibilityLabel={tx(`View ${route.user}'s profile`, `Ver perfil de ${route.user}`)}
-        >
-          <Text style={styles.author}>{authorLine(route.user)}</Text>
-        </Pressable>
-        {route.completions_count > 0 && (
-          <Text style={styles.socialProof}>
-            <Ionicons name="checkmark-circle" size={13} color="#bf4e2a" />{" "}
-            {tx("Completed by", "Completada por")} {route.completions_count}{" "}
-            {route.completions_count === 1 ? tx("explorer", "persona") : tx("explorers", "personas")}
-          </Text>
-        )}
 
         <KeyStats
           items={[
             { label: tr("d.distance"), value: formatDistance(route.distance_km) },
-            { label: tx("Climb", "Desnivel"), value: `+${formatElevation(facts.up)}` },
+            { label: tx("Climb", "Desnivel"), value: `+${formatElevation(route.elevation_gain_m)}` },
             { label: tx("With stops", "Con paradas"), value: formatRouteTime(route) },
           ]}
         />
-        <GoPanel route={route} onPlan={(day) => planner.plan(route, day)} />
+        <GoPanel route={route} planRoute={planRoute} outing={planned} onPlan={(day) => planner.plan(route, day)} />
       </View>
         <AddToListModal
           routeId={Number(id)}
@@ -998,51 +914,19 @@ export default function RouteDetailScreen() {
         />
 
     </View>
-    <RouteTabBar value={tab} onChange={pickTab} onMap={openMap} />
+    <RouteTabBar value={tab} onChange={pickTab} />
     <View style={styles.content}>
       {tab === "summary" ? (
         <>
-            <View style={styles.actionRow}>
-              <Pressable
-                style={styles.likeBtn}
-                onPress={toggleLike}
-                accessibilityRole="button"
-                accessibilityState={{ selected: liked }}
-                accessibilityLabel={liked ? tr("d.unlike") : tr("d.like")}
-              >
-                <Ionicons
-                  name={liked ? "heart" : "heart-outline"}
-                  size={20}
-                  color={liked ? "#dc2626" : "#bf4e2a"}
-                />
-                <Text style={styles.likeText}>{likes}</Text>
-              </Pressable>
-              <Pressable
-                style={styles.likeBtn}
-                onPress={toggleCompleted}
-                accessibilityRole="button"
-                accessibilityState={{ selected: completed }}
-                accessibilityLabel={
-                  completed ? tx("Remove completion", "Quitar hecha") : tx("Mark as done", "Marcar como hecha")
-                }
-              >
-                <Ionicons
-                  name={completed ? "checkmark-circle" : "checkmark-circle-outline"}
-                  size={20}
-                  color="#bf4e2a"
-                />
-                <Text style={styles.likeText}>{completed ? tx("Done", "Hecha") : tx("Mark done", "Marcar hecha")}</Text>
-              </Pressable>
-            </View>
-
             {displayDescription(route.description) ? (
               <MoreText text={displayDescription(route.description)} style={styles.description} />
             ) : null}
-            <CrowdStats crowd={route.crowd} guide={route.guide} es={getLanguage() === "es"} />
+            {route.featured_blurb ? <Text style={styles.description}>{route.featured_blurb}</Text> : null}
+            {hasGuide(route.guide) ? <GuideStory guide={route.guide} /> : null}
             {route.elevation_profile?.length > 1 && (
               <>
-                <Text style={styles.sectionTitle}>{tx("ELEVATION PROFILE", "PERFIL DE ALTURA")}</Text>
-                <ElevationProfile profile={route.elevation_profile} />
+                <Text style={styles.sectionTitle}>{tx("Elevation", "Perfil de altura")}</Text>
+                <ElevationProfile profile={route.elevation_profile} gain={route.elevation_gain_m} />
               </>
             )}
 
@@ -1081,156 +965,75 @@ export default function RouteDetailScreen() {
               </>
             )}
 
-            {route.featured_rank != null && (
-              <View style={styles.featuredBox}>
-                <Text style={styles.featuredTitle}>★ {tx("Emblematic route", "Ruta emblemática")}</Text>
-                {route.featured_blurb ? <Text style={styles.featuredText}>{route.featured_blurb}</Text> : null}
-              </View>
-            )}
-            {route.tags.length > 0 && (
-              <View style={styles.tagRow}>
-                {route.tags.map((t) => (
-                  <Text key={t} style={styles.tag}>
-                    {ROUTE_TAGS[t] ?? t}
-                  </Text>
-                ))}
-              </View>
-            )}
-
-            {/* Route facts, like the web's "Trail stats" card. */}
-            <View style={styles.factsCard}>
-              <Text style={styles.factsTitle}>{tx("ROUTE FACTS", "DATOS DE LA RUTA")}</Text>
-              <View style={styles.factsGrid}>
-                <Fact label={tx("Descent", "Desnivel −")} value={`−${formatElevation(facts.down)}`} />
-                {facts.max != null && <Fact label={tx("Highest point", "Altitud máx.")} value={formatElevation(facts.max)} />}
-                {facts.min != null && <Fact label={tx("Lowest point", "Altitud mín.")} value={formatElevation(facts.min)} />}
-                <Fact
-                  label={tx("Type", "Tipo")}
-                  value={ROUTE_TYPE_LABELS[route.route_type] ?? (route.route_type || "—")}
-                />
-              </View>
-            </View>
+            {route.tags.length > 0 && <Text style={styles.tags}>{route.tags.map((t) => ROUTE_TAGS[t] ?? t).join(" · ")}</Text>}
+            <CrowdStats crowd={route.crowd} guide={route.guide} es={getLanguage() === "es"} />
 
             <NearbyRoutes routeId={Number(id)} />
         </>
       ) : null}
       {tab === "before" ? (
-        <>
-            {hasGuide(route.guide) ? (
-          <RouteGuideView guide={route.guide} part="practical" />
-        ) : coords.length > 1 ? (
-          <GetThereCard lat={coords[0].latitude} lng={coords[0].longitude} />
-        ) : null}
-            {/* A guide that already says where to park needs no search. */}
-            {coords.length > 1 && (parkingOf(route) || !(hasGuide(route.guide) && route.guide.start?.parking)) ? <ParkingRow route={route} start={{ lat: coords[0].latitude, lng: coords[0].longitude }} /> : null}
-            {coords.length > 1 && PLACES_ENABLED ? <DriveTime to={{ lat: coords[0].latitude, lng: coords[0].longitude }} /> : null}
-
-            <WeatherWidget
-              lat={route.start_point?.coordinates[1] ?? null}
-              lng={route.start_point?.coordinates[0] ?? null}
-            />
-
-            <TripWeatherPlanner
-              lat={route.start_point?.coordinates[1] ?? null}
-              lng={route.start_point?.coordinates[0] ?? null}
-              durationMin={routeMinutes(route)}
-              route={planRoute}
-            />
-
-            <DogsOnRoute route={planRoute} totalKm={route.distance_km} ban={route.dogs?.official_ban} />
-
+        <View style={styles.before}>
+          {coords.length > 1 ? <GetThere route={route} start={{ lat: coords[0].latitude, lng: coords[0].longitude }} driveMin={pos ? driveFor(pos, route)?.min : undefined} /> : null}
+          {hasGuide(route.guide) ? <GuideWarnings guide={route.guide} /> : null}
+          <DogsOnRoute route={planRoute} totalKm={route.distance_km} ban={route.dogs?.official_ban} />
+          <View>
+            <Text style={styles.h2}>{tx("Take it with you", "Llévatela")}</Text>
             {coords.length > 1 ? (
-              <QuickActions
-                items={[
-                  {
-                    key: "offline",
-                    icon: offlineSaved ? "checkmark-circle" : premium ? "cloud-download-outline" : "lock-closed-outline",
-                    label: offlineSaved ? tr("d.dlDone") : tx("Save offline", "Sin conexión"),
-                    on: offlineSaved,
-                    busy: tilesProgress != null,
-                    onPress: toggleOffline,
-                  },
-                  { key: "map", icon: "map-outline", label: tx("Big map", "Mapa grande"), onPress: () => setBigMap(true) },
-                  ...(PLACES_ENABLED
-                    ? [
-                        {
-                          key: "after",
-                          icon: "restaurant-outline" as const,
-                          label: tx("Eat after", "Comer después"),
-                          onPress: () =>
-                            router.push({
-                              pathname: "/after-route",
-                              params: {
-                                lat: String(coords[0].latitude),
-                                lng: String(coords[0].longitude),
-                                at: String(Date.now() + routeMinutes(route) * 60_000),
-                                name: route.title,
-                              },
-                            }),
-                        },
-                      ]
-                    : []),
-                ]}
+              <InfoRow
+                icon={onPhone === "yes" ? "cloud-done-outline" : premium ? "cloud-download-outline" : "lock-closed-outline"}
+                title={
+                  onPhone === "yes"
+                    ? tx("Ready without signal", "Lista para ir sin cobertura")
+                    : typeof onPhone === "number"
+                      ? tx(`Downloading, ${onPhone}%`, `Descargando, ${onPhone} %`)
+                      : tx("Download for no signal", "Descargar para ir sin cobertura")
+                }
+                sub={onPhone === "yes" ? tx("Tap to remove it from the phone", "Toca para quitarla del móvil") : undefined}
+                disabled={typeof onPhone === "number"}
+                onPress={() => void toggleOffline()}
               />
             ) : null}
-            {tilesProgress && (
-              <Text style={{ fontSize: 12, color: "#746a5e", textAlign: "center", marginTop: 6 }}>
-                {tx(
-                  `Downloading the map for offline use… ${Math.round((tilesProgress.d / tilesProgress.tot) * 100)}%`,
-                  `Descargando el mapa para usarlo sin conexión… ${Math.round((tilesProgress.d / tilesProgress.tot) * 100)} %`,
-                )}
-              </Text>
-            )}
-            {hasGuide(route.guide) ? <RouteGuideView guide={route.guide} part="story" /> : null}
-
-            <View style={styles.exportRow}>
-              <Pressable
-                style={styles.exportBtn}
-                onPress={() => {
-                  if (!user) {
-                    router.push("/login");
-                    return;
-                  }
-                  setListModal(true);
-                }}
-                accessibilityRole="button"
-                accessibilityLabel={tx("Add to list", "Añadir a una lista")}
-              >
-                <Ionicons name="list-outline" size={16} color="#bf4e2a" />
-                <Text style={styles.exportText}>{tr("d.addToList")}</Text>
-              </Pressable>
-              <Pressable
-                style={styles.exportBtn}
-                onPress={() => Linking.openURL(`${API_URL}/api/routes/${id}/gpx/`)}
-                accessibilityRole="button"
-                accessibilityLabel={tx("Download GPX", "Descargar GPX")}
-              >
-                <Ionicons name="download-outline" size={16} color="#bf4e2a" />
-                <Text style={styles.exportText}>GPX</Text>
-              </Pressable>
-              <Pressable
-                style={styles.exportBtn}
-                onPress={() => Linking.openURL(`${API_URL}/api/routes/${id}/kml/`)}
-                accessibilityRole="button"
-                accessibilityLabel={tx("Download KML", "Descargar KML")}
-              >
-                <Ionicons name="download-outline" size={16} color="#bf4e2a" />
-                <Text style={styles.exportText}>KML</Text>
-              </Pressable>
-              <Pressable
-                style={styles.exportBtn}
-                onPress={shareRoute}
-                accessibilityRole="button"
-                accessibilityLabel={tx("Share this route", "Compartir ruta")}
-              >
-                <Ionicons name="share-outline" size={16} color="#bf4e2a" />
-                <Text style={styles.exportText}>{tx("Share", "Compartir")}</Text>
-              </Pressable>
-            </View>
-        </>
+            <InfoRow icon="list-outline" title={tr("d.addToList")} go="chevron-forward" onPress={() => (user ? setListModal(true) : router.push("/login"))} />
+            <InfoRow icon="document-outline" title={tx("Download GPX", "Descargar GPX")} sub={tx("For watches and other apps", "Para el reloj u otras apps")} go="open-outline" onPress={() => void Linking.openURL(`${API_URL}/api/routes/${id}/gpx/`)} />
+            <InfoRow icon="earth-outline" title={tx("Download KML", "Descargar KML")} sub={tx("For Google Earth", "Para Google Earth")} go="open-outline" onPress={() => void Linking.openURL(`${API_URL}/api/routes/${id}/kml/`)} />
+          </View>
+        </View>
       ) : null}
       {tab === "people" ? (
         <>
+            <View style={styles.actionRow}>
+              <Pressable
+                style={styles.likeBtn}
+                onPress={toggleLike}
+                accessibilityRole="button"
+                accessibilityState={{ selected: liked }}
+                accessibilityLabel={liked ? tr("d.unlike") : tr("d.like")}
+              >
+                <Ionicons
+                  name={liked ? "heart" : "heart-outline"}
+                  size={20}
+                  color={liked ? "#dc2626" : "#bf4e2a"}
+                />
+                <Text style={styles.likeText}>{likes}</Text>
+              </Pressable>
+              <Pressable
+                style={styles.likeBtn}
+                onPress={toggleCompleted}
+                accessibilityRole="button"
+                accessibilityState={{ selected: completed }}
+                accessibilityLabel={
+                  completed ? tx("Remove completion", "Quitar hecha") : tx("Mark as done", "Marcar como hecha")
+                }
+              >
+                <Ionicons
+                  name={completed ? "checkmark-circle" : "checkmark-circle-outline"}
+                  size={20}
+                  color="#bf4e2a"
+                />
+                <Text style={styles.likeText}>{completed ? tx("Done", "Hecha") : tx("Mark done", "Marcar hecha")}</Text>
+              </Pressable>
+            </View>
+
             {pendingPhotos > 0 && (
               <Button
                 title={
@@ -1391,7 +1194,7 @@ export default function RouteDetailScreen() {
     </ScrollView>
     {pinned ? (
       <View style={styles.pinnedBar}>
-        <RouteTabBar value={tab} onChange={pickTab} onMap={openMap} pinned />
+        <RouteTabBar value={tab} onChange={pickTab} pinned />
       </View>
     ) : null}
     {coords.length > 1 ? (
@@ -1405,13 +1208,7 @@ export default function RouteDetailScreen() {
         >
           <Ionicons name={saved ? "bookmark" : "bookmark-outline"} size={22} color={saved ? colors.onInk : colors.text} />
         </Pressable>
-        <Button
-          title={planned ? tx("Outing", "Ver salida") : tx("Plan", "Planear")}
-          icon="calendar-outline"
-          variant="secondary"
-          size="lg"
-          onPress={() => (planned ? router.push(`/outing/${planned.id}`) : planner.plan(route))}
-        />
+        {planned ? null : <Button title={tx("Plan", "Planear")} icon="calendar-outline" variant="secondary" size="lg" onPress={() => planner.plan(route)} />}
         <Button
           title={premium ? tx("Start", "Empezar") : tx("Start (Premium)", "Empezar (Premium)")}
           icon={premium ? "navigate" : "lock-closed"}
@@ -1428,33 +1225,6 @@ export default function RouteDetailScreen() {
 
 /** Waypoints listed before "see all". */
 const POINTS_SHOWN = 4;
-
-function Fact({ label, value }: { label: string; value: string }) {
-  return (
-    <View style={styles.fact}>
-      <Text style={styles.factLabel}>{label}</Text>
-      <Text style={styles.factValue}>{value}</Text>
-    </View>
-  );
-}
-
-function Stat({
-  icon,
-  label,
-  value,
-}: {
-  icon: keyof typeof Ionicons.glyphMap;
-  label: string;
-  value: string;
-}) {
-  return (
-    <View style={styles.stat}>
-      <Ionicons name={icon} size={18} color="#bf4e2a" />
-      <Text style={styles.statLabel}>{label}</Text>
-      <Text style={styles.statValue}>{value}</Text>
-    </View>
-  );
-}
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#f6f1e9" },
@@ -1573,79 +1343,10 @@ const styles = StyleSheet.create({
   },
   pickTitle: { fontSize: 17, fontWeight: "800", color: "#22201d" },
   pickBody: { fontSize: 14, lineHeight: 20, color: "#423c35" },
-  content: { padding: 16, gap: 6 },
-  title: { fontSize: 22, fontWeight: "800", color: "#22201d" },
-  pillRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8, marginTop: 2 },
-  activityPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: "#fbf1ea",
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 3,
-  },
-  activityPillText: { fontSize: 12, fontWeight: "700", color: "#bf4e2a" },
-  difficultyPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    backgroundColor: "#efe8dd",
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 3,
-  },
-  difficultyDot: { width: 7, height: 7, borderRadius: 999 },
-  difficultyPillText: { fontSize: 12, fontWeight: "700" },
+  content: { padding: 20, gap: 6 },
+  title: { fontSize: 24, lineHeight: 30, fontWeight: "800", color: "#22201d" },
   author: { color: "#746a5e" },
-  statsRow: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 10 },
-  featuredBox: {
-    marginTop: 10,
-    padding: 12,
-    borderRadius: 12,
-    backgroundColor: "#fef3c7",
-    gap: 4,
-  },
-  featuredTitle: { fontSize: 13, fontWeight: "800", color: "#92400e" },
-  featuredText: { fontSize: 13.5, color: "#78350f", lineHeight: 19 },
-  factsCard: {
-    marginTop: 16,
-    padding: 16,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: "#e8dfd2",
-    backgroundColor: "#fff",
-  },
-  factsTitle: { fontSize: 12, fontWeight: "800", color: "#746a5e", letterSpacing: 0.8, marginBottom: 10 },
-  factsGrid: { flexDirection: "row", flexWrap: "wrap", rowGap: 14 },
-  fact: { width: "50%" },
-  factLabel: { fontSize: 12, color: "#746a5e" },
-  factValue: { fontSize: 19, fontWeight: "800", color: "#22201d", marginTop: 2 },
-  stat: {
-    flexGrow: 1,
-    minWidth: "45%",
-    borderWidth: 1,
-    borderColor: "#e8dfd2",
-    borderRadius: 10,
-    padding: 10,
-  },
-  statLabel: { fontSize: 12, color: "#746a5e", marginTop: 2 },
-  statValue: { fontSize: 16, fontWeight: "700", color: "#22201d" },
-  description: { marginTop: 12, fontSize: 14, lineHeight: 20, color: "#423c35" },
-  exportRow: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 14 },
-  exportBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    borderWidth: 1,
-    borderColor: "#bf4e2a",
-    borderRadius: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-  },
-  exportText: { color: "#bf4e2a", fontWeight: "600" },
-  socialProof: { color: "#bf4e2a", fontWeight: "600", fontSize: 13, marginTop: 4 },
-  followCta: { marginTop: 14 },
+  description: { marginTop: 10, fontSize: 16, lineHeight: 24, color: "#22201d" },
   actionRow: { flexDirection: "row", gap: 10, marginTop: 8 },
   likeBtn: {
     flexDirection: "row",
@@ -1659,39 +1360,13 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   likeText: { fontWeight: "700", color: "#22201d" },
-  sectionTitle: {
-    fontSize: 12,
-    fontWeight: "800",
-    color: "#746a5e",
-    letterSpacing: 0.8,
-    textTransform: "uppercase",
-    marginTop: 22,
-    marginBottom: 8,
-  },
-  kindChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    alignSelf: "flex-start",
-    backgroundColor: "#f8e4d9",
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    marginTop: 6,
-  },
-  kindChipText: { color: "#8e3a1f", fontWeight: "700", fontSize: 12 },
-  routeType: { fontSize: 13, color: "#bf4e2a", fontWeight: "600", marginTop: 2 },
+  sectionTitle: { fontSize: 20, fontWeight: "800", color: "#22201d", marginTop: 28, marginBottom: 8 },
+  h2: { fontSize: 20, fontWeight: "800", color: "#22201d", marginBottom: 4 },
+  meta: { fontSize: 15, lineHeight: 21, color: "#22201d" },
+  by: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
+  before: { gap: 32, paddingTop: 10 },
+  tags: { fontSize: 15, lineHeight: 22, color: "#746a5e", marginTop: 20 },
   tagRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 8 },
-  conditionBanner: {
-    borderLeftWidth: 3,
-    borderLeftColor: "#bf4e2a",
-    backgroundColor: "#efe8dd",
-    padding: 10,
-    borderRadius: 8,
-    marginTop: 8,
-  },
-  conditionStatus: { fontWeight: "700", color: "#22201d" },
-  conditionNote: { color: "#5f574d", marginTop: 2 },
   condChip: {
     flexDirection: "row",
     alignItems: "center",
@@ -1709,15 +1384,6 @@ const styles = StyleSheet.create({
   condChipLocked: { opacity: 0.5 },
   condHint: { fontSize: 12, color: "#746a5e", marginBottom: 6 },
   condMeta: { flexDirection: "row", alignItems: "center", gap: 8 },
-  tag: {
-    backgroundColor: "#efe8dd",
-    color: "#5f574d",
-    fontSize: 11,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 999,
-    overflow: "hidden",
-  },
   reviewHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   rateRow: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 8 },
   rateLabel: { fontSize: 13, color: "#5f574d" },

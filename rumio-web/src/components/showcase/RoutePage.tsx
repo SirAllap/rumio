@@ -95,7 +95,7 @@ function monthList(ms: number[]): string {
 
 export function routeSummary(r: ShowcaseRouteDetail) {
   const { title, code } = routeTitle(r);
-  const f = figures({ id: r.id, route_type: r.route_type, distance_km: r.distance_km, elevation_profile: r.elevation_profile, duration_min: r.duration_min });
+  const f = figures({ id: r.id, route_type: r.route_type, distance_km: r.distance_km, elevation_profile: r.elevation_profile, duration_min: r.duration_min, elevation_gain_m: r.elevation_gain_m });
   const c = climb(r.elevation_profile);
   const lede = r.guide?.summary || r.featured_blurb || r.description || "";
   return { title, code, f, c, lede };
@@ -308,12 +308,15 @@ function ProfileChart({ r, one, from, to }: { r: ShowcaseRouteDetail; one: strin
   const area = `M0,${H} L${pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" L")} L${W},${H} Z`;
   const c = climb(prof)!;
   const linear = r.route_type === "point_to_point";
+  const up = linear ? c[0] : routeSummary(r).f.up;
+  // A loop or a there-and-back comes down what it goes up.
+  const down = linear ? c[1] : up;
   return (
     <div className="prof">
       <div className="top">
         <b>Perfil de altitud{linear ? " (un sentido)" : ""}</b>
         <span>
-          {Math.round(lo)} m → {Math.round(hi)} m · +{c[0]} m / −{c[1]} m
+          {Math.round(lo)} m → {Math.round(hi)} m · +{up} m / −{down} m
         </span>
       </div>
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`Perfil: de ${Math.round(lo)} a ${Math.round(hi)} metros en ${one}`}>

@@ -68,7 +68,7 @@ export function walkClock(profile: [number, number][], totalWalkMin: number, pac
   for (let i = 1; i < profile.length; i++) {
     const dKm = Math.max(0, profile[i][0] - profile[i - 1][0]);
     const dEle = profile[i][1] - profile[i - 1][1];
-    raw.push(raw[i - 1] + movingMinutes(dKm, Math.max(0, dEle), Math.max(0, -dEle), pace));
+    raw.push(raw[i - 1] + movingMinutes(dKm, Math.max(0, dEle), pace));
   }
   const total = raw[raw.length - 1] || 1;
   return raw.map((m) => (m / total) * totalWalkMin);
@@ -113,8 +113,8 @@ export interface PlanInput {
   start: Date;
   /** Track profile [km, m] of one way. */
   profile: [number, number][];
-  /** Walking minutes for one way, without long stops. */
-  oneWayWalkMin: number;
+  /** Minutes for one way, stops included: the time shown everywhere else. */
+  oneWayMin: number;
   /** Walk it back the same way (linear route). */
   outAndBack: boolean;
   pois: TrailPoi[];
@@ -151,9 +151,18 @@ function pickSpot(
 }
 
 export function buildDayPlan(o: PlanInput): DayPlan {
+  const total = Math.max(1, o.oneWayMin) * (o.outAndBack ? 2 : 1);
+  // The stops come out of the route's total time, never on top of it.
+  let plan = planWalk(o, total);
+  for (let i = 0; i < 3 && plan.walkMin + plan.stopMin !== total; i++) plan = planWalk(o, total - plan.stopMin);
+  if (plan.walkMin + plan.stopMin !== total) plan.walkMin = total - plan.stopMin;
+  return finishPlan(o, plan);
+}
+
+/** Where to stop if you walk for `walkMin`. */
+function planWalk(o: PlanInput, walkMin: number): { walkMin: number; stops: PlanStop[]; stopMin: number } {
   const pace = o.pace ?? "normal";
-  const oneWay = Math.max(1, o.oneWayWalkMin);
-  const walkMin = o.outAndBack ? oneWay * 2 : oneWay;
+  const oneWay = o.outAndBack ? walkMin / 2 : walkMin;
   const clockMin = walkClock(o.profile, oneWay, pace);
   const kmOf = (m: number) =>
     o.outAndBack && m > oneWay ? kmAt(o.profile, clockMin, 2 * oneWay - m) : kmAt(o.profile, clockMin, m);
@@ -199,7 +208,12 @@ export function buildDayPlan(o: PlanInput): DayPlan {
     });
   }
   stops.sort((a, b) => a.atWalkMin - b.atWalkMin);
-  const stopMin = stops.reduce((n, s) => n + s.minutes, 0);
+  return { walkMin, stops, stopMin: stops.reduce((n, s) => n + s.minutes, 0) };
+}
+
+/** When it ends, and what that means: daylight and lunch. */
+function finishPlan(o: PlanInput, { walkMin, stops, stopMin }: { walkMin: number; stops: PlanStop[]; stopMin: number }): DayPlan {
+  const startMin = dayMinutes(o.start);
   const end = new Date(o.start.getTime() + (walkMin + stopMin) * 60_000);
   const sunset = sunsetUtc(o.lat, o.lng, o.start);
   const notes: PlanNote[] = [];

@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from "react";
 
 import { getRoute, getWaypoints } from "./api";
-import { isRouteOffline, saveRouteOffline } from "./offline";
-import { downloadRouteTiles, hasOfflineTiles, OFFLINE_MAPS_ENABLED } from "./offlineTiles";
+import { isRouteOffline, removeRouteOffline, saveRouteOffline } from "./offline";
+import { downloadRouteTiles, hasOfflineTiles, OFFLINE_MAPS_ENABLED, removeRouteTilesMarker } from "./offlineTiles";
 import { trackOf } from "./planRoute";
 
 /**
@@ -38,6 +38,13 @@ export async function downloadRoute(id: number): Promise<void> {
     busy.delete(id);
     tell();
   }
+}
+
+/** Take it off the phone. */
+export async function removeDownload(id: number): Promise<void> {
+  await removeRouteOffline(id);
+  removeRouteTilesMarker(id);
+  tell();
 }
 
 export function useDownload(id: number): Download {

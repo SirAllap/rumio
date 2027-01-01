@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { deleteDogReport, errorMessage, getDogReports, postDogReport } from "@/lib/api";
+import { InfoRow } from "@/components/InfoRow";
 import { useAuth } from "@/lib/auth";
 import { ageLabel, DOG_REPORT_KINDS, kindInfo, kmOnTrack, sortReports } from "@/lib/dogReports";
 import type { LatLng } from "@/lib/gpx";
@@ -89,10 +90,7 @@ export function DogReports({ routeId, track, onReports }: { routeId: number; tra
   const list = sortReports(reports ?? [], now);
   return (
     <View style={styles.box}>
-      <Text style={styles.section}>{tx("From other walkers with dogs", "Avisos de otros con perros")}</Text>
-      {reports === null && !failed ? <ActivityIndicator size="small" color={colors.primary} style={{ alignSelf: "flex-start" }} /> : null}
-      {failed ? <Text style={styles.muted}>{tx("Couldn't load the warnings now.", "No se pudieron cargar los avisos ahora.")}</Text> : null}
-      {reports && !list.length ? <Text style={styles.muted}>{tx("No recent warnings.", "Sin avisos recientes.")}</Text> : null}
+      {list.length ? <Text style={styles.section}>{tx("From other walkers with dogs", "Avisos de otros con perros")}</Text> : null}
       {list.map((r) => {
         const info = kindInfo(r.kind);
         return (
@@ -118,15 +116,19 @@ export function DogReports({ routeId, track, onReports }: { routeId: number; tra
         );
       })}
       {!open ? (
-        <Pressable
-          style={styles.warnBtn}
+        <InfoRow
+          icon="megaphone-outline"
+          title={tx("Warn others with dogs", "Avisar a otros con perros")}
+          sub={
+            failed
+              ? tx("Couldn't load the warnings now", "No se pudieron cargar los avisos ahora")
+              : reports && !list.length
+                ? tx("Nobody has left a warning lately", "Nadie ha dejado avisos últimamente")
+                : undefined
+          }
+          go="chevron-forward"
           onPress={() => (user ? setOpen(true) : router.push("/login"))}
-          accessibilityRole="button"
-        >
-          <Text style={styles.warnBtnText}>
-            📣 {user ? tx("Warn others", "Avisar a otros") : tx("Log in to warn others", "Inicia sesión para avisar a otros")}
-          </Text>
-        </Pressable>
+        />
       ) : (
         <View style={styles.form}>
           <Text style={styles.formTitle}>{tx("What did you see?", "¿Qué has visto?")}</Text>
@@ -175,16 +177,13 @@ export function DogReports({ routeId, track, onReports }: { routeId: number; tra
 
 const styles = StyleSheet.create({
   box: { gap: spacing.sm, marginTop: 4 },
-  section: { fontSize: 12, fontWeight: "800", color: colors.textMuted, textTransform: "uppercase", letterSpacing: 0.6, marginTop: 6 },
-  muted: { fontSize: 13, color: colors.textMuted },
+  section: { fontSize: 16, fontWeight: "800", color: colors.text },
   line: { flexDirection: "row", gap: spacing.sm, alignItems: "flex-start" },
   icon: { fontSize: 15, width: 22 },
   text: { fontSize: 13, color: colors.text, lineHeight: 18 },
   sub: { fontSize: 11, color: colors.textFaint, marginTop: 1 },
   warn: { color: "#b45309", fontWeight: "700" },
   del: { fontSize: 14, color: colors.textFaint, paddingHorizontal: 4 },
-  warnBtn: { borderWidth: 1, borderColor: colors.primaryBorder, backgroundColor: colors.primarySurface, borderRadius: radius.md, padding: 10 },
-  warnBtnText: { fontSize: 13, fontWeight: "800", color: colors.primary },
   form: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: 10, gap: 8 },
   formTitle: { fontSize: 13, fontWeight: "800", color: colors.text },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },

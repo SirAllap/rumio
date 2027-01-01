@@ -1,4 +1,4 @@
-import { STOPS } from "./format";
+import { movingMinutes, type Pace, STOPS } from "./format";
 import { haversine, type LatLng, type NearestResult, nearestOnPath, nearestOnSegment } from "./gpx";
 
 /** Which way the route is being followed: as drawn (fwd) or from the far end (rev). */
@@ -224,25 +224,9 @@ export function latestDeparture(
   return new Date(sunset.getTime() - (durationMin + marginMin) * 60000);
 }
 
-/**
- * Total time (min, breaks included) at a normal pace when only distance and
- * climb are known (descent assumed equal to the climb is too pessimistic for
- * one-way routes, so it's left out here).
- */
-export function estimateMinutes(distanceKm: number, gainM: number): number {
-  return routeTimes(distanceKm, gainM, 0).totalMin;
-}
-
 // ---- Time model -------------------------------------------------------------
 
-export type Pace = "relaxed" | "normal" | "fast";
-
-/** Flat speed (km/h) and how many metres of climb / descent cost one hour. */
-const PACES: Record<Pace, { flatKmh: number; upMph: number; downMph: number }> = {
-  relaxed: { flatKmh: 3.5, upMph: 400, downMph: 800 },
-  normal: { flatKmh: 4.2, upMph: 500, downMph: 1000 },
-  fast: { flatKmh: 5.0, upMph: 650, downMph: 1300 },
-};
+export { movingMinutes, type Pace };
 
 /** Share of moving time added for breaks (photos, snacks, rests). */
 export const STOP_FACTOR = STOPS - 1;
@@ -273,20 +257,13 @@ export function climbTotals(
   return { upM: Math.round(up), downM: Math.round(down) };
 }
 
-/** Walking time in motion (min) for a distance with climb and descent. */
-export function movingMinutes(distanceKm: number, upM: number, downM: number, pace: Pace = "normal"): number {
-  const p = PACES[pace];
-  return (distanceKm / p.flatKmh + upM / p.upMph + downM / p.downMph) * 60;
-}
-
 /** Moving and total (with breaks) minutes for a route. */
 export function routeTimes(
   distanceKm: number,
   upM: number,
-  downM: number,
   pace: Pace = "normal",
 ): { movingMin: number; totalMin: number } {
-  const moving = movingMinutes(distanceKm, upM, downM, pace);
+  const moving = movingMinutes(distanceKm, upM, pace);
   return { movingMin: Math.round(moving), totalMin: Math.round(moving * (1 + STOP_FACTOR)) };
 }
 
@@ -319,8 +296,8 @@ export function splitPlan(
   const done = climbTotals(before);
   const left = climbTotals(profile, atKm);
   return {
-    doneMovingMin: movingMinutes(Math.max(0, atKm), done.upM, done.downM, pace),
-    remainingMovingMin: movingMinutes(Math.max(0, totalKm - atKm), left.upM, left.downM, pace),
+    doneMovingMin: movingMinutes(Math.max(0, atKm), done.upM, pace),
+    remainingMovingMin: movingMinutes(Math.max(0, totalKm - atKm), left.upM, pace),
     upLeftM: left.upM,
     downLeftM: left.downM,
   };

@@ -9,9 +9,9 @@ import { classifyKind } from "@/lib/activityStats";
 import { type ActiveNav, clearActiveNav, loadActiveNav } from "@/lib/activeNav";
 import { endpointName } from "@/lib/endpoints";
 import { getRoute, getWaypoints } from "@/lib/api";
-import { formatDistance, formatDuration, formatElevation } from "@/lib/format";
+import { formatDistance, formatDuration, formatElevation, routeMinutes, STOPS } from "@/lib/format";
 import { t, tx, useLang } from "@/lib/i18n";
-import { climbTotals, latestDeparture, type Pace, recommendDirection, routeTimes, sunsetUtc } from "@/lib/navigation";
+import { climbTotals, latestDeparture, type Pace, recommendDirection, sunsetUtc } from "@/lib/navigation";
 import { getOfflineRoute, isRouteOffline, saveRouteOffline } from "@/lib/offline";
 import { getPrefs, updatePrefs } from "@/lib/prefs";
 import { colors, radius, spacing } from "@/lib/theme";
@@ -96,24 +96,21 @@ export default function StartRouteScreen() {
     const pts = route.path.coordinates.map(([lng, lat]) => ({ latitude: lat, longitude: lng }));
     const kind = classifyKind(pts);
     const prof = route.elevation_profile ?? [];
-    const climb =
-      prof.length > 1
-        ? climbTotals(prof)
-        : { upM: route.elevation_gain_m, downM: kind === "point_to_point" ? 0 : route.elevation_gain_m };
+    // The climb everybody sees for this route; the descent, from the profile.
+    const upM = route.elevation_gain_m;
+    const climb = { upM, downM: kind !== "point_to_point" ? upM : prof.length > 1 ? climbTotals(prof).downM : 0 };
     // Going back the same way: the climb becomes the descent and vice versa.
     const back = roundTrip && kind === "point_to_point";
     const dist = back ? route.distance_km * 2 : route.distance_km;
     const up = back ? climb.upM + climb.downM : climb.upM;
     const down = back ? climb.upM + climb.downM : climb.downM;
-    const times = routeTimes(dist, up, down, pace);
-    // Recorded tracks with real timestamps keep their real duration as a hint.
-    const minutes = times.totalMin;
+    const minutes = routeMinutes(route, pace) * (back ? 2 : 1);
     const start = pts[0];
     const sunset = start ? sunsetUtc(start.latitude, start.longitude, new Date()) : null;
     const latest = latestDeparture(sunset, minutes);
     const finishAt = new Date(Date.now() + minutes * 60000);
     const enoughLight = sunset ? finishAt.getTime() <= sunset.getTime() - 15 * 60000 : true;
-    return { kind, minutes, moving: times.movingMin, dist, up, down, sunset, latest, enoughLight, finishAt };
+    return { kind, minutes, moving: Math.round(minutes / STOPS), dist, up, down, sunset, latest, enoughLight, finishAt };
   }, [route, pace, roundTrip]);
 
   // Preselect the recommended direction until the user picks one.

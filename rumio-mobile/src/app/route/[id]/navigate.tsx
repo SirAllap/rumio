@@ -37,7 +37,7 @@ import {
   getWaypoints,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { formatClock, formatDistance, formatDuration, formatElevation, formatPace, formatSpeed, STOPS } from "@/lib/format";
+import { formatClock, formatDistance, formatDuration, formatElevation, formatPace, formatSpeed, routeMinutes, STOPS } from "@/lib/format";
 import { startStepCounter } from "@/lib/stepCounter";
 import { bestSteps, eleAt, formatSteps, stepMilestone, walkClimb } from "@/lib/walkStats";
 import { useHideServerWakeBar } from "@/components/ServerWakeBar";
@@ -67,7 +67,6 @@ import {
   directionFromPosition,
   END_SNAP_M,
   climbTotals,
-  estimateMinutes,
   movingMinutes,
   type Pace,
   remainingMinutes,
@@ -202,6 +201,7 @@ export default function NavigateScreen() {
   const [startMs, setStartMs] = useState<number | null>(null);
   const [profile, setProfile] = useState<[number, number][]>([]);
   const [plannedMin, setPlannedMin] = useState(0);
+  const planScale = useRef(1);
   const [track, setTrack] = useState<(LatLng & { ele?: number | null })[]>([]);
   // With dogs: water, cattle grids, cliffs… from OpenStreetMap on the map.
   const [dogLayer, setDogLayer] = useState<TrailMapLayer | null>(null);
@@ -430,13 +430,11 @@ export default function NavigateScreen() {
           // Planned total (breaks included) with your pace; both legs when
           // going out and back on a one-way route.
           const prof = route.elevation_profile ?? [];
-          const c = prof.length > 1 ? climbTotals(prof) : null;
-          const oneLeg = c
-            ? movingMinutes(route.distance_km, c.upM, c.downM, getPrefs().pace as Pace)
-            : estimateMinutes(route.distance_km, route.elevation_gain_m) / STOPS;
-          const back =
-            rt === "1" && c ? movingMinutes(route.distance_km, c.downM, c.upM, getPrefs().pace as Pace) : 0;
-          setPlannedMin(Math.round((oneLeg + back) * STOPS));
+          const oneLeg = routeMinutes(route);
+          setPlannedMin(oneLeg * (rt === "1" ? 2 : 1));
+          // The time left starts from that same figure, not from a second estimate.
+          const model = movingMinutes(route.distance_km, prof.length > 1 ? climbTotals(prof).upM : route.elevation_gain_m, getPrefs().pace) * STOPS;
+          planScale.current = model > 0 ? oneLeg / model : 1;
         }
 
         const alongOf = (p: LatLng) =>
@@ -749,7 +747,7 @@ export default function NavigateScreen() {
         if (roundTripRef.current && legRef.current === 1) {
           // The way back: same distance, climbs and descents swapped.
           const all = climbTotals(prof);
-          remMov += movingMinutes(totKm, all.downM, all.upM, pace);
+          remMov += movingMinutes(totKm, all.downM, pace);
           upLeft += all.downM;
         }
         const elapsedMin =
@@ -757,10 +755,11 @@ export default function NavigateScreen() {
             ? (now - startedAt.current - pausedMs.current) / 60000
             : 0;
         const doneKm = movedM.current / 1000;
+        const k = planScale.current;
         const doneMov =
-          legRef.current === 2 ? leg1DoneMin.current + plan.doneMovingMin : plan.doneMovingMin;
-        eta = remainingMinutes(remMov, doneMov, elapsedMin, doneKm) * 60;
-        setLegEtaS(remainingMinutes(plan.remainingMovingMin, doneMov, elapsedMin, doneKm) * 60);
+          k * (legRef.current === 2 ? leg1DoneMin.current + plan.doneMovingMin : plan.doneMovingMin);
+        eta = remainingMinutes(remMov * k, doneMov, elapsedMin, doneKm) * 60;
+        setLegEtaS(remainingMinutes(plan.remainingMovingMin * k, doneMov, elapsedMin, doneKm) * 60);
         setUpLeftM(upLeft);
       } else {
         const sp = blendedSpeed(movedM.current, movingS.current);

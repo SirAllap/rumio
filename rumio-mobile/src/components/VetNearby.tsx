@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { minutesToClock } from "@/lib/afterRoute";
+import { InfoRow } from "@/components/InfoRow";
 import { useOffline } from "@/lib/connectivity";
 import { tx } from "@/lib/i18n";
 import { cachedVets, PLACES_ENABLED, rankVets, vetsNear, type VetOption, type VetSearch } from "@/lib/places";
@@ -52,11 +53,9 @@ export function VetNearby({ lat, lng, auto = true, compact }: { lat: number; lng
 
   return (
     <View style={styles.box}>
-      <Text style={styles.title}>🏥 {tx("Nearest vets", "Veterinarios cerca")}</Text>
+      {asked || data ? <Text style={styles.title}>{tx("Nearest vets", "Veterinarios cerca")}</Text> : null}
       {!asked && !data ? (
-        <Pressable style={styles.btn} onPress={() => setAsked(true)} accessibilityRole="button">
-          <Text style={styles.btnText}>{tx("Find vets near here", "Buscar veterinarios cerca")}</Text>
-        </Pressable>
+        <InfoRow icon="business-outline" title={tx("Find vets near the route", "Veterinarios cerca de la ruta")} go="chevron-forward" onPress={() => setAsked(true)} />
       ) : loading ? (
         <ActivityIndicator color={colors.primary} />
       ) : !list.length ? (
@@ -78,7 +77,7 @@ export function VetNearby({ lat, lng, auto = true, compact }: { lat: number; lng
                 {o.urgent ? tx("  · emergencies", "  · urgencias") : ""}
               </Text>
               <Text style={[styles.meta, { color: open.color }]}>
-                {open.text} · 🚗 {o.estimated ? "~" : ""}
+                {open.text} · {tx("by car", "en coche")} {o.estimated ? "~" : ""}
                 {o.min} min
               </Text>
               <View style={styles.actions}>
@@ -108,7 +107,7 @@ export function VetNearby({ lat, lng, auto = true, compact }: { lat: number; lng
 
 const styles = StyleSheet.create({
   box: { gap: spacing.sm, marginTop: spacing.sm },
-  title: { fontSize: 14, fontWeight: "800", color: colors.text },
+  title: { fontSize: 16, fontWeight: "800", color: colors.text },
   vet: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, paddingTop: spacing.sm, gap: 2 },
   name: { fontSize: 14, fontWeight: "700", color: colors.text },
   meta: { fontSize: 12, color: colors.textMuted },
@@ -116,7 +115,5 @@ const styles = StyleSheet.create({
   action: { flexDirection: "row", alignItems: "center", gap: 4, paddingVertical: 4 },
   actionText: { fontSize: 13, color: colors.primary, fontWeight: "700" },
   muted: { fontSize: 13, color: colors.textMuted },
-  btn: { alignSelf: "flex-start", borderWidth: 1, borderColor: colors.primary, borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 8 },
-  btnText: { color: colors.primary, fontWeight: "700", fontSize: 13 },
   source: { fontSize: 11, color: colors.textFaint },
 });

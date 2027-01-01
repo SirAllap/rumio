@@ -4,6 +4,7 @@ import { newDog, parseDogs, type Dog } from "./dogs";
 import { applyThemePref, type ThemePref } from "./darkMode";
 import { detectLanguage, setLanguage, type Lang } from "./i18n";
 import { parseMapLayer, setMapLayerValue, type MapLayer } from "./mapLayer";
+import { setPaceValue } from "./format";
 import { setUnits, type Units } from "./units";
 
 /**
@@ -84,6 +85,7 @@ export function getPrefs(): Prefs {
 function apply(p: Prefs): void {
   setLanguage(p.language === "auto" ? detectLanguage() : p.language);
   setUnits(p.units);
+  setPaceValue(p.pace);
   applyThemePref(p.theme);
   setMapLayerValue(p.mapLayer);
 }
@@ -133,6 +135,7 @@ try {
     current = parsePrefs(JSON.parse(f.textSync()) as Partial<Prefs>);
     setLanguage(current.language === "auto" ? detectLanguage() : current.language);
     setUnits(current.units);
+    setPaceValue(current.pace);
     setMapLayerValue(current.mapLayer);
   }
 } catch {

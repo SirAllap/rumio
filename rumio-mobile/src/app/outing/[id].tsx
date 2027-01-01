@@ -3,13 +3,16 @@ import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import { Alert, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
+import { Alert, Pressable, ScrollView, Share, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { DayPlanSection, useTrailInfo } from "@/components/DayPlanCard";
 import { PlanSheet } from "@/components/outing/PlanSheet";
 import { whenText } from "@/components/outing/NextOuting";
-import { ParkingRow } from "@/components/ParkingRow";
+import { DogDayCard } from "@/components/DogDayCard";
+import { GetThere } from "@/components/GetThere";
+import { HourStrip } from "@/components/HourStrip";
+import { InfoRow } from "@/components/InfoRow";
 import { Button, EmptyState } from "@/components/ui";
 import { getRoute, peek } from "@/lib/api";
 import { WEB_URL } from "@/lib/config";
@@ -29,14 +32,15 @@ import { remindAtOnce } from "@/lib/outingAlerts";
 import { useNow } from "@/lib/useNow";
 import { downloadRoute, useDownload } from "@/lib/routeDownload";
 import { leaveAt, leaveRough, PLACES_ENABLED } from "@/lib/places";
-import { cancelPlanAlerts, schedulePlanAlerts } from "@/lib/planAlerts";
+import { alertTimes, cancelPlanAlerts, schedulePlanAlerts } from "@/lib/planAlerts";
 import { toPlanRoute, trackOf } from "@/lib/planRoute";
 import { getPrefs } from "@/lib/prefs";
+import { bestDogStart, hourlyDogHeat, worstLevel } from "@/lib/petCare";
 import { colors, getBrandText, radius, spacing } from "@/lib/theme";
 import type { RouteDetail } from "@/lib/types";
 import { driveFor } from "@/lib/useDriveTimes";
 import { useDays, usePos } from "@/lib/useRoutePool";
-import { buildRecommendations, getTripForecast, sliceWindow, summarizeWindow, type TripForecast, weatherDescription, weatherIcon } from "@/lib/weather";
+import { betterStart, buildRecommendations, getTripForecast, sliceWindow, summarizeWindow, type TripForecast, weatherDescription, weatherIcon } from "@/lib/weather";
 
 /** A planned day out: when to leave, the weather, the day step by step and the backpack. */
 export default function OutingScreen() {
@@ -91,7 +95,7 @@ function OutingView({ outing }: { outing: Outing }) {
         ? buildDayPlan({
             start: startAt,
             profile: planRoute.profile,
-            oneWayWalkMin: planRoute.oneWayWalkMin,
+            oneWayMin: planRoute.oneWayMin,
             outAndBack: planRoute.linear && outing.outAndBack,
             pois: trail?.pois ?? [],
             lat: startPt.lat,
@@ -102,7 +106,6 @@ function OutingView({ outing }: { outing: Outing }) {
     [planRoute, startPt, startAt, outing.outAndBack, trail, prefs.pace],
   );
   const totalMin = plan ? plan.walkMin + plan.stopMin : routeMinutes(r) * (outing.outAndBack ? 2 : 1);
-  const walkMin = plan?.walkMin ?? totalMin;
   const end = plan?.end ?? new Date(startAt.getTime() + totalMin * 60_000);
 
   // When to leave: a rough one at once, Google's for that hour when it answers.
@@ -143,7 +146,17 @@ function OutingView({ outing }: { outing: Outing }) {
   }, [startPt, outing.date]);
   const forecast = fc?.date === outing.date ? fc.f : null;
   const startIso = `${outing.date}T${outing.time}`;
-  const summary = forecast ? summarizeWindow(sliceWindow(forecast, startIso, totalMin)) : null;
+  const hours = forecast ? sliceWindow(forecast, startIso, totalMin) : [];
+  const summary = summarizeWindow(hours);
+  // The dogs: shade from woods on the way, and where the ground gets hot.
+  const shade = trail?.terrain?.wood ? 0.5 : 0;
+  const dogHeat = prefs.dogsInfo.length ? hourlyDogHeat(hours, prefs.dogsInfo, shade) : undefined;
+  const km = (m: number) => (m / 1000).toFixed(1).replace(".", tx(".", ","));
+  const hotSurfaces = (trail?.stretches ?? [])
+    .filter((x) => x.kind === "paved" || x.kind === "metal")
+    .slice(0, 4)
+    .map((x) => `${x.kind === "paved" ? tx("tarmac", "asfalto") : tx("metal", "metal")} km ${km(x.fromM)}–${km(x.toM)}`)
+    .join(", ");
   const days = useDays(c ? { latitude: c[1], longitude: c[0] } : null);
   const day = days?.find((d) => d.date === outing.date);
   // Bad day ahead and a clearly better one this week: offer it.
@@ -158,21 +171,34 @@ function OutingView({ outing }: { outing: Outing }) {
         startIso,
         durationMin: totalMin,
         best: null,
-        dogs: prefs.dogs,
+        // Their heat has its own lines below.
+        dogs: 0,
       }).filter((x) => x.level === "warn" || x.level === "danger")
     : [];
+
+  // A gentler hour that same day, unless the dogs' advice already gives one.
+  const dogsSayWhen = !!dogHeat && !!forecast && worstLevel(dogHeat) !== "ok" && !!bestDogStart(forecast.hours, prefs.dogsInfo, outing.date, totalMin, shade);
+  const earliest = new Date(now.getTime() + ((drive?.min ?? 0) + 20) * 60_000);
+  const hour = forecast && !dogsSayWhen ? betterStart(forecast, outing.date, outing.time, totalMin) : null;
+  const betterHour = hour && startOf({ date: outing.date, time: hour }) > earliest ? hour : null;
+  const alerts = plan ? alertTimes(plan, now) : {};
+  const alertsText = alerts.eve
+    ? tx("The evening before at 20:00, and when you finish", "La víspera a las 20:00 y al terminar")
+    : alerts.end
+      ? tx(`When you finish, around ${clock(alerts.end)}`, `Al terminar, hacia las ${clock(alerts.end)}`)
+      : undefined;
+  const lastPt = coords[coords.length - 1];
+  const endPt = outing.outAndBack || !lastPt ? startPt : { lat: lastPt.latitude, lng: lastPt.longitude };
 
   // The reminders follow the plan: changing the day or the time sets them again.
   const [alertsOff, setAlertsOff] = useState(false);
   const weather = day ? weatherLine(day).text : undefined;
   const remindKey = plan ? `${plan.start.getTime()}|${plan.end.getTime()}|${drive?.leave.getTime() ?? 0}|${weather ?? ""}` : null;
   useEffect(() => {
-    if (!outing.remind || !plan || !startPt || !remindKey || outing.remindedFor === remindKey) return;
+    if (!outing.remind || !plan || !endPt || !remindKey || outing.remindedFor === remindKey) return;
     if (plan.end.getTime() < Date.now()) return;
     // Wait a little: the drive time and the stops arrive one after the other.
     const t = setTimeout(() => {
-      const last = coords[coords.length - 1];
-      const endPt = outing.outAndBack || !last ? startPt : { lat: last.latitude, lng: last.longitude };
       schedulePlanAlerts({ routeId: rid, routeName: r.title, plan, end: endPt, leave: drive?.leave, outingId: outing.id, weather })
         .then((ok) => {
           setAlertsOff(ok === null);
@@ -187,7 +213,7 @@ function OutingView({ outing }: { outing: Outing }) {
 
   const sunset = startPt ? sunsetUtc(startPt.lat, startPt.lng, startAt) : null;
   const items = packingList({
-    walkMin,
+    walkMin: totalMin,
     people: prefs.people,
     dogs: prefs.dogsInfo,
     tMax: summary?.tempMax ?? day?.tMax,
@@ -289,21 +315,12 @@ function OutingView({ outing }: { outing: Outing }) {
           </View>
           <View style={styles.times}>
             {drive ? <Time label={tx("Drive off", "Salir en coche")} value={clock(drive.leave)} sub={formatDuration(drive.min)} /> : null}
-            <Time label={tx("Walk", "Andar")} value={clock(startAt)} sub={formatDuration(walkMin)} />
+            <Time label={tx("Walk", "Andar")} value={clock(startAt)} sub={tx(`${formatDuration(totalMin)} in all`, `${formatDuration(totalMin)} en total`)} />
             <Time label={tx("Finish", "Terminar")} value={clock(end)} sub={sunset ? tx(`sunset ${clock(sunset)}`, `anochece ${clock(sunset)}`) : ""} />
           </View>
         </View>
 
-        <View style={{ paddingHorizontal: spacing.xl, paddingTop: spacing.md }}>
-          <Row
-            icon={onPhone === "yes" ? "cloud-done-outline" : "cloud-download-outline"}
-            title={onPhone === "yes" ? tx("Ready without signal", "Lista para ir sin cobertura") : onPhone !== "no" ? tx(`Downloading the map, ${onPhone}%`, `Descargando el mapa, ${onPhone} %`) : tx("Download it", "Descargar la ruta")}
-            sub={onPhone === "no" ? tx("So it works with no signal", "Para que funcione sin cobertura") : undefined}
-            onPress={onPhone === "no" ? () => void downloadRoute(rid) : undefined}
-          />
-        </View>
-
-        <View style={[styles.section, { paddingTop: spacing.lg }]}>
+        <View style={styles.section}>
           <Text style={styles.h2}>{tx("Weather on the way", "El tiempo en la ruta")}</Text>
           {summary ? (
             <View style={styles.weather}>
@@ -320,6 +337,14 @@ function OutingView({ outing }: { outing: Outing }) {
           ) : (
             <Text style={styles.sub}>{tx("The forecast isn't available right now. We'll try again when you open this.", "Ahora no hay previsión. Se volverá a mirar cuando abras esta pantalla.")}</Text>
           )}
+          <HourStrip hours={hours} heat={dogHeat} />
+          {betterHour && !better ? (
+            <Pressable onPress={() => change({ time: betterHour })} style={({ pressed }) => [styles.better, pressed && { opacity: 0.7 }]} accessibilityRole="button">
+              <Ionicons name="time-outline" size={22} color={getBrandText()} />
+              <Text style={styles.betterText}>{tx(`Nicer weather starting at ${betterHour.replace(/^0/, "")}`, `Mejor tiempo saliendo a andar a las ${betterHour.replace(/^0/, "")}`)}</Text>
+              <Text style={styles.foldText}>{tx("Change", "Cambiar")}</Text>
+            </Pressable>
+          ) : null}
           {better ? (
             <Pressable onPress={() => change({ date: better.date })} style={({ pressed }) => [styles.better, pressed && { opacity: 0.7 }]} accessibilityRole="button">
               <Ionicons name={better.w.icon as keyof typeof Ionicons.glyphMap} size={22} color={getBrandText()} />
@@ -333,36 +358,63 @@ function OutingView({ outing }: { outing: Outing }) {
               <Text style={styles.adviceText}>{a.text}</Text>
             </View>
           ))}
+          {forecast && summary ? (
+            <DogDayCard
+              dogs={prefs.dogsInfo}
+              forecast={forecast}
+              date={outing.date}
+              window={hours}
+              durationMin={totalMin}
+              shade={shade}
+              hotSurfaces={hotSurfaces || undefined}
+              onStart={(time) => change({ time })}
+            />
+          ) : null}
         </View>
 
-        {plan && planRoute && startPt ? (
+        {plan && (plan.stops.length || plan.notes.length || PLACES_ENABLED) ? (
           <View style={styles.section}>
-            <Text style={styles.h2}>{tx("The day, step by step", "El día, paso a paso")}</Text>
-            <DayPlanSection
-              plan={plan}
-              route={planRoute}
-              outAndBack={planRoute.linear && outing.outAndBack}
-              setOutAndBack={(v) => updateOuting(outing.id, { outAndBack: v })}
-              startPt={startPt}
-              endPt={outing.outAndBack || !coords.length ? startPt : { lat: coords[coords.length - 1].latitude, lng: coords[coords.length - 1].longitude }}
-              outing={{ leave: drive?.leave }}
-            />
+            <Text style={styles.h2}>{tx("Stops and food", "Paradas y comida")}</Text>
+            <DayPlanSection plan={plan} />
+            {PLACES_ENABLED && endPt ? (
+              <InfoRow
+                icon="restaurant-outline"
+                title={tx("Where to eat afterwards", "Dónde comer al terminar")}
+                sub={tx(`What's open at ${clock(end)}`, `Qué hay abierto a las ${clock(end)}`)}
+                go="chevron-forward"
+                onPress={() => router.push({ pathname: "/after-route", params: { lat: String(endPt.lat), lng: String(endPt.lng), at: String(end.getTime()), name: r.title } })}
+              />
+            ) : null}
           </View>
         ) : null}
 
         <View style={styles.section}>
-          {startPt && !(until <= 0 && far) ? <Row icon="navigate-outline" title={tx("Directions to the start", "Cómo llegar al inicio")} onPress={() => void openDirections(startPt.lat, startPt.lng)} /> : null}
-          {startPt ? <ParkingRow route={detail} start={startPt} /> : null}
-          <Row
-            icon={outing.remind ? "notifications" : "notifications-off-outline"}
-            title={!outing.remind ? tx("Reminders off", "Sin avisos") : outing.remindedFor ? tx("Reminders on", "Avisos puestos") : alertsOff ? tx("No reminders", "Avisos bloqueados") : tx("Setting reminders…", "Poniendo avisos…")}
-            sub={
-              outing.remind && alertsOff
-                ? tx("Notifications are off for Rumio in Android settings.", "Rumio no tiene permiso de notificaciones en los ajustes de Android.")
-                : tx("The evening before at 20:00 and when you finish", "La víspera a las 20:00 y al terminar")
-            }
-            onPress={() => change({ remind: !outing.remind })}
-          />
+          {startPt ? <GetThere route={detail} start={startPt} driveMin={drive?.min} /> : null}
+        </View>
+
+        <View style={styles.section}>
+          <View>
+            <Text style={[styles.h2, { marginBottom: 4 }]}>{tx("On your phone", "En el móvil")}</Text>
+            <InfoRow
+              icon={onPhone === "yes" ? "cloud-done-outline" : "cloud-download-outline"}
+              title={onPhone === "yes" ? tx("Ready without signal", "Lista para ir sin cobertura") : onPhone !== "no" ? tx(`Downloading the map, ${onPhone}%`, `Descargando el mapa, ${onPhone} %`) : tx("Download for no signal", "Descargar para ir sin cobertura")}
+              onPress={onPhone === "no" ? () => void downloadRoute(rid) : undefined}
+            />
+            <Pressable style={styles.switchRow} onPress={() => change({ remind: !outing.remind })} accessibilityRole="switch" accessibilityState={{ checked: outing.remind }}>
+              <Ionicons name={outing.remind ? "notifications-outline" : "notifications-off-outline"} size={22} color={getBrandText()} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.rowTitle}>{tx("Reminders", "Avisos")}</Text>
+                {outing.remind && alertsOff ? (
+                  <Text style={[styles.why, { color: colors.diffHard }]}>{tx("Notifications are off for Rumio in Android settings.", "Rumio no tiene permiso de notificaciones en los ajustes de Android.")}</Text>
+                ) : outing.remind && alertsText ? (
+                  <Text style={styles.why}>{alertsText}</Text>
+                ) : null}
+              </View>
+              <View pointerEvents="none">
+                <Switch value={outing.remind} trackColor={{ true: "#bf4e2a", false: "#d9cfc2" }} thumbColor="#ffffff" />
+              </View>
+            </Pressable>
+          </View>
         </View>
 
         <View style={styles.section}>
@@ -428,7 +480,7 @@ function OutingView({ outing }: { outing: Outing }) {
         </View>
 
         <View style={styles.section}>
-          <Row icon="trash-outline" title={tx("Cancel outing", "Cancelar salida")} danger onPress={cancel} />
+          <InfoRow icon="trash-outline" title={tx("Cancel outing", "Cancelar salida")} tone="warn" onPress={cancel} />
         </View>
       </ScrollView>
 
@@ -491,18 +543,6 @@ function Check({ on, label, why, onPress, onRemove }: { on: boolean; label: stri
   );
 }
 
-function Row({ icon, title, sub, onPress, danger }: { icon: keyof typeof Ionicons.glyphMap; title: string; sub?: string; onPress?: () => void; danger?: boolean }) {
-  return (
-    <Pressable style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]} onPress={onPress} disabled={!onPress} accessibilityRole="button">
-      <Ionicons name={icon} size={22} color={danger ? colors.diffHard : getBrandText()} />
-      <View style={{ flex: 1 }}>
-        <Text style={[styles.rowTitle, danger && { color: colors.diffHard }]}>{title}</Text>
-        {sub ? <Text style={styles.why}>{sub}</Text> : null}
-      </View>
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   hero: { flexDirection: "row", alignItems: "center", gap: spacing.lg, padding: spacing.xl },
@@ -537,13 +577,13 @@ const styles = StyleSheet.create({
   check: { flex: 1, flexDirection: "row", alignItems: "center", gap: spacing.lg, minHeight: 50, paddingVertical: 4 },
   checkText: { fontSize: 16, color: colors.text },
   checked: { color: colors.textMuted, textDecorationLine: "line-through" },
-  why: { fontSize: 13, color: colors.textMuted, marginTop: 1 },
+  why: { fontSize: 14, color: colors.textMuted, marginTop: 1 },
   fold: { minHeight: 48, justifyContent: "center" },
   baseFold: { flexDirection: "row", alignItems: "center", justifyContent: "flex-start", gap: 6, marginTop: spacing.md },
   foldText: { fontSize: 15, fontWeight: "700", color: "#8e3a1f" },
   addRow: { flexDirection: "row", alignItems: "center", gap: spacing.md, marginTop: spacing.md },
   input: { flex: 1, minHeight: 48, paddingHorizontal: 14, borderRadius: radius.md, borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: colors.surface, color: colors.text, fontSize: 16 },
-  row: { flexDirection: "row", alignItems: "center", gap: spacing.lg, minHeight: 52 },
+  switchRow: { flexDirection: "row", alignItems: "center", gap: spacing.lg, minHeight: 56 },
   rowTitle: { fontSize: 16, fontWeight: "600", color: colors.text },
   bar: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: spacing.xl, paddingTop: 12, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border },
 });

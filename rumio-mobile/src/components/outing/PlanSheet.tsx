@@ -122,10 +122,7 @@ export function PlanSheet({
             <View style={styles.summary}>
               <Line
                 icon="flag-outline"
-                text={
-                  tx(`You finish around ${clock(end)}: ${formatDuration(plan.walkMin)} walking`, `Termináis hacia las ${clock(end)}: ${formatDuration(plan.walkMin)} andando`) +
-                  (plan.stopMin ? tx(` and ${formatDuration(plan.stopMin)} of stops`, ` y ${formatDuration(plan.stopMin)} de paradas`) : "")
-                }
+                text={tx(`You finish around ${clock(end)}: ${formatDuration(plan.walkMin + plan.stopMin)} with stops`, `Termináis hacia las ${clock(end)}: ${formatDuration(plan.walkMin + plan.stopMin)} con paradas`)}
               />
               {light != null ? (
                 <Line

@@ -17,7 +17,7 @@ const PAD_B = 22;
  * Elevation profile as an area chart with axes (km along, metres up) — like
  * the web's chart. `profile` is the API's `elevation_profile`: [km, m] pairs.
  */
-export function ElevationProfile({ profile, atKm }: { profile: [number, number][]; atKm?: number }) {
+export function ElevationProfile({ profile, atKm, gain }: { profile: [number, number][]; atKm?: number; /** The climb, when it is already on screen: not said twice. */ gain?: number }) {
   const [w, setW] = useState(0);
   const data = useMemo(() => {
     const pts = profile.filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1]));
@@ -56,8 +56,9 @@ export function ElevationProfile({ profile, atKm }: { profile: [number, number][
   return (
     <View>
       <View style={styles.legend}>
-        <Text style={styles.legendText}>↗ +{formatElevation(climb.upM)}</Text>
-        <Text style={styles.legendText}>↘ −{formatElevation(climb.downM)}</Text>
+        {gain == null ? <Text style={styles.legendText}>↗ +{formatElevation(climb.upM)}</Text> : null}
+        {/* Back where you started: what goes up comes down. */}
+        <Text style={styles.legendText}>↘ −{formatElevation(gain != null && Math.abs(climb.upM - climb.downM) < 15 ? gain : climb.downM)}</Text>
         <Text style={styles.legendText}>
           {tx("max", "máx")} {formatElevation(hi)} · {tx("min", "mín")} {formatElevation(lo)}
         </Text>
@@ -105,5 +106,5 @@ export function ElevationProfile({ profile, atKm }: { profile: [number, number][
 
 const styles = StyleSheet.create({
   legend: { flexDirection: "row", flexWrap: "wrap", gap: 12, marginBottom: 6 },
-  legendText: { fontSize: 12, fontWeight: "700", color: colors.textMuted },
+  legendText: { fontSize: 14, fontWeight: "600", color: colors.textMuted },
 });

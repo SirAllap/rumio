@@ -7,13 +7,12 @@ actual geometry. That data is free to reuse under the Open Database License
 provided we attribute "© OpenStreetMap contributors". Seeding Rumio from it
 means a fresh deploy isn't an empty shell when the first real users arrive.
 
-This module is split into pure (testable, no network) helpers and two thin
-network functions (:func:`fetch_overpass`, :func:`fetch_elevations`) so the
-import command and its tests can swap the I/O out.
+This module is split into pure (testable, no network) helpers and one thin
+network function (:func:`fetch_overpass`) so the import command and its tests
+can swap the I/O out.
 
 Pipeline: Overpass relations → stitch member ways into a continuous track →
-optional elevation enrichment (Open-Meteo, the same provider Rumio already uses
-for weather) → hand the coordinates to the existing GPX/metrics pipeline.
+climb from terrain data (:mod:`core.terrain`) → hand the coordinates to the existing GPX/metrics pipeline.
 """
 from __future__ import annotations
 
@@ -38,16 +37,7 @@ OVERPASS_DEFAULT_ENDPOINT = OVERPASS_ENDPOINTS[0]
 # HTTP statuses worth retrying (rate-limit + transient gateway errors).
 _OVERPASS_RETRY_STATUS = {429, 502, 503, 504}
 
-# Open-Meteo's elevation API (Copernicus DEM, CC-BY 4.0). No key required; up
-# to 100 coordinates per request.
-ELEVATION_DEFAULT_ENDPOINT = "https://api.open-meteo.com/v1/elevation"
-ELEVATION_BATCH = 100
-# Cap elevation lookups per route: a long track sampled to this many points is
-# still plenty for gain + a profile, and keeps the import well under the API's
-# rate limit (≤2 batches/route instead of dozens).
-ELEVATION_MAX_POINTS = 200
-
-# Overpass and Open-Meteo both ask for a descriptive User-Agent.
+# Overpass asks for a descriptive User-Agent.
 USER_AGENT = "Rumio/1.0 (+https://rumio.app; route import)"
 
 # OSM ``route=<value>`` → Rumio activity_type. Values not listed are skipped.
@@ -228,77 +218,6 @@ def fetch_overpass(
                 break
 
     raise OSMError(f"Overpass request failed: {last_exc}")
-
-
-def _http_get_json(url, timeout, max_attempts, sleep, what):
-    """GET JSON with retry/backoff on rate-limit (429) and transient errors."""
-    last_exc: Exception | None = None
-    for attempt in range(max_attempts):
-        request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-        try:
-            with urllib.request.urlopen(request, timeout=timeout) as response:
-                return json.loads(response.read().decode("utf-8"))
-        except urllib.error.HTTPError as exc:
-            last_exc = exc
-            if exc.code in _OVERPASS_RETRY_STATUS and attempt < max_attempts - 1:
-                sleep(_retry_after_seconds(exc) or 2.0**attempt)
-                continue
-            break
-        except (OSError, ValueError) as exc:
-            last_exc = exc
-            if attempt < max_attempts - 1:
-                sleep(2.0**attempt)
-                continue
-            break
-    raise OSMError(f"{what} failed: {last_exc}")
-
-
-def fetch_elevations(
-    coords: list[tuple[float, float]],
-    endpoint: str = ELEVATION_DEFAULT_ENDPOINT,
-    timeout: int = 60,
-    max_points: int = ELEVATION_MAX_POINTS,
-    max_attempts: int = 4,
-    sleep=time.sleep,
-) -> list[float | None]:
-    """Look up elevation (m) for each (lng, lat) (network call).
-
-    Returns a list aligned to ``coords``; entries are ``None`` where no value is
-    available. Long tracks are *sampled* down to at most ``max_points`` before
-    querying — a few hundred requests per import otherwise trips the elevation
-    API's rate limit — and each batch is retried with backoff on 429. The
-    non-sampled positions stay ``None``; the metrics pipeline handles gaps.
-    Raises :class:`OSMError` only after a batch exhausts its retries.
-    """
-    n = len(coords)
-    out: list[float | None] = [None] * n
-    if n == 0:
-        return out
-
-    step = max(1, (n + max_points - 1) // max_points) if max_points else 1
-    sample_idx = list(range(0, n, step))
-    sampled = [coords[i] for i in sample_idx]
-
-    values: list[float | None] = []
-    for start in range(0, len(sampled), ELEVATION_BATCH):
-        chunk = sampled[start : start + ELEVATION_BATCH]
-        params = urllib.parse.urlencode(
-            {
-                "latitude": ",".join(f"{lat:.6f}" for _, lat in chunk),
-                "longitude": ",".join(f"{lng:.6f}" for lng, _ in chunk),
-            }
-        )
-        data = _http_get_json(
-            f"{endpoint}?{params}", timeout, max_attempts, sleep, "Elevation request"
-        )
-        elevations = data.get("elevation") or []
-        for i in range(len(chunk)):
-            value = elevations[i] if i < len(elevations) else None
-            values.append(float(value) if isinstance(value, int | float) else None)
-
-    for idx, value in zip(sample_idx, values, strict=False):
-        out[idx] = value
-    return out
 
 
 def _close(a: tuple[float, float], b: tuple[float, float]) -> bool:

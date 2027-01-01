@@ -93,7 +93,7 @@ docker compose exec api python manage.py seed_demo
 OpenStreetMap, whose route relations are free to reuse under the ODbL (with
 attribution) — unlike AllTrails/Wikiloc/Komoot/Strava, whose terms forbid
 scraping. The importer fetches relations for a region, stitches their geometry,
-enriches elevation from Open-Meteo, and runs each track through the same
+works out the climb from public terrain data (Terrain Tiles on AWS), and runs each track through the same
 metrics/difficulty/thumbnail pipeline as a user upload. Imported routes are
 owned by a dedicated **OpenStreetMap** account so the required credit shows on
 every route card.

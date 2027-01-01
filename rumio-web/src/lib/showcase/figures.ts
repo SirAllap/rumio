@@ -19,8 +19,11 @@ export interface FigureInput {
   elevation_gain_m?: number;
 }
 
-/** Smoothed climb of a GPS profile: [metres up, metres down], or null if too short. */
-export function climb(profile: Profile | null | undefined, k = 6): [number, number] | null {
+/** The API's own profiles (200 points at most) come smoothed; a raw GPS track doesn't. */
+const windowFor = (profile: Profile) => (profile.length <= 200 ? 1 : 6);
+
+/** Climb of a profile: [metres up, metres down], or null if too short. */
+export function climb(profile: Profile | null | undefined, k = profile ? windowFor(profile) : 1): [number, number] | null {
   if (!profile || profile.length < 10) return null;
   const ys = profile.map((p) => p[1]);
   const sm = ys.map((_, i) => {
@@ -38,7 +41,7 @@ export function climb(profile: Profile | null | undefined, k = 6): [number, numb
 }
 
 /** Smoothed elevation series (same window as climb) for drawing the profile. */
-export function smooth(profile: Profile, k = 6): Profile {
+export function smooth(profile: Profile, k = windowFor(profile)): Profile {
   const ys = profile.map((p) => p[1]);
   return profile.map((p, i) => {
     const win = ys.slice(Math.max(0, i - k), i + k + 1);
@@ -117,11 +120,11 @@ export function figures(r: FigureInput): Figures {
   if (c) {
     if (double) up = c[0] + c[1];
     else if (mode === "ida") up = dir === "up" ? c[0] : c[1];
-    // The app shows the stored climb: say the same unless it comes from a raw, unsmoothed track.
-    else up = r.elevation_gain_m && Math.abs(r.elevation_gain_m - c[0]) <= c[0] * 0.3 ? Math.round(r.elevation_gain_m) : c[0];
+    // The stored climb, the one the app shows (one way: in its harder direction).
+    else up = Math.round(r.elevation_gain_m || c[0]);
   }
   // The app shows the API's minutes: use the same ones unless they're for another
-  // way of walking it, or come from an unsmoothed climb.
+  // way of walking it.
   const own = walkHours(distanceKm, up);
   const api = (r.duration_min ?? 0) / 60;
   const hours = Math.abs(api - own) <= own * 0.1 ? api : own;

@@ -122,6 +122,12 @@ class Route(Moderatable):
         "self", null=True, blank=True, on_delete=models.SET_NULL, related_name="variants"
     )
     variant_label = models.CharField(max_length=60, blank=True, default="")
+    # Exactly the same walk as another route (an import of one somebody already
+    # had…): still opens from links, saved and done lists, but only the other
+    # one is listed. Set by the link_duplicates command.
+    duplicate_of = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.SET_NULL, related_name="duplicates"
+    )
 
     created_at = models.DateTimeField(auto_now_add=True)
 

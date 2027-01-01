@@ -8,9 +8,9 @@ from rest_framework_gis.fields import GeometryField
 
 from core.difficulty import calculate_difficulty
 from core.dogs import official_ban
-from core.elevation import lookup_elevations
+from core.elevation import lookup_climb
 from core.geo import classify_route_type, metrics_from_coords
-from core.gpx import GPXParseError, build_gpx_track, parse_gpx
+from core.gpx import GPXParseError, parse_gpx
 from core.poi_photos import distance_m
 from core.regions import region_for_point
 from core.thumbnail import render_track_thumbnail, validate_image_size
@@ -249,10 +249,9 @@ class RouteDetailSerializer(serializers.ModelSerializer):
         }
 
     def get_guide(self, obj) -> dict:
-        # Variants share their main route's guide unless they have their own.
-        if obj.guide:
-            return obj.guide
-        return obj.variant_of.guide if obj.variant_of_id and obj.variant_of else {}
+        # Variants and copies share their main route's guide unless they have their own.
+        main = obj.variant_of or obj.duplicate_of
+        return obj.guide or (main.guide if main else {})
 
     def get_variants(self, obj) -> list:
         """The same walk done other ways (out-and-back, loop…), main one first."""
@@ -500,12 +499,11 @@ class RouteCreateSerializer(serializers.ModelSerializer):
         if not (validated_data.get("description") or "").strip():
             validated_data["description"] = parsed.description
         # Many exported GPX files carry no altitude, which leaves 0 m of climb and
-        # an empty profile. Fill it in from an elevation service, best-effort.
+        # an empty profile. Fill it in from the terrain, best-effort.
         if not parsed.elevation_profile and settings.ELEVATION_LOOKUP_ON_UPLOAD:
-            elevations = lookup_elevations(coords)
-            if elevations is not None:
-                title = validated_data.get("title") or "Route"
-                parsed = parse_gpx(build_gpx_track(title, coords, elevations))
+            if climb := lookup_climb(coords):
+                parsed.elevation_gain_m = climb.gain_m
+                parsed.elevation_profile = climb.profile
         activity = validated_data.get("activity_type") or "hiking"
         minutes = (
             parsed.duration_min

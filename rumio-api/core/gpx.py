@@ -125,7 +125,7 @@ def parse_gpx(gpx_file) -> ParsedGPX:
     distance_km = round(distance_m / 1000.0, 3)
 
     # Elevation gain (D+): sum of positive elevation deltas.
-    elevation_gain_m = _elevation_gain([p.elevation for p in points])
+    elevation_gain_m = elevation_gain([p.elevation for p in points])
 
     recorded = _recorded_min(gpx)
 
@@ -162,7 +162,7 @@ def parse_gpx(gpx_file) -> ParsedGPX:
 ELEVATION_NOISE_THRESHOLD_M = 3.0
 
 
-def _elevation_gain(
+def elevation_gain(
     elevations: list[float | None], threshold: float = ELEVATION_NOISE_THRESHOLD_M
 ) -> float:
     """Sum positive elevation gain with hysteresis.

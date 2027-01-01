@@ -52,6 +52,62 @@ function saveIds(routeId: string | number, ids: string[]) {
   }
 }
 
+/** The evening reminder as set, so its forecast can be brought up to date. */
+interface Eve {
+  id: string;
+  title: string;
+  /** With WEATHER where the forecast goes. */
+  body: string;
+  weather?: string;
+  at: number;
+  data: Record<string, unknown>;
+}
+const WEATHER = "{weather}";
+const eveFile = () => new File(Paths.document, "plan-eves.json");
+
+function eves(): Record<string, Eve> {
+  try {
+    const f = eveFile();
+    return f.exists ? (JSON.parse(f.textSync() || "{}") as Record<string, Eve>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveEve(routeId: string | number, eve: Eve | undefined) {
+  const next = Object.fromEntries(Object.entries(eves()).filter(([k, e]) => k !== String(routeId) && e.at > Date.now()));
+  if (eve) next[String(routeId)] = eve;
+  try {
+    const f = eveFile();
+    f.create({ overwrite: true });
+    f.write(JSON.stringify(next));
+  } catch {
+    /* best-effort */
+  }
+}
+
+/** The reminder's text with this forecast in it (or without, if there's none). */
+export const withWeather = (body: string, weather?: string): string =>
+  weather
+    ? body.replace(WEATHER, weather.charAt(0).toLowerCase() + weather.slice(1))
+    : body.replace(` Previsión: ${WEATHER}.`, "");
+
+/** Put the latest forecast in the evening reminder already set, if it changed. */
+export async function refreshEveWeather(routeId: string | number, weather: string): Promise<void> {
+  const eve = eves()[String(routeId)];
+  if (!eve || eve.weather === weather || eve.at < Date.now() + 60_000 || !idsOf(routeId).includes(eve.id)) return;
+  const id = await Notifications.scheduleNotificationAsync({
+    content: { title: eve.title, body: withWeather(eve.body, weather), data: eve.data },
+    trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(eve.at) },
+  });
+  // Planned again or cancelled meanwhile: the new one wins. Otherwise swap them.
+  const mine = idsOf(routeId).includes(eve.id);
+  await Notifications.cancelScheduledNotificationAsync(mine ? eve.id : id).catch(() => undefined);
+  if (!mine) return;
+  saveIds(routeId, idsOf(routeId).map((x) => (x === eve.id ? id : x)));
+  saveEve(routeId, { ...eve, id, weather });
+}
+
 // Scheduling waits for the network in the middle. Whoever comes last (a new
 // time, or a cancel) wins, and the one under way undoes what it had set.
 const turns = new Map<string, number>();
@@ -129,6 +185,7 @@ export async function cancelPlanAlerts(routeId: string | number): Promise<void> 
 async function dropIds(routeId: string | number): Promise<void> {
   const ids = idsOf(routeId);
   saveIds(routeId, []);
+  saveEve(routeId, undefined);
   await Promise.all(ids.map((id) => Notifications.cancelScheduledNotificationAsync(id).catch(() => undefined)));
 }
 
@@ -163,24 +220,26 @@ export async function schedulePlanAlerts(opts: {
   if (!current()) return undefined;
   await dropIds(opts.routeId);
   const times = alertTimes(opts.plan);
-  const ids: string[] = [];
   const add = async (request: Notifications.NotificationRequestInput) => {
     if (!current()) return;
     const id = await Notifications.scheduleNotificationAsync(request);
     if (!current()) return void Notifications.cancelScheduledNotificationAsync(id).catch(() => undefined);
-    ids.push(id);
-    saveIds(opts.routeId, ids);
+    // From what's saved: the evening one may have been swapped for a fresher one.
+    saveIds(opts.routeId, [...idsOf(opts.routeId), id]);
+    return id;
   };
   if (times.eve) {
-    const eve = eveText(opts.plan, opts.routeName, opts.leave, opts.weather);
+    const eve = eveText(opts.plan, opts.routeName, opts.leave, WEATHER);
     const title = eve.title;
     const p = getPrefs();
     const body =
       p.dogs > 0 ? `${eve.body} 🐾 Agua, cuenco y botiquín para ${dogNames(p.dogsInfo, p.dogs)}.` : eve.body;
-    await add({
-        content: { title, body, data: opts.outingId ? { type: "outing", outing_id: opts.outingId } : { type: "route", route_id: opts.routeId } },
-        trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: times.eve },
-      });
+    const data = opts.outingId ? { type: "outing", outing_id: opts.outingId } : { type: "route", route_id: opts.routeId };
+    const id = await add({
+      content: { title, body: withWeather(body, opts.weather), data },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: times.eve },
+    });
+    if (id) saveEve(opts.routeId, { id, title, body, weather: opts.weather, at: times.eve.getTime(), data });
   }
   if (times.end) {
     let best: Suggestion | undefined;

@@ -93,6 +93,7 @@ import { RoutePhotos } from "@/components/RoutePhotos";
 import { PhotoViewer, type ViewerPhoto } from "@/components/PhotoViewer";
 import { EndMarker, PhotoPinMarker } from "@/components/RouteMarkers";
 import { GooglePlaceInfo } from "@/components/GooglePlaceInfo";
+import { ParkingRow } from "@/components/ParkingRow";
 import { carouselToViewer, CrowdStats, GetThereCard, hasGuide, HeroSwitch, PhotoCarousel, RouteGuideView, useGuidePhotos, VariantToggle } from "@/components/RouteGuide";
 import { LocateButton } from "@/components/LocateButton";
 import { interleavePhotos } from "@/lib/routeGuide";
@@ -1119,6 +1120,7 @@ export default function RouteDetailScreen() {
         ) : coords.length > 1 ? (
           <GetThereCard lat={coords[0].latitude} lng={coords[0].longitude} />
         ) : null}
+            {coords.length > 1 && !(guideStart?.parking && !parkingOf(route)) ? <ParkingRow route={route} start={{ lat: coords[0].latitude, lng: coords[0].longitude }} /> : null}
             {coords.length > 1 && PLACES_ENABLED ? <DriveTime to={{ lat: coords[0].latitude, lng: coords[0].longitude }} /> : null}
 
             <WeatherWidget

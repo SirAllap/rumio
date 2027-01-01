@@ -4,6 +4,7 @@ import { useSyncExternalStore } from "react";
 import { toCard } from "./offline";
 import { fromIso, isoDay } from "./pickForDay";
 import type { RouteListItem } from "./types";
+import type { DayForecast } from "./weekend";
 
 /**
  * Planned days out ("Salidas"): a route, a day, a time and what's already in
@@ -22,6 +23,8 @@ export interface Outing {
   /** What they were last set for: day, times and finish. */
   remindedFor?: string;
   route: RouteListItem;
+  /** The forecast you're counting on: if it gets worse, we say so (lib/outingWatch.ts). */
+  forecast?: DayForecast;
   /** Backpack items ticked off (see lib/packing.ts). */
   packed: string[];
   /** Things you added to the list yourself. */
@@ -98,6 +101,7 @@ export function planOuting(route: RouteListItem, date: string, time: string, out
     remind,
     remindedFor: old?.remindedFor,
     route: toCard(route),
+    forecast: old?.forecast,
     packed: old?.packed ?? [],
     extra: old?.extra ?? [],
     createdAt: old?.createdAt ?? Date.now(),
@@ -106,7 +110,7 @@ export function planOuting(route: RouteListItem, date: string, time: string, out
   return next;
 }
 
-export function updateOuting(id: string, patch: Partial<Pick<Outing, "date" | "time" | "outAndBack" | "remind" | "remindedFor" | "packed" | "extra">>) {
+export function updateOuting(id: string, patch: Partial<Pick<Outing, "date" | "time" | "outAndBack" | "remind" | "remindedFor" | "packed" | "extra" | "forecast">>) {
   save(all().map((o) => (o.id === id ? { ...o, ...patch } : o)));
 }
 

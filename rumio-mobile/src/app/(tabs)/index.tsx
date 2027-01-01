@@ -13,6 +13,7 @@ import { HeaderBell } from "@/components/HeaderBell";
 import { NextOuting } from "@/components/outing/NextOuting";
 import { usePlanner } from "@/components/outing/usePlanner";
 import { Reasons, RouteRow, routeFacts } from "@/components/RouteRow";
+import { UpdateBanner } from "@/components/UpdateBanner";
 import { Button, LoadingState } from "@/components/ui";
 import { type ActiveNav, loadActiveNav } from "@/lib/activeNav";
 import { formatDistance, formatDuration, routeMinutes } from "@/lib/format";
@@ -113,6 +114,10 @@ export default function HomeScreen() {
             {tx("When are you going out?", "¿Cuándo salís?")}
           </Text>
           <HeaderBell />
+        </View>
+
+        <View style={styles.padX}>
+          <UpdateBanner />
         </View>
 
         {active ? (

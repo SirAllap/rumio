@@ -9,8 +9,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DayPlanSection, useTrailInfo } from "@/components/DayPlanCard";
 import { PlanSheet } from "@/components/outing/PlanSheet";
 import { whenText } from "@/components/outing/NextOuting";
+import { ParkingRow } from "@/components/ParkingRow";
 import { Button, EmptyState } from "@/components/ui";
-import { getRoute, getWaypoints, peek } from "@/lib/api";
+import { getRoute, peek } from "@/lib/api";
 import { WEB_URL } from "@/lib/config";
 import { buildDayPlan, clock } from "@/lib/dayPlan";
 import { openDirections } from "@/lib/directions";
@@ -18,15 +19,15 @@ import { readForecast, writeForecast } from "@/lib/forecastCache";
 import { formatDistance, formatDuration, formatElevation, routeMinutes } from "@/lib/format";
 import { tx, useLang } from "@/lib/i18n";
 import { sunsetUtc } from "@/lib/navigation";
-import { getOfflineRoute, isRouteOffline, saveRouteOffline } from "@/lib/offline";
-import { downloadRouteTiles } from "@/lib/offlineTiles";
+import { getOfflineRoute } from "@/lib/offline";
+import { betterDay } from "@/lib/outingWatch";
 import { daysUntil, type Outing, removeOuting, startOf, updateOuting, useOutings } from "@/lib/outings";
 import { PACK_GROUPS, packingList } from "@/lib/packing";
 import { dayPhrase, hasWater, weatherLine } from "@/lib/pickForDay";
-import { bestDay, weatherScore } from "@/lib/weekend";
 import { haversineM } from "@/lib/afterRoute";
 import { remindAtOnce } from "@/lib/outingAlerts";
 import { useNow } from "@/lib/useNow";
+import { downloadRoute, useDownload } from "@/lib/routeDownload";
 import { leaveAt, leaveRough, PLACES_ENABLED } from "@/lib/places";
 import { cancelPlanAlerts, schedulePlanAlerts } from "@/lib/planAlerts";
 import { toPlanRoute, trackOf } from "@/lib/planRoute";
@@ -60,7 +61,7 @@ function OutingView({ outing }: { outing: Outing }) {
   const r = outing.route;
   const rid = r.id;
   const [detail, setDetail] = useState<RouteDetail | null>(() => peek(() => getRoute(rid)) ?? null);
-  const [onPhone, setOnPhone] = useState<"yes" | "no" | "busy">(() => (isRouteOffline(rid) ? "yes" : "no"));
+  const onPhone = useDownload(rid);
   const prefs = getPrefs();
   const { pos } = usePos();
 
@@ -146,11 +147,8 @@ function OutingView({ outing }: { outing: Outing }) {
   const days = useDays(c ? { latitude: c[1], longitude: c[0] } : null);
   const day = days?.find((d) => d.date === outing.date);
   // Bad day ahead and a clearly better one this week: offer it.
-  const top = day && weatherScore(day) < 60 ? bestDay(days, now, outing.date) : null;
-  const better =
-    top && day && top.date !== day.date && weatherScore(top) >= weatherScore(day) + 20
-      ? { date: top.date, w: weatherLine(top), name: dayPhrase(top.date, now) }
-      : null;
+  const top = day ? betterDay(days, day, now) : null;
+  const better = top ? { date: top.date, w: weatherLine(top), name: dayPhrase(top.date, now) } : null;
   const advice = summary
     ? buildRecommendations({
         summary,
@@ -217,15 +215,6 @@ function OutingView({ outing }: { outing: Outing }) {
   const until = daysUntil(outing.date, now);
   // Still at home that morning: what you need first is the way there.
   const far = !!pos && !!startPt && haversineM({ lat: pos.latitude, lng: pos.longitude }, startPt) > 1500;
-
-  async function download() {
-    if (!detail) return;
-    setOnPhone("busy");
-    const wps = await getWaypoints(rid).catch(() => []);
-    await saveRouteOffline(detail, wps);
-    await downloadRouteTiles(rid, coords, () => undefined).catch(() => 0);
-    setOnPhone(isRouteOffline(rid) ? "yes" : "no");
-  }
 
   function share() {
     const lines = [
@@ -308,9 +297,9 @@ function OutingView({ outing }: { outing: Outing }) {
         <View style={{ paddingHorizontal: spacing.xl, paddingTop: spacing.md }}>
           <Row
             icon={onPhone === "yes" ? "cloud-done-outline" : "cloud-download-outline"}
-            title={onPhone === "yes" ? tx("Ready without signal", "Lista para ir sin cobertura") : onPhone === "busy" ? tx("Downloading…", "Descargando…") : tx("Download it", "Descargar la ruta")}
+            title={onPhone === "yes" ? tx("Ready without signal", "Lista para ir sin cobertura") : onPhone !== "no" ? tx(`Downloading the map, ${onPhone}%`, `Descargando el mapa, ${onPhone} %`) : tx("Download it", "Descargar la ruta")}
             sub={onPhone === "no" ? tx("So it works with no signal", "Para que funcione sin cobertura") : undefined}
-            onPress={onPhone === "no" && detail ? () => void download() : undefined}
+            onPress={onPhone === "no" ? () => void downloadRoute(rid) : undefined}
           />
         </View>
 
@@ -363,6 +352,7 @@ function OutingView({ outing }: { outing: Outing }) {
 
         <View style={styles.section}>
           {startPt && !(until <= 0 && far) ? <Row icon="navigate-outline" title={tx("Directions to the start", "Cómo llegar al inicio")} onPress={() => void openDirections(startPt.lat, startPt.lng)} /> : null}
+          {startPt ? <ParkingRow route={detail} start={startPt} /> : null}
           <Row
             icon={outing.remind ? "notifications" : "notifications-off-outline"}
             title={!outing.remind ? tx("Reminders off", "Sin avisos") : outing.remindedFor ? tx("Reminders on", "Avisos puestos") : alertsOff ? tx("No reminders", "Avisos bloqueados") : tx("Setting reminders…", "Poniendo avisos…")}

@@ -106,7 +106,7 @@ export function VetNearby({ lat, lng, auto = true, compact }: { lat: number; lng
 }
 
 const styles = StyleSheet.create({
-  box: { gap: spacing.sm, marginTop: spacing.sm },
+  box: { gap: spacing.sm },
   title: { fontSize: 16, fontWeight: "800", color: colors.text },
   vet: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, paddingTop: spacing.sm, gap: 2 },
   name: { fontSize: 14, fontWeight: "700", color: colors.text },

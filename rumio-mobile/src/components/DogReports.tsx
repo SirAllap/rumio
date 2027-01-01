@@ -176,7 +176,7 @@ export function DogReports({ routeId, track, onReports }: { routeId: number; tra
 }
 
 const styles = StyleSheet.create({
-  box: { gap: spacing.sm, marginTop: 4 },
+  box: { gap: spacing.sm },
   section: { fontSize: 16, fontWeight: "800", color: colors.text },
   line: { flexDirection: "row", gap: spacing.sm, alignItems: "flex-start" },
   icon: { fontSize: 15, width: 22 },

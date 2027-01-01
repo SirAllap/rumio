@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   addDaysIso,
+  betterStart,
   buildRecommendations,
   FORECAST_HORIZON_DAYS,
   hasHighVariation,
@@ -366,5 +367,18 @@ describe("buildRecommendations", () => {
     ];
     const recs = recsFor(hours, `${DATE}T10:00`, 60);
     expect(recs.some((r) => /rain|waterproof|shell/i.test(r.text))).toBe(true);
+  });
+});
+
+describe("betterStart", () => {
+  it("leaves a good hour alone", () => {
+    expect(betterStart(calmForecast(), DATE, "10:00", 120)).toBeNull();
+  });
+  it("moves you away from the rain", () => {
+    const f = calmForecast();
+    f.hours = f.hours.map((h) => (Number(h.time.slice(11, 13)) >= 12 ? { ...h, precipitation: 3, precipitationProbability: 90 } : h));
+    const t = betterStart(f, DATE, "13:00", 120);
+    expect(t).not.toBeNull();
+    expect(t! < "11:00").toBe(true);
   });
 });

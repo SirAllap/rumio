@@ -160,7 +160,7 @@ export function TripReports({ routeId }: { routeId: number }) {
 }
 
 const styles = StyleSheet.create({
-  title: { fontSize: 12, fontWeight: "800", color: "#746a5e", letterSpacing: 0.8, textTransform: "uppercase", marginTop: 18 },
+  title: { fontSize: 20, fontWeight: "800", color: "#22201d", marginTop: 18 },
   form: { flexDirection: "row", gap: 8, marginTop: 8, alignItems: "flex-start" },
   input: {
     color: "#22201d",

@@ -60,6 +60,12 @@ describe("figures", () => {
     expect(f.distanceLabel).toBe("5,1 km por sentido");
   });
 
+  it("shows the stored climb of a loop, like the app, unless it's from a raw track", () => {
+    const own = figures({ ...base, id: 99999, route_type: "loop" }).up;
+    expect(figures({ ...base, id: 99999, route_type: "loop", elevation_gain_m: own + 4.3 }).up).toBe(own + 4);
+    expect(figures({ ...base, id: 99999, route_type: "loop", elevation_gain_m: own * 3 }).up).toBe(own);
+  });
+
   it("marks loops and estimates when there is no profile", () => {
     const f = figures({ id: 1, route_type: "loop", distance_km: 8, elevation_profile: [] });
     expect(f.distanceLabel).toBe("8,0 km circular");

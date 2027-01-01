@@ -85,7 +85,7 @@ import { PhotoViewer, type ViewerPhoto } from "@/components/PhotoViewer";
 import { EndMarker, PhotoPinMarker } from "@/components/RouteMarkers";
 import { GooglePlaceInfo } from "@/components/GooglePlaceInfo";
 import { downloadRoute, removeDownload, useDownload } from "@/lib/routeDownload";
-import { driveFor } from "@/lib/useDriveTimes";
+import { driveFor, useDriveTimes } from "@/lib/useDriveTimes";
 import { usePos } from "@/lib/useRoutePool";
 import { carouselToViewer, CrowdStats, GuideStory, GuideWarnings, hasGuide, HeroSwitch, PhotoCarousel, useGuidePhotos, VariantToggle } from "@/components/RouteGuide";
 import { LocateButton } from "@/components/LocateButton";
@@ -129,6 +129,8 @@ export default function RouteDetailScreen() {
   const [completed, setCompleted] = useState(seen?.is_completed ?? false);
   const planner = usePlanner();
   const { pos } = usePos();
+  const target = useMemo(() => (route ? [route] : []), [route]);
+  useDriveTimes(pos ?? null, target);
   const outings = useOutings();
   const planned = upcoming(outings, new Date()).find((o) => String(o.route.id) === String(id));
   const [allPoints, setAllPoints] = useState(false);

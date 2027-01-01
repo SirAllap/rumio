@@ -104,7 +104,7 @@ export function DogsOnRoute({ route, totalKm, ban }: { route?: PlanRoute; totalK
       lines.push({
         icon: "water-outline",
         warn: true,
-        text: tx(`No water from km ${k(a)} to ${k(b)} (${k(b - a)} km): carry water for ${who}.`, `Sin agua del km ${k(a)} al ${k(b)} (${k(b - a)} km): lleva agua para ${who}.`),
+        text: a < 0.3 && b > totalKm - 0.3 ? tx(`No water marked on the way: carry it for ${who}.`, `El mapa no marca agua en toda la ruta: llevadla para ${who}.`) : tx(`No water from km ${k(a)} to ${k(b)} (${k(b - a)} km): carry water for ${who}.`, `Sin agua del km ${k(a)} al ${k(b)} (${k(b - a)} km): lleva agua para ${who}.`),
       });
     } else if (!d.water.points.length && !d.water.river.length) {
       lines.push({ icon: "water-outline", warn: true, text: tx(`No water marked on the map: carry enough for ${who}.`, `El mapa no marca agua: lleva suficiente para ${who}.`) });
@@ -124,8 +124,10 @@ export function DogsOnRoute({ route, totalKm, ban }: { route?: PlanRoute; totalK
   }
 
   const start = route.track[0];
-  const shown = all ? lines : lines.slice(0, LINES_SHOWN);
-  const more = lines.length - shown.length + (all ? 0 : season.length);
+  // One left over isn't worth a button.
+  const open = all || lines.length + season.length <= LINES_SHOWN + 1;
+  const shown = open ? lines : lines.slice(0, LINES_SHOWN);
+  const more = open ? 0 : lines.length - shown.length + season.length;
   const row = (l: Line, i: number) => (
     <View key={i} style={styles.line}>
       <Ionicons name={l.icon} size={20} color={l.warn ? colors.diffHard : getBrandText()} style={{ marginTop: 1 }} />
@@ -157,7 +159,7 @@ export function DogsOnRoute({ route, totalKm, ban }: { route?: PlanRoute; totalK
         </Text>
       ) : null}
       {shown.map(row)}
-      {all && season.length ? (
+      {open && season.length ? (
         <>
           <Text style={styles.section}>{tx("This season", "Esta temporada")}</Text>
           {season.map(row)}
@@ -171,9 +173,9 @@ export function DogsOnRoute({ route, totalKm, ban }: { route?: PlanRoute; totalK
           <Text style={styles.moreText}>{tx(`See ${more} more tips for them`, `Ver ${more} avisos más para ellos`)}</Text>
         </Pressable>
       ) : null}
+      <View>
       {typeof route.id === "number" ? <DogReports routeId={route.id} track={route.track} /> : null}
       {start ? <VetNearby lat={start.latitude} lng={start.longitude} auto={false} compact /> : null}
-      <View>
         <InfoRow
           icon="medkit-outline"
           title={tx("First aid for dogs", "Primeros auxilios para perros")}

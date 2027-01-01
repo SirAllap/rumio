@@ -34,6 +34,8 @@ jobs:
     timeout-minutes: 120
     defaults:
       run:
+        # bash: a failure before a pipe fails the step.
+        shell: bash
         working-directory: rumio-api
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
@@ -71,7 +73,7 @@ jobs:
           python manage.py load_route_guides $APPLY
       - name: Climb
         env:
-          DRY: ${{ inputs.apply && '' || '--dry-run' }}
+          DRY: ${{ !inputs.apply && '--dry-run' || '' }}
           REDO: ${{ inputs.redo && '--imported' || '' }}
         run: |
           export DJANGO_SECRET_KEY="$(openssl rand -hex 32)"

@@ -248,3 +248,54 @@ class ComputeDogInfoCommandTests(APITestCase):
             "apps.routes.management.commands.compute_dog_info.time.sleep"
         ):
             call_command("compute_dog_info", route=[a.id], pause=0, max_failures=1)
+
+
+class OfficialBanTests(APITestCase):
+    """Trails closed to dogs by the park's rules, which the map doesn't mark."""
+
+    def setUp(self):
+        self.user = User.objects.create_user(username="david", email="d@x.com", password="x-Long-pass-1")
+        trails = {t["name"]: t for t in dogs._no_dog_trails()[1]}
+        self.line = [tuple(p) for p in max(trails["El Pinsapar"]["lines"], key=len)]
+
+    def _gpx(self, pts, desc=""):
+        body = "".join(f'<trkpt lat="{lat}" lon="{lng}"><ele>900</ele></trkpt>' for lng, lat in pts)
+        xml = (
+            '<?xml version="1.0"?><gpx version="1.1" creator="t" xmlns="http://www.topografix.com/GPX/1/1">'
+            f"<metadata><desc>{desc}</desc></metadata><trk><name>T</name><trkseg>{body}</trkseg></trk></gpx>"
+        )
+        return SimpleUploadedFile("t.gpx", xml.encode(), content_type="application/gpx+xml")
+
+    def test_follows_or_only_crosses(self):
+        self.assertEqual(dogs.official_ban(self.line)["trail"], "El Pinsapar")
+        lng, lat = self.line[len(self.line) // 2]
+        self.assertIsNone(dogs.official_ban([(lng, lat - 0.03), (lng, lat + 0.03)]))
+        self.assertIsNone(dogs.official_ban(TRACK))
+        self.assertTrue(dogs.flags({"banned": False, "official_ban": {"trail": "x"}})["dog_banned"])
+
+    def test_imported_route_is_flagged_and_keeps_its_text(self):
+        self.client.force_authenticate(self.user)
+        resp = self.client.post(
+            "/api/routes/",
+            {"title": "Pinsapar", "activity_type": "hiking", "gpx_file": self._gpx(self.line, "Bosque de pinsapos.")},
+            format="multipart",
+        )
+        self.assertEqual(resp.status_code, 201, resp.data)
+        detail = self.client.get(f"/api/routes/{resp.data['id']}/").data
+        self.assertEqual(detail["description"], "Bosque de pinsapos.")
+        self.assertTrue(detail["dogs"]["banned"])
+        self.assertEqual(detail["dogs"]["official_ban"]["trail"], "El Pinsapar")
+        # A phone's map check can't lift it.
+        info = {"water_km": [], "river_km": 0, "longest_dry_km": None, "shade": True, "pine": True,
+                "pasture": False, "carry": 0, "cliffs": 0, "roads": 0, "banned": False}
+        self.assertEqual(self.client.post(f"/api/routes/{resp.data['id']}/dog-info/", info, format="json").status_code, 200)
+        self.assertTrue(self.client.get(f"/api/routes/{resp.data['id']}/").data["dogs"]["banned"])
+
+    def test_typed_text_wins_over_the_file(self):
+        self.client.force_authenticate(self.user)
+        resp = self.client.post(
+            "/api/routes/",
+            {"title": "Mía", "description": "Mi texto", "activity_type": "hiking", "gpx_file": self._gpx(TRACK, "Del archivo")},
+            format="multipart",
+        )
+        self.assertEqual(Route.objects.get(pk=resp.data["id"]).description, "Mi texto")

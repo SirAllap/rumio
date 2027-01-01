@@ -6,6 +6,7 @@ from rest_framework import serializers
 from rest_framework_gis.fields import GeometryField
 
 from core.difficulty import calculate_difficulty
+from core.dogs import official_ban
 from core.elevation import lookup_elevations
 from core.geo import classify_route_type, metrics_from_coords
 from core.gpx import GPXParseError, build_gpx_track, parse_gpx
@@ -74,6 +75,15 @@ class RoutePhotoSerializer(serializers.ModelSerializer):
         return validate_image_size(value)
 
 
+def mark_official_ban(route, coords) -> None:
+    """Flag a new route that follows an official trail closed to dogs."""
+    ban = official_ban(coords)
+    if ban:
+        route.dog_banned = True
+        route.dog_info = {**(route.dog_info or {}), "official_ban": ban}
+        route.save(update_fields=["dog_banned", "dog_info"])
+
+
 class RouteListSerializer(serializers.ModelSerializer):
     # Curated by import_featured_routes only; never client-editable.
     featured_rank = serializers.IntegerField(read_only=True)
@@ -103,7 +113,7 @@ class RouteListSerializer(serializers.ModelSerializer):
 
     def get_dogs(self, obj) -> dict | None:
         """Dog facts for the card (null until the route has been checked)."""
-        if obj.dog_checked_at is None:
+        if obj.dog_checked_at is None and not obj.dog_banned:
             return None
         info = obj.dog_info or {}
         return {
@@ -113,6 +123,7 @@ class RouteListSerializer(serializers.ModelSerializer):
             "banned": obj.dog_banned,
             "pasture": bool(info.get("pasture")),
             "pine": bool(info.get("pine")),
+            "official_ban": info.get("official_ban"),
         }
 
     class Meta:
@@ -193,7 +204,7 @@ class RouteDetailSerializer(serializers.ModelSerializer):
 
         Null until the route has been checked against OpenStreetMap.
         """
-        if obj.dog_checked_at is None:
+        if obj.dog_checked_at is None and not obj.dog_banned:
             return None
         info = obj.dog_info or {}
         return {
@@ -210,7 +221,8 @@ class RouteDetailSerializer(serializers.ModelSerializer):
             "cliffs": info.get("cliffs") or 0,
             "roads": info.get("roads") or 0,
             "area": info.get("area") or None,
-            "checked_at": obj.dog_checked_at.isoformat(),
+            "official_ban": info.get("official_ban"),
+            "checked_at": obj.dog_checked_at.isoformat() if obj.dog_checked_at else None,
         }
 
     def get_guide(self, obj) -> dict:
@@ -459,6 +471,9 @@ class RouteCreateSerializer(serializers.ModelSerializer):
 
         coords = list(parsed.path.coords)
         gpx_waypoints = parsed.waypoints
+        # No text typed in: keep the one the file brings.
+        if not (validated_data.get("description") or "").strip():
+            validated_data["description"] = parsed.description
         # Many exported GPX files carry no altitude, which leaves 0 m of climb and
         # an empty profile. Fill it in from an elevation service, best-effort.
         if not parsed.elevation_profile and settings.ELEVATION_LOOKUP_ON_UPLOAD:
@@ -480,6 +495,7 @@ class RouteCreateSerializer(serializers.ModelSerializer):
             bbox=parsed.bbox,
             **validated_data,
         )
+        mark_official_ban(route, coords)
         if gpx_waypoints:
             Waypoint.objects.bulk_create(
                 Waypoint(
@@ -524,6 +540,7 @@ class RouteCreateSerializer(serializers.ModelSerializer):
             bbox=m["bbox"],
             **validated_data,
         )
+        mark_official_ban(route, coords)
         if not route.thumbnail:
             attach_track_thumbnail(route, coords)
         return route

@@ -58,6 +58,8 @@ class ParsedGPX:
     # Named points of interest from <wpt> (springs, viewpoints, bridges…):
     # [{"name", "description", "lat", "lng"}], capped at MAX_GPX_WAYPOINTS.
     waypoints: list[dict] = field(default_factory=list)
+    # The file's own text about the route (<metadata><desc> or the track's).
+    description: str = ""
 
     def as_dict(self) -> dict:
         return {
@@ -70,6 +72,7 @@ class ParsedGPX:
             "bbox": self.bbox,
             "elevation_profile": self.elevation_profile,
             "waypoints": self.waypoints,
+            "description": self.description,
         }
 
 
@@ -147,6 +150,7 @@ def parse_gpx(gpx_file) -> ParsedGPX:
         bbox=bbox,
         elevation_profile=elevation_profile,
         waypoints=waypoints,
+        description=_description(gpx),
     )
 
 
@@ -182,6 +186,16 @@ def _elevation_gain(
 
 
 MAX_GPX_WAYPOINTS = 200
+
+
+MAX_GPX_DESCRIPTION = 5000
+
+
+def _description(gpx) -> str:
+    """The route's text: the file's description, else its track's or route's."""
+    texts = [gpx.description, *(t.description or t.comment for t in gpx.tracks), *(r.description for r in gpx.routes)]
+    text = next((t.strip() for t in texts if t and t.strip()), "")
+    return text[:MAX_GPX_DESCRIPTION]
 
 
 def _waypoints(gpx) -> list[dict]:

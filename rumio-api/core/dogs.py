@@ -9,11 +9,19 @@ here is tested without network.
 
 from __future__ import annotations
 
+import json
 import math
 import re
 from datetime import date
+from functools import lru_cache
+from pathlib import Path
 
 from core import osm
+
+NO_DOG_TRAILS = Path(__file__).resolve().parent / "data" / "no_dog_trails.json"
+#: A route is "on" a trail when this much of it runs within ON_TRAIL_M of it.
+ON_TRAIL_M = 45
+MIN_ON_TRAIL_M = 400
 
 # Doñana: dogs banned, even on a leash, since 6 Nov 2026 (Orden 20 Oct 2026,
 # BOJA 05/11/2026). Matched on the protected area's name.
@@ -271,6 +279,52 @@ def summarize(data: dict, coords: list[tuple[float, float]], today: date | None 
     }
 
 
+@lru_cache(maxsize=1)
+def _no_dog_trails() -> tuple[str, list[dict]]:
+    data = json.loads(NO_DOG_TRAILS.read_text(encoding="utf-8"))
+    return data["source"], data["trails"]
+
+
+def official_ban(coords: list[tuple[float, float]]) -> dict | None:
+    """The official trail closed to dogs that this track (lng, lat) follows, if any.
+
+    The map rarely marks these, so they're kept by hand: crossing one, or
+    sharing its car park, isn't enough; you have to walk a good bit of it.
+    """
+    if len(coords) < 2:
+        return None
+    source, trails = _no_dog_trails()
+    proj = _xy(coords[0][1])
+    track = [proj(c[0], c[1]) for c in coords]
+    xs, ys = [p[0] for p in track], [p[1] for p in track]
+    for trail in trails:
+        lines = [[proj(*c) for c in line] for line in trail["lines"]]
+        flat = [p for line in lines for p in line]
+        if (
+            min(xs) > max(p[0] for p in flat) + ON_TRAIL_M
+            or max(xs) < min(p[0] for p in flat) - ON_TRAIL_M
+            or min(ys) > max(p[1] for p in flat) + ON_TRAIL_M
+            or max(ys) < min(p[1] for p in flat) - ON_TRAIL_M
+        ):
+            continue
+        on = 0.0
+        for a, b in zip(track, track[1:], strict=False):
+            length = math.hypot(b[0] - a[0], b[1] - a[1])
+            steps = max(1, round(length / 50))
+            for k in range(steps):
+                t = (k + 0.5) / steps
+                mid = (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
+                if any(
+                    _seg_dist(mid, line[i], line[i + 1])[0] <= ON_TRAIL_M
+                    for line in lines
+                    for i in range(len(line) - 1)
+                ):
+                    on += length / steps
+            if on >= MIN_ON_TRAIL_M:
+                return {"trail": trail["name"], "source": source}
+    return None
+
+
 def flags(summary: dict) -> dict:
     """The indexed columns Explore filters on."""
     has_water = bool(summary.get("water_km")) or (summary.get("river_km") or 0) >= 0.2
@@ -278,11 +332,13 @@ def flags(summary: dict) -> dict:
         "dog_water": has_water and not summary.get("longest_dry_km"),
         "dog_shade": bool(summary.get("shade")),
         "dog_blockers": int(summary.get("carry") or 0),
-        "dog_banned": bool(summary.get("banned")),
+        "dog_banned": bool(summary.get("banned") or summary.get("official_ban")),
     }
 
 
 def dog_info_for(coords: list[tuple[float, float]], today: date | None = None, **fetch_kw) -> dict:
     """Network: run the query for a track and summarise it."""
     data = osm.fetch_overpass(overpass_query(coords), **fetch_kw)
-    return summarize(data, coords, today)
+    summary = summarize(data, coords, today)
+    summary["official_ban"] = official_ban(coords)
+    return summary

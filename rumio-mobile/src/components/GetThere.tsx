@@ -1,8 +1,8 @@
 import { Linking, StyleSheet, Text, View } from "react-native";
 
+import { DriveNow } from "@/components/DriveNow";
 import { InfoRow } from "@/components/InfoRow";
 import { openDirections } from "@/lib/directions";
-import { formatDuration } from "@/lib/format";
 import { tx } from "@/lib/i18n";
 import { parkingFacts, parkingOf, searchParkingUrl } from "@/lib/parking";
 import { hasGuide } from "@/lib/routeGuide";
@@ -12,23 +12,24 @@ import type { RouteDetail } from "@/lib/types";
 type Pt = { lat: number; lng: number };
 
 /**
- * Getting there, in one place: how long by car, where to leave it, and the way
+ * Getting there, in one place: how long by car (on the
+ * route's page that is at the top), where to leave it, and the way
  * to the start. Same block on the route's page and on the outing's.
  */
-export function GetThere({ route, start, driveMin }: { route: RouteDetail | null; start: Pt; driveMin?: number }) {
+export function GetThere({ route, start, driveNow }: { route: RouteDetail | null; start: Pt; driveNow?: boolean }) {
   const p = parkingOf(route);
   const g = route && hasGuide(route.guide) ? route.guide.start : undefined;
   const at = g?.lat != null && g?.lng != null ? { lat: g.lat, lng: g.lng } : start;
-  const drive = driveMin != null ? tx(`${formatDuration(driveMin)} by car from here`, `${formatDuration(driveMin)} en coche desde aquí`) : undefined;
   return (
     <View>
       <Text style={styles.h2}>{tx("Getting there", "Cómo llegar")}</Text>
+      {driveNow ? <DriveNow to={at} /> : null}
       {g?.text ? <Text style={styles.text}>{g.text}</Text> : null}
       {p ? (
         <InfoRow
           icon="car-outline"
           title={p.name ? tx(`Park at ${p.name}`, `Aparcar en ${p.name}`) : tx("Drive to the closest car park", "Ir al aparcamiento más cercano")}
-          sub={[parkingFacts(p), drive].filter(Boolean).join("\n")}
+          sub={parkingFacts(p)}
           go="navigate-outline"
           onPress={() => void openDirections(p.lat, p.lng)}
         />
@@ -36,7 +37,6 @@ export function GetThere({ route, start, driveMin }: { route: RouteDetail | null
       <InfoRow
         icon="location-outline"
         title={tx("Go to the start of the route", "Ir al inicio de la ruta")}
-        sub={p ? undefined : drive}
         go="navigate-outline"
         onPress={() => void openDirections(at.lat, at.lng)}
       />

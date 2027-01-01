@@ -121,19 +121,39 @@ export function worthFrom(pos: Pos | null, r: WorthTarget, maxDriveMin: number):
 /** Straight-line radius (km) to ask the server for, for a drive of ``maxDriveMin``: generous, Google trims it. */
 export const reachKm = (maxDriveMin: number) => Math.round(maxDriveMin);
 
-/** Last known position if location is already allowed (no prompt, no GPS wait). */
+/** Rough driving minutes as the crow flies, for when Google can't be asked. */
+export const roughDriveMin = (pos: Pos, lat: number, lng: number) => estimateDriveMin(straightKm(pos, lat, lng));
+
+const FRESH_MS = 5 * 60_000;
+
+/** Where you are now: a fix of the last few minutes, or a new one. Never an old one. */
+export async function currentPos(): Promise<Pos | null> {
+  const p =
+    (await Location.getLastKnownPositionAsync({ maxAge: FRESH_MS }).catch(() => null)) ??
+    // Indoors it may never come: better none than waiting for ever.
+    (await Promise.race([
+      Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }).catch(() => null),
+      new Promise<null>((done) => setTimeout(() => done(null), 15_000)),
+    ]));
+  return p ? { latitude: p.coords.latitude, longitude: p.coords.longitude } : null;
+}
+
+/**
+ * Position for the lists, if location is already allowed (no prompt): a recent
+ * one, a new rough one, and only if neither comes the last one known. Without
+ * the age check, the drives were counted from wherever you were hours ago.
+ */
 export async function lastKnownPos(): Promise<Pos | null> {
   try {
     const perm = await Location.getForegroundPermissionsAsync();
     if (perm.status !== "granted") return null;
-    // No recent fix (phone just restarted): ask for a rough one.
     const p =
-      (await Location.getLastKnownPositionAsync()) ??
-      // Indoors it may never come: better none than waiting for ever.
+      (await Location.getLastKnownPositionAsync({ maxAge: FRESH_MS }).catch(() => null)) ??
       (await Promise.race([
-        Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Low }),
+        Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Low }).catch(() => null),
         new Promise<null>((done) => setTimeout(() => done(null), 6000)),
-      ]));
+      ])) ??
+      (await Location.getLastKnownPositionAsync());
     return p ? { latitude: p.coords.latitude, longitude: p.coords.longitude } : null;
   } catch {
     return null;

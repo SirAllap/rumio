@@ -390,7 +390,7 @@ function OutingView({ outing }: { outing: Outing }) {
         ) : null}
 
         <View style={styles.section}>
-          {startPt ? <GetThere route={detail} start={startPt} driveMin={drive?.min} /> : null}
+          {startPt ? <GetThere route={detail} start={startPt} driveNow /> : null}
         </View>
 
         <View style={styles.section}>

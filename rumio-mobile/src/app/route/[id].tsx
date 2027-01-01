@@ -66,6 +66,7 @@ import { upcoming, useOutings } from "@/lib/outings";
 import { usePlanner } from "@/components/outing/usePlanner";
 import { GetThere } from "@/components/GetThere";
 import { InfoRow } from "@/components/InfoRow";
+import { DriveNow } from "@/components/DriveNow";
 import { KeyStats, type RouteTab, RouteTabBar } from "@/components/RouteTabs";
 import { MapUnavailable } from "@/components/MapUnavailable";
 import { MAPS_ENABLED } from "@/lib/maps";
@@ -85,8 +86,6 @@ import { PhotoViewer, type ViewerPhoto } from "@/components/PhotoViewer";
 import { EndMarker, PhotoPinMarker } from "@/components/RouteMarkers";
 import { GooglePlaceInfo } from "@/components/GooglePlaceInfo";
 import { downloadRoute, removeDownload, useDownload } from "@/lib/routeDownload";
-import { driveFor, useDriveTimes } from "@/lib/useDriveTimes";
-import { usePos } from "@/lib/useRoutePool";
 import { carouselToViewer, CrowdStats, GuideStory, GuideWarnings, hasGuide, HeroSwitch, PhotoCarousel, useGuidePhotos, VariantToggle } from "@/components/RouteGuide";
 import { LocateButton } from "@/components/LocateButton";
 import { interleavePhotos } from "@/lib/routeGuide";
@@ -128,9 +127,6 @@ export default function RouteDetailScreen() {
   const [saved, setSaved] = useState(seen?.is_saved ?? false);
   const [completed, setCompleted] = useState(seen?.is_completed ?? false);
   const planner = usePlanner();
-  const { pos } = usePos();
-  const target = useMemo(() => (route ? [route] : []), [route]);
-  useDriveTimes(pos ?? null, target);
   const outings = useOutings();
   const planned = upcoming(outings, new Date()).find((o) => String(o.route.id) === String(id));
   const [allPoints, setAllPoints] = useState(false);
@@ -900,6 +896,7 @@ export default function RouteDetailScreen() {
             { label: tx("With stops", "Con paradas"), value: formatRouteTime(route) },
           ]}
         />
+        {coords.length > 1 ? <DriveNow to={{ lat: coords[0].latitude, lng: coords[0].longitude }} /> : null}
         <GoPanel route={route} planRoute={planRoute} outing={planned} onPlan={(day) => planner.plan(route, day)} />
       </View>
         <AddToListModal
@@ -978,7 +975,7 @@ export default function RouteDetailScreen() {
       ) : null}
       {tab === "before" ? (
         <View style={styles.before}>
-          {coords.length > 1 ? <GetThere route={route} start={{ lat: coords[0].latitude, lng: coords[0].longitude }} driveMin={pos ? driveFor(pos, route)?.min : undefined} /> : null}
+          {coords.length > 1 ? <GetThere route={route} start={{ lat: coords[0].latitude, lng: coords[0].longitude }} /> : null}
           {hasGuide(route.guide) ? <GuideWarnings guide={route.guide} /> : null}
           <DogsOnRoute route={planRoute} totalKm={route.distance_km} ban={route.dogs?.official_ban} />
           <View>

@@ -57,7 +57,7 @@ import {
 import { AREA, HOW } from "@/lib/showcase/editorial";
 import { climb, distanceKm, figures, hm, km, km1, smooth, walkHours } from "@/lib/showcase/figures";
 import { coverPhoto, loadCards, routePhotos } from "@/lib/showcase/load";
-import { DIFF, dogsRefused, needsPermit, provinceName, routeTitle, TYPE } from "@/lib/showcase/model";
+import { DIFF, dogsRefused, needsPermit, provinceName, routeTitle, TYPE, parkingFacts } from "@/lib/showcase/model";
 import type { Photo } from "@/lib/showcase/photos";
 
 import { RouteCard } from "./cards";

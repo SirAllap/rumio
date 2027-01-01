@@ -8,8 +8,9 @@ export const parkingOf = (r: Pick<RouteDetail, "parking"> | null | undefined): P
 
 /** "A 110 m del inicio, gratis, 20 plazas" */
 export function parkingFacts(p: ParkingSpot): string {
+  const far = formatDistance(Math.round(p.dist_m / 10) / 100);
   return [
-    p.dist_m < 50 ? tx("Right at the start", "En el mismo inicio") : tx(`${formatDistance(p.dist_m / 1000)} from the start`, `A ${formatDistance(p.dist_m / 1000)} del inicio`),
+    p.dist_m < 50 ? tx("Right at the start", "En el mismo inicio") : tx(`${far} from the start`, `A ${far} del inicio`),
     p.fee == null ? null : p.fee ? tx("paid", "de pago") : tx("free", "gratis"),
     p.capacity ? tx(`${p.capacity} spaces`, `${p.capacity} plazas`) : null,
   ]

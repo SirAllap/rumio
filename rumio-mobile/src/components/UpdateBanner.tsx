@@ -28,7 +28,7 @@ export function UpdateBanner() {
 }
 
 const styles = StyleSheet.create({
-  box: { flexDirection: "row", gap: spacing.md, backgroundColor: colors.primarySurface, borderRadius: radius.lg, padding: spacing.lg, paddingBottom: 4 },
+  box: { flexDirection: "row", gap: spacing.md, backgroundColor: colors.primarySurface, borderRadius: radius.lg, padding: spacing.lg, paddingBottom: 4, marginBottom: spacing.xl },
   title: { fontSize: 16, fontWeight: "800", color: colors.text },
   sub: { fontSize: 14, lineHeight: 20, color: colors.textMuted, marginTop: 2 },
   row: { flexDirection: "row", gap: spacing.xl },

@@ -48,6 +48,18 @@ export interface CardModel {
   path: [number, number][] | null;
 }
 
+/** "A 110 m del inicio, gratis, 20 plazas" */
+export function parkingFacts(p: NonNullable<ShowcaseRouteDetail["parking"]>): string {
+  const d = p.dist_m ?? 0;
+  return [
+    d < 50 ? "en el mismo inicio" : `a ${d < 950 ? `${Math.round(d / 10) * 10} m` : "1 km"} del inicio`,
+    p.fee === undefined ? "" : p.fee ? "de pago" : "gratis",
+    p.capacity ? `${p.capacity} plazas` : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
 export function provinceName(key: string | null | undefined): string {
   if (!key) return "";
   return PROVINCE_BY_KEY[key]?.name ?? key.charAt(0).toUpperCase() + key.slice(1);

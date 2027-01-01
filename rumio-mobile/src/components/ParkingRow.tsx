@@ -18,7 +18,7 @@ export function ParkingRow({ route, start }: { route: RouteDetail | null; start:
     >
       <Ionicons name="car-outline" size={22} color={getBrandText()} />
       <View style={{ flex: 1 }}>
-        <Text style={styles.title}>{p ? (p.name ?? tx("Closest car park", "Aparcamiento más cercano")) : tx("Find parking near the start", "Buscar dónde aparcar cerca")}</Text>
+        <Text style={styles.title}>{p ? (p.name ? tx(`Park at ${p.name}`, `Aparcar en ${p.name}`) : tx("Closest car park", "Aparcamiento más cercano")) : tx("Find parking near the start", "Buscar dónde aparcar cerca")}</Text>
         <Text style={styles.sub}>{p ? parkingFacts(p) : tx("None on record for this route. Opens Google Maps.", "No tenemos ninguno apuntado. Abre Google Maps.")}</Text>
       </View>
       <Ionicons name={p ? "navigate-outline" : "open-outline"} size={19} color={colors.textMuted} />

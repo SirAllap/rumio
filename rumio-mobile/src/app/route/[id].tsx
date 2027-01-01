@@ -20,7 +20,7 @@ import { googleMapType, useMapLayer } from "@/lib/mapLayer";
 import { toast } from "@/lib/toast";
 import { useMapOnline } from "@/lib/connectivity";
 import { useInFlight } from "@/lib/useInFlight";
-import { authorLine, displayDescription } from "@/lib/routeText";
+import { authorLine, displayDescription, displayTitle } from "@/lib/routeText";
 import { Image } from "expo-image";
 import MapView, { LocalTile, Polyline, type Region } from "react-native-maps";
 
@@ -67,6 +67,10 @@ import { notifySuccess, tapLight } from "@/lib/haptics";
 import { formatDistance, formatElevation, formatRouteTime, routeMinutes } from "@/lib/format";
 
 import { Button } from "@/components/ui";
+import { GoPanel } from "@/components/GoPanel";
+import { MoreText } from "@/components/MoreText";
+import { upcoming, useOutings } from "@/lib/outings";
+import { usePlanner } from "@/components/outing/usePlanner";
 import { DriveTime } from "@/components/DriveTime";
 import { QuickActions } from "@/components/PlanSteps";
 import { KeyStats, type RouteTab, RouteTabBar } from "@/components/RouteTabs";
@@ -77,8 +81,8 @@ import { AddToListModal } from "@/components/AddToListModal";
 import { ReportModal } from "@/components/ReportModal";
 import { ArrowMarker } from "@/components/ArrowMarker";
 import { ElevationProfile } from "@/components/ElevationProfile";
-import { climbTotals, isRoundTrip, movingMinutes } from "@/lib/navigation";
-import { cumulativeDistances } from "@/lib/gpx";
+import { climbTotals } from "@/lib/navigation";
+import { toPlanRoute } from "@/lib/planRoute";
 import { getPrefs } from "@/lib/prefs";
 import type { PlanRoute } from "@/components/DayPlanCard";
 import { DogBadge, DogsOnRoute } from "@/components/DogsOnRoute";
@@ -91,6 +95,7 @@ import { EndMarker, PhotoPinMarker } from "@/components/RouteMarkers";
 import { GooglePlaceInfo } from "@/components/GooglePlaceInfo";
 import { carouselToViewer, CrowdStats, GetThereCard, hasGuide, HeroSwitch, PhotoCarousel, RouteGuideView, useGuidePhotos, VariantToggle } from "@/components/RouteGuide";
 import { LocateButton } from "@/components/LocateButton";
+import { interleavePhotos } from "@/lib/routeGuide";
 import { PoiMarker, PoiPhotoStrip, PoiThumb, toViewer, usePoiPhotos } from "@/components/PoiPhotos";
 import { photoCount } from "@/lib/poiPhotos";
 import { DogLayerToggle, TrailDogLayer, useTrailInfo, type DogLayerPick } from "@/components/TrailDogLayer";
@@ -132,6 +137,10 @@ export default function RouteDetailScreen() {
   const [likes, setLikes] = useState(seen?.likes_count ?? 0);
   const [saved, setSaved] = useState(seen?.is_saved ?? false);
   const [completed, setCompleted] = useState(seen?.is_completed ?? false);
+  const planner = usePlanner();
+  const outings = useOutings();
+  const planned = upcoming(outings, new Date()).find((o) => String(o.route.id) === String(id));
+  const [allPoints, setAllPoints] = useState(false);
   const [listModal, setListModal] = useState(false);
   const [bigMap, setBigMap] = useState(false);
   // What the full-screen map card shows: a point of interest (with its number
@@ -192,7 +201,12 @@ export default function RouteDetailScreen() {
     setViewer({ photos: toViewer(w.name, wpPhotos[w.id] ?? []), index });
   const pickedWp = picked?.wpId != null ? waypoints.find((w) => w.id === picked.wpId) : undefined;
   const pickedPhotos = pickedWp ? (wpPhotos[pickedWp.id] ?? []) : [];
-  const guidePhotos = useGuidePhotos(route?.guide);
+  const fromGuide = useGuidePhotos(route?.guide);
+  // No guide: the photos of its points, one of each first.
+  const guidePhotos = useMemo(
+    () => (fromGuide === null || fromGuide.length ? fromGuide : interleavePhotos(waypoints.map((w) => ({ caption: w.name, photos: wpPhotos[w.id] ?? [] })))),
+    [fromGuide, waypoints, wpPhotos],
+  );
   // One header at the top: the guide's photos or the map (photos first when there are any).
   const [heroPick, setHeroPick] = useState<"photos" | "map" | null>(null);
   const hasPhotos = !!guidePhotos?.length;
@@ -518,30 +532,7 @@ export default function RouteDetailScreen() {
   const dogLayer = trailMapLayer(trail, coords, layerPrefs.dogsInfo, layerPrefs.dogs);
   const pickDogLayer = (p: DogLayerPick) => setPicked({ title: p.title, description: p.description, tone: p.tone });
 
-  // Everything the day plan needs: track, profile, walking time one way.
-  const planRoute = useMemo<PlanRoute | undefined>(() => {
-    if (!route || coords.length < 2) return undefined;
-    const cum = cumulativeDistances(coords);
-    const totalM = cum[cum.length - 1];
-    const totalKm = route.distance_km || totalM / 1000;
-    const profile: [number, number][] =
-      route.elevation_profile?.length > 1 ? route.elevation_profile : [[0, 0], [totalKm, 0]];
-    const { upM, downM } = climbTotals(profile);
-    // A recorded time is the real one; otherwise the pace model, +10 % for short pauses
-    // (the long stops are planned explicitly).
-    const oneWayWalkMin =
-      route.duration_min > 0 ? route.duration_min : Math.round(movingMinutes(totalKm, upM, downM, getPrefs().pace) * 1.1);
-    const linear = !isRoundTrip(coords, totalM) && route.route_type !== "loop";
-    return {
-      id: route.id,
-      name: route.title,
-      track: coords,
-      profile,
-      oneWayWalkMin,
-      linear,
-      outAndBackDefault: linear && route.route_type === "out_and_back",
-    };
-  }, [route, coords]);
+  const planRoute = useMemo<PlanRoute | undefined>(() => toPlanRoute(route, coords), [route, coords]);
 
   useLang();
   const markers = useMemo(
@@ -602,7 +593,7 @@ export default function RouteDetailScreen() {
             <EndMarker
               kind="turn"
               {...coords[markers.turnIndex]}
-              {...pin(tr("map.turnAt", { km: markers.turnKm.toFixed(1) }), undefined, big)}
+              {...pin(tr("map.turnAt", { km: markers.turnKm.toFixed(1).replace(".", tx(".", ",")) }), undefined, big)}
             />
           )}
           {markers.arrows.map((a, i) => (
@@ -889,13 +880,13 @@ export default function RouteDetailScreen() {
       </Modal>
       {!bigMap && viewer && <PhotoViewer photos={viewer.photos} index={viewer.index} onClose={() => setViewer(null)} />}
       <View style={styles.content}>
-        <Text style={styles.title}>{route.title}</Text>
+        <Text style={styles.title}>{displayTitle(route.title)}</Text>
         <VariantToggle
           variants={route.variants ?? []}
           currentId={route.id}
           onPick={(vid) => router.replace(`/route/${vid}`)}
         />
-        <DogBadge route={planRoute} totalKm={route.distance_km} />
+        <DogBadge route={planRoute} totalKm={route.distance_km} banned={route.dogs?.banned === true} />
         {/* Wikiloc-style pill row: activity · difficulty · rating, matching RouteCard. */}
         <View style={styles.pillRow}>
           <View style={styles.activityPill}>
@@ -944,7 +935,7 @@ export default function RouteDetailScreen() {
             <Text style={styles.kindChipText}>
               {tr(`map.kind.${markers.kind}`)}
               {markers.kind === "out_and_back"
-                ? ` · ${tr("map.turnAt", { km: markers.turnKm.toFixed(1) })}`
+                ? ` · ${tr("map.turnAt", { km: markers.turnKm.toFixed(1).replace(".", tx(".", ",")) })}`
                 : markers.kind === "point_to_point"
                   ? tx(" · both directions · out and back optional", " · en los dos sentidos · ida y vuelta opcional")
                   : ""}
@@ -970,10 +961,10 @@ export default function RouteDetailScreen() {
           items={[
             { label: tr("d.distance"), value: formatDistance(route.distance_km) },
             { label: tx("Climb", "Desnivel"), value: `+${formatElevation(facts.up)}` },
-            { label: tx("Time", "Tiempo"), value: formatRouteTime(route) },
-            { label: tr("d.difficulty"), value: DIFFICULTY_LABELS[route.difficulty] ?? route.difficulty ?? "—" },
+            { label: tx("With stops", "Con paradas"), value: formatRouteTime(route) },
           ]}
         />
+        <GoPanel route={route} onPlan={(day) => planner.plan(route, day)} />
       </View>
         <AddToListModal
           routeId={Number(id)}
@@ -1024,22 +1015,11 @@ export default function RouteDetailScreen() {
                 />
                 <Text style={styles.likeText}>{completed ? tx("Done", "Hecha") : tx("Mark done", "Marcar hecha")}</Text>
               </Pressable>
-              <Pressable
-                style={styles.likeBtn}
-                onPress={toggleSave}
-                accessibilityRole="button"
-                accessibilityState={{ selected: saved }}
-                accessibilityLabel={saved ? tx("Remove from saved", "Quitar de guardadas") : tx("Save this route", "Guardar ruta")}
-              >
-                <Ionicons
-                  name={saved ? "bookmark" : "bookmark-outline"}
-                  size={20}
-                  color="#bf4e2a"
-                />
-                <Text style={styles.likeText}>{saved ? tx("Saved", "Guardada") : tx("Save", "Guardar")}</Text>
-              </Pressable>
             </View>
 
+            {displayDescription(route.description) ? (
+              <MoreText text={displayDescription(route.description)} style={styles.description} />
+            ) : null}
             <CrowdStats crowd={route.crowd} guide={route.guide} es={getLanguage() === "es"} />
             {route.elevation_profile?.length > 1 && (
               <>
@@ -1053,7 +1033,7 @@ export default function RouteDetailScreen() {
                 <Text style={styles.sectionTitle}>
                   {tr("d.waypoints", { n: waypoints.length })}
                 </Text>
-                {waypoints.map((w, i) => (
+                {(allPoints ? waypoints : waypoints.slice(0, POINTS_SHOWN)).map((w, i) => (
                   <View key={w.id} style={styles.waypoint}>
                     <View style={styles.waypointNum}>
                       <Text style={styles.waypointNumText}>{i + 1}</Text>
@@ -1061,12 +1041,25 @@ export default function RouteDetailScreen() {
                     <View style={styles.waypointBody}>
                       <Text style={styles.waypointName}>{w.name}</Text>
                       {!!w.description && (
-                        <Text style={styles.waypointDesc}>{w.description}</Text>
+                        <MoreText text={w.description} lines={2} style={styles.waypointDesc} />
                       )}
                     </View>
                     <PoiThumb photos={wpPhotos[w.id] ?? []} onOpen={(idx) => openPoiPhotos(w, idx)} />
                   </View>
                 ))}
+                {waypoints.length > POINTS_SHOWN ? (
+                  <Button
+                    title={
+                      allPoints
+                        ? tx("Show fewer", "Ver menos")
+                        : tx(`See all ${waypoints.length} points`, `Ver los ${waypoints.length} puntos`)
+                    }
+                    variant="secondary"
+                    fullWidth
+                    onPress={() => setAllPoints((v) => !v)}
+                    style={{ marginTop: 10 }}
+                  />
+                ) : null}
               </>
             )}
 
@@ -1085,21 +1078,14 @@ export default function RouteDetailScreen() {
                 ))}
               </View>
             )}
-            {displayDescription(route.description) ? (
-              <Text style={styles.description}>{displayDescription(route.description)}</Text>
-            ) : null}
 
             {/* Route facts, like the web's "Trail stats" card. */}
             <View style={styles.factsCard}>
               <Text style={styles.factsTitle}>{tx("ROUTE FACTS", "DATOS DE LA RUTA")}</Text>
               <View style={styles.factsGrid}>
-                <Fact label={tr("d.distance")} value={formatDistance(route.distance_km)} />
-                <Fact label={tx("Time", "Tiempo")} value={formatRouteTime(route)} />
-                <Fact label={tx("Climb", "Desnivel +")} value={`+${formatElevation(facts.up)}`} />
                 <Fact label={tx("Descent", "Desnivel −")} value={`−${formatElevation(facts.down)}`} />
                 {facts.max != null && <Fact label={tx("Highest point", "Altitud máx.")} value={formatElevation(facts.max)} />}
                 {facts.min != null && <Fact label={tx("Lowest point", "Altitud mín.")} value={formatElevation(facts.min)} />}
-                <Fact label={tr("d.difficulty")} value={DIFFICULTY_LABELS[route.difficulty] ?? route.difficulty ?? "—"} />
                 <Fact
                   label={tx("Type", "Tipo")}
                   value={ROUTE_TYPE_LABELS[route.route_type] ?? (route.route_type || "—")}
@@ -1131,7 +1117,7 @@ export default function RouteDetailScreen() {
               route={planRoute}
             />
 
-            <DogsOnRoute route={planRoute} totalKm={route.distance_km} />
+            <DogsOnRoute route={planRoute} totalKm={route.distance_km} ban={route.dogs?.official_ban} />
 
             {coords.length > 1 ? (
               <QuickActions
@@ -1404,7 +1390,14 @@ export default function RouteDetailScreen() {
           <Ionicons name={saved ? "bookmark" : "bookmark-outline"} size={22} color={saved ? colors.onInk : colors.text} />
         </Pressable>
         <Button
-          title={premium ? tx("Start route", "Empezar ruta") : tx("Start route (Premium)", "Empezar ruta (Premium)")}
+          title={planned ? tx("Outing", "Ver salida") : tx("Plan", "Planear")}
+          icon="calendar-outline"
+          variant="secondary"
+          size="lg"
+          onPress={() => (planned ? router.push(`/outing/${planned.id}`) : planner.plan(route))}
+        />
+        <Button
+          title={premium ? tx("Start", "Empezar") : tx("Start (Premium)", "Empezar (Premium)")}
           icon={premium ? "navigate" : "lock-closed"}
           size="lg"
           onPress={goStart}
@@ -1412,9 +1405,13 @@ export default function RouteDetailScreen() {
         />
       </View>
     ) : null}
+    {planner.sheet}
     </View>
   );
 }
+
+/** Waypoints listed before "see all". */
+const POINTS_SHOWN = 4;
 
 function Fact({ label, value }: { label: string; value: string }) {
   return (

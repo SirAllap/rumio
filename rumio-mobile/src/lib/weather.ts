@@ -693,8 +693,8 @@ export function buildRecommendations(opts: {
     recs.push({
       level: "warn",
       text: tx(
-        `Rain likely (up to ${summary.precipProbMax}% chance, ~${summary.precipTotal}mm). Pack a waterproof shell and expect slick, muddy trail.`,
-        `Probable lluvia (hasta un ${summary.precipProbMax} %, ~${summary.precipTotal} mm). Lleva chubasquero y cuenta con barro y piedras resbaladizas.`,
+        "Rain likely: expect mud and slippery rocks.",
+        "Probable lluvia: habrá barro y piedras resbaladizas.",
       ),
     });
   } else if (summary.precipProbMax >= 40) {

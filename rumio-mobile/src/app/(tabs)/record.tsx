@@ -33,6 +33,7 @@ import MapView, { Polyline } from "react-native-maps";
 import {
   ApiError,
   createRoute,
+  completeRoute,
   createWaypoint,
   errorMessage,
   NetworkError,
@@ -588,6 +589,8 @@ export default function RecordScreen() {
       };
 
       const route = await createRoute(makeForm);
+      // You just walked it: it goes under "Hechas", not "Por hacer".
+      void completeRoute(route.id).catch(() => undefined);
       // Attach any waypoints dropped during the recording. Best-effort: a failed
       // waypoint shouldn't block opening the freshly created route.
       await Promise.allSettled(

@@ -37,6 +37,7 @@ from core.difficulty import calculate_difficulty
 from core.geo import classify_route_type
 from core.gpx import build_gpx_track, parse_gpx
 from core.regions import region_for_point
+from core.times import estimate_minutes
 
 User = get_user_model()
 
@@ -334,7 +335,9 @@ class Command(BaseCommand):
             "tags": osm_route.tags,
             "distance_km": parsed.distance_km,
             "elevation_gain_m": parsed.elevation_gain_m,
-            "duration_min": parsed.duration_min,
+            "duration_min": estimate_minutes(
+                parsed.distance_km, parsed.elevation_gain_m, osm_route.activity_type
+            ),
             "elevation_profile": parsed.elevation_profile,
             "path": parsed.path,
             "start_point": parsed.start_point,

@@ -1,3 +1,4 @@
+import { recordedMinutes, routeMinutes } from "./format";
 import type { RouteListItem } from "./types";
 
 /** Pure helpers behind the Activity history screen (grouping, totals, records). */
@@ -44,7 +45,7 @@ export function totalsOf(routes: RouteListItem[]): Totals {
       count: t.count + 1,
       km: t.km + (r.distance_km || 0),
       climbM: t.climbM + (r.elevation_gain_m || 0),
-      minutes: t.minutes + (r.duration_min || 0),
+      minutes: t.minutes + routeMinutes(r),
     }),
     { count: 0, km: 0, climbM: 0, minutes: 0 },
   );
@@ -83,7 +84,7 @@ export function personalRecords(routes: RouteListItem[]): Records {
   return {
     longest: best(routes, (r) => r.distance_km),
     mostClimb: best(routes, (r) => r.elevation_gain_m),
-    longestTime: best(routes, (r) => r.duration_min),
+    longestTime: best(routes, recordedMinutes),
   };
 }
 

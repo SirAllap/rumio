@@ -2,8 +2,6 @@ import { Ionicons } from "@expo/vector-icons";
 import { Tabs } from "expo-router";
 import { Pressable, StyleSheet, View } from "react-native";
 
-import { HeaderBell } from "@/components/HeaderBell";
-import { HeaderMapButton } from "@/components/HeaderMapButton";
 import { t, useLang } from "@/lib/i18n";
 import { useDark } from "@/lib/darkFlag";
 import { colors, getBrandText } from "@/lib/theme";
@@ -63,22 +61,20 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: t("tab.explore"),
-          // Explore draws its own header ("¿A dónde vamos hoy?", heatmap, bell).
+          title: t("tab.home"),
           headerShown: false,
           tabBarIcon: ({ color, size, focused }) => (
-            <Ionicons name={focused ? "compass" : "compass-outline"} color={color} size={size} />
+            <Ionicons name={focused ? "home" : "home-outline"} color={color} size={size} />
           ),
-          headerLeft: () => <HeaderMapButton />,
-          headerRight: () => <HeaderBell />,
         }}
       />
       <Tabs.Screen
-        name="feed"
+        name="explore"
         options={{
-          title: t("tab.feed"),
+          title: t("tab.explore"),
+          headerShown: false,
           tabBarIcon: ({ color, size, focused }) => (
-            <Ionicons name={focused ? "people" : "people-outline"} color={color} size={size} />
+            <Ionicons name={focused ? "compass" : "compass-outline"} color={color} size={size} />
           ),
         }}
       />
@@ -93,11 +89,12 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
-        name="challenges"
+        name="mine"
         options={{
-          title: t("tab.challenges"),
+          title: t("tab.mine"),
+          headerShown: false,
           tabBarIcon: ({ color, size, focused }) => (
-            <Ionicons name={focused ? "trophy" : "trophy-outline"} color={color} size={size} />
+            <Ionicons name={focused ? "bookmark" : "bookmark-outline"} color={color} size={size} />
           ),
         }}
       />

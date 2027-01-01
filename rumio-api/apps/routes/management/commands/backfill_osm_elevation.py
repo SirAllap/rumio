@@ -26,6 +26,7 @@ from apps.routes.models import Route
 from core import osm
 from core.difficulty import calculate_difficulty
 from core.gpx import build_gpx_track, parse_gpx
+from core.times import estimate_minutes, is_estimate
 
 
 class Command(BaseCommand):
@@ -79,13 +80,17 @@ class Command(BaseCommand):
                 continue
 
             parsed = parse_gpx(build_gpx_track(route.title, coords, elevations))
+            # Our own guess didn't know about the climb yet.
+            guessed = is_estimate(route.duration_min, route.distance_km, route.elevation_gain_m, route.activity_type)
             route.elevation_gain_m = parsed.elevation_gain_m
+            if guessed:
+                route.duration_min = estimate_minutes(route.distance_km, route.elevation_gain_m, route.activity_type)
             route.elevation_profile = parsed.elevation_profile
             route.difficulty = calculate_difficulty(
                 parsed.elevation_gain_m, parsed.distance_km
             )
             route.save(
-                update_fields=["elevation_gain_m", "elevation_profile", "difficulty"]
+                update_fields=["duration_min", "elevation_gain_m", "elevation_profile", "difficulty"]
             )
             done += 1
             self.stdout.write(f"  ✓ {route.title} (+{parsed.elevation_gain_m:.0f} m)")

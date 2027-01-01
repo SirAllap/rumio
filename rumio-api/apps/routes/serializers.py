@@ -2,15 +2,19 @@ from django.conf import settings
 from django.contrib.gis.geos import Point
 from django.core.files.base import ContentFile
 from django.db.models import Avg
+from django.utils import timezone
 from rest_framework import serializers
 from rest_framework_gis.fields import GeometryField
 
 from core.difficulty import calculate_difficulty
+from core.dogs import official_ban
 from core.elevation import lookup_elevations
 from core.geo import classify_route_type, metrics_from_coords
 from core.gpx import GPXParseError, build_gpx_track, parse_gpx
+from core.poi_photos import distance_m
 from core.regions import region_for_point
 from core.thumbnail import render_track_thumbnail, validate_image_size
+from core.times import estimate_minutes, is_estimate
 
 from .models import ROUTE_TAGS, Route, RoutePhoto, Waypoint
 
@@ -74,6 +78,15 @@ class RoutePhotoSerializer(serializers.ModelSerializer):
         return validate_image_size(value)
 
 
+def mark_official_ban(route, coords) -> None:
+    """Flag a new route that follows an official trail closed to dogs."""
+    ban = official_ban(coords)
+    if ban:
+        route.dog_banned = True
+        route.dog_info = {**(route.dog_info or {}), "official_ban": ban}
+        route.save(update_fields=["dog_banned", "dog_info"])
+
+
 class RouteListSerializer(serializers.ModelSerializer):
     # Curated by import_featured_routes only; never client-editable.
     featured_rank = serializers.IntegerField(read_only=True)
@@ -99,11 +112,16 @@ class RouteListSerializer(serializers.ModelSerializer):
         annotated = getattr(obj, "rating_count", None)
         return annotated if annotated is not None else obj.reviews.count()
 
+    duration_estimated = serializers.SerializerMethodField()
+
+    def get_duration_estimated(self, obj) -> bool:
+        return is_estimate(obj.duration_min, obj.distance_km, obj.elevation_gain_m, obj.activity_type)
+
     dogs = serializers.SerializerMethodField()
 
     def get_dogs(self, obj) -> dict | None:
         """Dog facts for the card (null until the route has been checked)."""
-        if obj.dog_checked_at is None:
+        if obj.dog_checked_at is None and not obj.dog_banned:
             return None
         info = obj.dog_info or {}
         return {
@@ -113,6 +131,7 @@ class RouteListSerializer(serializers.ModelSerializer):
             "banned": obj.dog_banned,
             "pasture": bool(info.get("pasture")),
             "pine": bool(info.get("pine")),
+            "official_ban": info.get("official_ban"),
         }
 
     class Meta:
@@ -132,6 +151,7 @@ class RouteListSerializer(serializers.ModelSerializer):
             "distance_km",
             "elevation_gain_m",
             "duration_min",
+            "duration_estimated",
             "thumbnail",
             "start_point",
             "likes_count",
@@ -167,6 +187,7 @@ class RouteDetailSerializer(serializers.ModelSerializer):
     # Derived from the start point on creation; never client-editable.
     region = serializers.CharField(read_only=True)
     province = serializers.CharField(read_only=True)
+    duration_estimated = serializers.SerializerMethodField()
     path = GeometryField(read_only=True)
     start_point = GeometryField(read_only=True)
     bbox = GeometryField(read_only=True)
@@ -188,12 +209,15 @@ class RouteDetailSerializer(serializers.ModelSerializer):
     crowd = serializers.SerializerMethodField()
     dogs = serializers.SerializerMethodField()
 
+    def get_duration_estimated(self, obj) -> bool:
+        return is_estimate(obj.duration_min, obj.distance_km, obj.elevation_gain_m, obj.activity_type)
+
     def get_dogs(self, obj) -> dict | None:
         """Dog facts for the route page: the card flags plus the details behind them.
 
         Null until the route has been checked against OpenStreetMap.
         """
-        if obj.dog_checked_at is None:
+        if obj.dog_checked_at is None and not obj.dog_banned:
             return None
         info = obj.dog_info or {}
         return {
@@ -210,7 +234,8 @@ class RouteDetailSerializer(serializers.ModelSerializer):
             "cliffs": info.get("cliffs") or 0,
             "roads": info.get("roads") or 0,
             "area": info.get("area") or None,
-            "checked_at": obj.dog_checked_at.isoformat(),
+            "official_ban": info.get("official_ban"),
+            "checked_at": obj.dog_checked_at.isoformat() if obj.dog_checked_at else None,
         }
 
     def get_guide(self, obj) -> dict:
@@ -286,6 +311,7 @@ class RouteDetailSerializer(serializers.ModelSerializer):
             "distance_km",
             "elevation_gain_m",
             "duration_min",
+            "duration_estimated",
             "elevation_profile",
             "gpx_file",
             "thumbnail",
@@ -459,6 +485,9 @@ class RouteCreateSerializer(serializers.ModelSerializer):
 
         coords = list(parsed.path.coords)
         gpx_waypoints = parsed.waypoints
+        # No text typed in: keep the one the file brings.
+        if not (validated_data.get("description") or "").strip():
+            validated_data["description"] = parsed.description
         # Many exported GPX files carry no altitude, which leaves 0 m of climb and
         # an empty profile. Fill it in from an elevation service, best-effort.
         if not parsed.elevation_profile and settings.ELEVATION_LOOKUP_ON_UPLOAD:
@@ -466,6 +495,14 @@ class RouteCreateSerializer(serializers.ModelSerializer):
             if elevations is not None:
                 title = validated_data.get("title") or "Route"
                 parsed = parse_gpx(build_gpx_track(title, coords, elevations))
+        activity = validated_data.get("activity_type") or "hiking"
+        minutes = (
+            parsed.duration_min
+            if parsed.timed
+            else estimate_minutes(parsed.distance_km, parsed.elevation_gain_m, activity)
+        )
+        if not parsed.timed and (same := self._same_import(parsed, validated_data.get("title"))):
+            return self._refresh_import(same, parsed, gpx_waypoints, validated_data, minutes)
         route = Route.objects.create(
             user=self.context["request"].user,
             difficulty=calculate_difficulty(parsed.elevation_gain_m, parsed.distance_km),
@@ -473,25 +510,68 @@ class RouteCreateSerializer(serializers.ModelSerializer):
             region=region_for_point(*coords[0]),
             distance_km=parsed.distance_km,
             elevation_gain_m=parsed.elevation_gain_m,
-            duration_min=parsed.duration_min,
+            duration_min=minutes,
             elevation_profile=parsed.elevation_profile,
             path=parsed.path,
             start_point=parsed.start_point,
             bbox=parsed.bbox,
             **validated_data,
         )
-        if gpx_waypoints:
-            Waypoint.objects.bulk_create(
-                Waypoint(
-                    route=route,
-                    name=w["name"],
-                    description=w["description"],
-                    point=Point(w["lng"], w["lat"], srid=4326),
-                )
-                for w in gpx_waypoints
-            )
+        mark_official_ban(route, coords)
+        Waypoint.objects.bulk_create(self._waypoint(route, w) for w in gpx_waypoints)
         if not route.thumbnail:
             attach_track_thumbnail(route, coords)
+        return route
+
+    @staticmethod
+    def _waypoint(route, w) -> Waypoint:
+        place, photos = w.get("google_place_id", ""), w.get("web_photos", [])
+        return Waypoint(
+            route=route,
+            name=w["name"],
+            description=w["description"],
+            point=Point(w["lng"], w["lat"], srid=4326),
+            google_place_id=place,
+            web_photos=photos,
+            # It brings its photos: no need for the nightly search.
+            photos_checked_at=timezone.now() if place or photos else None,
+        )
+
+    def _same_import(self, parsed, title):
+        """The user's own route made from an earlier version of this planned track."""
+        for route in Route.objects.filter(user=self.context["request"].user, title=title):
+            a, b = route.start_point, parsed.start_point
+            if (
+                abs(route.distance_km - parsed.distance_km) <= 0.02 * parsed.distance_km
+                and distance_m(a.y, a.x, b.y, b.x) < 100
+            ):
+                return route
+        return None
+
+    def _refresh_import(self, route, parsed, points, data, minutes):
+        """Importing a planned route again brings it up to date instead of copying it."""
+        if data.get("description"):
+            route.description = data["description"]
+        if is_estimate(route.duration_min, route.distance_km, route.elevation_gain_m, route.activity_type):
+            route.duration_min = minutes
+        route.save(update_fields=["description", "duration_min"])
+        old = {w.name: w for w in route.waypoints.all()}
+        new = []
+        for w in points:
+            wp = self._waypoint(route, w)
+            mine = old.get(wp.name)
+            if mine is None:
+                new.append(wp)
+                continue
+            # Points you added or photos you took stay as they are.
+            mine.description = wp.description
+            fields = ["description"]
+            if wp.photos_checked_at:
+                mine.google_place_id, mine.web_photos = wp.google_place_id, wp.web_photos
+                mine.photos_checked_at = wp.photos_checked_at
+                fields += ["google_place_id", "web_photos", "photos_checked_at"]
+            mine.save(update_fields=fields)
+        Waypoint.objects.bulk_create(new)
         return route
 
     def _create_from_path(self, drawn, validated_data):
@@ -517,13 +597,16 @@ class RouteCreateSerializer(serializers.ModelSerializer):
             region=region_for_point(*coords[0]),
             distance_km=m["distance_km"],
             elevation_gain_m=m["elevation_gain_m"],
-            duration_min=m["duration_min"],
+            duration_min=estimate_minutes(
+                m["distance_km"], m["elevation_gain_m"], validated_data.get("activity_type") or "hiking"
+            ),
             elevation_profile=m["elevation_profile"],
             path=m["path"],
             start_point=m["start_point"],
             bbox=m["bbox"],
             **validated_data,
         )
+        mark_official_ban(route, coords)
         if not route.thumbnail:
             attach_track_thumbnail(route, coords)
         return route

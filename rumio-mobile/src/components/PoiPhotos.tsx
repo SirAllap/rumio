@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Marker } from "react-native-maps";
 
@@ -37,9 +37,11 @@ export function usePoiPhotos(waypoints: Waypoint[]): Record<number, WaypointPhot
       alive = false;
     };
   }, [ids]);
-  const out: Record<number, WaypointPhoto[]> = {};
-  for (const w of waypoints) out[w.id] = poiPhotos(w, w.google_place_id ? google[w.google_place_id] : undefined);
-  return out;
+  return useMemo(() => {
+    const out: Record<number, WaypointPhoto[]> = {};
+    for (const w of waypoints) out[w.id] = poiPhotos(w, w.google_place_id ? google[w.google_place_id] : undefined);
+    return out;
+  }, [waypoints, google]);
 }
 
 // Google's own places tapped on the map, kept for this app session only.

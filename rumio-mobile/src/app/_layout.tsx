@@ -150,7 +150,6 @@ export default function RootLayout() {
           <Stack.Screen name="route/[id]/navigate" options={{ headerShown: false }} />
           <Stack.Screen name="collection/[id]" options={{ title: t("hdr.list") }} />
           <Stack.Screen name="settings" options={{ title: t("hdr.settings") }} />
-          <Stack.Screen name="saved" options={{ title: t("hdr.saved") }} />
           <Stack.Screen name="offline" options={{ title: t("hdr.offline") }} />
           <Stack.Screen name="heatmap" options={{ title: t("hdr.heatmap") }} />
           <Stack.Screen
@@ -165,7 +164,9 @@ export default function RootLayout() {
           <Stack.Screen name="pet-first-aid" options={{ title: tx("First aid for dogs", "Primeros auxilios perros") }} />
           <Stack.Screen name="lost-dog" options={{ title: tx("Lost dog", "Perro perdido") }} />
           <Stack.Screen name="dog-diary" options={{ title: tx("Dog diary", "Diario de tus perros") }} />
-          <Stack.Screen name="weekend" options={{ title: tx("Weekend plan", "Plan del finde") }} />
+          <Stack.Screen name="outing/[id]" options={{ title: tx("Your outing", "Vuestra salida") }} />
+          <Stack.Screen name="feed" options={{ title: t("tab.feed") }} />
+          <Stack.Screen name="challenges" options={{ title: t("tab.challenges") }} />
           <Stack.Screen name="pending-photos" options={{ title: tx("Pending photos", "Fotos pendientes") }} />
           <Stack.Screen name="user/[username]" options={{ title: t("hdr.profile") }} />
           <Stack.Screen name="connections" options={{ title: t("hdr.people") }} />

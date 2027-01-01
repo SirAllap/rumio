@@ -96,10 +96,12 @@ function openFromResponse(
   response: Notifications.NotificationResponse | null | undefined,
 ): void {
   const data = response?.notification.request.content.data as
-    | { type?: string; route_id?: number | string; lat?: number; lng?: number; at?: number; name?: string }
+    | { type?: string; route_id?: number | string; outing_id?: string; lat?: number; lng?: number; at?: number; name?: string }
     | undefined;
   if (data?.type === "route" && data.route_id != null) {
     router.push({ pathname: "/route/[id]", params: { id: String(data.route_id) } });
+  } else if (data?.type === "outing" && data.outing_id) {
+    router.push({ pathname: "/outing/[id]", params: { id: data.outing_id } });
   } else if (data?.type === "after" && data.lat != null && data.lng != null) {
     // "¿Y ahora qué?" at the end of the walk (local notification from the day plan).
     router.push({

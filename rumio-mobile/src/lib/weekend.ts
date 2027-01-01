@@ -1,7 +1,4 @@
-/**
- * "Plan the weekend": rank routes by the forecast at their start on Saturday
- * and Sunday, together with how well they're rated.
- */
+/** Daily forecasts for several trailheads, and how good a day is for walking. */
 export interface DayForecast {
   date: string; // YYYY-MM-DD
   code: number; // WMO weather code
@@ -9,20 +6,6 @@ export interface DayForecast {
   tMin: number;
   rainProb: number; // %
   windMax: number; // km/h
-}
-
-/** Next Saturday and Sunday (today counts if it's already the weekend). */
-export function weekendDates(now: Date = new Date()): [string, string] {
-  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const dow = d.getDay(); // 0 Sun … 6 Sat
-  const toSat = dow === 0 ? -1 : 6 - dow;
-  const sat = new Date(d);
-  sat.setDate(d.getDate() + toSat);
-  const sun = new Date(sat);
-  sun.setDate(sat.getDate() + 1);
-  const iso = (x: Date) =>
-    `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
-  return [iso(sat), iso(sun)];
 }
 
 /** 0–100: how good a day is for walking (rain, storms, heat/cold, wind). */
@@ -39,34 +22,25 @@ export function weatherScore(f: DayForecast): number {
   return Math.max(0, Math.min(100, Math.round(s)));
 }
 
-export type DayVerdict = "perfect" | "good" | "fair" | "bad";
-export function verdict(score: number): DayVerdict {
-  if (score >= 80) return "perfect";
-  if (score >= 60) return "good";
-  if (score >= 40) return "fair";
-  return "bad";
-}
-
 /**
- * Overall score: 70 % weather of the better weekend day, 30 % rating (routes
- * without reviews count as 3.5/5 so they aren't buried).
- */
-export function rankForWeekend(
-  days: DayForecast[],
-  ratingAvg: number | null | undefined,
-): { best: DayForecast; weather: number; score: number } | null {
-  if (days.length === 0) return null;
-  let best = days[0];
-  let bestW = weatherScore(best);
-  for (const d of days.slice(1)) {
-    const w = weatherScore(d);
-    if (w > bestW) {
-      best = d;
-      bestW = w;
-    }
+ * The best of the next seven days for walking; today only while there's time.
+ * For a weekend outing (`like`) the other weekend day comes first, if it's any good. */
+export function bestDay(days: DayForecast[] | undefined, now: Date, like?: string): DayForecast | null {
+  const iso = (n: number) => {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + n);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  };
+  const from = iso(now.getHours() >= 12 ? 1 : 0);
+  const to = iso(6);
+  const top = (list: DayForecast[]) =>
+    list.reduce<DayForecast | null>((best, d) => (!best || weatherScore(d) > weatherScore(best) ? d : best), null);
+  const week = (days ?? []).filter((d) => d.date >= from && d.date <= to);
+  const weekend = (d: string) => [0, 6].includes(new Date(`${d}T12:00`).getDay());
+  if (like && weekend(like)) {
+    const other = top(week.filter((d) => weekend(d.date)));
+    if (other && weatherScore(other) >= 60) return other;
   }
-  const rating = ratingAvg ?? 3.5;
-  return { best, weather: bestW, score: Math.round(bestW * 0.7 + (rating / 5) * 30) };
+  return top(week);
 }
 
 interface OMDaily {

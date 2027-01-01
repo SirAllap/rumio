@@ -33,6 +33,7 @@ from apps.social.serializers import (
     ReviewSerializer,
 )
 from core.dogs import flags as dog_flags
+from core.dogs import official_ban
 from core.gpx import build_gpx_track
 from core.kml import build_kml
 from core.poi_photos import distance_m
@@ -725,6 +726,8 @@ class RouteViewSet(viewsets.ModelViewSet):
         if route.dog_checked_at and route.dog_checked_at > timezone.now() - timedelta(days=7):
             return Response({"stored": False}, status=status.HTTP_200_OK)
         data = serializer.validated_data
+        # Only the server decides this one: a phone can't lift an official ban.
+        data["official_ban"] = official_ban(list(route.path.coords)) if route.path else None
         route.dog_info = {**data, "source": "app"}
         for key, value in dog_flags(data).items():
             setattr(route, key, value)

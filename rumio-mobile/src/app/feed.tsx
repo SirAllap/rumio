@@ -105,7 +105,7 @@ export default function FeedScreen() {
             icon="compass-outline"
             title={tx("Your feed is empty.", "Tu comunidad está vacía.")}
             subtitle={tx("Follow other explorers to see their latest routes here.", "Sigue a otras personas para ver aquí sus últimas rutas.")}
-            action={{ label: tx("Explore routes", "Explorar rutas"), onPress: () => router.push("/(tabs)") }}
+            action={{ label: tx("Explore routes", "Explorar rutas"), onPress: () => router.push("/explore") }}
           />
         )
       }

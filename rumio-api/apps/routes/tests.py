@@ -18,6 +18,7 @@ from core.difficulty import (
     calculate_difficulty,
 )
 from core.gpx import GPXParseError, parse_gpx
+from core.times import estimate_minutes
 
 from .models import Route, Waypoint
 
@@ -134,7 +135,14 @@ class GPXParserTests(TestCase):
             '<time>2024-01-01T08:40:00Z</time>', ""
         ).replace('<time>2024-01-01T09:10:00Z</time>', "")
         parsed = parse_gpx(no_time)
-        self.assertGreater(parsed.duration_min, 0)
+        self.assertFalse(parsed.timed)
+        # The climb counts, and so do the stops.
+        self.assertEqual(parsed.duration_min, estimate_minutes(parsed.distance_km, 240))
+
+    def test_estimate_is_close_to_the_official_sheets(self):
+        # Garganta de Barrida: 4 h on its sheet, 4 h 56 recorded with stops.
+        self.assertEqual(estimate_minutes(10.3, 367), 268)
+        self.assertLess(estimate_minutes(40, 300, "cycling"), 4 * 60)
 
 
 class DifficultyTests(TestCase):

@@ -1,11 +1,25 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("expo-file-system", () => ({ Paths: { document: { uri: "file:///doc" } }, File: class { exists = false; create() {} write() {} async text() { return ""; } delete() {} } }));
-vi.mock("expo-notifications", () => ({}));
+const phone = vi.hoisted(() => ({ live: new Map<string, { title: string; body: string; data?: unknown }>(), n: 0 }));
+vi.mock("expo-notifications", () => ({
+  AndroidImportance: { DEFAULT: 3 },
+  SchedulableTriggerInputTypes: { DATE: "date" },
+  setNotificationChannelAsync: async () => undefined,
+  getPermissionsAsync: async () => ({ status: "granted" }),
+  scheduleNotificationAsync: async (r: { content: { title: string; body: string } }) => {
+    await new Promise((done) => setTimeout(done, 2));
+    const id = `n${++phone.n}`;
+    phone.live.set(id, r.content);
+    return id;
+  },
+  cancelScheduledNotificationAsync: async (id: string) => void phone.live.delete(id),
+}));
+vi.mock("./places", () => ({ PLACES_ENABLED: false }));
 vi.mock("react-native", () => ({ Platform: { OS: "android" } }));
-vi.mock("./prefs", () => ({ getPrefs: () => ({ dogs: 2, people: 2 }) }));
+vi.mock("./prefs", () => ({ getPrefs: () => ({ dogs: 2, people: 2, dogsInfo: [] }) }));
 
-import { alertTimes, endText, eveText } from "./planAlerts";
+import { alertTimes, cancelAllPlanAlerts, cancelPlanAlerts, endText, eveText, hasPlanAlerts, schedulePlanAlerts } from "./planAlerts";
 import { buildDayPlan } from "./dayPlan";
 
 const flat: [number, number][] = [[0, 800], [10, 800]];
@@ -32,5 +46,37 @@ describe("plan reminders", () => {
     const best = { place: { name: "Taberna", rating: 4.6 }, walk: true, travelMin: 4 } as never;
     expect(endText(best, 5).body).toBe("Taberna (★ 4,6), a 4 min andando, abierto y 4 sitios más. Toca para verlos.");
     expect(endText(undefined, 0).body).toMatch(/no hay nada abierto/);
+  });
+});
+
+describe("scheduling", () => {
+  const ask = (h: number, routeId = 7) =>
+    schedulePlanAlerts({ routeId, routeName: "Río", plan: plan(h, 90), end: { lat: 37, lng: -5 }, outingId: "o1", weather: "Lluvia 85 %, 10°" });
+
+  it("says what the weather will be and opens the outing", async () => {
+    expect(await ask(10)).toBeTruthy();
+    const eve = [...phone.live.values()].find((n) => n.title === "Mañana: Río")!;
+    expect(eve.body).toContain("Previsión: lluvia 85 %, 10°.");
+    expect(eve.data).toEqual({ type: "outing", outing_id: "o1" });
+    await cancelPlanAlerts(7);
+    expect(phone.live.size).toBe(0);
+    expect(hasPlanAlerts(7)).toBe(false);
+  });
+
+  it("the last change wins, and a cancel leaves nothing behind", async () => {
+    const [a, b] = await Promise.all([ask(9), ask(11)]);
+    expect(a).toBeUndefined();
+    expect(b).toBeTruthy();
+    expect(phone.live.size).toBe(3);
+    expect([...phone.live.values()].some((n) => n.body.includes("9:00"))).toBe(false);
+    const under = ask(12);
+    await new Promise((done) => setTimeout(done, 1));
+    await cancelPlanAlerts(7);
+    await under;
+    await new Promise((done) => setTimeout(done, 5));
+    expect(phone.live.size).toBe(0);
+    await Promise.all([ask(10, 1), ask(10, 2)]);
+    await cancelAllPlanAlerts();
+    expect(phone.live.size).toBe(0);
   });
 });

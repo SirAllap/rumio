@@ -7,10 +7,11 @@
  * Planning the same route again replaces its reminders.
  */
 
+import { File, Paths } from "expo-file-system";
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
 
-import { readCache, writeCache } from "./apiCache";
+import { readCache } from "./apiCache";
 import { buildSuggestions, type Suggestion } from "./afterRoute";
 import { clock, type DayPlan } from "./dayPlan";
 import { dogNames } from "./dogs";
@@ -18,7 +19,47 @@ import { dogCheckText } from "./petCare";
 import { getPrefs } from "./prefs";
 import { cachedSearch, PLACES_ENABLED, searchAround, vetsNear } from "./places";
 
-const idsKey = (routeId: string | number) => `plan:alerts:${routeId}`;
+/**
+ * Ids of what's scheduled, per route, in their own file: losing them would
+ * leave reminders nobody can cancel.
+ */
+const file = () => new File(Paths.document, "plan-alerts.json");
+let memo: Record<string, string[]> | null = null;
+
+function stored(): Record<string, string[]> {
+  if (memo) return memo;
+  try {
+    const f = file();
+    memo = f.exists ? (JSON.parse(f.textSync() || "{}") as Record<string, string[]>) : {};
+  } catch {
+    memo = {};
+  }
+  return memo;
+}
+
+const idsOf = (routeId: string | number): string[] =>
+  // Until 1.9 they were kept in the API cache.
+  stored()[String(routeId)] ?? readCache<string[]>(`plan:alerts:${routeId}`) ?? [];
+
+function saveIds(routeId: string | number, ids: string[]) {
+  memo = { ...stored(), [String(routeId)]: ids };
+  try {
+    const f = file();
+    f.create({ overwrite: true });
+    f.write(JSON.stringify(memo));
+  } catch {
+    /* best-effort */
+  }
+}
+
+// Scheduling waits for the network in the middle. Whoever comes last (a new
+// time, or a cancel) wins, and the one under way undoes what it had set.
+const turns = new Map<string, number>();
+const takeTurn = (routeId: string | number): number => {
+  const n = (turns.get(String(routeId)) ?? 0) + 1;
+  turns.set(String(routeId), n);
+  return n;
+};
 
 export interface AlertTimes {
   eve?: Date;
@@ -37,7 +78,7 @@ export function alertTimes(plan: DayPlan, now = new Date()): AlertTimes {
 }
 
 /** Body of the evening-before reminder. */
-export function eveText(plan: DayPlan, routeName: string, leave?: Date): { title: string; body: string } {
+export function eveText(plan: DayPlan, routeName: string, leave?: Date, weather?: string): { title: string; body: string } {
   const parts = [
     leave ? `Sal a las ${clock(leave)}` : null,
     `empiezas a las ${clock(plan.start)} y terminas hacia las ${clock(plan.end)}`,
@@ -48,6 +89,7 @@ export function eveText(plan: DayPlan, routeName: string, leave?: Date): { title
   if (late?.kind === "lunchOnTrail") body += " Coméis en ruta: llevad comida.";
   else if (late?.kind === "lunchLate") body += " Tarde para comer en restaurante: llevad comida.";
   else if (late?.kind === "lunchTight") body += " Vais justos para comer: reservad.";
+  if (weather) body += ` Previsión: ${weather.charAt(0).toLowerCase()}${weather.slice(1)}.`;
   if (plan.notes.some((n) => n.kind === "dark")) body += " ¡Ojo! Terminaríais de noche.";
   return { title: `Mañana: ${routeName}`, body };
 }
@@ -80,19 +122,29 @@ async function ensurePermission(): Promise<boolean> {
 }
 
 export async function cancelPlanAlerts(routeId: string | number): Promise<void> {
-  const ids = readCache<string[]>(idsKey(routeId)) ?? [];
+  takeTurn(routeId);
+  await dropIds(routeId);
+}
+
+async function dropIds(routeId: string | number): Promise<void> {
+  const ids = idsOf(routeId);
+  saveIds(routeId, []);
   await Promise.all(ids.map((id) => Notifications.cancelScheduledNotificationAsync(id).catch(() => undefined)));
-  writeCache(idsKey(routeId), []);
+}
+
+/** Logging out: no reminder of this account's plans may go off later. */
+export async function cancelAllPlanAlerts(): Promise<void> {
+  await Promise.all(Object.keys(stored()).map((id) => cancelPlanAlerts(id)));
 }
 
 /** Planned reminders for a route, if any (to show "avisos puestos"). */
 export function hasPlanAlerts(routeId: string | number): boolean {
-  return (readCache<string[]>(idsKey(routeId)) ?? []).length > 0;
+  return idsOf(routeId).length > 0;
 }
 
 /**
  * Schedule (or replace) the reminders for this plan. Returns the times set,
- * or null without permission.
+ * null without permission, or undefined if something newer replaced it.
  */
 export async function schedulePlanAlerts(opts: {
   routeId: string | number;
@@ -100,23 +152,35 @@ export async function schedulePlanAlerts(opts: {
   plan: DayPlan;
   end: { lat: number; lng: number };
   leave?: Date;
-}): Promise<AlertTimes | null> {
+  /** Opens the planned outing instead of the route. */
+  outingId?: string;
+  /** "Lluvia 85 %, 10°": what the forecast says so far. */
+  weather?: string;
+}): Promise<AlertTimes | null | undefined> {
+  const turn = takeTurn(opts.routeId);
+  const current = () => turns.get(String(opts.routeId)) === turn;
   if (!(await ensurePermission())) return null;
-  await cancelPlanAlerts(opts.routeId);
+  if (!current()) return undefined;
+  await dropIds(opts.routeId);
   const times = alertTimes(opts.plan);
   const ids: string[] = [];
+  const add = async (request: Notifications.NotificationRequestInput) => {
+    if (!current()) return;
+    const id = await Notifications.scheduleNotificationAsync(request);
+    if (!current()) return void Notifications.cancelScheduledNotificationAsync(id).catch(() => undefined);
+    ids.push(id);
+    saveIds(opts.routeId, ids);
+  };
   if (times.eve) {
-    const eve = eveText(opts.plan, opts.routeName, opts.leave);
+    const eve = eveText(opts.plan, opts.routeName, opts.leave, opts.weather);
     const title = eve.title;
     const p = getPrefs();
     const body =
       p.dogs > 0 ? `${eve.body} 🐾 Agua, cuenco y botiquín para ${dogNames(p.dogsInfo, p.dogs)}.` : eve.body;
-    ids.push(
-      await Notifications.scheduleNotificationAsync({
-        content: { title, body, data: { type: "route", route_id: opts.routeId } },
+    await add({
+        content: { title, body, data: opts.outingId ? { type: "outing", outing_id: opts.outingId } : { type: "route", route_id: opts.routeId } },
         trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: times.eve },
-      }),
-    );
+      });
   }
   if (times.end) {
     let best: Suggestion | undefined;
@@ -137,16 +201,14 @@ export async function schedulePlanAlerts(opts: {
       }
     }
     const { title, body } = endText(best, count);
-    ids.push(
-      await Notifications.scheduleNotificationAsync({
+    await add({
         content: {
           title,
           body,
           data: { type: "after", lat: opts.end.lat, lng: opts.end.lng, name: opts.routeName },
         },
         trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: times.end },
-      }),
-    );
+      });
   }
   // The dogs: a check-over reminder 30 min after the finish, and the vets
   // around saved now so they're there with no signal.
@@ -154,17 +216,14 @@ export async function schedulePlanAlerts(opts: {
   if (prefs.dogs > 0) {
     if (times.end) {
       const { title, body } = dogCheckText(opts.plan.end, prefs.dogsInfo, prefs.dogs);
-      ids.push(
-        await Notifications.scheduleNotificationAsync({
+      await add({
           content: { title, body },
           trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(times.end.getTime() + 30 * 60_000) },
-        }),
-      );
+        });
     }
     if (PLACES_ENABLED) void vetsNear(opts.end.lat, opts.end.lng).catch(() => undefined);
   }
-  writeCache(idsKey(opts.routeId), ids);
-  return times;
+  return current() ? times : undefined;
 }
 
 /**

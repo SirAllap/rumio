@@ -331,6 +331,7 @@
           }
         ],
         "warnings": [
+          "Perros no permitidos: está en la zona de reserva del parque (BOJA 137, 18/07/2025).",
           "Necesita permiso del Centro de Visitantes de El Bosque (tel. 956 709 733).",
           "Del 1 de junio al 15 de octubre solo con guía autorizado.",
           "Lineal: deja un coche en cada punta o pide un taxi."
@@ -338,7 +339,7 @@
         "facts": {
           "signposted": true,
           "water": "Fuentes en Benamahoma",
-          "dogs": "Atados",
+          "dogs": "Prohibidos, tampoco atados",
           "permit": "Permiso del Centro de Visitantes El Bosque",
           "autocaravana": false,
           "season": "Otoño a primavera",

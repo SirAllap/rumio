@@ -10,10 +10,11 @@ import { clock, type DayPlan, type PlanStop } from "@/lib/dayPlan";
 import { formatDuration } from "@/lib/format";
 import type { LatLng } from "@/lib/gpx";
 import { tx } from "@/lib/i18n";
+import { upcoming, useOutings } from "@/lib/outings";
 import { cancelPlanAlerts, hasPlanAlerts, schedulePlanAlerts } from "@/lib/planAlerts";
 import { leaveAt, PLACES_ENABLED, READY_MIN } from "@/lib/places";
 import { cachedTrailInfo, trailInfo, type TrailInfo, type TrailPoi } from "@/lib/trailPois";
-import { colors, radius, spacing } from "@/lib/theme";
+import { colors, getBrandText, radius, spacing } from "@/lib/theme";
 
 /** What the day plan needs to know about a route. */
 export interface PlanRoute {
@@ -82,6 +83,7 @@ export function DayPlanSection({
   setOutAndBack,
   startPt,
   endPt,
+  outing,
 }: {
   plan: DayPlan;
   route: PlanRoute;
@@ -89,7 +91,12 @@ export function DayPlanSection({
   setOutAndBack: (v: boolean) => void;
   startPt: { lat: number; lng: number };
   endPt: { lat: number; lng: number };
+  /** On an outing's page, which already shows when to leave and owns the reminders. */
+  outing?: { leave?: Date };
 }) {
+  // Planned as an outing: the outing sets the reminders, not this card.
+  const outings = useOutings();
+  const owned = !!outing || upcoming(outings, new Date()).some((o) => String(o.route.id) === String(route.id));
   const [leave, setLeave] = useState<Date | undefined>();
   const [alerts, setAlerts] = useState<"none" | "busy" | "set" | "denied">(() => (hasPlanAlerts(route.id) ? "set" : "none"));
   const [alertsFor, setAlertsFor] = useState<number | null>(null);
@@ -107,7 +114,7 @@ export function DayPlanSection({
     setAlerts("busy");
     try {
       const r = await schedulePlanAlerts({ routeId: route.id, routeName: route.name, plan, end: endPt, leave });
-      setAlerts(r ? "set" : "denied");
+      setAlerts(r ? "set" : r === null ? "denied" : "none");
       setAlertsFor(plan.end.getTime());
     } catch {
       setAlerts("none");
@@ -127,15 +134,16 @@ export function DayPlanSection({
         </View>
       )}
 
-      <Departure startPt={startPt} start={plan.start} onLeave={setLeave} />
+      {outing ? null : <Departure startPt={startPt} start={plan.start} onLeave={setLeave} />}
 
       <View style={styles.timeline}>
-        <Row time={clock(plan.start)} icon="walk-outline" text={tx("Start walking", "Empiezas a andar")} />
+        {outing?.leave ? <Row time={clock(outing.leave)} icon="car-outline" text={tx("Leave home", "Salís de casa")} /> : null}
+        <Row time={clock(plan.start)} icon="walk-outline" text={tx("Start walking", "Empezáis a andar")} />
         {rows.map(({ at, stop }) => (
           <Row
             key={`${stop!.kind}-${stop!.atWalkMin}`}
             time={clock(at)}
-            emoji={stop!.kind === "lunch" ? "🍽️" : "🍎"}
+            icon={stop!.kind === "lunch" ? "restaurant-outline" : "nutrition-outline"}
             text={
               (stop!.kind === "lunch"
                 ? tx(`Lunch (${stop!.minutes} min)`, `Comida (${stop!.minutes} min)`)
@@ -148,7 +156,7 @@ export function DayPlanSection({
         <Row
           time={clock(plan.end)}
           icon="flag-outline"
-          text={tx("You finish", "Terminas")}
+          text={tx("You finish", "Termináis")}
           sub={
             plan.stopMin > 0
               ? tx(
@@ -186,6 +194,7 @@ export function DayPlanSection({
             </Text>
           </Pressable>
         )}
+        {owned ? null : (
         <Pressable
           style={[styles.action, alerts === "set" && !stale && styles.actionOn]}
           accessibilityRole="button"
@@ -213,7 +222,9 @@ export function DayPlanSection({
                 : tx("Remind me", "Avísame")}
           </Text>
         </Pressable>
+        )}
       </View>
+      {owned ? null : (
       <Text style={styles.hint}>
         {alerts === "denied"
           ? tx("Notifications are off for Rumio: turn them on in Android settings.", "Las notificaciones de Rumio están desactivadas: actívalas en los ajustes de Android.")
@@ -222,6 +233,7 @@ export function DayPlanSection({
               "Avisos: la víspera a las 20:00 (a qué hora salir, la comida) y al terminar (el mejor sitio abierto).",
             )}
       </Text>
+      )}
     </View>
   );
 }
@@ -229,14 +241,12 @@ export function DayPlanSection({
 function Row({
   time,
   icon,
-  emoji,
   text,
   sub,
   last,
 }: {
   time: string;
-  icon?: keyof typeof Ionicons.glyphMap;
-  emoji?: string;
+  icon: keyof typeof Ionicons.glyphMap;
   text: string;
   sub?: string;
   last?: boolean;
@@ -245,7 +255,7 @@ function Row({
     <View style={styles.row}>
       <Text style={styles.time}>{time}</Text>
       <View style={styles.dotCol}>
-        <View style={styles.dot}>{icon ? <Ionicons name={icon} size={13} color={colors.primary} /> : <Text style={{ fontSize: 12 }}>{emoji}</Text>}</View>
+        <View style={styles.dot}><Ionicons name={icon} size={14} color={getBrandText()} /></View>
         {!last && <View style={styles.line} />}
       </View>
       <View style={{ flex: 1, paddingBottom: last ? 0 : spacing.md }}>
@@ -351,19 +361,19 @@ const styles = StyleSheet.create({
   wrap: { gap: spacing.md },
   chips: { flexDirection: "row", gap: spacing.sm },
   timeline: { marginTop: spacing.sm },
-  row: { flexDirection: "row", gap: spacing.md },
-  time: { width: 44, fontSize: 14, fontWeight: "800", color: colors.text, textAlign: "right" },
+  row: { flexDirection: "row", gap: spacing.md, minHeight: 44 },
+  time: { width: 46, fontSize: 15, lineHeight: 24, fontWeight: "800", color: colors.text, textAlign: "right" },
   dotCol: { alignItems: "center", width: 24 },
   dot: { width: 24, height: 24, borderRadius: 12, borderWidth: 1, borderColor: colors.primaryBorder, alignItems: "center", justifyContent: "center", backgroundColor: colors.surface },
   line: { flex: 1, width: 2, backgroundColor: colors.border, marginVertical: 2 },
-  rowText: { fontSize: 14, fontWeight: "700", color: colors.text },
-  rowSub: { fontSize: 12, color: colors.textMuted, marginTop: 1 },
+  rowText: { fontSize: 15, lineHeight: 24, fontWeight: "700", color: colors.text },
+  rowSub: { fontSize: 13, color: colors.textMuted, marginTop: 1 },
   note: { fontSize: 13, color: colors.textMuted, lineHeight: 18 },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: spacing.md },
   action: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.primaryBorder },
   actionOn: { backgroundColor: colors.primary, borderColor: colors.primary },
   actionText: { color: colors.primary, fontWeight: "700", fontSize: 13 },
-  hint: { fontSize: 11, color: colors.textFaint },
+  hint: { fontSize: 13, color: colors.textFaint },
   depart: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   departBox: { gap: 2 },
   departText: { fontSize: 14, fontWeight: "700", color: colors.text },

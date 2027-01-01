@@ -5,8 +5,7 @@ import math
 
 from django.contrib.gis.geos import LineString, Point, Polygon
 
-# Assumed average moving speed (km/h) for estimating duration of drawn routes.
-DEFAULT_SPEED_KMH = 4.5
+from core.times import estimate_minutes
 
 
 def haversine_km(a: tuple[float, float], b: tuple[float, float]) -> float:
@@ -92,7 +91,7 @@ def metrics_from_coords(coords: list[tuple[float, float]]) -> dict:
     distance_km = round(
         sum(haversine_km(coords[i - 1], coords[i]) for i in range(1, len(coords))), 3
     )
-    duration_min = int(round(distance_km / DEFAULT_SPEED_KMH * 60)) if distance_km else 0
+    duration_min = estimate_minutes(distance_km)
 
     path = LineString(coords, srid=4326)
     start_point = Point(coords[0][0], coords[0][1], srid=4326)

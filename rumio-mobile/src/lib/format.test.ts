@@ -8,6 +8,8 @@ import {
   formatMonthYear,
   formatPace,
   formatSpeed,
+  recordedMinutes,
+  routeMinutes,
 } from "./format";
 import { setUnits } from "./units";
 
@@ -19,8 +21,8 @@ describe("formatDuration", () => {
     expect(formatDuration(135)).toBe("2h 15min");
   });
   it("rounds the total first (no '1h 60min')", () => {
-    expect(formatDuration(119.6)).toBe("2h 0min");
-    expect(formatDuration(59.6)).toBe("1h 0min");
+    expect(formatDuration(119.6)).toBe("2h");
+    expect(formatDuration(59.6)).toBe("1h");
   });
 });
 
@@ -96,5 +98,21 @@ describe("imperial units", () => {
     expect(formatDistance(10)).toBe("10 km");
     expect(formatElevation(100)).toBe("100 m");
     expect(formatSpeed(10)).toBe("10.0 km/h");
+  });
+});
+
+describe("route times", () => {
+  const barrida = { distance_km: 10.3, elevation_gain_m: 367 };
+  it("doesn't trust the old flat 4.5 km/h: climb and stops count", () => {
+    expect(recordedMinutes({ ...barrida, duration_min: 137 })).toBe(0);
+    expect(routeMinutes({ ...barrida, duration_min: 137 })).toBe(268);
+  });
+  it("uses the server's estimate, but not as a time somebody took", () => {
+    const r = { ...barrida, duration_min: 268, duration_estimated: true };
+    expect(routeMinutes(r)).toBe(268);
+    expect(recordedMinutes(r)).toBe(0);
+  });
+  it("keeps what somebody took", () => {
+    expect(routeMinutes({ ...barrida, duration_min: 296, duration_estimated: false })).toBe(296);
   });
 });

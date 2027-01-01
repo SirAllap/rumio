@@ -76,9 +76,10 @@ class Command(BaseCommand):
                     google_ok = True
                 except poi_photos.PhotoSourceError as exc:
                     self.stderr.write(f"  ! Google, {wp.name}: {exc}")
-            wp.web_photos = photos
+            wp.web_photos = photos or ([] if options["force"] else wp.web_photos)
             if google_ok:
-                wp.google_place_id = place or ""
+                # One brought by the file stays, unless it's asked to look again.
+                wp.google_place_id = place or ("" if options["force"] else wp.google_place_id)
             wp.photos_checked_at = timezone.now()
             wp.save(update_fields=["web_photos", "google_place_id", "photos_checked_at"])
             done += 1

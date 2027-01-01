@@ -129,7 +129,11 @@ export async function lastKnownPos(): Promise<Pos | null> {
     // No recent fix (phone just restarted): ask for a rough one.
     const p =
       (await Location.getLastKnownPositionAsync()) ??
-      (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Low }));
+      // Indoors it may never come: better none than waiting for ever.
+      (await Promise.race([
+        Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Low }),
+        new Promise<null>((done) => setTimeout(() => done(null), 6000)),
+      ]));
     return p ? { latitude: p.coords.latitude, longitude: p.coords.longitude } : null;
   } catch {
     return null;

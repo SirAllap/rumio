@@ -10,6 +10,8 @@ import {
 import * as api from "./api";
 import { registerDeviceForPush, unregisterDeviceForPush } from "./push";
 import { clearApiCache, loadApiCache } from "./apiCache";
+import { clearOutings } from "./outings";
+import { cancelAllPlanAlerts } from "./planAlerts";
 import { cacheUser, clearCachedUser, getCachedUser } from "./session";
 import type { User } from "./types";
 
@@ -127,6 +129,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const logout = useCallback(async () => {
+    void cancelAllPlanAlerts();
+    clearOutings();
     clearApiCache();
     // Clear local session state immediately (optimistically) so the UI never
     // depends on a possibly-hanging network call. api.logout best-effort

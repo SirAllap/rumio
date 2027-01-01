@@ -33,12 +33,10 @@ export type StepAction =
   | { kind: "tel"; number: string; label: string }
   | { kind: "url"; url: string; label: string }
   | { kind: "car" }
-  | { kind: "vets" }
-  | { kind: "share" };
+  | { kind: "vets" };
 
 export interface LostStep {
   id: string;
-  icon: string;
   title: () => string;
   text: () => string;
   actions?: StepAction[];
@@ -48,17 +46,15 @@ export interface LostStep {
 export const LOST_STEPS: LostStep[] = [
   {
     id: "stay",
-    icon: "📍",
     title: () => tx("Stay where you last saw them", "Quédate donde lo viste por última vez"),
     text: () =>
       tx(
-        "Save the spot below. Call their name in a calm, normal voice and crouch down. Don't run after them: it pushes them further away.",
-        "Guarda el punto aquí abajo. Llámalo por su nombre con voz tranquila y agáchate. No corras detrás: lo alejas más.",
+        "Save the spot above. Call their name in a calm, normal voice and crouch down. Don't run after them: it pushes them further away.",
+        "Guarda el punto aquí arriba. Llámalo por su nombre con voz tranquila y agáchate. No corras detrás: lo alejas más.",
       ),
   },
   {
     id: "scent",
-    icon: "👕",
     title: () => tx("Leave something that smells of you", "Deja una prenda con tu olor"),
     text: () =>
       tx(
@@ -68,7 +64,6 @@ export const LOST_STEPS: LostStep[] = [
   },
   {
     id: "car",
-    icon: "🚗",
     title: () => tx("Someone at the car or the start", "Alguien en el coche o en el inicio"),
     text: () =>
       tx(
@@ -79,7 +74,6 @@ export const LOST_STEPS: LostStep[] = [
   },
   {
     id: "guardia",
-    icon: "🚓",
     title: () => tx("Call the Guardia Civil (062)", "Llama a la Guardia Civil (062)"),
     text: () =>
       tx(
@@ -93,7 +87,6 @@ export const LOST_STEPS: LostStep[] = [
   },
   {
     id: "police",
-    icon: "🏛️",
     title: () => tx("Tell the local police and town hall", "Avisa a la Policía Local y al ayuntamiento"),
     text: () =>
       tx(
@@ -103,7 +96,6 @@ export const LOST_STEPS: LostStep[] = [
   },
   {
     id: "chip",
-    icon: "🔖",
     title: () => tx("Report it to the microchip registry", "Comunica la pérdida al registro del microchip"),
     text: () =>
       tx(
@@ -115,7 +107,6 @@ export const LOST_STEPS: LostStep[] = [
   },
   {
     id: "shelters",
-    icon: "🏠",
     title: () => tx("Vets, shelters and the pound", "Veterinarios, protectoras y perrera"),
     text: () =>
       tx(
@@ -126,14 +117,12 @@ export const LOST_STEPS: LostStep[] = [
   },
   {
     id: "share",
-    icon: "📣",
     title: () => tx("Share the notice", "Comparte el aviso"),
     text: () =>
       tx(
         "Send it to village groups, hiking groups and social networks. Go back to the spot at dawn and dusk.",
         "Mándalo a grupos del pueblo, de senderismo y a redes. Vuelve al sitio al amanecer y al atardecer.",
       ),
-    actions: [{ kind: "share" }],
   },
 ];
 

@@ -1,3 +1,4 @@
+import { EmptyState } from "@/components/ui";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -6,7 +7,6 @@ import {
   Pressable,
   StyleSheet,
   Text,
-  View,
 } from "react-native";
 
 import { listNotifications, markNotificationsRead, peek } from "@/lib/api";
@@ -20,7 +20,7 @@ function timeAgo(iso: string): string {
   const mins = Math.floor(seconds / 60);
   if (mins < 60) return tx(`${mins}m ago`, `hace ${mins} min`);
   const hours = Math.floor(mins / 60);
-  if (hours < 24) return tx(`${hours}h ago`, `hace ${hours} h`);
+  if (hours < 24) return tx(`${hours} h ago`, `hace ${hours} h`);
   const days = Math.floor(hours / 24);
   if (days < 7) return tx(`${days}d ago`, `hace ${days} d`);
   return new Date(iso).toLocaleDateString();
@@ -67,6 +67,7 @@ export default function NotificationsScreen() {
   return (
     <FlatList
       style={styles.container}
+      contentContainerStyle={{ flexGrow: 1 }}
       data={items}
       keyExtractor={(n) => String(n.id)}
       renderItem={({ item }) => (
@@ -96,7 +97,7 @@ export default function NotificationsScreen() {
         ) : null
       }
       ListEmptyComponent={
-        <Text style={styles.empty}>{tx("No notifications yet.", "Aún no tienes notificaciones.")}</Text>
+        <EmptyState icon="notifications-outline" title={tx("No notifications yet.", "Aún no tienes notificaciones.")} />
       }
     />
   );
@@ -116,5 +117,4 @@ const styles = StyleSheet.create({
   actor: { fontWeight: "700" },
   route: { fontWeight: "600", color: "#bf4e2a" },
   time: { marginTop: 4, fontSize: 12, color: "#746a5e" },
-  empty: { textAlign: "center", color: "#746a5e", marginTop: 40 },
 });

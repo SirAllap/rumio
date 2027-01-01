@@ -62,9 +62,9 @@ describe("Explore dog filters", () => {
   });
   it("card badge", () => {
     expect(dogCardBadge(null)).toBeNull();
-    expect(dogCardBadge({ water: true, shade: true, blockers: 0, banned: false, pasture: false, pine: false })).toEqual({ text: "🐾 💧 · 🌳", good: true });
-    expect(dogCardBadge({ water: false, shade: false, blockers: 2, banned: false, pasture: true, pine: false })).toEqual({ text: "🐾 2 pasos canadienses", good: false });
-    expect(dogCardBadge({ water: true, shade: false, blockers: 0, banned: true, pasture: false, pine: false })?.text).toBe("🚫 Sin perros");
+    expect(dogCardBadge({ water: true, shade: true, blockers: 0, banned: false, pasture: false, pine: false })).toEqual({ icon: "paw-outline", text: "Agua, sombra", good: true });
+    expect(dogCardBadge({ water: false, shade: false, blockers: 2, banned: false, pasture: true, pine: false })).toEqual({ icon: "paw-outline", text: "2 pasos canadienses", good: false });
+    expect(dogCardBadge({ water: true, shade: false, blockers: 0, banned: true, pasture: false, pine: false })?.text).toBe("Sin perros");
   });
 });
 

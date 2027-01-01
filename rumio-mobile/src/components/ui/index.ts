@@ -7,4 +7,5 @@ export { EmptyState, type EmptyStateProps } from "./EmptyState";
 export { Input, type InputProps } from "./Input";
 export { LoadingState, type LoadingStateProps } from "./LoadingState";
 export { Screen, type ScreenProps } from "./Screen";
+export { Switch } from "./Switch";
 export { SectionTitle, type SectionTitleProps } from "./SectionTitle";

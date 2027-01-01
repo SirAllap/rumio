@@ -1,3 +1,4 @@
+import { Ionicons } from "@expo/vector-icons";
 import * as Location from "expo-location";
 import { useLocalSearchParams } from "expo-router";
 import * as Sharing from "expo-sharing";
@@ -92,17 +93,18 @@ export default function LostDogScreen() {
     if (a.kind === "tel" || a.kind === "url")
       return (
         <Pressable key={i} style={styles.act} onPress={() => Linking.openURL(a.kind === "tel" ? `tel:${a.number}` : a.url)} accessibilityRole="button">
-          <Text style={styles.actText}>{a.kind === "tel" ? `📞 ${a.label}` : `🔗 ${a.label}`}</Text>
+          <Ionicons name={a.kind === "tel" ? "call-outline" : "open-outline"} size={16} color={colors.primary} />
+          <Text style={styles.actText}>{a.label}</Text>
         </Pressable>
       );
     if (a.kind === "car")
       return s.car ? (
         <Pressable key={i} style={styles.act} onPress={() => Linking.openURL(mapsLink(s.car!.lat, s.car!.lng))} accessibilityRole="button">
-          <Text style={styles.actText}>🗺️ {tx("Car / start on the map", "Coche / inicio en el mapa")}</Text>
+          <Text style={styles.actText}>{tx("Car / start on the map", "Coche / inicio en el mapa")}</Text>
         </Pressable>
       ) : (
         <Pressable key={i} style={styles.act} onPress={() => here("car")} disabled={locating != null} accessibilityRole="button">
-          <Text style={styles.actText}>📍 {tx("I'm at the car: save it", "Estoy en el coche: guardarlo")}</Text>
+          <Text style={styles.actText}>{tx("I'm at the car: save it", "Estoy en el coche: guardarlo")}</Text>
         </Pressable>
       );
     if (a.kind === "vets")
@@ -111,11 +113,7 @@ export default function LostDogScreen() {
           <VetNearby lat={vetSpot.lat} lng={vetSpot.lng} auto={false} compact />
         </View>
       ) : null;
-    return (
-      <Pressable key={i} style={styles.act} onPress={shareNotice} accessibilityRole="button">
-        <Text style={styles.actText}>📤 {tx("Share the notice", "Compartir el aviso")}</Text>
-      </Pressable>
-    );
+    return null;
   };
 
   return (
@@ -145,7 +143,7 @@ export default function LostDogScreen() {
         {s.lastSeen ? (
           <Pressable onPress={() => Linking.openURL(mapsLink(s.lastSeen!.lat, s.lastSeen!.lng))} accessibilityRole="link">
             <Text style={styles.spot}>
-              📍 {tx(`Saved at ${hm(s.lastSeen.at)}`, `Guardado a las ${hm(s.lastSeen.at)}`)} · {tx("see on the map", "ver en el mapa")}
+              {tx(`Saved at ${hm(s.lastSeen.at)}`, `Guardado a las ${hm(s.lastSeen.at)}`)} · {tx("see on the map", "ver en el mapa")}
             </Text>
           </Pressable>
         ) : null}
@@ -165,9 +163,9 @@ export default function LostDogScreen() {
         return (
           <View key={st.id} style={[styles.card, done && styles.cardDone]}>
             <Pressable style={styles.stepHead} onPress={() => toggle(st.id)} accessibilityRole="checkbox" accessibilityState={{ checked: done }}>
-              <Text style={styles.check}>{done ? "☑" : "☐"}</Text>
+              <Ionicons name={done ? "checkbox" : "square-outline"} size={22} color={colors.primary} />
               <Text style={[styles.stepTitle, done && styles.doneText]}>
-                {st.icon} {st.title()}
+                {st.title()}
               </Text>
             </Pressable>
             <Text style={styles.stepText}>{st.text()}</Text>
@@ -197,21 +195,21 @@ export default function LostDogScreen() {
         <Text style={styles.preview}>{lostNotice(s, dog)}</Text>
         <View style={styles.acts}>
           <Pressable style={styles.big} onPress={shareNotice} accessibilityRole="button">
-            <Text style={styles.bigText}>📤 {tx("Share the notice", "Compartir el aviso")}</Text>
+            <Text style={styles.bigText}>{tx("Share the notice", "Compartir el aviso")}</Text>
           </Pressable>
           {dog?.photo ? (
             <Pressable style={styles.act} onPress={sharePhoto} accessibilityRole="button">
-              <Text style={styles.actText}>🖼️ {tx(`Share ${dog.name || "their"} photo`, `Compartir la foto${dog.name ? ` de ${dog.name}` : ""}`)}</Text>
+              <Text style={styles.actText}>{tx(`Share ${dog.name || "their"} photo`, `Compartir la foto${dog.name ? ` de ${dog.name}` : ""}`)}</Text>
             </Pressable>
           ) : (
-            <Text style={styles.hint}>{tx("Tip: add their photo in Settings → Your dogs.", "Consejo: pon su foto en Ajustes → Tus perros.")}</Text>
+            <Text style={styles.hint}>{tx("Tip: add their photo in Profile → Your dogs.", "Consejo: pon su foto en Perfil → Tus perros.")}</Text>
           )}
         </View>
       </View>
 
       {s.startedAt ? (
         <Pressable style={styles.found} onPress={found} accessibilityRole="button">
-          <Text style={styles.foundText}>🎉 {tx("Found! Clear everything", "¡Encontrado! Borrar todo")}</Text>
+          <Text style={styles.foundText}>{tx("Found! Clear everything", "¡Encontrado! Borrar todo")}</Text>
         </Pressable>
       ) : null}
     </ScrollView>
@@ -227,28 +225,27 @@ const styles = StyleSheet.create({
   card: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: spacing.lg, borderWidth: 1, borderColor: colors.border, gap: 8 },
   cardDone: { opacity: 0.7 },
   label: { fontSize: 13, fontWeight: "800", color: colors.text },
-  section: { fontSize: 12, fontWeight: "800", color: colors.textMuted, textTransform: "uppercase", letterSpacing: 0.6, marginTop: 6 },
+  section: { fontSize: 20, fontWeight: "800", color: colors.text, marginTop: 6 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   chip: { borderWidth: 1, borderColor: colors.border, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
-  chipOn: { backgroundColor: colors.primary, borderColor: colors.primary },
+  chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
   chipText: { fontSize: 13, color: colors.text, fontWeight: "600" },
-  chipTextOn: { color: colors.white },
+  chipTextOn: { color: colors.onInk },
   spot: { fontSize: 13, color: colors.primary, fontWeight: "700" },
   big: { backgroundColor: colors.primary, borderRadius: radius.md, paddingVertical: 12, paddingHorizontal: 14, alignItems: "center" },
   bigText: { color: colors.white, fontWeight: "800", fontSize: 14 },
   off: { opacity: 0.6 },
   error: { fontSize: 12, color: colors.danger },
   stepHead: { flexDirection: "row", gap: 8, alignItems: "flex-start" },
-  check: { fontSize: 18, color: colors.primary, lineHeight: 20 },
-  stepTitle: { flex: 1, fontSize: 14, fontWeight: "800", color: colors.text, lineHeight: 20 },
+  stepTitle: { flex: 1, fontSize: 16, fontWeight: "800", color: colors.text, lineHeight: 20 },
   doneText: { textDecorationLine: "line-through", color: colors.textMuted },
-  stepText: { fontSize: 13, color: colors.text, lineHeight: 18 },
+  stepText: { fontSize: 15, color: colors.text, lineHeight: 21 },
   acts: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  act: { borderWidth: 1, borderColor: colors.primaryBorder, backgroundColor: colors.primarySurface, borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 8 },
+  act: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44, borderWidth: 1, borderColor: colors.primaryBorder, backgroundColor: colors.primarySurface, borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 8 },
   actText: { fontSize: 13, fontWeight: "800", color: colors.primary },
   input: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: 10, color: colors.text, fontSize: 14 },
   preview: { fontSize: 12, color: colors.textMuted, backgroundColor: colors.bg, borderRadius: radius.md, padding: 10, lineHeight: 17 },
-  hint: { fontSize: 12, color: colors.textMuted },
+  hint: { fontSize: 13, color: colors.textMuted },
   found: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: 12, alignItems: "center", marginTop: 8 },
   foundText: { fontSize: 14, fontWeight: "800", color: colors.text },
 });

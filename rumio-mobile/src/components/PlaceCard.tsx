@@ -25,11 +25,11 @@ export function PlaceCard({ s, hideDogs }: { s: Suggestion; hideDogs?: boolean }
   const p = s.place;
   const open = openText(s);
   const travel = s.walk
-    ? tx(`🚶 ${s.travelMin} min walk`, `🚶 ${s.travelMin} min andando`)
-    : tx(`🚗 ${s.travelMin} min · ${(s.distanceM / 1000).toFixed(1)} km`, `🚗 ${s.travelMin} min · ${(s.distanceM / 1000).toFixed(1).replace(".", ",")} km`);
+    ? tx(`${s.travelMin} min walk`, `${s.travelMin} min andando`)
+    : tx(`${s.travelMin} min by car · ${(s.distanceM / 1000).toFixed(1)} km`, `${s.travelMin} min en coche · ${(s.distanceM / 1000).toFixed(1).replace(".", ",")} km`);
   const dogs = hideDogs
     ? null
-    : p.dogs ? tx("🐕 Dogs welcome", "🐕 Admite perros") : p.terrace ? tx("☀️ Terrace", "☀️ Terraza") : s.dogFriendly === null ? tx("Terrace: no data", "Terraza: sin datos") : null;
+    : p.dogs ? tx("Dogs welcome", "Admite perros") : p.terrace ? tx("Terrace", "Terraza") : s.dogFriendly === null ? tx("Terrace: no data", "Terraza: sin datos") : null;
   return (
     <View style={styles.place}>
       <View style={{ flexDirection: "row", justifyContent: "space-between", gap: spacing.md }}>
@@ -57,7 +57,7 @@ export function PlaceCard({ s, hideDogs }: { s: Suggestion; hideDogs?: boolean }
       )}
       <Text style={styles.meta}>
         {travel}
-        {dogs ? `   ${dogs}` : ""}
+        {dogs ? ` · ${dogs}` : ""}
       </Text>
       <View style={styles.actions}>
         {p.phone ? (
@@ -82,9 +82,9 @@ function Action({ icon, label, onPress }: { icon: keyof typeof Ionicons.glyphMap
 const styles = StyleSheet.create({
   place: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: spacing.xl, borderWidth: 1, borderColor: colors.border, gap: 4 },
   name: { fontSize: 16, fontWeight: "700", color: colors.text },
-  meta: { fontSize: 12, color: colors.textMuted },
+  meta: { fontSize: 13, color: colors.textMuted },
   rating: { fontSize: 16, fontWeight: "800", color: "#b45309" },
-  open: { fontSize: 13, fontWeight: "700", marginTop: 2 },
+  open: { fontSize: 14, fontWeight: "700", marginTop: 2 },
   callFirst: { fontSize: 12, color: "#b45309" },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: spacing.md, marginTop: spacing.md },
   action: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.primaryBorder },

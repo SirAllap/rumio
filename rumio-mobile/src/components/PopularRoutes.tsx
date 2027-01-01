@@ -1,3 +1,4 @@
+import { displayTitle } from "@/lib/routeText";
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
@@ -35,7 +36,6 @@ export function PopularRoutes() {
   return (
     <View style={styles.wrap}>
       <View style={styles.titleRow}>
-        <Ionicons name="flame" size={16} color="#bf4e2a" />
         <Text style={styles.title}>{tx("Popular routes", "Rutas populares")}</Text>
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false}>
@@ -53,7 +53,7 @@ export function PopularRoutes() {
               )}
             </View>
             <Text style={styles.cardTitle} numberOfLines={1}>
-              {r.title}
+              {displayTitle(r.title)}
             </Text>
             <Text style={styles.cardMeta}>{formatDistance(r.distance_km)}</Text>
           </Pressable>
@@ -66,7 +66,7 @@ export function PopularRoutes() {
 const styles = StyleSheet.create({
   wrap: { marginBottom: 6 },
   titleRow: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 8 },
-  title: { fontSize: 16, fontWeight: "700", color: "#22201d" },
+  title: { fontSize: 20, fontWeight: "800", color: "#22201d" },
   card: { width: 150, marginRight: 12 },
   thumb: {
     height: 90,

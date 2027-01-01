@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useState } from "react";
+import { useCallback, useState, useEffect } from "react";
 import { Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -9,7 +9,7 @@ import { BadgeShelf } from "@/components/BadgeShelf";
 import { CollectionRowList } from "@/components/CollectionRowList";
 import { PremiumBanner } from "@/components/PremiumBanner";
 import { Avatar, Button } from "@/components/ui";
-import { createCollection, listMyCollections, peek } from "@/lib/api";
+import { challengeOver, listChallenges, createCollection, listMyCollections, peek } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { WEB_URL } from "@/lib/config";
 import { type DiaryEntry, dogStats, listDiary } from "@/lib/dogDiary";
@@ -25,7 +25,7 @@ import { useMyLists } from "@/lib/useRoutePool";
 
 type Href =
   | "/history" | "/dog-diary" | "/dogs" | "/planner" | "/heatmap" | "/feed" | "/challenges"
-  | "/offline" | "/pet-first-aid" | "/lost-dog" | "/settings";
+  | "/pet-first-aid" | "/lost-dog" | "/settings";
 
 /** You: what you've walked, your dogs, and the way to everything else. Routes live in Mis rutas. */
 export default function ProfileScreen() {
@@ -60,6 +60,18 @@ export default function ProfileScreen() {
       };
     }, [user, loadCollections]),
   );
+
+  const [challenges, setChallenges] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    // Only worth a row when there's one to join or one of yours.
+    listChallenges()
+      .then((d) => alive && setChallenges(d.results.some((c) => c.joined || !challengeOver(c))))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   async function createList(name: string): Promise<boolean> {
     try {
@@ -154,7 +166,7 @@ export default function ProfileScreen() {
         )}
       </Pressable>
 
-      <Section title={tx("Your dogs", "Vuestros perros")} action={dogs.length ? { label: tx("Diary", "Diario"), onPress: go("/dog-diary") } : undefined}>
+      <Section title={tx("Your dogs", "Tus perros")} action={dogs.length ? { label: tx("Diary", "Diario"), onPress: go("/dog-diary") } : undefined}>
         {dogs.map((d) => {
           const s = dogStats(diary, d.id);
           return (
@@ -191,13 +203,12 @@ export default function ProfileScreen() {
 
       <Section title={tx("Tools", "Herramientas")}>
         <Row icon="create-outline" title={tx("Draw a route", "Dibujar una ruta")} onPress={go("/planner")} />
-        <Row icon="cloud-done-outline" title={tx("Downloaded routes", "Rutas descargadas")} onPress={go("/offline")} />
-        <Row icon="flame-outline" title={tx("Heatmap", "Mapa de calor")} sub={tx("Everywhere you've walked", "Por dónde habéis andado")} onPress={go("/heatmap")} last />
+        <Row icon="flame-outline" title={tx("Busiest areas", "Zonas con más rutas")} sub={tx("Where people on Rumio walk", "Por dónde anda la gente de Rumio")} onPress={go("/heatmap")} last />
       </Section>
 
       <Section title={tx("People", "Gente")}>
         <Row icon="people-outline" title={tx("Community", "Comunidad")} onPress={go("/feed")} />
-        <Row icon="trophy-outline" title={tx("Challenges", "Retos")} onPress={go("/challenges")} />
+        {challenges ? <Row icon="trophy-outline" title={tx("Challenges", "Retos")} onPress={go("/challenges")} /> : null}
         <Row
           icon="person-add-outline"
           title={tx("Following", "Siguiendo")}

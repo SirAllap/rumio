@@ -77,7 +77,7 @@ export default function DogDiaryScreen() {
       ) : null}
       {hint ? (
         <View style={styles.hint}>
-          <Text style={styles.hintText}>🦵 {hint.text}</Text>
+          <Text style={styles.hintText}>{hint.text}</Text>
           <Pressable style={styles.btn} onPress={() => applyComfort(hint.km)} accessibilityRole="button">
             <Text style={styles.btnText}>{tx(`Use ${hint.km} km`, `Usar ${hint.km} km`)}</Text>
           </Pressable>
@@ -106,7 +106,7 @@ export default function DogDiaryScreen() {
               <Text style={styles.facts}>
                 {k1(e.km)} km · +{e.climbM} m · {Math.floor(e.durationMin / 60)} h {String(Math.round(e.durationMin % 60)).padStart(2, "0")}
                 {e.tempC != null ? ` · ${e.tempC} °C` : ""}
-                {info ? ` · ${info.icon} ${info.label()}` : ""}
+                {info ? ` · ${info.label()}` : ""}
               </Text>
               {e.note && !open ? <Text style={styles.noteLine}>“{e.note}”</Text> : null}
             </Pressable>
@@ -116,7 +116,7 @@ export default function DogDiaryScreen() {
                   {STATES.map((x) => (
                     <Pressable key={x.value} onPress={() => setState(e, x.value)} style={[styles.chip, s === x.value && styles.chipOn]} accessibilityRole="button" accessibilityState={{ selected: s === x.value }}>
                       <Text style={[styles.chipText, s === x.value && styles.chipTextOn]}>
-                        {x.icon} {x.label()}
+                        {x.label()}
                       </Text>
                     </Pressable>
                   ))}
@@ -138,10 +138,6 @@ export default function DogDiaryScreen() {
           </View>
         );
       })}
-
-      <Pressable style={styles.lost} onPress={() => router.push("/lost-dog")} accessibilityRole="button">
-        <Text style={styles.lostText}>🆘 {tx("Lost dog? What to do now", "¿Perro perdido? Qué hacer ya")}</Text>
-      </Pressable>
     </ScrollView>
   );
 }
@@ -162,19 +158,19 @@ const styles = StyleSheet.create({
   emptyText: { fontSize: 15, color: colors.text },
   tabs: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   tab: { borderWidth: 1, borderColor: colors.border, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7, backgroundColor: colors.surface },
-  tabOn: { backgroundColor: colors.primary, borderColor: colors.primary },
+  tabOn: { backgroundColor: colors.ink, borderColor: colors.ink },
   tabText: { fontSize: 14, fontWeight: "700", color: colors.text },
-  tabTextOn: { color: colors.white },
+  tabTextOn: { color: colors.onInk },
   stats: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   stat: { flexGrow: 1, flexBasis: "22%", minWidth: 72, backgroundColor: colors.surface, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: 10, alignItems: "center" },
   statValue: { fontSize: 20, fontWeight: "900", color: colors.text },
-  statLabel: { fontSize: 11, color: colors.textMuted, textAlign: "center" },
+  statLabel: { fontSize: 13, color: colors.textMuted, textAlign: "center" },
   note: { fontSize: 13, color: colors.textMuted },
   hint: { backgroundColor: colors.primarySurface, borderRadius: radius.md, padding: 12, gap: 8 },
   hintText: { fontSize: 13, color: colors.text, lineHeight: 18 },
   btn: { alignSelf: "flex-start", backgroundColor: colors.primary, borderRadius: radius.md, paddingHorizontal: 14, paddingVertical: 8 },
   btnText: { color: colors.white, fontWeight: "800", fontSize: 13 },
-  section: { fontSize: 12, fontWeight: "800", color: colors.textMuted, textTransform: "uppercase", letterSpacing: 0.6, marginTop: 6 },
+  section: { fontSize: 20, fontWeight: "800", color: colors.text, marginTop: 6 },
   card: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: spacing.lg, borderWidth: 1, borderColor: colors.border },
   date: { fontSize: 12, color: colors.textMuted, fontWeight: "700", textTransform: "capitalize" },
   route: { fontSize: 15, fontWeight: "800", color: colors.text, marginTop: 2 },
@@ -187,6 +183,4 @@ const styles = StyleSheet.create({
   chipTextOn: { color: colors.white },
   input: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: 8, minHeight: 40, color: colors.text, fontSize: 13 },
   del: { fontSize: 12, color: colors.danger, fontWeight: "700" },
-  lost: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: 12, marginTop: 8 },
-  lostText: { fontSize: 14, fontWeight: "800", color: colors.text },
 });

@@ -1,7 +1,8 @@
 import { displayTitle } from "@/lib/routeText";
 import { Ionicons } from "@expo/vector-icons";
 import { useMemo, useState } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Switch } from "@/components/ui/Switch";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { DayStrip } from "@/components/DayStrip";
@@ -111,12 +112,12 @@ export function PlanSheet({
             {linear ? (
               <View style={styles.line}>
                 <Text style={styles.label}>{tx("Walk back the same way", "Volver por el mismo camino")}</Text>
-                <Switch value={back} onValueChange={setBack} trackColor={{ true: "#bf4e2a", false: "#d9cfc2" }} thumbColor="#ffffff" accessibilityLabel={tx("Walk back the same way", "Volver por el mismo camino")} />
+                <Switch value={back} onValueChange={setBack} accessibilityLabel={tx("Walk back the same way", "Volver por el mismo camino")} />
               </View>
             ) : null}
             <View style={styles.line}>
               <Text style={styles.label}>{tx("Remind me the evening before", "Avisarme la víspera")}</Text>
-              <Switch value={remind} onValueChange={setRemind} trackColor={{ true: "#bf4e2a", false: "#d9cfc2" }} thumbColor="#ffffff" accessibilityLabel={tx("Remind me the evening before", "Avisarme la víspera")} />
+              <Switch value={remind} onValueChange={setRemind} accessibilityLabel={tx("Remind me the evening before", "Avisarme la víspera")} />
             </View>
 
             <View style={styles.summary}>

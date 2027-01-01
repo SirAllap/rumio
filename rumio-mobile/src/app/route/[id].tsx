@@ -20,7 +20,7 @@ import { googleMapType, useMapLayer } from "@/lib/mapLayer";
 import { toast } from "@/lib/toast";
 import { useMapOnline } from "@/lib/connectivity";
 import { useInFlight } from "@/lib/useInFlight";
-import { authorLine, displayDescription, displayTitle } from "@/lib/routeText";
+import { authorLine, displayDescription, displayTitle, fromOsm } from "@/lib/routeText";
 import { Image } from "expo-image";
 import MapView, { LocalTile, Polyline, type Region } from "react-native-maps";
 
@@ -285,7 +285,7 @@ export default function RouteDetailScreen() {
       Alert.alert(
         tx("Photos", "Fotos"),
         left === 0
-          ? tx(`${sent} photo(s) uploaded.`, `${sent} foto(s) subidas.`)
+          ? tx(`${sent === 1 ? "1 photo" : `${sent} photos`} uploaded.`, `${sent === 1 ? "1 foto subida" : `${sent} fotos subidas`}.`)
           : tx(
               `${sent} uploaded, ${left} still waiting (no signal?). Try again later.`,
               `${sent} subidas y ${left} pendientes (¿sin cobertura?). Prueba más tarde.`,
@@ -923,7 +923,7 @@ export default function RouteDetailScreen() {
             {displayDescription(route.description) ? (
               <MoreText text={displayDescription(route.description)} style={styles.description} />
             ) : null}
-            {route.featured_blurb ? <Text style={styles.description}>{route.featured_blurb}</Text> : null}
+            {route.featured_blurb && !hasGuide(route.guide) ? <Text style={styles.description}>{route.featured_blurb}</Text> : null}
             {hasGuide(route.guide) ? <GuideStory guide={route.guide} /> : null}
             {route.elevation_profile?.length > 1 && (
               <>
@@ -971,6 +971,9 @@ export default function RouteDetailScreen() {
             <CrowdStats crowd={route.crowd} guide={route.guide} es={getLanguage() === "es"} />
 
             <NearbyRoutes routeId={Number(id)} />
+            {fromOsm(route.description) ? (
+              <Text style={styles.credit}>{tx("Route from © OpenStreetMap contributors (ODbL).", "Ruta de © colaboradores de OpenStreetMap (ODbL).")}</Text>
+            ) : null}
         </>
       ) : null}
       {tab === "before" ? (
@@ -1044,7 +1047,7 @@ export default function RouteDetailScreen() {
                         `Uploading ${Math.min(photoProgress.d + 1, photoProgress.tot)} of ${photoProgress.tot}…`,
                         `Subiendo ${Math.min(photoProgress.d + 1, photoProgress.tot)} de ${photoProgress.tot}…`,
                       )
-                    : tx(`Upload ${pendingPhotos} photo(s) from your walk`, `Subir ${pendingPhotos} foto(s) de tu ruta`)
+                    : tx(`Upload ${pendingPhotos === 1 ? "1 photo" : `${pendingPhotos} photos`} from your walk`, `Subir ${pendingPhotos === 1 ? "1 foto" : `${pendingPhotos} fotos`} de tu ruta`)
                 }
                 icon="cloud-upload-outline"
                 fullWidth
@@ -1367,6 +1370,7 @@ const styles = StyleSheet.create({
   meta: { fontSize: 15, lineHeight: 21, color: "#22201d" },
   by: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
   before: { gap: 32, paddingTop: 10 },
+  credit: { fontSize: 12, color: "#746a5e", marginTop: 20 },
   tags: { fontSize: 15, lineHeight: 22, color: "#746a5e", marginTop: 20 },
   tagRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 8 },
   condChip: {

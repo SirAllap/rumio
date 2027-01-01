@@ -129,7 +129,7 @@ function UserRow({
           accessibilityRole="button"
           accessibilityState={{ selected: following }}
           accessibilityLabel={
-            following ? `Unfollow ${user.username}` : `Follow ${user.username}`
+            following ? tx(`Unfollow ${user.username}`, `Dejar de seguir a ${user.username}`) : tx(`Follow ${user.username}`, `Seguir a ${user.username}`)
           }
         >
           <Text style={[styles.followText, following && styles.followingText]}>

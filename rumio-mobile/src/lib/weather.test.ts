@@ -16,7 +16,6 @@ import {
   summarizeWindow,
   tripDateRange,
   weatherDescription,
-  weatherEmoji,
   weatherIcon,
   type HourlyPoint,
   type TripForecast,
@@ -154,18 +153,13 @@ describe("tripDateRange", () => {
   });
 });
 
-describe("isWetCode / weatherEmoji", () => {
+describe("isWetCode", () => {
   it("classifies wet vs dry", () => {
     expect(isWetCode(0)).toBe(false);
     expect(isWetCode(3)).toBe(false);
     expect(isWetCode(45)).toBe(false);
     expect(isWetCode(61)).toBe(true);
     expect(isWetCode(95)).toBe(true);
-  });
-
-  it("has an emoji for known and unknown codes", () => {
-    expect(weatherEmoji(0)).toBe("☀️");
-    expect(weatherEmoji(12345)).toBe("❓");
   });
 });
 

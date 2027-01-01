@@ -25,10 +25,10 @@ export interface DiaryEntry {
   note: string;
 }
 
-export const STATES: { value: DogState; icon: string; label: () => string }[] = [
-  { value: "ok", icon: "😊", label: () => tx("Fine", "Bien") },
-  { value: "tired", icon: "😮‍💨", label: () => tx("Tired", "Cansado") },
-  { value: "limp", icon: "🦵", label: () => tx("Limped", "Cojeó") },
+export const STATES: { value: DogState; label: () => string }[] = [
+  { value: "ok", label: () => tx("Fine", "Bien") },
+  { value: "tired", label: () => tx("Tired", "Cansado") },
+  { value: "limp", label: () => tx("Limped", "Cojeó") },
 ];
 
 const FILE = "rumio-dog-diary.json";

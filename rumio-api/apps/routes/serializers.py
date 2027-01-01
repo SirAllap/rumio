@@ -162,6 +162,15 @@ class RouteListSerializer(serializers.ModelSerializer):
         )
 
 
+class CompletedRouteSerializer(RouteListSerializer):
+    """A route in someone's logbook: the list item plus the day it was walked."""
+
+    completed_on = serializers.DateField(read_only=True)
+
+    class Meta(RouteListSerializer.Meta):
+        fields = (*RouteListSerializer.Meta.fields, "completed_on")
+
+
 class DogInfoSerializer(serializers.Serializer):
     """Dog facts a phone worked out for a route (same shape as core/dogs.py)."""
 

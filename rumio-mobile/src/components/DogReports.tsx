@@ -1,3 +1,4 @@
+import { Ionicons } from "@expo/vector-icons";
 import * as Location from "expo-location";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
@@ -95,7 +96,7 @@ export function DogReports({ routeId, track, onReports }: { routeId: number; tra
         const info = kindInfo(r.kind);
         return (
           <View key={r.id} style={styles.line}>
-            <Text style={styles.icon}>{info.icon}</Text>
+            <Ionicons name={info.warn ? "alert-circle-outline" : "information-circle-outline"} size={20} color={info.warn ? "#b45309" : colors.textMuted} />
             <View style={{ flex: 1 }}>
               <Text style={[styles.text, info.warn && styles.warn]}>
                 {info.label()}
@@ -109,7 +110,7 @@ export function DogReports({ routeId, track, onReports }: { routeId: number; tra
             </View>
             {user?.username === r.user ? (
               <Pressable onPress={() => remove(r)} hitSlop={8} accessibilityRole="button" accessibilityLabel={tx("Delete my warning", "Borrar mi aviso")}>
-                <Text style={styles.del}>✕</Text>
+                <Ionicons name="close" size={18} color={colors.textMuted} />
               </Pressable>
             ) : null}
           </View>
@@ -142,7 +143,7 @@ export function DogReports({ routeId, track, onReports }: { routeId: number; tra
                 accessibilityState={{ selected: kind === x.kind }}
               >
                 <Text style={[styles.chipText, kind === x.kind && styles.chipTextOn]}>
-                  {x.icon} {x.label()}
+                  {x.label()}
                 </Text>
               </Pressable>
             ))}
@@ -179,17 +180,15 @@ const styles = StyleSheet.create({
   box: { gap: spacing.sm },
   section: { fontSize: 16, fontWeight: "800", color: colors.text },
   line: { flexDirection: "row", gap: spacing.sm, alignItems: "flex-start" },
-  icon: { fontSize: 15, width: 22 },
-  text: { fontSize: 13, color: colors.text, lineHeight: 18 },
-  sub: { fontSize: 11, color: colors.textFaint, marginTop: 1 },
+  text: { fontSize: 15, color: colors.text, lineHeight: 21 },
+  sub: { fontSize: 13, color: colors.textMuted, marginTop: 1 },
   warn: { color: "#b45309", fontWeight: "700" },
-  del: { fontSize: 14, color: colors.textFaint, paddingHorizontal: 4 },
   form: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: 10, gap: 8 },
   formTitle: { fontSize: 13, fontWeight: "800", color: colors.text },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  chip: { borderWidth: 1, borderColor: colors.border, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6, backgroundColor: colors.surface },
+  chip: { borderWidth: 1, borderColor: colors.border, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 9, backgroundColor: colors.surface },
   chipOn: { backgroundColor: colors.primary, borderColor: colors.primary },
-  chipText: { fontSize: 12, color: colors.text, fontWeight: "600" },
+  chipText: { fontSize: 14, color: colors.text, fontWeight: "600" },
   chipTextOn: { color: colors.white },
   input: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: 8, minHeight: 40, color: colors.text, fontSize: 13 },
   error: { fontSize: 12, color: colors.danger },

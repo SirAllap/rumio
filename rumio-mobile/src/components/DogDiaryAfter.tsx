@@ -1,3 +1,4 @@
+import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
@@ -84,15 +85,16 @@ export function DogDiaryAfter(f: OutingFacts) {
 
   return (
     <View style={styles.card}>
-      <Text style={styles.title}>📔 {tx("Saved in their diary", "Guardado en su diario")}</Text>
+      <Text style={styles.title}>{tx("Saved in their diary", "Guardado en su diario")}</Text>
       <Text style={styles.sub}>{tx("How did each one end up?", "¿Cómo ha acabado cada uno?")}</Text>
       {dogs.map((d, i) => {
         const came = entry.dogIds.includes(d.id);
         return (
           <View key={d.id} style={styles.dog}>
-            <Pressable onPress={() => toggleDog(d.id)} accessibilityRole="checkbox" accessibilityState={{ checked: came }} hitSlop={6}>
+            <Pressable style={styles.who} onPress={() => toggleDog(d.id)} accessibilityRole="checkbox" accessibilityState={{ checked: came }} hitSlop={6}>
+              <Ionicons name={came ? "checkbox" : "square-outline"} size={22} color={colors.primary} />
               <Text style={[styles.name, !came && styles.absent]}>
-                {came ? "☑" : "☐"} {d.name || tx(`Dog ${i + 1}`, `Perro ${i + 1}`)}
+                {d.name || tx(`Dog ${i + 1}`, `Perro ${i + 1}`)}
               </Text>
             </Pressable>
             {came ? (
@@ -102,7 +104,7 @@ export function DogDiaryAfter(f: OutingFacts) {
                   return (
                     <Pressable key={s.value} onPress={() => setState(d.id, s.value)} style={[styles.chip, on && styles.chipOn]} accessibilityRole="button" accessibilityState={{ selected: on }}>
                       <Text style={[styles.chipText, on && styles.chipTextOn]}>
-                        {s.icon} {s.label()}
+                        {s.label()}
                       </Text>
                     </Pressable>
                   );
@@ -124,7 +126,7 @@ export function DogDiaryAfter(f: OutingFacts) {
         multiline
       />
       <Pressable onPress={() => router.push("/dog-diary")} accessibilityRole="link">
-        <Text style={styles.link}>{tx("See their diary and stats →", "Ver su diario y estadísticas →")}</Text>
+        <Text style={styles.link}>{tx("See their diary and stats", "Ver su diario y estadísticas")}</Text>
       </Pressable>
     </View>
   );
@@ -135,13 +137,14 @@ const styles = StyleSheet.create({
   title: { fontSize: 15, fontWeight: "800", color: colors.text },
   sub: { fontSize: 13, color: colors.textMuted },
   dog: { gap: 6 },
-  name: { fontSize: 14, fontWeight: "800", color: colors.text },
+  who: { flexDirection: "row", alignItems: "center", gap: 8 },
+  name: { fontSize: 15, fontWeight: "800", color: colors.text },
   absent: { color: colors.textFaint },
   states: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  chip: { borderWidth: 1, borderColor: colors.border, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6 },
+  chip: { borderWidth: 1, borderColor: colors.border, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 9 },
   chipOn: { backgroundColor: colors.primary, borderColor: colors.primary },
-  chipText: { fontSize: 12, fontWeight: "700", color: colors.text },
+  chipText: { fontSize: 14, fontWeight: "700", color: colors.text },
   chipTextOn: { color: colors.white },
   input: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: 8, minHeight: 40, color: colors.text, fontSize: 13 },
-  link: { fontSize: 13, fontWeight: "800", color: colors.primary },
+  link: { fontSize: 15, fontWeight: "800", color: colors.primary },
 });

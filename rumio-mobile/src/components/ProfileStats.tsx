@@ -57,5 +57,5 @@ const styles = StyleSheet.create({
     backgroundColor: "#fff",
   },
   value: { fontSize: 16, fontWeight: "800", color: "#bf4e2a" },
-  label: { fontSize: 10, color: "#746a5e", marginTop: 2 },
+  label: { fontSize: 13, color: "#746a5e", marginTop: 2 },
 });

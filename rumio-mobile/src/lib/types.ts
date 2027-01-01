@@ -66,6 +66,8 @@ export interface RouteListItem {
   /** Dog facts from OpenStreetMap; null until the route has been checked. */
   dogs?: RouteDogs | null;
   created_at: string;
+  /** Day of the last walk ("YYYY-MM-DD"), only in the list of routes done. */
+  completed_on?: string;
 }
 
 export interface RouteDogs {

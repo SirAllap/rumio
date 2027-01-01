@@ -2,11 +2,11 @@ import { getLanguage } from "./i18n";
 import { FT_PER_M, getUnits, KM_PER_MI } from "./units";
 
 export function formatDuration(minutes: number): string {
-  // Round the total first so e.g. 119.6 → "2h", never "1h 60min".
+  // Round the total first so e.g. 119.6 → "2 h", never "1 h 60 min".
   const total = Math.round(minutes);
   const h = Math.floor(total / 60);
   const m = total % 60;
-  return h === 0 ? `${m}min` : m === 0 ? `${h}h` : `${h}h ${m}min`;
+  return h === 0 ? `${m} min` : m === 0 ? `${h} h` : `${h} h ${m} min`;
 }
 
 /** Decimal comma in Spanish: "4,44 km", "3,8 km/h". */

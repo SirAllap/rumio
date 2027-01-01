@@ -167,5 +167,5 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   moreText: { color: "#fff", fontSize: 22, fontWeight: "800" },
-  by: { fontSize: 11, color: "#746a5e", marginTop: 4 },
+  by: { fontSize: 12, color: "#746a5e", marginTop: 4 },
 });

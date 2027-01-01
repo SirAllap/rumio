@@ -233,7 +233,7 @@ export async function schedulePlanAlerts(opts: {
     const title = eve.title;
     const p = getPrefs();
     const body =
-      p.dogs > 0 ? `${eve.body} 🐾 Agua, cuenco y botiquín para ${dogNames(p.dogsInfo, p.dogs)}.` : eve.body;
+      p.dogs > 0 ? `${eve.body} Agua, cuenco y botiquín para ${dogNames(p.dogsInfo, p.dogs)}.` : eve.body;
     const data = opts.outingId ? { type: "outing", outing_id: opts.outingId } : { type: "route", route_id: opts.routeId };
     const id = await add({
       content: { title, body: withWeather(body, opts.weather), data },

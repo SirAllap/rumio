@@ -90,7 +90,7 @@ export default function HeatmapScreen() {
     return (
       <View style={styles.center}>
         <Ionicons name="cloud-offline-outline" size={36} color="#a39787" />
-        <Text style={styles.muted}>Couldn&apos;t load the heatmap.</Text>
+        <Text style={styles.muted}>{tx("Couldn't load the map.", "No se pudo cargar el mapa.")}</Text>
         <Pressable accessibilityRole="button"
           style={styles.retry}
           onPress={() => {

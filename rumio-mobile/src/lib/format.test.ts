@@ -16,14 +16,14 @@ import { setUnits } from "./units";
 
 describe("formatDuration", () => {
   it("formats minutes under an hour", () => {
-    expect(formatDuration(45)).toBe("45min");
+    expect(formatDuration(45)).toBe("45 min");
   });
   it("formats hours and minutes", () => {
-    expect(formatDuration(135)).toBe("2h 15min");
+    expect(formatDuration(135)).toBe("2 h 15 min");
   });
   it("rounds the total first (no '1h 60min')", () => {
-    expect(formatDuration(119.6)).toBe("2h");
-    expect(formatDuration(59.6)).toBe("1h");
+    expect(formatDuration(119.6)).toBe("2 h");
+    expect(formatDuration(59.6)).toBe("1 h");
   });
 });
 

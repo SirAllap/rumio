@@ -108,7 +108,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm,
   },
   heading: { fontSize: 13, fontWeight: "800", color: colors.textMuted, letterSpacing: 0.3 },
-  disclosure: { fontSize: 11, color: colors.textFaint, fontWeight: "600" },
+  disclosure: { fontSize: 12, color: colors.textFaint, fontWeight: "600" },
   scroll: { gap: spacing.md, paddingRight: spacing.xl },
   card: {
     width: 230,

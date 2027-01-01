@@ -1,3 +1,4 @@
+import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { tx } from "@/lib/i18n";
 import { Link, useRouter } from "expo-router";
@@ -13,11 +14,13 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { GoogleSignInButton } from "@/components/GoogleSignInButton";
+import { GOOGLE_ENABLED, GoogleSignInButton } from "@/components/GoogleSignInButton";
 import { Button, Input } from "@/components/ui";
 import { errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { colors, radius, spacing, typography } from "@/lib/theme";
+
+const LOGO = require("../../assets/images/icon.png");
 
 export default function RegisterScreen() {
   const { register } = useAuth();
@@ -72,7 +75,7 @@ export default function RegisterScreen() {
             </Pressable>
           )}
           <View style={styles.brandMark}>
-            <Ionicons name="trail-sign" size={30} color={colors.white} />
+            <Image source={LOGO} style={styles.logo} contentFit="contain" />
           </View>
           <Text style={styles.brand}>{tx("Join Rumio", "Únete a Rumio")}</Text>
           <View style={styles.promoPill}>
@@ -121,11 +124,13 @@ export default function RegisterScreen() {
 
           <Button title={tx("Sign up", "Crear cuenta")} onPress={submit} loading={pending} size="lg" fullWidth />
 
-          <View style={styles.divider}>
-            <View style={styles.line} />
-            <Text style={styles.dividerText}>or</Text>
-            <View style={styles.line} />
-          </View>
+          {GOOGLE_ENABLED ? (
+            <View style={styles.divider}>
+              <View style={styles.line} />
+              <Text style={styles.dividerText}>{tx("or", "o")}</Text>
+              <View style={styles.line} />
+            </View>
+          ) : null}
 
           <GoogleSignInButton
             onError={setError}
@@ -154,15 +159,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.xl,
   },
   back: { position: "absolute", left: spacing.lg, top: spacing.lg, zIndex: 1 },
-  brandMark: {
-    width: 64,
-    height: 64,
-    borderRadius: radius.pill,
-    backgroundColor: "rgba(255,255,255,0.18)",
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: spacing.md,
-  },
+  brandMark: { width: 72, height: 72, borderRadius: 18, overflow: "hidden" },
+  logo: { width: 72, height: 72 },
   brand: { fontSize: 28, fontWeight: "800", color: colors.white, letterSpacing: 0.5 },
   promoPill: {
     flexDirection: "row",

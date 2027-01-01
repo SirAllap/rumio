@@ -192,7 +192,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     backgroundColor: "rgba(34,32,29,0.78)",
   },
-  badgeText: { color: "#fff", fontSize: 11, fontWeight: "800" },
+  badgeText: { color: "#fff", fontSize: 12, fontWeight: "800" },
   strip: { gap: 8, paddingVertical: 2 },
   stripImg: { width: 96, height: 72, borderRadius: 10, backgroundColor: "#eae2d5" },
   more: {

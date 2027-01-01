@@ -55,8 +55,8 @@ export function KeyStats({ items }: { items: { label: string; value: string }[] 
   return (
     <View style={styles.stats}>
       {items.map((s, i) => (
-        <View key={s.label} style={[styles.stat, i > 0 && styles.statSep]}>
-          <Text style={styles.statValue} numberOfLines={1}>
+        <View key={s.label} style={[styles.stat, i > 0 && styles.statSep, i === items.length - 1 && { flex: 1.3 }]}>
+          <Text style={styles.statValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
             {s.value}
           </Text>
           <Text style={styles.statLabel} numberOfLines={1}>
@@ -77,7 +77,7 @@ const styles = StyleSheet.create({
   tabTextOn: { color: "#22201d", fontWeight: "800" },
   stats: { flexDirection: "row", marginTop: 18 },
   stat: { flex: 1 },
-  statSep: { borderLeftWidth: 1, borderLeftColor: "#e8dfd2", paddingLeft: 14 },
-  statValue: { fontSize: 20, fontWeight: "800", color: "#22201d" },
+  statSep: { borderLeftWidth: 1, borderLeftColor: "#e8dfd2", paddingLeft: 12 },
+  statValue: { fontSize: 19, fontWeight: "800", color: "#22201d" },
   statLabel: { fontSize: 13, color: "#746a5e", marginTop: 1 },
 });

@@ -690,9 +690,9 @@ export default function NavigateScreen() {
               ? tx(`${a.title}: ${a.voice}`, `${a.title}: ${a.voice}`)
               : tx(`${a.title} in ${dist} m: ${a.voice}`, `${a.title} en ${dist} m: ${a.voice}`);
           warn();
-          flash(`${a.icon} ${msg}`);
+          flash(msg);
           say(msg);
-          notifyAway(`${a.icon} ${a.title}`, a.todo);
+          notifyAway(a.title, a.todo);
         }
         if (dogHeat.current.water && startedAt.current != null) {
           const nowMs = Date.now();
@@ -705,9 +705,9 @@ export default function NavigateScreen() {
               `Agua para ${who} y un minuto a la sombra. Si jadean mucho o se quedan atrás, acortad.`,
             );
             tapLight();
-            flash(`💧 ${msg}`);
+            flash(msg);
             say(msg);
-            notifyAway(tx("💧 Water for the dogs", "💧 Agua para los perros"), msg);
+            notifyAway(tx("Water for the dogs", "Agua para los perros"), msg);
           }
         }
       }
@@ -2095,11 +2095,6 @@ export default function NavigateScreen() {
                 ? t("nav.pre.noGps")
                 : t("nav.pre.dist", { d: formatDistance((startDist ?? 0) / 1000) })}
             </Text>
-            {distToRouteM != null && startDist != null && distToRouteM + 200 < startDist && (
-              <Text style={styles.muted}>
-                {t("nav.pre.near", { d: formatDistance(distToRouteM / 1000) })}
-              </Text>
-            )}
             <Text style={styles.muted}>{t("nav.pre.auto", { m: `${START_RADIUS_M} m` })}</Text>
             <Button title={t("nav.pre.howTo")} icon="car-outline" onPress={howToGetThere} />
             <View style={styles.row}>
@@ -2122,7 +2117,7 @@ export default function NavigateScreen() {
         ) : finished ? (
           <ScrollView contentContainerStyle={{ gap: spacing.md }} keyboardShouldPersistTaps="handled">
             <Text style={styles.arrived}>
-              {arrived ? `${t("nav.arrived")} 🎉` : t("nav.sum.title")}
+              {arrived ? t("nav.arrived") : t("nav.sum.title")}
             </Text>
             <View style={styles.hito}>
               <View style={styles.hitoIcon}>
@@ -2150,7 +2145,6 @@ export default function NavigateScreen() {
             </View>
             {milestone && (
               <Text style={styles.hitoBadge}>
-                🏅{" "}
                 {tx(
                   `Over ${formatSteps(Number(milestone), ",")} steps today!`,
                   `¡Más de ${formatSteps(Number(milestone), ".")} pasos hoy!`,
@@ -2212,7 +2206,8 @@ export default function NavigateScreen() {
 
             {PLACES_ENABLED && coords.length > 0 && (
               <Button
-                title={tx("What now? Eat or have a drink nearby", "¿Y ahora qué? Comer o tomar algo cerca")}
+                title={tx("Where to eat nearby", "Dónde comer cerca")}
+                variant="secondary"
                 icon="restaurant-outline"
                 fullWidth
                 onPress={() =>
@@ -2242,7 +2237,7 @@ export default function NavigateScreen() {
               />
             ) : null}
             {doneMsg ? (
-              <Text style={[styles.preSub, { fontWeight: "700" }]}>✓ {doneMsg}</Text>
+              <Text style={[styles.preSub, { fontWeight: "700" }]}>{doneMsg}</Text>
             ) : (
               <>
                 <Text style={styles.label}>{t("nav.cond.question")}</Text>
@@ -2273,8 +2268,8 @@ export default function NavigateScreen() {
                   <>
                     <Text style={styles.label}>
                       {tx(
-                        `Your photos (${reviewPhotos.length}) — tap ✕ to leave one out`,
-                        `Tus fotos (${reviewPhotos.length}): toca ✕ para no subir alguna`,
+                        `Your photos (${reviewPhotos.length}) — remove any you don't want to upload`,
+                        `Tus fotos (${reviewPhotos.length}): quita las que no quieras subir`,
                       )}
                     </Text>
                     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
@@ -2333,19 +2328,19 @@ export default function NavigateScreen() {
               </Text>
               <Text style={styles.shareBig}>{formatDistance((walkedM || alongM) / 1000)}</Text>
               <View style={styles.shareRow}>
-                <Text style={styles.shareStat}>⏱ {formatClock(elapsedS)}</Text>
-                {avgSum != null && <Text style={styles.shareStat}>⚡ {formatSpeed(avgSum)}</Text>}
+                <Text style={styles.shareStat}>{formatClock(elapsedS)}</Text>
+                {avgSum != null && <Text style={styles.shareStat}>{formatSpeed(avgSum)}</Text>}
                 {myClimb ? (
-                  <Text style={styles.shareStat}>⛰ +{formatElevation(myClimb.upM)}</Text>
+                  <Text style={styles.shareStat}>+{formatElevation(myClimb.upM)}</Text>
                 ) : (
-                  prof.length > 1 && <Text style={styles.shareStat}>⛰ +{climbTotals(prof).upM} m</Text>
+                  prof.length > 1 && <Text style={styles.shareStat}>+{climbTotals(prof).upM} m</Text>
                 )}
                 <Text style={styles.shareStat}>
-                  👣 {stepInfo.approx ? "≈" : ""}
-                  {formatSteps(stepInfo.steps, thousands)}
+                  {stepInfo.approx ? "≈ " : ""}
+                  {formatSteps(stepInfo.steps, thousands)} {tx("steps", "pasos")}
                 </Text>
                 {photoSpotsRef.current.length > 0 && (
-                  <Text style={styles.shareStat}>📷 {photoSpotsRef.current.length}</Text>
+                  <Text style={styles.shareStat}>{photoSpotsRef.current.length} {tx("photos", "fotos")}</Text>
                 )}
               </View>
               {prof.length > 1 && (
@@ -2366,8 +2361,9 @@ export default function NavigateScreen() {
               )}
             </View>
             <Button
-              title={tx("Share as image", "Compartir como imagen")}
-              icon="image-outline"
+              title={tx("Share", "Compartir")}
+              variant="secondary"
+              icon="share-social-outline"
               onPress={() => void shareCard()}
             />
             <View style={styles.row}>
@@ -2380,7 +2376,7 @@ export default function NavigateScreen() {
                 style={{ flex: 1 }}
               />
               <Button
-                title={tx("Save to my routes", "Guardar en mis rutas")}
+                title={tx("Save track", "Guardar traza")}
                 variant="secondary"
                 icon="bookmark-outline"
                 loading={exporting}
@@ -2390,26 +2386,11 @@ export default function NavigateScreen() {
             </View>
             <Text style={styles.muted}>
               {tx(
-                `GPX with your track, ${waypointPins.length + myPois.length} point(s) of interest and ${photoSpotsRef.current.length} photo spot(s) — ready to share.`,
-                `GPX con tu recorrido, ${waypointPins.length + myPois.length} punto(s) de interés y ${photoSpotsRef.current.length} sitio(s) de fotos, listo para compartir.`,
+                "Save track adds your walk to your routes. The GPX also carries its points and photo spots.",
+                "«Guardar traza» añade tu recorrido a tus rutas. El GPX lleva también los puntos y los sitios de las fotos.",
               )}
             </Text>
-            <View style={styles.row}>
-              <Button
-                title={t("nav.sum.shareBtn")}
-                variant="secondary"
-                icon="share-social-outline"
-                onPress={shareSummary}
-                style={{ flex: 1 }}
-              />
-              <Button
-                title={t("nav.exit.short")}
-                variant="secondary"
-                icon="close"
-                onPress={leaveDone}
-                style={{ flex: 1 }}
-              />
-            </View>
+            <Button title={t("nav.exit.short")} variant="secondary" icon="close" onPress={leaveDone} />
           </ScrollView>
         ) : (
           <>
@@ -2461,13 +2442,14 @@ export default function NavigateScreen() {
               </View>
             )}
 
-            {relBearing != null && (
+            {/* In the last metres the arrow would only say "turn around". */}
+            {relBearing != null && (isOff || remainingM > ARRIVAL_M) && (
               <View style={styles.hintRow}>
                 <View style={[styles.hintArrow, isOff && { backgroundColor: colors.danger }]}>
                   <Ionicons
                     name="arrow-up"
                     size={26}
-                    color={colors.white}
+                    color={isOff ? colors.white : colors.onInk}
                     style={{ transform: [{ rotate: `${relBearing}deg` }] }}
                   />
                 </View>
@@ -2857,7 +2839,7 @@ const styles = StyleSheet.create({
   arrived: { fontSize: 18, fontWeight: "800", color: colors.primary, textAlign: "center" },
   hudTall: { maxHeight: "70%" },
   shareCard: { backgroundColor: "#bf4e2a", borderRadius: radius.lg, padding: spacing.lg, gap: 6 },
-  shareBrand: { color: "rgba(255,255,255,0.8)", fontSize: 11, fontWeight: "800", letterSpacing: 1 },
+  shareBrand: { color: "rgba(255,255,255,0.8)", fontSize: 12, fontWeight: "800", letterSpacing: 1 },
   shareTitle: { color: "#fff", fontSize: 17, fontWeight: "800" },
   shareBig: { color: "#fff", fontSize: 34, fontWeight: "900" },
   shareRow: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
@@ -2871,7 +2853,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    fontSize: 10,
+    fontSize: 12,
     color: "#fff",
     backgroundColor: "rgba(0,0,0,0.45)",
     textAlign: "center",
@@ -2971,7 +2953,7 @@ const styles = StyleSheet.create({
   sumRow: { flexDirection: "row", paddingVertical: 10 },
   sumCell: { flex: 1, alignItems: "center", paddingHorizontal: 4 },
   sumValue: { fontSize: 16, fontWeight: "700", color: colors.text },
-  sumLabel: { fontSize: 11, color: colors.textMuted, marginTop: 1 },
+  sumLabel: { fontSize: 12, color: colors.textMuted, marginTop: 1 },
   sumNote: { fontSize: 13, color: colors.textMuted, textAlign: "center" },
   grabber: {
     alignSelf: "center",
@@ -2996,7 +2978,7 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     backgroundColor: colors.chipBg,
   },
-  pillText: { fontSize: 11, fontWeight: "700", color: colors.textMuted },
+  pillText: { fontSize: 12, fontWeight: "700", color: colors.textMuted },
   strip: {
     flexDirection: "row",
     backgroundColor: colors.chipBg,
@@ -3004,7 +2986,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   liveStat: { flex: 1, alignItems: "center", paddingHorizontal: 2 },
-  liveStatLabel: { fontSize: 11, color: colors.textMuted, marginTop: 1 },
+  liveStatLabel: { fontSize: 12, color: colors.textMuted, marginTop: 1 },
   liveStatValue: { fontSize: 16, fontWeight: "700", color: colors.text },
   ahead: { gap: 6 },
   aheadRow: { flexDirection: "row", alignItems: "center", gap: 8 },
@@ -3055,5 +3037,5 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     marginTop: 3,
   },
-  profileLabel: { fontSize: 11, color: colors.textMuted, fontWeight: "600" },
+  profileLabel: { fontSize: 12, color: colors.textMuted, fontWeight: "600" },
 });

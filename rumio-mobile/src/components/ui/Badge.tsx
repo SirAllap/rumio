@@ -28,7 +28,7 @@ export function Badge({ label, tone = "primary" }: BadgeProps) {
 
 const styles = StyleSheet.create({
   badge: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: "600",
     paddingHorizontal: 8,
     paddingVertical: 2,

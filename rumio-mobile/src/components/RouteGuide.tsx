@@ -332,7 +332,7 @@ const styles = StyleSheet.create({
   // Not in the dark-mode palette on purpose: it sits on a photo/map in both themes.
   heroText: { color: "#ffffff", fontSize: 13, fontWeight: "800" },
   captionText: { color: "#fff", fontWeight: "700", fontSize: 14 },
-  creditText: { color: "rgba(255,255,255,0.85)", fontSize: 11 },
+  creditText: { color: "rgba(255,255,255,0.85)", fontSize: 12 },
   counter: {
     position: "absolute",
     top: 10,
@@ -351,7 +351,7 @@ const styles = StyleSheet.create({
   segBtnOn: { backgroundColor: "#bf4e2a" },
   segText: { fontSize: 14, fontWeight: "800", color: "#5f574d" },
   segTextOn: { color: "#fff" },
-  segSub: { fontSize: 11, color: "#746a5e", marginTop: 1 },
+  segSub: { fontSize: 12, color: "#746a5e", marginTop: 1 },
   segSubOn: { color: "rgba(255,255,255,0.9)" },
   h2: { fontSize: 20, fontWeight: "800", color: "#22201d", marginBottom: 10 },
   lead: { fontSize: 16, lineHeight: 24, color: "#22201d" },

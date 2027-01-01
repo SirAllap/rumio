@@ -173,7 +173,7 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: colors.surface,
   },
-  countBadgeText: { color: colors.onInk, fontSize: 11, fontWeight: "800" },
+  countBadgeText: { color: colors.onInk, fontSize: 12, fontWeight: "800" },
   identityText: { flex: 1 },
   name: { ...typography.h2 },
   handle: { ...typography.caption, color: colors.textFaint },
@@ -192,7 +192,7 @@ const styles = StyleSheet.create({
   premiumBadgeText: {
     color: colors.primary,
     fontWeight: "800",
-    fontSize: 10,
+    fontSize: 12,
     letterSpacing: 0.5,
   },
   rightSlot: { marginLeft: spacing.sm },

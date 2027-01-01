@@ -115,5 +115,5 @@ const styles = StyleSheet.create({
   action: { flexDirection: "row", alignItems: "center", gap: 4, paddingVertical: 4 },
   actionText: { fontSize: 13, color: colors.primary, fontWeight: "700" },
   muted: { fontSize: 13, color: colors.textMuted },
-  source: { fontSize: 11, color: colors.textFaint },
+  source: { fontSize: 13, color: colors.textFaint },
 });

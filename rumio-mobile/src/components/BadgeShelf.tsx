@@ -25,7 +25,7 @@ export function BadgeShelf({ username }: { username: string }) {
   return (
     <View style={styles.wrap}>
       <Text style={styles.title}>
-        {tx("Achievements", "Logros")} · {data.earned_count}/{data.total_count}
+        {tx(`Achievements: ${data.earned_count} of ${data.total_count}`, `Logros: ${data.earned_count} de ${data.total_count}`)}
       </Text>
       <View style={styles.row}>
         {earned.map((b) => (
@@ -41,7 +41,7 @@ export function BadgeShelf({ username }: { username: string }) {
 
 const styles = StyleSheet.create({
   wrap: { alignSelf: "stretch", marginTop: 14 },
-  title: { fontSize: 15, fontWeight: "700", color: "#746a5e", marginBottom: 8 },
+  title: { fontSize: 20, fontWeight: "800", color: "#22201d", marginBottom: 8 },
   row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   badge: {
     flexDirection: "row",

@@ -115,7 +115,6 @@ export function dogSummary(info: TrailInfo, totalKm: number): DogSummary {
 }
 
 export interface SpotAdvice {
-  icon: string;
   title: string;
   todo: string;
   /** Short, for the voice alert ("… in 200 metres: …"). */
@@ -132,7 +131,6 @@ export function spotAdvice(s: Pick<DogSpot, "kind" | "fromM" | "toM">, dogs: Dog
   switch (s.kind) {
     case "cattleGrid":
       return {
-        icon: "🚧",
         title: tx("Cattle grid", "Paso canadiense"),
         todo: tx(
           `Dogs can't cross it: their legs slip between the bars. Carry ${who} or look for the side gate.`,
@@ -142,21 +140,18 @@ export function spotAdvice(s: Pick<DogSpot, "kind" | "fromM" | "toM">, dogs: Dog
       };
     case "stile":
       return {
-        icon: "🪜",
         title: tx("Stile", "Paso de cerca con escalones"),
         todo: tx(`You may need to lift ${who} over.`, `Puede que tengas que levantar${them} para pasar.`),
         voice: tx(`you may need to lift ${who}`, `puede que tengas que levantar a ${who}`),
       };
     case "ladder":
       return {
-        icon: "🪜",
         title: tx("Iron ladder", "Escalera de hierro"),
         todo: tx(`${who} can't climb it: carry ${them} or find another way.`, `No la pueden subir: tendrás que coger${them} o buscar otro paso.`),
         voice: tx(`dogs can't climb it`, `no la pueden subir`),
       };
     case "ford":
       return {
-        icon: "🌊",
         title: tx("Ford", "Vado"),
         todo: tx(
           `Water crossing: ${leash}, and after heavy rain don't cross if it's running strong.`,
@@ -166,7 +161,6 @@ export function spotAdvice(s: Pick<DogSpot, "kind" | "fromM" | "toM">, dogs: Dog
       };
     case "cliff":
       return {
-        icon: "⛰️",
         title: tx("Drop beside the path", "Cortado junto al camino"),
         todo: tx(`${Leash} here: a chase or a slip can end in a fall.`, `${Leash} aquí: una carrera o un resbalón puede acabar en caída.`),
         voice: tx(`${leash} here`, `${leash} aquí`),
@@ -175,13 +169,11 @@ export function spotAdvice(s: Pick<DogSpot, "kind" | "fromM" | "toM">, dogs: Dog
       const crossing = s.toM - s.fromM < 80;
       return crossing
         ? {
-            icon: "🚗",
             title: tx("Road crossing", "Cruce de carretera"),
             todo: tx(`${Leash} before crossing.`, `${Leash} antes de cruzar.`),
             voice: tx(`${leash} before crossing`, `${leash} antes de cruzar`),
           }
         : {
-            icon: "🚗",
             title: tx("Beside a road", "Tramo junto a carretera"),
             todo: tx(`${Leash} and walk on the edge.`, `${Leash} y ve por el borde.`),
             voice: tx(`${leash}, road`, `${leash}, hay carretera`),
@@ -189,14 +181,12 @@ export function spotAdvice(s: Pick<DogSpot, "kind" | "fromM" | "toM">, dogs: Dog
     }
     case "rail":
       return {
-        icon: "🚆",
         title: tx("Railway", "Vía de tren"),
         todo: tx(`${Leash} to cross.`, `${Leash} para cruzar.`),
         voice: tx(`${leash} to cross`, `${leash} para cruzar`),
       };
     case "suspension":
       return {
-        icon: "🌉",
         title: tx("Suspension bridge", "Puente colgante"),
         todo: tx(
           `It sways and can scare them: short leash and slowly; some dogs need carrying.`,
@@ -206,7 +196,6 @@ export function spotAdvice(s: Pick<DogSpot, "kind" | "fromM" | "toM">, dogs: Dog
       };
     case "metal":
       return {
-        icon: "⚠️",
         title: tx("Metal grate or walkway", "Rejilla o pasarela metálica"),
         todo: tx(
           "It can hurt their pads (and burns in the sun) and scare them; slowly or carry them.",
@@ -216,21 +205,18 @@ export function spotAdvice(s: Pick<DogSpot, "kind" | "fromM" | "toM">, dogs: Dog
       };
     case "tunnel":
       return {
-        icon: "🔦",
         title: tx("Tunnel", "Túnel"),
         todo: tx(`Dark: take a torch and ${leash}.`, `Oscuro: lleva linterna y ${leash}.`),
         voice: tx(`torch and ${leash}`, `linterna y ${leash}`),
       };
     case "scramble":
       return {
-        icon: "🧗",
         title: tx("Scramble", "Tramo con trepada"),
         todo: tx(`You may need to help ${who} up.`, `Puede que tengas que ayudar a ${who}.`),
         voice: tx(`you may need to help ${who}`, `puede que tengas que ayudar a ${who}`),
       };
     case "paved":
       return {
-        icon: "🔥",
         title: tx("Tarmac or concrete", "Asfalto u hormigón"),
         todo: tx(
           "In the sun it burns: put your hand on it for 7 seconds; if you can't, it's too hot for their pads.",
@@ -240,7 +226,6 @@ export function spotAdvice(s: Pick<DogSpot, "kind" | "fromM" | "toM">, dogs: Dog
       };
     case "rocky":
       return {
-        icon: "🪨",
         title: tx("Rock or loose stone", "Roca o piedra suelta"),
         todo: tx("It can cut their pads: boots if they wear them, and slowly.", "Puede cortar las almohadillas: botines si los usan, y despacio."),
         voice: tx("rocky ground, slowly", "piedra, despacio"),

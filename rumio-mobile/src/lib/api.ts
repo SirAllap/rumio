@@ -678,6 +678,10 @@ export const unblockUser = (username: string) =>
 export const listChallenges = () =>
   apiFetch<Paginated<Challenge>>(`/api/challenges/`);
 
+/** Over: nothing to join any more. */
+export const challengeOver = (c: Challenge, today = new Date()) =>
+  c.end_date < `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+
 export interface ChallengeParticipation {
   id: number;
   challenge: number;
@@ -834,6 +838,7 @@ export const getUserBadges = (username: string) =>
 export const getUserCompleted = (username: string, page = 1) =>
   apiFetch<Paginated<RouteListItem>>(
     `/api/users/${username}/completed/?page=${page}`,
+    { auth: true },
   );
 
 // Auth attached so each listed user's is_following reflects the viewer (works

@@ -1,6 +1,7 @@
 import { useRouter } from "expo-router";
 import { tx } from "@/lib/i18n";
 import { useCallback, useState } from "react";
+import { EmptyState } from "@/components/ui";
 import { useFocusEffect } from "expo-router";
 import {
   ActivityIndicator,
@@ -12,7 +13,7 @@ import {
   View,
 } from "react-native";
 
-import { errorMessage, joinChallenge, listChallenges, peek } from "@/lib/api";
+import { errorMessage, challengeOver, joinChallenge, listChallenges, peek } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { ACTIVITY_LABELS, type Challenge } from "@/lib/types";
 
@@ -75,10 +76,10 @@ export default function ChallengesScreen() {
   return (
     <FlatList
       style={styles.container}
-      data={challenges}
+      data={challenges.filter((c) => c.joined || !challengeOver(c))}
       keyExtractor={(c) => String(c.id)}
-      contentContainerStyle={{ padding: 12 }}
-      ListEmptyComponent={<Text style={styles.empty}>{tx("No challenges right now.", "No hay retos ahora mismo.")}</Text>}
+      contentContainerStyle={{ padding: 20, flexGrow: 1 }}
+      ListEmptyComponent={<EmptyState icon="trophy-outline" title={tx("No challenges right now.", "No hay retos ahora mismo.")} />}
       renderItem={({ item }) => (
         <View style={styles.card}>
           <Text style={styles.title}>{item.title}</Text>
@@ -95,7 +96,7 @@ export default function ChallengesScreen() {
             <View style={styles.progressWrap}>
               <View style={styles.progressHeader}>
                 <Text style={[styles.progressLabel, item.completed && styles.progressDone]}>
-                  {item.completed ? tx("Completed 🎉", "Completado 🎉") : tx("Your progress", "Tu progreso")}
+                  {item.completed ? tx("Completed", "Completado") : tx("Your progress", "Tu progreso")}
                 </Text>
                 <Text style={styles.meta}>
                   {Math.min(item.progress, item.target_count)} / {item.target_count}
@@ -163,7 +164,6 @@ const styles = StyleSheet.create({
   btnJoined: { backgroundColor: "#f8e4d9" },
   btnText: { color: "#fff", fontWeight: "700" },
   btnTextJoined: { color: "#bf4e2a" },
-  empty: { textAlign: "center", color: "#746a5e", marginTop: 40 },
   progressWrap: { marginTop: 8, gap: 4 },
   progressHeader: { flexDirection: "row", justifyContent: "space-between" },
   progressLabel: { fontSize: 12, fontWeight: "600", color: "#746a5e" },

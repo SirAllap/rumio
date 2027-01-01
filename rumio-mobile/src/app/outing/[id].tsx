@@ -3,7 +3,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import { Alert, Pressable, ScrollView, Share, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { Alert, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
+import { Switch } from "@/components/ui/Switch";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { DayPlanSection, useTrailInfo } from "@/components/DayPlanCard";
@@ -411,7 +412,7 @@ function OutingView({ outing }: { outing: Outing }) {
                 ) : null}
               </View>
               <View pointerEvents="none">
-                <Switch value={outing.remind} trackColor={{ true: "#bf4e2a", false: "#d9cfc2" }} thumbColor="#ffffff" />
+                <Switch value={outing.remind} />
               </View>
             </Pressable>
           </View>

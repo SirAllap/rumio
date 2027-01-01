@@ -10,13 +10,13 @@ import { cachedSearchFor, searchFor, type TextSearch } from "@/lib/places";
 import { typicalFallbackQuery, typicalFor, typicalQuery, type Typical, type TypicalKind } from "@/lib/typical";
 import { colors, radius, spacing } from "@/lib/theme";
 
-const ICON: Record<TypicalKind, string> = {
-  sweet: "🍰",
-  charcuterie: "🥓",
-  cheese: "🧀",
-  dish: "🍲",
-  drink: "🍷",
-  product: "🫒",
+const ICON: Record<TypicalKind, keyof typeof Ionicons.glyphMap> = {
+  sweet: "ice-cream-outline",
+  charcuterie: "restaurant-outline",
+  cheese: "restaurant-outline",
+  dish: "restaurant-outline",
+  drink: "wine-outline",
+  product: "leaf-outline",
 };
 
 interface Props {
@@ -59,7 +59,7 @@ export function TypicalHere({ town, km, province, region, origin, readyAt, maxMi
         return (
           <View key={it.name}>
             <View style={styles.row}>
-              <Text style={styles.icon}>{ICON[it.kind]}</Text>
+              <Ionicons name={ICON[it.kind]} size={22} color={colors.primary} />
               <View style={{ flex: 1 }}>
                 <Text style={styles.name}>{it.name}</Text>
                 <Text style={styles.note}>{it.note}</Text>
@@ -154,15 +154,14 @@ function WhereToGet({ item, town, origin, readyAt, maxMin, offline }: { item: Ty
 const styles = StyleSheet.create({
   card: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: spacing.xl, borderWidth: 1, borderColor: colors.border, gap: spacing.md },
   title: { fontSize: 16, fontWeight: "800", color: colors.text },
-  sub: { fontSize: 12, color: colors.textMuted, marginTop: -spacing.sm },
+  sub: { fontSize: 13, color: colors.textMuted, marginTop: -spacing.sm },
   row: { flexDirection: "row", alignItems: "center", gap: spacing.md },
-  icon: { fontSize: 22 },
   name: { fontSize: 15, fontWeight: "700", color: colors.text },
-  note: { fontSize: 12, color: colors.textMuted },
+  note: { fontSize: 13, color: colors.textMuted },
   btn: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: spacing.md, paddingVertical: 6, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.primaryBorder },
   btnOn: { backgroundColor: colors.primary, borderColor: colors.primary },
   btnText: { color: colors.primary, fontWeight: "700", fontSize: 12 },
   results: { gap: spacing.md, marginTop: spacing.md },
   empty: { fontSize: 13, color: colors.textMuted, paddingVertical: spacing.md },
-  source: { fontSize: 11, color: colors.textFaint },
+  source: { fontSize: 13, color: colors.textFaint },
 });

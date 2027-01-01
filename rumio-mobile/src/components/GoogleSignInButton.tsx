@@ -19,7 +19,7 @@ const IOS_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID;
 const ANDROID_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID;
 const WEB_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
 
-const CONFIGURED = Boolean(IOS_CLIENT_ID || ANDROID_CLIENT_ID || WEB_CLIENT_ID);
+export const GOOGLE_ENABLED = Boolean(IOS_CLIENT_ID || ANDROID_CLIENT_ID || WEB_CLIENT_ID);
 
 interface Props {
   onError?: (msg: string) => void;
@@ -34,7 +34,7 @@ interface Props {
  * inner component (not a hook) so the auth request only loads when configured.
  */
 export function GoogleSignInButton(props: Props) {
-  if (!CONFIGURED) return null;
+  if (!GOOGLE_ENABLED) return null;
   return <GoogleButton {...props} />;
 }
 
@@ -53,16 +53,16 @@ function GoogleButton({ onError, onSuccess }: Props) {
       const idToken = response.params?.id_token;
       if (!idToken) {
         setPending(false);
-        onError?.("Google sign-in failed. Please try again.");
+        onError?.(tx("Google sign-in failed. Please try again.", "No se pudo entrar con Google. Prueba otra vez."));
         return;
       }
       socialLogin("google", idToken)
         .then(() => onSuccess?.())
-        .catch(() => onError?.("Google sign-in failed. Please try again."))
+        .catch(() => onError?.(tx("Google sign-in failed. Please try again.", "No se pudo entrar con Google. Prueba otra vez.")))
         .finally(() => setPending(false));
     } else if (response.type === "error") {
       setPending(false);
-      onError?.("Google sign-in failed. Please try again.");
+      onError?.(tx("Google sign-in failed. Please try again.", "No se pudo entrar con Google. Prueba otra vez."));
     } else {
       // dismissed / cancelled
       setPending(false);

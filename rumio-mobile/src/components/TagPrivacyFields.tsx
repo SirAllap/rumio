@@ -1,4 +1,5 @@
-import { Pressable, StyleSheet, Switch, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Switch } from "@/components/ui/Switch";
 
 import { ROUTE_TAGS } from "@/lib/types";
 import { tx } from "@/lib/i18n";
@@ -54,7 +55,6 @@ export function TagPrivacyFields({
           value={isPublic}
           onValueChange={onChangePublic}
           accessibilityLabel={tx("Public route", "Ruta pública")}
-          trackColor={{ true: "#bf4e2a", false: "#d9cfc2" }} thumbColor="#ffffff"
         />
       </View>
     </View>
@@ -64,7 +64,7 @@ export function TagPrivacyFields({
 const styles = StyleSheet.create({
   wrap: { gap: 6 },
   label: { fontSize: 13, fontWeight: "700", color: "#22201d" },
-  hint: { fontSize: 12, color: "#746a5e", marginTop: 1 },
+  hint: { fontSize: 13, color: "#746a5e", marginTop: 1 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 2 },
   chip: {
     paddingHorizontal: 12,

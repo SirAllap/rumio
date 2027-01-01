@@ -32,7 +32,7 @@ from django.db import connection, transaction
 
 from apps.routes.models import Route
 from apps.routes.serializers import attach_track_thumbnail
-from core import osm
+from core import osm, terrain
 from core.difficulty import calculate_difficulty
 from core.geo import classify_route_type
 from core.gpx import build_gpx_track, parse_gpx
@@ -60,10 +60,6 @@ def fresh_db_connection():
     """
     if not connection.in_atomic_block:
         connection.close()
-
-
-# Consecutive elevation failures after which an import stops asking for altitude.
-ELEVATION_GIVE_UP_AFTER = 3
 
 
 class Command(BaseCommand):
@@ -103,7 +99,7 @@ class Command(BaseCommand):
         parser.add_argument(
             "--no-elevation",
             action="store_true",
-            help="Skip the Open-Meteo elevation lookup (faster; flatter metrics).",
+            help="Skip the elevation lookup (faster; flatter metrics).",
         )
         parser.add_argument(
             "--skip-if-populated",
@@ -289,35 +285,22 @@ class Command(BaseCommand):
     def route_fields(self, osm_route, no_elevation):
         """Everything a Route needs from an OSM relation: (fields, gpx, track)."""
         coords = osm_route.coords
-        elevations = None
-        failures = getattr(self, "_elevation_failures", 0)
-        if not no_elevation and failures < ELEVATION_GIVE_UP_AFTER:
+        climb = None
+        if not no_elevation:
             try:
-                elevations = osm.fetch_elevations(coords)
-                self._elevation_failures = 0
-            except osm.OSMError as exc:
-                # Elevation is best-effort; metrics still work without it.
-                self._elevation_failures = failures + 1
-                self.stdout.write(
-                    self.style.WARNING(
-                        f"    (no elevation for {osm_route.name}: {exc})"
-                    )
-                )
-                if self._elevation_failures >= ELEVATION_GIVE_UP_AFTER:
-                    # The elevation API is rate-limiting us: each further try
-                    # waits ~90 s for nothing. Import the rest without
-                    # altitude (backfill_osm_elevation fills it in later).
-                    self.stdout.write(
-                        self.style.WARNING(
-                            "    elevation service keeps failing — importing the "
-                            "rest without altitude (backfill later)"
-                        )
-                    )
+                climb = terrain.climb(coords)
+            except terrain.TerrainError as exc:
+                # Best-effort: backfill_elevation fills it in later.
+                self.stdout.write(self.style.WARNING(f"    (no elevation for {osm_route.name}: {exc})"))
 
         # Title is a CharField(max_length=200); real OSM names can exceed it.
         title = osm_route.name[:200]
-        gpx = build_gpx_track(title, coords, elevations=elevations)
+        gpx = build_gpx_track(title, coords, elevations=climb.elevations if climb else None)
         parsed = parse_gpx(gpx)
+        if climb:
+            # From even steps along the track, not from its uneven points.
+            parsed.elevation_gain_m = climb.gain_m
+            parsed.elevation_profile = climb.profile
         # Prefer the route's own OSM description; fall back to a generated line.
         intro = osm_route.description or (
             f"A {osm_route.activity_type.replace('_', ' ')} route — {title}."

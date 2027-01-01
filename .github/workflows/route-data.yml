@@ -1,0 +1,79 @@
+name: Climb and duplicates
+
+# Two jobs on the production routes:
+#  - the climb: works it out from public terrain data for the routes without
+#    any and, with "redo", again for all the OpenStreetMap imports;
+#  - duplicates: links the routes that are the same walk twice, so only one
+#    shows up in the lists. Nothing is deleted.
+# Run it as a dry run first and read the list.
+#
+# Needs the repository secret DATABASE_URL (the Neon connection string).
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "Write the changes (off = dry run, just the list)"
+        type: boolean
+        default: false
+      redo:
+        description: "Redo the climb of every imported route, not only the missing ones"
+        type: boolean
+        default: false
+
+concurrency:
+  group: route-data
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  clean:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: rumio-api
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      DJANGO_DEBUG: "False"
+      DJANGO_ALLOWED_HOSTS: localhost
+      CORS_ALLOWED_ORIGINS: https://localhost
+      CSRF_TRUSTED_ORIGINS: https://localhost
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: rumio-api/requirements.txt
+      - name: GeoDjango native libraries
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gdal-bin libgdal-dev libgeos-dev libproj-dev
+      - run: pip install -r requirements.txt
+      - name: Check the database secret
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::Add the DATABASE_URL repository secret (the Neon connection string Render uses)."
+            exit 1
+          fi
+      - name: Apply database migrations
+        run: |
+          export DJANGO_SECRET_KEY="$(openssl rand -hex 32)"
+          python manage.py migrate --noinput
+      - name: Climb
+        env:
+          DRY: ${{ inputs.apply && '' || '--dry-run' }}
+          REDO: ${{ inputs.redo && '--imported' || '' }}
+        run: |
+          export DJANGO_SECRET_KEY="$(openssl rand -hex 32)"
+          python manage.py backfill_elevation --limit 0 $REDO $DRY | tee climb.log
+          tail -1 climb.log >> "$GITHUB_STEP_SUMMARY"
+      - name: Duplicates
+        env:
+          APPLY: ${{ inputs.apply && '--apply' || '' }}
+        run: |
+          export DJANGO_SECRET_KEY="$(openssl rand -hex 32)"
+          python manage.py link_duplicates $APPLY | tee twins.log
+          cat twins.log >> "$GITHUB_STEP_SUMMARY"

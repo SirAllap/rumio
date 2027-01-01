@@ -969,7 +969,7 @@ export default function RouteDetailScreen() {
 
             <NearbyRoutes routeId={Number(id)} />
             {fromOsm(route.description) ? (
-              <Text style={styles.credit}>{tx("Route from © OpenStreetMap contributors (ODbL).", "Ruta de © colaboradores de OpenStreetMap (ODbL).")}</Text>
+              <Text style={styles.credit}>{tx("Route from © OpenStreetMap contributors (ODbL). Climb from Terrain Tiles (EU-DEM, SRTM).", "Ruta de © colaboradores de OpenStreetMap (ODbL). Desnivel de Terrain Tiles (EU-DEM, SRTM).")}</Text>
             ) : null}
         </>
       ) : null}

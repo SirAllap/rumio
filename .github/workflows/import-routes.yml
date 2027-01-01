@@ -113,7 +113,11 @@ jobs:
         if: inputs.elevation
         run: |
           export DJANGO_SECRET_KEY="$(openssl rand -hex 32)"
-          python manage.py backfill_osm_elevation --limit 0 --cooldowns 30 --cooldown 90 || true
+          python manage.py backfill_elevation --limit 0 || true
+      - name: Link duplicates
+        run: |
+          export DJANGO_SECRET_KEY="$(openssl rand -hex 32)"
+          python manage.py link_duplicates --apply || true
       - name: Map thumbnails
         if: inputs.thumbnails
         run: |

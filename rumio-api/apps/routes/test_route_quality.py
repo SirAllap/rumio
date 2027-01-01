@@ -7,7 +7,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.test import SimpleTestCase, TestCase
 
-from core import osm
+from core import osm, terrain
 from core.gpx import build_gpx_track, parse_gpx
 
 from .models import Route
@@ -78,7 +78,7 @@ class ImportSkipsFragmentsTests(TestCase):
     def test_short_relation_is_not_imported(self):
         data = {"elements": [relation(1, "La Barqueta", SHORT), relation(2, "Real", LONG)]}
         with mock.patch.object(osm, "fetch_overpass", return_value=data), mock.patch.object(
-            osm, "fetch_elevations", return_value=None
+            terrain, "climb", side_effect=terrain.TerrainError("off")
         ):
             call_command("import_osm_routes", region="andalucia", no_elevation=True, stdout=StringIO())
         self.assertEqual(list(Route.objects.values_list("title", flat=True)), ["Real"])
@@ -109,7 +109,7 @@ class CleanOSMRoutesTests(TestCase):
     def run_cmd(self, data, **kw):
         out = StringIO()
         with mock.patch.object(osm, "fetch_overpass", return_value=data), mock.patch.object(
-            osm, "fetch_elevations", return_value=None
+            terrain, "climb", side_effect=terrain.TerrainError("off")
         ):
             call_command("clean_osm_routes", no_elevation=True, pause=0, stdout=out, **kw)
         return out.getvalue()

@@ -101,7 +101,7 @@ export function Footer() {
         </div>
         <div className="fbot">
           <span>© {new Date().getFullYear()} Rumio · Hecho en Andalucía</span>
-          <span>Mapas © colaboradores de OpenStreetMap · Fotos de Google Maps, cada una con su autor</span>
+          <span>Mapas © colaboradores de OpenStreetMap · Desniveles de Terrain Tiles (EU-DEM, SRTM) · Fotos de Google Maps, cada una con su autor</span>
         </div>
       </div>
     </footer>

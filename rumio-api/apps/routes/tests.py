@@ -1,8 +1,9 @@
 from datetime import UTC
+from io import StringIO
 from unittest import mock
 
 from django.contrib.auth import get_user_model
-from django.contrib.gis.geos import LineString, Point
+from django.contrib.gis.geos import LineString, Point, Polygon
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.test import SimpleTestCase, TestCase, override_settings
@@ -1204,56 +1205,19 @@ class OverpassFetchTests(SimpleTestCase):
                 osm.fetch_overpass("q", max_attempts=1, sleep=lambda s: None)
 
 
-class ElevationFetchTests(SimpleTestCase):
-    def test_samples_long_tracks_and_aligns(self):
-        from core import osm
+def _climb(gain=360.0):
+    from core.terrain import Climb
 
-        coords = [(i / 1000, 37.0 + i / 1000) for i in range(500)]
-        batch_sizes = []
-
-        def fake_urlopen(req, timeout=None):
-            q = req.full_url.split("?", 1)[1]
-            lats = [p for p in q.split("&") if p.startswith("latitude=")][0]
-            count = len(lats.replace("latitude=", "").split("%2C"))
-            batch_sizes.append(count)
-            body = '{"elevation": [' + ",".join(str(100 + i) for i in range(count)) + "]}"
-            return _FakeResp(body.encode())
-
-        with mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
-            out = osm.fetch_elevations(coords, sleep=lambda s: None)
-
-        self.assertEqual(len(out), 500)  # aligned to the original coords
-        self.assertLessEqual(sum(batch_sizes), osm.ELEVATION_MAX_POINTS)  # sampled
-        self.assertIsNotNone(out[0])
-        self.assertIsNone(out[1])  # strided positions stay None
-
-    def test_retries_on_429(self):
-        from core import osm
-
-        calls = []
-
-        def fake_urlopen(req, timeout=None):
-            calls.append(1)
-            if len(calls) == 1:
-                raise _http_429(req.full_url)
-            return _FakeResp(b'{"elevation": [100, 101, 102]}')
-
-        with mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
-            out = osm.fetch_elevations(
-                [(0, 37.0), (0.001, 37.001), (0.002, 37.002)], sleep=lambda s: None
-            )
-        self.assertEqual(len(calls), 2)
-        self.assertEqual(out[0], 100.0)
+    return Climb(gain, [[0.0, 820.0], [1.0, 820.0 + gain]], [820.0, 1010.0, 820.0 + gain])
 
 
 class ImportOSMCommandTests(TestCase):
     def _run(self, **kwargs):
-        from core import osm
+        from core import osm, terrain
 
-        elevations = [820.0, 1010.0, 1180.0]  # a real climb → non-zero D+
         with mock.patch.object(
             osm, "fetch_overpass", return_value=_overpass_relation()
-        ), mock.patch.object(osm, "fetch_elevations", return_value=elevations):
+        ), mock.patch.object(terrain, "climb", return_value=_climb()):
             call_command("import_osm_routes", region="andalucia", **kwargs)
 
     def test_imports_real_route_with_computed_metrics(self):
@@ -1284,37 +1248,24 @@ class ImportOSMCommandTests(TestCase):
         self.assertEqual(Route.objects.count(), 0)
 
     def test_no_elevation_flag_skips_lookup(self):
-        from core import osm
+        from core import osm, terrain
 
         with mock.patch.object(
             osm, "fetch_overpass", return_value=_overpass_relation()
-        ), mock.patch.object(osm, "fetch_elevations") as elev:
+        ), mock.patch.object(terrain, "climb") as elev:
             call_command("import_osm_routes", region="andalucia", no_elevation=True)
         elev.assert_not_called()
         route = Route.objects.get(title="Test Trail")
         self.assertEqual(route.elevation_gain_m, 0)
 
-    def test_gives_up_on_elevation_after_repeated_failures(self):
-        from apps.routes.management.commands import import_osm_routes as cmd
-        from core import osm
+    def test_imports_without_climb_when_the_terrain_fails(self):
+        from core import osm, terrain
 
-        command = cmd.Command()
-        failing = mock.patch.object(
-            osm, "fetch_elevations", side_effect=osm.OSMError("429")
-        )
-        owner = get_user_model().objects.create_user(username="openstreetmap")
-        with failing as elev:
-            for i in range(cmd.ELEVATION_GIVE_UP_AFTER + 2):
-                route = osm.OSMRoute(
-                    osm_id=i,
-                    name=f"R{i}",
-                    activity_type="hiking",
-                    coords=[(-5.5, 36.7), (-5.49, 36.71), (-5.48, 36.72)],
-                )
-                command._import_one(owner, route, no_elevation=False)
-        # Stops calling the rate-limited service instead of waiting on it.
-        self.assertEqual(elev.call_count, cmd.ELEVATION_GIVE_UP_AFTER)
-        self.assertEqual(Route.objects.filter(user=owner).count(), cmd.ELEVATION_GIVE_UP_AFTER + 2)
+        with mock.patch.object(
+            osm, "fetch_overpass", return_value=_overpass_relation()
+        ), mock.patch.object(terrain, "climb", side_effect=terrain.TerrainError("down")):
+            call_command("import_osm_routes", region="andalucia")
+        self.assertEqual(Route.objects.get(title="Test Trail").elevation_profile, [])
 
     def test_skip_if_populated_avoids_network(self):
         from core import osm
@@ -1393,43 +1344,107 @@ class BackfillElevationCommandTests(TestCase):
             call_command("import_osm_routes", region="andalucia", no_elevation=True)
         return Route.objects.get(title="Test Trail")
 
-    def test_backfill_fills_elevation_and_difficulty(self):
-        from core import osm
+    def _backfill(self, climb, **kwargs):
+        from core import terrain
 
+        with mock.patch.object(terrain, "climb", **climb) as read:
+            call_command("backfill_elevation", stdout=StringIO(), **kwargs)
+        return read
+
+    def test_fills_climb_time_and_difficulty(self):
         route = self._seed_flat_route()
-        self.assertEqual(route.elevation_profile, [])
-        self.assertEqual(route.elevation_gain_m, 0)
-
-        # Path has 3 points; return a real climb.
-        with mock.patch.object(
-            osm, "fetch_elevations", return_value=[820.0, 1010.0, 1180.0]
-        ):
-            call_command("backfill_osm_elevation", limit=10)
-
+        before = route.duration_min
+        self._backfill({"return_value": _climb(700)})
         route.refresh_from_db()
-        self.assertGreater(route.elevation_gain_m, 0)
+        self.assertEqual(route.elevation_gain_m, 700)
         self.assertTrue(route.elevation_profile)
-        # A second run is a no-op (profile now non-empty → not selected again).
-        with mock.patch.object(osm, "fetch_elevations") as elev:
-            call_command("backfill_osm_elevation", limit=10)
-        elev.assert_not_called()
+        self.assertGreater(route.duration_min, before)
+        self.assertNotEqual(route.difficulty, "easy")
+        # Nothing left to do.
+        self._backfill({"return_value": _climb()}).assert_not_called()
 
-    def test_backfill_cools_down_and_retries_when_rate_limited(self):
-        from core import osm
+    def test_imported_redoes_old_figures_but_not_peoples(self):
+        route = self._seed_flat_route()
+        Route.objects.filter(pk=route.pk).update(elevation_gain_m=1630, elevation_profile=[[0, 1]])
+        mine = Route.objects.get(pk=route.pk)
+        mine.pk, mine.user = None, User.objects.create_user(username="me", email="me@example.com", password="x-Long-pass-1")
+        mine.save()
+        self._backfill({"return_value": _climb(713)}, imported=True)
+        route.refresh_from_db()
+        mine.refresh_from_db()
+        self.assertEqual((route.elevation_gain_m, mine.elevation_gain_m), (713, 1630))
+
+    def test_keeps_a_time_that_is_not_our_guess(self):
+        route = self._seed_flat_route()
+        Route.objects.filter(pk=route.pk).update(duration_min=999)
+        self._backfill({"return_value": _climb()})
+        route.refresh_from_db()
+        self.assertEqual(route.duration_min, 999)
+
+    def test_failures_leave_the_route_as_it_was(self):
+        from core import terrain
 
         route = self._seed_flat_route()
-        calls = mock.Mock(side_effect=[osm.OSMError("429"), [820.0, 1010.0, 1180.0]])
-        with mock.patch.object(osm, "fetch_elevations", calls), mock.patch(
-            "apps.routes.management.commands.backfill_osm_elevation.time.sleep"
-        ) as sleep:
-            call_command("backfill_osm_elevation", limit=0, cooldowns=2, cooldown=1)
-        sleep.assert_called_once_with(1)
+        self._backfill({"side_effect": terrain.TerrainError("down")})
         route.refresh_from_db()
-        self.assertGreater(route.elevation_gain_m, 0)
+        self.assertEqual(route.elevation_profile, [])
 
-    def test_backfill_safe_without_osm_account(self):
-        # No OpenStreetMap user yet → must not error.
-        call_command("backfill_osm_elevation", limit=10)
+
+class LinkDuplicatesTests(APITestCase):
+    ZIG = [(-5.50 + i * 0.002, 36.70 + (i % 2) * 0.001) for i in range(20)]
+
+    def setUp(self):
+        self.osm = User.objects.create_user(username="openstreetmap", email="o@example.com", password="x-Long-pass-1")
+        self.me = User.objects.create_user(username="me", email="m@example.com", password="x-Long-pass-1")
+
+    def _route(self, user, title, coords=None, **kw):
+        path = LineString(coords or self.ZIG, srid=4326)
+        box = Polygon.from_bbox(path.extent)
+        box.srid = 4326
+        kw = {"activity_type": "hiking", "distance_km": 4.0, **kw}
+        return Route.objects.create(user=user, title=title, path=path, start_point=Point(path.coords[0], srid=4326), bbox=box, **kw)
+
+    def _run(self, **kw):
+        call_command("link_duplicates", stdout=StringIO(), **{"apply": True, **kw})
+
+    def _listed(self, query=""):
+        return {r["id"] for r in self.client.get(f"/api/routes/{query}").data["results"]}
+
+    def test_import_gives_way_to_a_persons_route(self):
+        mine = self._route(self.me, "Molinos")
+        copy = self._route(self.osm, "Ruta de los Molinos", [(x + 0.0001, y) for x, y in self.ZIG], distance_km=4.1)
+        self._run(apply=False)
+        self.assertEqual(self._listed(), {mine.id, copy.id})
+        self._run()
+        self.assertEqual(self._listed(), {mine.id})
+        # Still opens, and isn't suggested next to the other one.
+        self.assertEqual(self.client.get(f"/api/routes/{copy.id}/").status_code, 200)
+        self.assertEqual(self.client.get(f"/api/routes/{mine.id}/nearby/").data, [])
+        self.assertEqual(self.client.get(f"/api/routes/{copy.id}/nearby/").data, [])
+
+    def test_persons_route_only_gives_way_to_a_guide(self):
+        official = self._route(self.osm, "Majaceite")
+        mine = self._route(self.me, "Mi Majaceite", list(reversed(self.ZIG)))
+        other = self._route(self.me, "Otra vez")
+        official.guide = {"summary": "Junto al río"}
+        official.save()
+        self._run()
+        self.assertEqual(self._listed(), {official.id})
+        self.assertEqual(self.client.get(f"/api/routes/{mine.id}/").data["guide"]["summary"], "Junto al río")
+        # Their own page still has them.
+        own = {r["id"] for r in self.client.get("/api/users/me/routes/").data["results"]}
+        self.assertEqual(own, {mine.id, other.id})
+        # The kept one disappears: the copies come back.
+        Route.objects.filter(pk=official.pk).update(is_public=False)
+        self.assertEqual(self._listed(), {mine.id, other.id})
+
+    def test_different_walks_stay(self):
+        self._route(self.osm, "Ida")
+        self._route(self.osm, "Ida y vuelta", distance_km=8.0)
+        self._route(self.osm, "En bici", activity_type="cycling")
+        self._route(self.osm, "Mitad por otro lado", self.ZIG[:10] + [(x, y + 0.004) for x, y in self.ZIG[10:]])
+        self._run()
+        self.assertEqual(len(self._listed()), 4)
 
 
 class RegenerateThumbnailsTests(TestCase):

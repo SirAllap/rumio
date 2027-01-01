@@ -68,6 +68,13 @@ from .serializers import (
 CONDITION_UPDATE_WINDOW = timedelta(hours=12)
 
 
+# What lists and searches show: variants live inside their main route (the
+# toggle), and a copy of another route stays out while that one can be seen.
+LISTED = Q(variant_of__isnull=True) & (
+    Q(duplicate_of__isnull=True) | Q(duplicate_of__is_public=False) | Q(duplicate_of__is_hidden=True)
+)
+
+
 class _SnappedCoord(Func):
     """Grid-snap a point coordinate in SQL: ROUND(ST_X|ST_Y(point)::numeric, n).
 
@@ -128,7 +135,7 @@ class RouteViewSet(viewsets.ModelViewSet):
         # Avg is unaffected by the like-join row multiplication (each rating is
         # duplicated uniformly), and the counts use distinct — so all three
         # annotations are safe together.
-        base = Route.objects.select_related("user", "variant_of").annotate(
+        base = Route.objects.select_related("user", "variant_of", "duplicate_of").annotate(
             likes_total=Count("likes", distinct=True),
             rating_avg=Avg("reviews__rating"),
             rating_count=Count("reviews", distinct=True),
@@ -137,9 +144,7 @@ class RouteViewSet(viewsets.ModelViewSet):
         # here (instead of per-field COUNT() queries in the serializer) only
         # for retrieve so list endpoints don't pay for the extra joins.
         if self.action == "list":
-            # Variants show up inside their main route (the toggle), not as
-            # separate cards.
-            base = base.filter(variant_of__isnull=True)
+            base = base.filter(LISTED)
         if self.action == "retrieve":
             base = base.annotate(
                 comments_total=Count("comments", distinct=True),
@@ -817,7 +822,7 @@ class RouteViewSet(viewsets.ModelViewSet):
         # arbitrary row cap. Weight = sum over the cell of (1 + like count) =
         # route count + total likes.
         rows = (
-            Route.objects.filter(is_public=True, is_hidden=False, start_point__isnull=False)
+            Route.objects.filter(LISTED, is_public=True, is_hidden=False, start_point__isnull=False)
             .annotate(
                 cell_lat=_SnappedCoord(F("start_point"), "ST_Y", 3),
                 cell_lng=_SnappedCoord(F("start_point"), "ST_X", 3),
@@ -844,8 +849,8 @@ class RouteViewSet(viewsets.ModelViewSet):
         # Cast start_point to geography so distance and the radius are measured
         # in metres, not the geometry column's native degrees (SRID 4326).
         qs = (
-            Route.objects.filter(is_public=True, is_hidden=False, variant_of__isnull=True)
-            .exclude(pk__in=[route.pk, route.variant_of_id or 0])
+            Route.objects.filter(LISTED, is_public=True, is_hidden=False)
+            .exclude(pk__in=[route.pk, route.variant_of_id or 0, route.duplicate_of_id or 0])
             .annotate(
                 start_geog=Cast(
                     "start_point", output_field=GeometryField(geography=True)
@@ -867,7 +872,7 @@ class RouteViewSet(viewsets.ModelViewSet):
         """The most popular public routes — recent likes weighted, then all-time."""
         since = timezone.now() - timedelta(days=30)
         qs = (
-            Route.objects.filter(is_public=True, is_hidden=False, variant_of__isnull=True)
+            Route.objects.filter(LISTED, is_public=True, is_hidden=False)
             .select_related("user")
             .annotate(
                 likes_total=Count("likes", distinct=True),
@@ -893,7 +898,7 @@ class RouteViewSet(viewsets.ModelViewSet):
             "following_id", flat=True
         )
         qs = (
-            Route.objects.filter(is_public=True, is_hidden=False, variant_of__isnull=True, user_id__in=following_ids)
+            Route.objects.filter(LISTED, is_public=True, is_hidden=False, user_id__in=following_ids)
             .exclude(user_id__in=blocked_user_ids(request.user))
             .select_related("user")
             .annotate(likes_total=Count("likes", distinct=True))

@@ -59,8 +59,8 @@ if [ "${IMPORT_OSM:-true}" = "true" ]; then
     # Fill in elevation for any routes imported flat (elevation API was rate-
     # limited). Bounded per boot; runs after the import so they don't compete,
     # and becomes a quick no-op once every route has a profile.
-    python manage.py backfill_osm_elevation --limit "${BACKFILL_ELEVATION_LIMIT:-25}" \
-      || echo "backfill_osm_elevation skipped" ) &
+    python manage.py backfill_elevation --limit "${BACKFILL_ELEVATION_LIMIT:-25}" \
+      || echo "backfill_elevation skipped" ) &
 fi
 
 exec gunicorn rumio.wsgi:application \

@@ -27,7 +27,7 @@ ON_FOOT = {"hiking", "walking", "trail_running"}
 #: Metres apart that still count as the same path.
 NEAR_M = 40.0
 #: Share of each track that must run along the other.
-OVERLAP = 0.92
+OVERLAP = 0.95
 LENGTH_RATIO = 0.88
 STEP_M = 50.0
 

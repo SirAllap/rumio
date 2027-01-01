@@ -109,6 +109,20 @@ describe("picks", () => {
     expect(list[0].route.id).toBe(2);
   });
 
+  it("with dogs, a clean walk beats your own with spots to carry them", () => {
+    const hard = route({ id: 1, dogs: { water: false, shade: true, blockers: 3, banned: false, pasture: false, pine: false } });
+    const list = [{ route: hard, driveMin: 60, yours: true }, { route: route({ id: 2 }), driveMin: 60 }];
+    expect(rankForDay(list, opts)[0].route.id).toBe(2);
+    expect(rankForDay(list, opts)[1].reasons.at(-1)?.text).toBe("Coger a los perros en 3 sitios");
+    expect(rankForDay(list, { ...opts, dogs: 0 })[0].route.id).toBe(1);
+  });
+
+  it("not knowing the forecast doesn't beat a wet day everywhere", () => {
+    const wet = day({ code: 61, rainProb: 90 });
+    const list = rankForDay([{ route: route({ id: 9 }), driveMin: 80 }, { route: route({ id: 3, title: "Cerro del Hierro" }), driveMin: 60, day: wet }], opts);
+    expect(list[0].route.id).toBe(3);
+  });
+
   it("filters, twins and names", () => {
     expect(matchesWants(route(), ["water", "easy"])).toBe(true);
     expect(matchesWants(route(), ["long"])).toBe(false);

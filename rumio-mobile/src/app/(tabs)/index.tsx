@@ -15,12 +15,14 @@ import { usePlanner } from "@/components/outing/usePlanner";
 import { Reasons, RouteRow, routeFacts } from "@/components/RouteRow";
 import { Button, LoadingState } from "@/components/ui";
 import { type ActiveNav, loadActiveNav } from "@/lib/activeNav";
-import { formatDistance, formatDuration } from "@/lib/format";
+import { formatDistance, formatDuration, routeMinutes } from "@/lib/format";
 import { tx, useLang } from "@/lib/i18n";
 import { upcoming, useOutings } from "@/lib/outings";
 import { listAllPending } from "@/lib/pendingPhotos";
-import { dayName, dedupe, defaultDay, matchesWants, nextDays, type DayPick, rankForDay, type Want, WANTS } from "@/lib/pickForDay";
+import { dayName, dayPhrase, dedupe, defaultDay, matchesWants, nextDays, type DayPick, rankForDay, type Want, WANTS, weatherLine } from "@/lib/pickForDay";
 import { colors, getBrandText, radius, spacing } from "@/lib/theme";
+import { useNow } from "@/lib/useNow";
+import { bestDay } from "@/lib/weekend";
 import { useDays, useMyLists, usePos, useRoutePool } from "@/lib/useRoutePool";
 
 const PER_PAGE = 3;
@@ -33,8 +35,10 @@ export default function HomeScreen() {
   useLang();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const [now, setNow] = useState(() => new Date());
-  const [day, setDay] = useState(() => defaultDay(new Date()));
+  const now = useNow();
+  const [chosen, setDay] = useState<string | null>(null);
+  // Left open overnight: yesterday can't be planned.
+  const day = chosen && chosen >= nextDays(now, 1)[0] ? chosen : defaultDay(now);
   const [wants, setWants] = useState<Want[]>([]);
   const [page, setPage] = useState(0);
   const [active, setActive] = useState<ActiveNav | null>(null);
@@ -50,10 +54,6 @@ export default function HomeScreen() {
   useFocusEffect(
     useCallback(() => {
       let alive = true;
-      const t = new Date();
-      setNow(t);
-      // Left open overnight: yesterday can't be planned.
-      setDay((d) => (d < nextDays(t, 1)[0] ? defaultDay(t) : d));
       void loadActiveNav().then((a) => alive && setActive(a));
       void listAllPending().then((l) => alive && setPending(l.length));
       return () => {
@@ -72,6 +72,8 @@ export default function HomeScreen() {
   const [top, ...rest] = shown;
   const next = upcoming(outings, now).slice(0, 2);
   const warnDay = picks.length > 0 && !!picks[0].day && picks.slice(0, 3).every((p) => p.reasons[0]?.tone === "warn");
+  const other = warnDay ? bestDay(here, now, day) : null;
+  const betterDay = other && other.date !== day && weatherLine(other).tone !== "warn" ? other : null;
 
   const choose = (d: string) => {
     setDay(d);
@@ -139,7 +141,17 @@ export default function HomeScreen() {
           <Text style={styles.h2} accessibilityRole="header">
             {titleFor(day, now)}
           </Text>
-          {warnDay ? <Text style={styles.sub}>{tx("Not a great day for walking. Try another one.", "No es buen día para andar. Prueba con otro.")}</Text> : null}
+          {betterDay ? (
+            <Pressable style={[styles.locate, { marginTop: spacing.md, marginBottom: 0 }]} onPress={() => choose(betterDay.date)} accessibilityRole="button">
+              <Ionicons name={weatherLine(betterDay).icon as keyof typeof Ionicons.glyphMap} size={20} color={getBrandText()} />
+              <Text style={styles.locateText}>
+                {tx(`Bad weather. Better ${dayPhrase(betterDay.date, now)}: ${weatherLine(betterDay).text.toLowerCase()}`, `Mal tiempo. Mejor ${dayPhrase(betterDay.date, now)}: ${weatherLine(betterDay).text.toLowerCase()}`)}
+              </Text>
+              <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+            </Pressable>
+          ) : warnDay ? (
+            <Text style={styles.sub}>{tx("Bad weather for walking this day.", "Mal tiempo para andar ese día.")}</Text>
+          ) : null}
         </View>
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.wants}>
@@ -174,8 +186,8 @@ export default function HomeScreen() {
           {top ? (
             <>
               <TopPick pick={top} onPlan={() => planner.plan(top.route, day)} />
-              {rest.map((p) => (
-                <View key={p.route.id} style={styles.divider}>
+              {rest.map((p, i) => (
+                <View key={p.route.id} style={i < rest.length - 1 && styles.divider}>
                   <RouteRow route={p.route} reasons={p.reasons} />
                 </View>
               ))}
@@ -236,6 +248,8 @@ function titleFor(day: string, now: Date): string {
   return tx(`For ${n}`, n === "hoy" || n === "mañana" ? `Para ${n}` : `Para el ${n}`);
 }
 
+const roundQuarter = (min: number) => Math.round(min / 15) * 15;
+
 /** The best one: a big picture, why, and "plan it". */
 function TopPick({ pick, onPlan }: { pick: DayPick; onPlan: () => void }) {
   const router = useRouter();
@@ -256,6 +270,11 @@ function TopPick({ pick, onPlan }: { pick: DayPick; onPlan: () => void }) {
           </Text>
           <Text style={styles.topFacts}>{routeFacts(r)}</Text>
           <Reasons list={pick.reasons} max={5} />
+          {pick.driveMin != null ? (
+            <Text style={styles.topAway}>
+              {tx("Away from home: about", "Fuera de casa: unas")} {formatDuration(roundQuarter(pick.driveMin * 2 + routeMinutes(r)))}
+            </Text>
+          ) : null}
         </View>
       </Pressable>
       <Button title={tx("Plan it", "Planear")} icon="calendar-outline" size="lg" fullWidth onPress={onPlan} style={{ marginHorizontal: spacing.lg, marginBottom: spacing.lg }} />
@@ -270,13 +289,13 @@ const styles = StyleSheet.create({
   head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingLeft: spacing.xl, marginBottom: spacing.lg },
   h1: { flex: 1, fontSize: 28, fontWeight: "800", letterSpacing: -0.5, color: colors.text },
   section: { marginTop: spacing.xxl, marginBottom: spacing.lg },
-  h2: { fontSize: 22, fontWeight: "800", letterSpacing: -0.3, color: colors.text },
+  h2: { fontSize: 20, fontWeight: "800", letterSpacing: -0.3, color: colors.text },
   sub: { fontSize: 15, color: colors.textMuted, marginTop: 4 },
   active: { flexDirection: "row", alignItems: "center", gap: spacing.lg, padding: spacing.lg, borderRadius: radius.xl, backgroundColor: colors.primary },
   activeTitle: { fontSize: 17, fontWeight: "800", color: "#ffffff" },
   activeSub: { fontSize: 14, color: "#ffffff", marginTop: 2 },
   wants: { gap: 8, paddingHorizontal: spacing.xl, paddingBottom: spacing.xl },
-  want: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44, paddingHorizontal: 14, borderRadius: radius.pill, borderWidth: 1 },
+  want: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 48, paddingHorizontal: 14, borderRadius: radius.pill, borderWidth: 1 },
   wantText: { fontSize: 14, fontWeight: "600" },
   locate: { flexDirection: "row", alignItems: "center", gap: 10, padding: spacing.lg, marginBottom: spacing.lg, borderRadius: radius.lg, backgroundColor: colors.primarySurface },
   locateText: { flex: 1, fontSize: 15, fontWeight: "600", color: colors.text },
@@ -285,6 +304,7 @@ const styles = StyleSheet.create({
   topEmpty: { alignItems: "center", justifyContent: "center" },
   topBody: { padding: spacing.lg, gap: 6 },
   topTitle: { fontSize: 20, fontWeight: "800", color: colors.text, lineHeight: 25 },
+  topAway: { fontSize: 14, color: colors.textMuted },
   topFacts: { fontSize: 15, color: colors.textMuted },
   divider: { borderBottomWidth: 1, borderBottomColor: colors.border },
   none: { gap: spacing.lg, paddingVertical: spacing.xl, alignItems: "center" },

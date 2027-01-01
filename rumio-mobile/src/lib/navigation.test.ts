@@ -96,12 +96,12 @@ describe("navigation", () => {
     const r = nearestInWindow(p, oab, cum, center);
     expect(r.index).toBeGreaterThanOrEqual(4);
   });
-  it("estimates the Majaceite like the guides (≈1h50 one way with breaks)", () => {
+  it("estimates the Majaceite like the guides (1h35 walking one way, plus stops)", () => {
     const { movingMin, totalMin } = routeTimes(4.84, 186, 60, "normal");
     expect(movingMin).toBeGreaterThan(85);
     expect(movingMin).toBeLessThan(100);
-    expect(totalMin).toBeGreaterThan(100);
-    expect(totalMin).toBeLessThan(125);
+    expect(totalMin).toBeGreaterThan(120);
+    expect(totalMin).toBeLessThan(140);
     expect(routeTimes(4.84, 186, 60, "relaxed").totalMin).toBeGreaterThan(totalMin);
   });
   it("sums climb and descent ahead with a noise filter", () => {
@@ -111,7 +111,7 @@ describe("navigation", () => {
   });
   it("adapts the remaining time to the real pace", () => {
     // Before 1 km: plan with breaks.
-    expect(remainingMinutes(60, 10, 30, 0.5)).toBeCloseTo(72, 5);
+    expect(remainingMinutes(60, 10, 30, 0.5)).toBeCloseTo(84, 5);
     // Going twice as slow as planned over 3 km: remaining doubles.
     expect(remainingMinutes(60, 30, 60, 3)).toBeCloseTo(120, 5);
   });

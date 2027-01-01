@@ -8,6 +8,7 @@ import { baseScore, dedupe, eligible, type PickInput } from "./pickForDay";
 import { getPrefs } from "./prefs";
 import type { RouteListItem } from "./types";
 import { driveFor, lastKnownPos, reachKm, useDriveTimes } from "./useDriveTimes";
+import { useNow } from "./useNow";
 import type { DayForecast } from "./weekend";
 
 type Pos = { latitude: number; longitude: number };
@@ -114,6 +115,7 @@ export function useRoutePool(pos: Pos | null | undefined, lists: MyLists) {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [round, setRound] = useState(0);
+  const slot = forecastSlot(useNow());
 
   useEffect(() => {
     if (pos === undefined) return;
@@ -169,23 +171,25 @@ export function useRoutePool(pos: Pos | null | undefined, lists: MyLists) {
   const asked = useRef("");
   useEffect(() => {
     if (!wanted.length || loading) return;
-    const key = `${wantedKey}|${round}`;
+    const key = `${wantedKey}|${round}|${slot}`;
     if (asked.current === key) return;
     asked.current = key;
-    void daysFor(wanted.map((r) => pointOf(r)!)).then((list) =>
+    void daysFor(wanted.map((r) => pointOf(r)!)).then((list) => {
+      // No signal: ask again next time something changes.
+      if (!list.some(Boolean)) asked.current = "";
       setForecasts((old) => {
         const next = new Map(old);
         wanted.forEach((r, i) => list[i] && next.set(r.id, list[i]!));
         return next;
-      }),
-    );
-  }, [wanted, wantedKey, loading, round]);
+      });
+    });
+  }, [wanted, wantedKey, loading, round, slot]);
 
   const poolFor = useCallback(
     (date: string): PickInput[] =>
       base.map((p) => {
         const at = pointOf(p.route);
-        const days = forecasts.get(p.route.id) ?? (at ? savedDays(at) : undefined);
+        const days = (at ? savedDays(at) : undefined) ?? forecasts.get(p.route.id);
         return { ...p, day: days?.find((d) => d.date === date) ?? null };
       }),
     [base, forecasts],
@@ -194,9 +198,13 @@ export function useRoutePool(pos: Pos | null | undefined, lists: MyLists) {
   return { poolFor, loading, failed, refresh: () => setRound((n) => n + 1), dogs, maxDriveMin };
 }
 
+/** Changes with the day and every two hours: time to look at the forecast again. */
+const forecastSlot = (d: Date) => `${d.toDateString()}|${Math.floor(d.getTime() / 7_200_000)}`;
+
 /** The next days' weather at one place. */
 export function useDays(p: Pos | null | undefined): DayForecast[] | undefined {
-  const key = p ? `${p.latitude.toFixed(2)},${p.longitude.toFixed(2)}` : null;
+  const now = useNow();
+  const key = p ? `${p.latitude.toFixed(2)},${p.longitude.toFixed(2)}|${forecastSlot(now)}` : null;
   const [got, setGot] = useState<{ key: string; days?: DayForecast[] } | null>(null);
   useEffect(() => {
     if (!p || !key) return;

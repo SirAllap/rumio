@@ -56,6 +56,8 @@ export interface RouteListItem {
   distance_km: number;
   elevation_gain_m: number;
   duration_min: number;
+  /** Worked out from distance and climb: nobody recorded it. */
+  duration_estimated?: boolean;
   thumbnail: string | null;
   start_point: GeoPoint | null;
   likes_count: number;
@@ -75,7 +77,7 @@ export interface RouteDogs {
   pasture: boolean;
   pine: boolean;
   /** An official trail closed to dogs: which one and the rule it comes from. */
-  official_ban?: { trail: string; source: string } | null;
+  official_ban?: OfficialBan | null;
 }
 
 export interface Review {
@@ -535,3 +537,9 @@ export const DIFFICULTY_LABELS: Record<string, string> = localized(
   { easy: "Easy", moderate: "Moderate", hard: "Hard", very_hard: "Very hard" },
   { easy: "Fácil", moderate: "Moderada", hard: "Difícil", very_hard: "Muy difícil" },
 );
+
+/** A trail the park closes to dogs, and the rule that says so. */
+export interface OfficialBan {
+  trail: string;
+  source: string;
+}

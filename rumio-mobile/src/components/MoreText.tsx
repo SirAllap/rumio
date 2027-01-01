@@ -2,7 +2,6 @@ import { useState } from "react";
 import { Pressable, StyleSheet, Text, type StyleProp, type TextStyle } from "react-native";
 
 import { tx } from "@/lib/i18n";
-import { colors } from "@/lib/theme";
 
 /** A long text, folded to a few lines until you ask for the rest. */
 export function MoreText({ text, lines = 5, style }: { text: string; lines?: number; style?: StyleProp<TextStyle> }) {
@@ -20,5 +19,5 @@ export function MoreText({ text, lines = 5, style }: { text: string; lines?: num
 }
 
 const styles = StyleSheet.create({
-  more: { fontSize: 15, fontWeight: "700", color: colors.primary, paddingVertical: 8 },
+  more: { fontSize: 15, fontWeight: "700", color: "#8e3a1f", paddingVertical: 8 },
 });

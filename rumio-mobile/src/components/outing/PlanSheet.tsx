@@ -8,11 +8,12 @@ import { DayStrip } from "@/components/DayStrip";
 import { Button } from "@/components/ui";
 import { FORECAST_DAYS } from "@/lib/dayForecasts";
 import { clock } from "@/lib/dayPlan";
-import { formatDuration, routeMinutes } from "@/lib/format";
+import { formatDuration } from "@/lib/format";
 import { tx } from "@/lib/i18n";
 import { sunsetUtc } from "@/lib/navigation";
 import { type Outing, startOf } from "@/lib/outings";
-import { dayName, defaultDay, fromIso, nextDays, weatherLine } from "@/lib/pickForDay";
+import { dayPhrase, defaultDay, fromIso, nextDays, weatherLine } from "@/lib/pickForDay";
+import { roughPlan } from "@/lib/planRoute";
 import { colors, getBrandText, radius, spacing } from "@/lib/theme";
 import { idealStart } from "@/lib/tripTiming";
 import type { RouteListItem } from "@/lib/types";
@@ -57,6 +58,7 @@ export function PlanSheet({
     const d = idealStart(fromIso(iso), lat, lng);
     // Today, already past that: the next quarter of an hour, with time to get there.
     const soon = new Date(now.getTime() + 60 * 60_000);
+    if (iso === nextDays(now, 1)[0] && soon.getDate() !== now.getDate()) return 22 * 60;
     const from = d < soon && iso === nextDays(now, 1)[0] ? soon : d;
     return Math.min(22 * 60, Math.ceil((from.getHours() * 60 + from.getMinutes()) / STEP) * STEP);
   };
@@ -69,8 +71,8 @@ export function PlanSheet({
 
   const time = hhmm(start);
   const startAt = startOf({ date, time });
-  const walk = routeMinutes(route) * (linear && back ? 2 : 1);
-  const end = new Date(startAt.getTime() + walk * 60_000);
+  const plan = roughPlan(route, startAt, linear && back);
+  const end = plan.end;
   const sunset = sunsetUtc(lat, lng, startAt);
   const light = sunset ? Math.round((sunset.getTime() - end.getTime()) / 60_000) : null;
   const f = forecast?.find((d) => d.date === date);
@@ -95,7 +97,7 @@ export function PlanSheet({
 
           <DayStrip days={nextDays(now, FORECAST_DAYS)} value={date} onChange={setDate} forecast={forecast} now={now} />
 
-          <View style={styles.pad}>
+          <View style={[styles.pad, { paddingTop: spacing.lg }]}>
             <View style={styles.line}>
               <Text style={styles.label}>{tx("Start walking", "Empezar a andar")}</Text>
               <View style={styles.stepper}>
@@ -120,7 +122,10 @@ export function PlanSheet({
             <View style={styles.summary}>
               <Line
                 icon="flag-outline"
-                text={tx(`You finish around ${clock(end)}, ${formatDuration(walk)} later`, `Termináis hacia las ${clock(end)}, ${formatDuration(walk)} después`)}
+                text={
+                  tx(`You finish around ${clock(end)}: ${formatDuration(plan.walkMin)} walking`, `Termináis hacia las ${clock(end)}: ${formatDuration(plan.walkMin)} andando`) +
+                  (plan.stopMin ? tx(` and ${formatDuration(plan.stopMin)} of stops`, ` y ${formatDuration(plan.stopMin)} de paradas`) : "")
+                }
               />
               {light != null ? (
                 <Line
@@ -150,7 +155,7 @@ export function PlanSheet({
             title={
               initial
                 ? tx("Save changes", "Guardar cambios")
-                : tx(`Plan it for ${dayName(date, now).toLowerCase()}`, `Planear para ${forDay(date, now)}`)
+                : tx(`Plan it for ${dayPhrase(date, now)}`, `Planear para ${dayPhrase(date, now)}`)
             }
             size="lg"
             fullWidth
@@ -160,12 +165,6 @@ export function PlanSheet({
       </View>
     </Modal>
   );
-}
-
-/** "hoy", "mañana", "el sábado 3". */
-function forDay(iso: string, now: Date) {
-  const n = dayName(iso, now).toLowerCase();
-  return n === "hoy" || n === "mañana" ? n : `el ${n} ${Number(iso.slice(8))}`;
 }
 
 function Step({ icon, label, onPress }: { icon: "add" | "remove"; label: string; onPress: () => void }) {
@@ -189,13 +188,13 @@ const styles = StyleSheet.create({
   shade: { flex: 1, backgroundColor: "rgba(0,0,0,0.45)" },
   sheet: { maxHeight: "88%", backgroundColor: colors.bg, borderTopLeftRadius: 24, borderTopRightRadius: 24, marginTop: -24 },
   head: { flexDirection: "row", alignItems: "flex-start", gap: spacing.lg, padding: spacing.xl, paddingBottom: spacing.lg },
-  title: { fontSize: 21, fontWeight: "800", color: colors.text },
+  title: { fontSize: 20, fontWeight: "800", color: colors.text },
   sub: { fontSize: 14, color: colors.textMuted, marginTop: 2 },
   pad: { paddingHorizontal: spacing.xl },
   line: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 56, gap: spacing.lg },
   label: { flex: 1, fontSize: 16, fontWeight: "600", color: colors.text },
   stepper: { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: colors.chipBg, borderRadius: radius.pill, padding: 4 },
-  step: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: colors.surface },
+  step: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", backgroundColor: colors.surface },
   time: { minWidth: 70, textAlign: "center", fontSize: 20, fontWeight: "800", color: colors.text },
   summary: { gap: 10, marginTop: spacing.md, paddingTop: spacing.xl, borderTopWidth: 1, borderTopColor: colors.border },
   sumRow: { flexDirection: "row", alignItems: "center", gap: 10 },

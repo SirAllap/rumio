@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { formatDistance, formatElevation, formatRouteTime } from "@/lib/format";
+import { tx } from "@/lib/i18n";
 import type { Reason } from "@/lib/pickForDay";
 import { colors, getBrandText, radius, spacing } from "@/lib/theme";
 import type { RouteListItem } from "@/lib/types";
@@ -28,10 +29,12 @@ export function Reasons({ list, max = 4 }: { list: Reason[]; max?: number }) {
 }
 
 export const routeFacts = (r: RouteListItem) =>
-  // No altitude in the file is stored as 0 m: say nothing rather than "flat".
-  [formatDistance(r.distance_km), r.elevation_gain_m > 0 ? `+${formatElevation(r.elevation_gain_m)}` : null, formatRouteTime(r)]
-    .filter(Boolean)
-    .join(" · ");
+  // No altitude in the file is stored as 0 m: say so rather than "flat".
+  [
+    formatDistance(r.distance_km),
+    r.elevation_gain_m > 0 ? `+${formatElevation(r.elevation_gain_m)}` : tx("climb unknown", "desnivel sin datos"),
+    formatRouteTime(r),
+  ].join(" · ");
 
 /** One route in a list: small picture, name, the three numbers and what matters about it. */
 export function RouteRow({
@@ -62,7 +65,7 @@ export function RouteRow({
           </View>
         )}
         <View style={styles.body}>
-          <Text style={styles.title} numberOfLines={2}>
+          <Text style={styles.title} numberOfLines={3}>
             {displayTitle(route.title)}
           </Text>
           <Text style={styles.facts}>{routeFacts(route)}</Text>
@@ -78,7 +81,7 @@ export function RouteRow({
 const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: spacing.md, paddingVertical: spacing.lg },
   main: { flex: 1, flexDirection: "row", gap: spacing.lg },
-  thumb: { width: 84, height: 84, borderRadius: radius.md, backgroundColor: colors.thumb },
+  thumb: { width: 76, height: 76, borderWidth: 1, borderColor: colors.borderStrong, borderRadius: radius.md, backgroundColor: colors.thumb },
   empty: { alignItems: "center", justifyContent: "center" },
   body: { flex: 1, gap: 4, justifyContent: "center" },
   title: { fontSize: 16, fontWeight: "700", color: colors.text, lineHeight: 20 },

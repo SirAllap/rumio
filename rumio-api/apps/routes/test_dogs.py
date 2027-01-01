@@ -1,8 +1,10 @@
 """Dogs: OSM facts per route (core/dogs.py), Explore filters, walkers' reports."""
 
+import importlib
 from datetime import date, timedelta
 from unittest import mock
 
+from django.apps import apps
 from django.contrib.auth import get_user_model
 from django.contrib.gis.geos import LineString, Point
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -13,8 +15,9 @@ from rest_framework.test import APITestCase
 
 from apps.social.models import DogReport
 from core import dogs, osm
+from core.gpx import parse_gpx
 
-from .models import Route
+from .models import Route, Waypoint
 
 User = get_user_model()
 
@@ -273,6 +276,11 @@ class OfficialBanTests(APITestCase):
         self.assertIsNone(dogs.official_ban(TRACK))
         self.assertTrue(dogs.flags({"banned": False, "official_ban": {"trail": "x"}})["dog_banned"])
 
+    def test_html_in_the_description_is_dropped(self):
+        text = "&lt;p&gt;Uno &amp;amp; dos&lt;/p&gt;&lt;b&gt;Tres&lt;/b&gt; &amp;lt; 5 km"
+        parsed = parse_gpx(self._gpx(TRACK, text))
+        self.assertEqual(parsed.description, "Uno & dos\nTres < 5 km")
+
     def test_imported_route_is_flagged_and_keeps_its_text(self):
         self.client.force_authenticate(self.user)
         resp = self.client.post(
@@ -299,3 +307,77 @@ class OfficialBanTests(APITestCase):
             format="multipart",
         )
         self.assertEqual(Route.objects.get(pk=resp.data["id"]).description, "Mi texto")
+
+
+class PlannedGpxTests(APITestCase):
+    """A planned route's file: photos, a believable time, and importing it again."""
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user("plan", "plan@example.com", password="x12345678")
+        self.client.force_authenticate(self.user)
+
+    def _post(self, links=("", ""), text="", ext=""):
+        wpts = "".join(
+            f'<wpt lat="{lat}" lon="{lng}"><name>P{i}</name><desc>{text}</desc>{link}</wpt>'
+            for i, ((lng, lat), link) in enumerate(zip(TRACK, links, strict=False))
+        )
+        body = "".join(f'<trkpt lat="{lat}" lon="{lng}"><ele>100</ele></trkpt>' for lng, lat in TRACK)
+        xml = (
+            '<?xml version="1.0"?><gpx version="1.1" creator="t" xmlns="http://www.topografix.com/GPX/1/1">'
+            f"{wpts}<trk><name>T</name><trkseg>{body}</trkseg></trk></gpx>"
+        )
+        resp = self.client.post(
+            "/api/routes/",
+            {"title": "Mi plan", "activity_type": "hiking",
+             "gpx_file": SimpleUploadedFile("t.gpx", xml.encode(), content_type="application/gpx+xml")},
+            format="multipart",
+        )
+        self.assertEqual(resp.status_code, 201, resp.data)
+        return Route.objects.get(pk=resp.data["id"]), resp.data
+
+    def test_photo_links(self):
+        place = '<link href="https://www.google.com/maps/place/?q=place_id:ChIJabc_123-xyz"><text>Fotos</text></link>'
+        img = "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Rio.jpg/1280px-Rio.jpg"
+        route, _ = self._post((place, f'<link href="{img}"><text>Ana, CC BY-SA 4.0</text></link>'))
+        a, b = route.waypoints.order_by("name")
+        self.assertEqual(a.google_place_id, "ChIJabc_123-xyz")
+        self.assertIsNotNone(a.photos_checked_at)
+        self.assertEqual(b.web_photos[0]["url"], img)
+        self.assertEqual(b.web_photos[0]["page"], "https://commons.wikimedia.org/wiki/File:Rio.jpg")
+        self.assertIn("/330px-", b.web_photos[0]["thumb"])
+
+    def test_other_links_are_ignored(self):
+        bad = [
+            '<link href="https://evil.example/a.jpg"/>',
+            '<link href="https://upload.wikimedia.org.evil.example/wikipedia/commons/a/ab/Rio.jpg"/>',
+        ]
+        route, _ = self._post(bad)
+        for w in route.waypoints.all():
+            self.assertEqual((w.google_place_id, w.web_photos, w.photos_checked_at), ("", [], None))
+
+    def test_importing_again_updates_it(self):
+        first, _ = self._post(text="Antes")
+        Waypoint.objects.create(route=first, name="Mío", point=first.start_point)
+        place = '<link href="https://www.google.com/maps/place/?q=place_id:ChIJabc_123-xyz"/>'
+        again, data = self._post((place, ""), text="Ahora")
+        self.assertEqual(again.pk, first.pk)
+        self.assertEqual(Route.objects.filter(user=self.user).count(), 1)
+        self.assertEqual(again.waypoints.count(), 3)
+        self.assertEqual(again.waypoints.get(name="P0").google_place_id, "ChIJabc_123-xyz")
+        self.assertEqual(again.waypoints.get(name="P1").description, "Ahora")
+        self.assertTrue(data["duration_estimated"])
+        # Somebody else's is another route.
+        self.client.force_authenticate(get_user_model().objects.create_user("otra", "otra@example.com", password="x12345678"))
+        self.assertNotEqual(self._post()[0].pk, first.pk)
+
+    def test_old_flat_times_are_replaced(self):
+        route, _ = self._post()
+        migration = importlib.import_module("apps.routes.migrations.0015_realistic_durations")
+        Route.objects.filter(pk=route.pk).update(distance_km=10.3, elevation_gain_m=367, duration_min=137)
+        migration.forwards(apps, None)
+        route.refresh_from_db()
+        self.assertEqual(route.duration_min, 268)
+        Route.objects.filter(pk=route.pk).update(duration_min=296)
+        migration.forwards(apps, None)
+        route.refresh_from_db()
+        self.assertEqual(route.duration_min, 296)

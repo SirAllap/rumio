@@ -1,3 +1,4 @@
+import { STOPS } from "./format";
 import { haversine, type LatLng, type NearestResult, nearestOnPath, nearestOnSegment } from "./gpx";
 
 /** Which way the route is being followed: as drawn (fwd) or from the far end (rev). */
@@ -244,7 +245,7 @@ const PACES: Record<Pace, { flatKmh: number; upMph: number; downMph: number }> =
 };
 
 /** Share of moving time added for breaks (photos, snacks, rests). */
-export const STOP_FACTOR = 0.2;
+export const STOP_FACTOR = STOPS - 1;
 
 /** Up and down metres along a profile from `fromKm` (3 m noise filter). */
 export function climbTotals(

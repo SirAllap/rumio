@@ -6,14 +6,14 @@ ready to be stored in PostGIS.
 """
 from __future__ import annotations
 
+import html
+import re
 from dataclasses import dataclass, field
 
 import gpxpy
 from django.contrib.gis.geos import LineString, Point, Polygon
 
-# Assumed average moving speed (km/h) used to estimate duration when the GPX
-# track has no timestamps.
-DEFAULT_SPEED_KMH = 4.5
+from core.times import estimate_minutes
 
 
 def _xml_escape(text: str) -> str:
@@ -50,6 +50,8 @@ class ParsedGPX:
     distance_km: float = 0.0
     elevation_gain_m: float = 0.0
     duration_min: int = 0
+    #: The file has times: ``duration_min`` is what somebody took.
+    timed: bool = False
     start_point: Point | None = None
     path: LineString | None = None
     bbox: Polygon | None = None
@@ -125,7 +127,7 @@ def parse_gpx(gpx_file) -> ParsedGPX:
     # Elevation gain (D+): sum of positive elevation deltas.
     elevation_gain_m = _elevation_gain([p.elevation for p in points])
 
-    duration_min = _duration_min(gpx, distance_km)
+    recorded = _recorded_min(gpx)
 
     # Geometries (GEOS, SRID 4326). GeoJSON/PostGIS use (lng, lat) ordering.
     lng_lat = [(p.longitude, p.latitude) for p in points]
@@ -144,7 +146,8 @@ def parse_gpx(gpx_file) -> ParsedGPX:
         coordinates=coordinates,
         distance_km=distance_km,
         elevation_gain_m=elevation_gain_m,
-        duration_min=duration_min,
+        duration_min=recorded or estimate_minutes(distance_km, elevation_gain_m),
+        timed=recorded > 0,
         start_point=start_point,
         path=path,
         bbox=bbox,
@@ -194,8 +197,44 @@ MAX_GPX_DESCRIPTION = 5000
 def _description(gpx) -> str:
     """The route's text: the file's description, else its track's or route's."""
     texts = [gpx.description, *(t.description or t.comment for t in gpx.tracks), *(r.description for r in gpx.routes)]
-    text = next((t.strip() for t in texts if t and t.strip()), "")
+    text = next((t for t in texts if t and t.strip()), "")
+    # Some apps export HTML: keep the paragraphs, drop the tags.
+    text = re.sub(r"<br\s*/?>|</(?:p|div|li|h\d)>", "\n", text, flags=re.IGNORECASE)
+    text = html.unescape(re.sub(r"</?[a-zA-Z][^<>]*>", "", text)).strip()
     return text[:MAX_GPX_DESCRIPTION]
+
+
+_PLACE_LINK = re.compile(r"^https://www\.google\.com/maps/.*place_id[:=]([A-Za-z0-9_-]{10,200})$")
+_COMMONS_LINK = re.compile(r"^https://upload\.wikimedia\.org/wikipedia/commons/[^\s?#]{5,500}\.(?:jpe?g|png|webp)$", re.I)
+
+
+def _photo_link(w) -> dict:
+    """Photos a point's ``<link>`` brings: a Google Maps place or a Commons image.
+
+    Only those two: the app loads whatever is stored here, so a shared file must
+    not be able to point it anywhere else.
+    """
+    link = (w.link or "").strip()
+    if m := _PLACE_LINK.match(link):
+        return {"google_place_id": m[1]}
+    if _COMMONS_LINK.match(link):
+        # ".../thumb/a/ab/Name.jpg/1280px-Name.jpg" or ".../a/ab/Name.jpg"
+        name = link.split("/")[-2] if "/thumb/" in link else link.split("/")[-1]
+        credit = (w.link_text or "").strip()[:200]
+        return {
+            "web_photos": [
+                {
+                    "source": "commons",
+                    "url": link,
+                    "thumb": link.replace("/1280px-", "/330px-"),
+                    "author": credit,
+                    "license": "",
+                    "page": f"https://commons.wikimedia.org/wiki/File:{name}",
+                    "dist_m": 0,
+                }
+            ]
+        }
+    return {}
 
 
 def _waypoints(gpx) -> list[dict]:
@@ -214,6 +253,7 @@ def _waypoints(gpx) -> list[dict]:
                 "description": description[:2000],
                 "lat": float(w.latitude),
                 "lng": float(w.longitude),
+                **_photo_link(w),
             }
         )
     return out
@@ -237,12 +277,7 @@ def _elevation_profile(points) -> list[list[float]]:
     return profile
 
 
-def _duration_min(gpx, distance_km: float) -> int:
-    """Duration from timestamps if available, otherwise estimated."""
-    duration_seconds = gpx.get_duration()
-    if duration_seconds:
-        return int(round(duration_seconds / 60.0))
-    # Estimate from distance and an assumed average speed.
-    if distance_km > 0:
-        return int(round(distance_km / DEFAULT_SPEED_KMH * 60))
-    return 0
+def _recorded_min(gpx) -> int:
+    """Minutes from the first to the last timestamp, 0 without them."""
+    return int(round((gpx.get_duration() or 0) / 60.0))
+

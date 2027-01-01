@@ -21,7 +21,6 @@ export function FeaturedRoutes() {
   useLang();
   const router = useRouter();
   const [routes, setRoutes] = useState<RouteListItem[]>([]);
-  const [nearYou, setNearYou] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -29,11 +28,12 @@ export function FeaturedRoutes() {
     Promise.all([listRoutes({ featured: "1" }), lastKnownPos()])
       .then(([d, pos]) => {
         if (!alive) return;
-        if (!pos) return setRoutes(d.results);
+        // With dogs, nothing they aren't allowed on.
+        const ok = getPrefs().dogs > 0 ? d.results.filter((r) => !r.dogs?.banned) : d.results;
+        if (!pos) return setRoutes(ok);
         const max = getPrefs().maxDriveMin;
         const mins = (r: RouteListItem) => driveFor(pos, r)?.min ?? Infinity;
-        setNearYou(true);
-        setRoutes(d.results.filter((r) => worthFrom(pos, r, max) === "ok").sort((a, b) => mins(a) - mins(b)));
+        setRoutes(ok.filter((r) => worthFrom(pos, r, max) === "ok").sort((a, b) => mins(a) - mins(b)));
       })
       .catch(() => undefined);
     return () => {
@@ -48,14 +48,6 @@ export function FeaturedRoutes() {
         <Ionicons name="star" size={18} color="#d97706" />
         <Text style={styles.title}>{tx("Emblematic routes of Andalucía", "Rutas emblemáticas de Andalucía")}</Text>
       </View>
-      <Text style={styles.sub}>
-        {nearYou
-          ? tx(
-              "The best-known trails within your usual drive, closest first.",
-              "Las rutas con más renombre a tu alcance en el día, de la más cercana a la más lejana.",
-            )
-          : tx("The best-known trails, hand-picked.", "Las rutas con más renombre, seleccionadas una a una.")}
-      </Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
         {routes.map((r) => (
           <Pressable
@@ -72,16 +64,12 @@ export function FeaturedRoutes() {
                 <Ionicons name="map-outline" size={28} color={colors.icon} />
               </View>
             )}
-            <View style={styles.badge}>
-              <Ionicons name="star" size={11} color="#fff" />
-              <Text style={styles.badgeText}>{tx("Emblematic", "Emblemática")}</Text>
-            </View>
             <View style={styles.body}>
               <Text style={styles.name} numberOfLines={2}>
                 {displayTitle(r.title)}
               </Text>
               {r.featured_blurb ? (
-                <Text style={styles.blurb} numberOfLines={3}>
+                <Text style={styles.blurb} numberOfLines={2}>
                   {r.featured_blurb}
                 </Text>
               ) : null}
@@ -99,8 +87,7 @@ export function FeaturedRoutes() {
 const styles = StyleSheet.create({
   wrap: { paddingTop: spacing.lg, gap: 4 },
   head: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: spacing.xl },
-  title: { fontSize: 18, fontWeight: "800", color: colors.text },
-  sub: { fontSize: 13, color: colors.textMuted, paddingHorizontal: spacing.xl },
+  title: { fontSize: 20, letterSpacing: -0.3, fontWeight: "800", color: colors.text },
   row: { gap: 12, paddingHorizontal: spacing.xl, paddingVertical: spacing.md },
   card: {
     width: 250,
@@ -112,21 +99,8 @@ const styles = StyleSheet.create({
   },
   thumb: { width: "100%", height: 130, backgroundColor: colors.thumb },
   thumbEmpty: { alignItems: "center", justifyContent: "center" },
-  badge: {
-    position: "absolute",
-    top: 8,
-    left: 8,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 999,
-    backgroundColor: "#d97706",
-  },
-  badgeText: { color: "#fff", fontSize: 11, fontWeight: "800" },
   body: { padding: spacing.md, gap: 4 },
   name: { fontSize: 15, fontWeight: "800", color: colors.text },
-  blurb: { fontSize: 12.5, color: colors.textMuted, lineHeight: 17 },
-  meta: { fontSize: 12, fontWeight: "700", color: colors.text, marginTop: 2 },
+  blurb: { fontSize: 13, color: colors.textMuted, lineHeight: 17 },
+  meta: { fontSize: 13, fontWeight: "700", color: colors.text, marginTop: 2 },
 });

@@ -99,6 +99,11 @@ export function getBrandText(): string {
   return darkFlag.dark ? "#e8875f" : "#bf4e2a";
 }
 
+/** Text on the page or on a pale tint: a shade deeper, so small letters stay readable (6:1). */
+export function getLinkText(): string {
+  return darkFlag.dark ? "#f0a584" : "#8e3a1f";
+}
+
 /**
  * Semantic colours for the active theme. Each key is a getter, so reading
  * `colors.text` at render time follows the current theme. While modules are

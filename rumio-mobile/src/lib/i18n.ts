@@ -116,7 +116,6 @@ const en = {
   "hdr.edit": "Edit route",
   "hdr.list": "List",
   "hdr.settings": "Settings",
-  "hdr.saved": "Saved routes",
   "hdr.offline": "Downloaded",
   "hdr.heatmap": "Heatmap",
   "hdr.notifications": "Notifications",
@@ -333,7 +332,6 @@ const en = {
   "d.distance": "Distance",
   "d.elevation": "Elevation",
   "d.duration": "Duration",
-  "d.difficulty": "Difficulty",
   "d.addToList": "Add to list",
   "d.waypoints": "Waypoints ({n})",
   "d.conditions": "Trail conditions",
@@ -365,14 +363,10 @@ const en = {
   "p.login": "Log in",
   "p.yourRoutes": "Your Routes",
   "p.lists": "Lists",
-  "p.planned": "Planned",
   "p.edit": "Edit",
   "p.saved": "Saved routes",
   "p.logout": "Log out",
   "p.noRoutes": "No routes yet.",
-  "p.planFirst": "Plan your first route",
-  "p.planFirstSub": "Create your personalized route safely",
-  "p.planRoute": "Plan Route",
 } as const;
 
 export type Key = keyof typeof en;
@@ -479,7 +473,6 @@ const es: Record<Key, string> = {
   "hdr.edit": "Editar ruta",
   "hdr.list": "Lista",
   "hdr.settings": "Ajustes",
-  "hdr.saved": "Rutas guardadas",
   "hdr.offline": "Descargadas",
   "hdr.heatmap": "Mapa de calor",
   "hdr.notifications": "Notificaciones",
@@ -691,7 +684,6 @@ const es: Record<Key, string> = {
   "d.distance": "Distancia",
   "d.elevation": "Desnivel",
   "d.duration": "Duración",
-  "d.difficulty": "Dificultad",
   "d.addToList": "Añadir a lista",
   "d.waypoints": "Puntos de interés ({n})",
   "d.conditions": "Estado del camino",
@@ -722,14 +714,10 @@ const es: Record<Key, string> = {
   "p.login": "Iniciar sesión",
   "p.yourRoutes": "Tus rutas",
   "p.lists": "Listas",
-  "p.planned": "Planificadas",
   "p.edit": "Editar",
   "p.saved": "Rutas guardadas",
   "p.logout": "Cerrar sesión",
   "p.noRoutes": "Aún no tienes rutas.",
-  "p.planFirst": "Planifica tu primera ruta",
-  "p.planFirstSub": "Crea tu ruta personalizada con seguridad",
-  "p.planRoute": "Planificar ruta",
 };
 
 const dictionaries: Record<Lang, Record<Key, string>> = { es, en };

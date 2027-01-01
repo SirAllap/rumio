@@ -69,6 +69,7 @@ import { formatDistance, formatElevation, formatRouteTime, routeMinutes } from "
 import { Button } from "@/components/ui";
 import { GoPanel } from "@/components/GoPanel";
 import { MoreText } from "@/components/MoreText";
+import { upcoming, useOutings } from "@/lib/outings";
 import { usePlanner } from "@/components/outing/usePlanner";
 import { DriveTime } from "@/components/DriveTime";
 import { QuickActions } from "@/components/PlanSteps";
@@ -94,6 +95,7 @@ import { EndMarker, PhotoPinMarker } from "@/components/RouteMarkers";
 import { GooglePlaceInfo } from "@/components/GooglePlaceInfo";
 import { carouselToViewer, CrowdStats, GetThereCard, hasGuide, HeroSwitch, PhotoCarousel, RouteGuideView, useGuidePhotos, VariantToggle } from "@/components/RouteGuide";
 import { LocateButton } from "@/components/LocateButton";
+import { interleavePhotos } from "@/lib/routeGuide";
 import { PoiMarker, PoiPhotoStrip, PoiThumb, toViewer, usePoiPhotos } from "@/components/PoiPhotos";
 import { photoCount } from "@/lib/poiPhotos";
 import { DogLayerToggle, TrailDogLayer, useTrailInfo, type DogLayerPick } from "@/components/TrailDogLayer";
@@ -136,6 +138,8 @@ export default function RouteDetailScreen() {
   const [saved, setSaved] = useState(seen?.is_saved ?? false);
   const [completed, setCompleted] = useState(seen?.is_completed ?? false);
   const planner = usePlanner();
+  const outings = useOutings();
+  const planned = upcoming(outings, new Date()).find((o) => String(o.route.id) === String(id));
   const [allPoints, setAllPoints] = useState(false);
   const [listModal, setListModal] = useState(false);
   const [bigMap, setBigMap] = useState(false);
@@ -197,7 +201,12 @@ export default function RouteDetailScreen() {
     setViewer({ photos: toViewer(w.name, wpPhotos[w.id] ?? []), index });
   const pickedWp = picked?.wpId != null ? waypoints.find((w) => w.id === picked.wpId) : undefined;
   const pickedPhotos = pickedWp ? (wpPhotos[pickedWp.id] ?? []) : [];
-  const guidePhotos = useGuidePhotos(route?.guide);
+  const fromGuide = useGuidePhotos(route?.guide);
+  // No guide: the photos of its points, one of each first.
+  const guidePhotos = useMemo(
+    () => (fromGuide === null || fromGuide.length ? fromGuide : interleavePhotos(waypoints.map((w) => ({ caption: w.name, photos: wpPhotos[w.id] ?? [] })))),
+    [fromGuide, waypoints, wpPhotos],
+  );
   // One header at the top: the guide's photos or the map (photos first when there are any).
   const [heroPick, setHeroPick] = useState<"photos" | "map" | null>(null);
   const hasPhotos = !!guidePhotos?.length;
@@ -584,7 +593,7 @@ export default function RouteDetailScreen() {
             <EndMarker
               kind="turn"
               {...coords[markers.turnIndex]}
-              {...pin(tr("map.turnAt", { km: markers.turnKm.toFixed(1) }), undefined, big)}
+              {...pin(tr("map.turnAt", { km: markers.turnKm.toFixed(1).replace(".", tx(".", ",")) }), undefined, big)}
             />
           )}
           {markers.arrows.map((a, i) => (
@@ -877,7 +886,7 @@ export default function RouteDetailScreen() {
           currentId={route.id}
           onPick={(vid) => router.replace(`/route/${vid}`)}
         />
-        <DogBadge route={planRoute} totalKm={route.distance_km} />
+        <DogBadge route={planRoute} totalKm={route.distance_km} banned={route.dogs?.banned === true} />
         {/* Wikiloc-style pill row: activity · difficulty · rating, matching RouteCard. */}
         <View style={styles.pillRow}>
           <View style={styles.activityPill}>
@@ -926,7 +935,7 @@ export default function RouteDetailScreen() {
             <Text style={styles.kindChipText}>
               {tr(`map.kind.${markers.kind}`)}
               {markers.kind === "out_and_back"
-                ? ` · ${tr("map.turnAt", { km: markers.turnKm.toFixed(1) })}`
+                ? ` · ${tr("map.turnAt", { km: markers.turnKm.toFixed(1).replace(".", tx(".", ",")) })}`
                 : markers.kind === "point_to_point"
                   ? tx(" · both directions · out and back optional", " · en los dos sentidos · ida y vuelta opcional")
                   : ""}
@@ -952,7 +961,7 @@ export default function RouteDetailScreen() {
           items={[
             { label: tr("d.distance"), value: formatDistance(route.distance_km) },
             { label: tx("Climb", "Desnivel"), value: `+${formatElevation(facts.up)}` },
-            { label: tx("Time", "Tiempo"), value: formatRouteTime(route) },
+            { label: tx("With stops", "Con paradas"), value: formatRouteTime(route) },
           ]}
         />
         <GoPanel route={route} onPlan={(day) => planner.plan(route, day)} />
@@ -1005,20 +1014,6 @@ export default function RouteDetailScreen() {
                   color="#bf4e2a"
                 />
                 <Text style={styles.likeText}>{completed ? tx("Done", "Hecha") : tx("Mark done", "Marcar hecha")}</Text>
-              </Pressable>
-              <Pressable
-                style={styles.likeBtn}
-                onPress={toggleSave}
-                accessibilityRole="button"
-                accessibilityState={{ selected: saved }}
-                accessibilityLabel={saved ? tx("Remove from saved", "Quitar de guardadas") : tx("Save this route", "Guardar ruta")}
-              >
-                <Ionicons
-                  name={saved ? "bookmark" : "bookmark-outline"}
-                  size={20}
-                  color="#bf4e2a"
-                />
-                <Text style={styles.likeText}>{saved ? tx("Saved", "Guardada") : tx("Save", "Guardar")}</Text>
               </Pressable>
             </View>
 
@@ -1122,7 +1117,7 @@ export default function RouteDetailScreen() {
               route={planRoute}
             />
 
-            <DogsOnRoute route={planRoute} totalKm={route.distance_km} />
+            <DogsOnRoute route={planRoute} totalKm={route.distance_km} ban={route.dogs?.official_ban} />
 
             {coords.length > 1 ? (
               <QuickActions
@@ -1395,11 +1390,11 @@ export default function RouteDetailScreen() {
           <Ionicons name={saved ? "bookmark" : "bookmark-outline"} size={22} color={saved ? colors.onInk : colors.text} />
         </Pressable>
         <Button
-          title={tx("Plan", "Planear")}
+          title={planned ? tx("Outing", "Ver salida") : tx("Plan", "Planear")}
           icon="calendar-outline"
           variant="secondary"
           size="lg"
-          onPress={() => planner.plan(route)}
+          onPress={() => (planned ? router.push(`/outing/${planned.id}`) : planner.plan(route))}
         />
         <Button
           title={premium ? tx("Start", "Empezar") : tx("Start (Premium)", "Empezar (Premium)")}

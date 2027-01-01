@@ -9,6 +9,7 @@ import { VetNearby } from "@/components/VetNearby";
 import { useOffline } from "@/lib/connectivity";
 import { dogNames } from "@/lib/dogs";
 import { dogNote, dogSummary, livestockAdvice, serverDogInfo, spotAdvice } from "@/lib/dogsOnRoute";
+import type { OfficialBan } from "@/lib/types";
 import type { TrailInfo } from "@/lib/trailPois";
 import { tx } from "@/lib/i18n";
 import { areaRule, overComfort, seasonRisks } from "@/lib/petCare";
@@ -53,7 +54,7 @@ function useShareDogInfo(routeId: string | number | undefined, info: TrailInfo |
  * to do, livestock, the season's risks, vets nearby and first aid. Shown when
  * you go out with dogs (Settings → Tus perros).
  */
-export function DogsOnRoute({ route, totalKm }: { route?: PlanRoute; totalKm: number }) {
+export function DogsOnRoute({ route, totalKm, ban }: { route?: PlanRoute; totalKm: number; /** The park's own ban, known by the server. */ ban?: OfficialBan | null }) {
   const prefs = getPrefs();
   const dogs = prefs.dogsInfo;
   const count = prefs.dogs;
@@ -67,6 +68,7 @@ export function DogsOnRoute({ route, totalKm }: { route?: PlanRoute; totalKm: nu
 
   let banner: { title: string; text: string; source: string } | null = null;
   let note: { good: boolean; text: string } | null = null;
+  if (ban) banner = { title: tx("No dogs, not even on a leash", "Perros prohibidos, tampoco atados"), text: ban.trail, source: ban.source };
   const lines: Line[] = [];
   const season: Line[] = [];
   const { up, max } = climb(route.profile);
@@ -77,7 +79,7 @@ export function DogsOnRoute({ route, totalKm }: { route?: PlanRoute; totalKm: nu
     const d = dogSummary(info, totalKm);
     const rule = areaRule(d.area, now);
     const osmNo = d.rules.find((r) => r.kind === "dogNo");
-    if (rule?.level === "no") banner = rule;
+    if (rule?.level === "no" && !banner) banner = rule;
     note = dogNote(d, !!banner);
 
     if (rule && rule.level !== "no") lines.push({ icon: rule.level === "leash" ? "🦮" : "🌲", text: `${rule.title}. ${rule.text}`, sub: rule.source });
@@ -213,12 +215,12 @@ const styles = StyleSheet.create({
 });
 
 /** 🐾 next to the route name when it looks good for your dogs (water, no blockers, allowed). */
-export function DogBadge({ route, totalKm }: { route?: PlanRoute; totalKm: number }) {
+export function DogBadge({ route, totalKm, banned: official }: { route?: PlanRoute; totalKm: number; banned?: boolean }) {
   const count = getPrefs().dogs;
   const info = useTrailInfo(count > 0 ? route : undefined);
   if (count <= 0 || !info) return null;
   const d = dogSummary(info, totalKm);
-  const banned = areaRule(d.area, new Date())?.level === "no" || d.rules.some((r) => r.kind === "dogNo");
+  const banned = !!official || areaRule(d.area, new Date())?.level === "no" || d.rules.some((r) => r.kind === "dogNo");
   const note = dogNote(d, banned);
   if (!note.good && !banned) return null;
   return (

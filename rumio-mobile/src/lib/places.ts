@@ -421,10 +421,14 @@ export async function leaveAt(
   const guess = new Date(startAt.getTime() - (rough.min + READY_MIN) * 60_000);
   const predicted = guess.getTime() > Date.now() + 5 * 60_000;
   const drive = predicted ? await driveTime(from, to, guess) : rough;
-  const leave = new Date(startAt.getTime() - (drive.min + READY_MIN) * 60_000);
-  // Round down to 5 minutes: "sal a las 8:40", not 8:43.
+  return { leave: leaveRough(startAt, drive.min), drive, predicted };
+}
+
+/** When to leave for a drive of `min`, rounded down to 5 minutes: "sal a las 8:40", not 8:43. */
+export function leaveRough(startAt: Date, min: number): Date {
+  const leave = new Date(startAt.getTime() - (min + READY_MIN) * 60_000);
   leave.setMinutes(Math.floor(leave.getMinutes() / 5) * 5, 0, 0);
-  return { leave, drive, predicted };
+  return leave;
 }
 
 /** Last known driving time for a trailhead from roughly here (shown with no signal). */

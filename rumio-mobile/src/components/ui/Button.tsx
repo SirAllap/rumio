@@ -8,7 +8,7 @@ import {
   type ViewStyle,
 } from "react-native";
 
-import { colors, getBrandText, radius, spacing } from "@/lib/theme";
+import { colors, getLinkText, radius, spacing } from "@/lib/theme";
 
 type Variant = "primary" | "secondary" | "danger" | "ghost" | "ink";
 type Size = "md" | "lg";
@@ -39,7 +39,7 @@ function bg(variant: Variant): string {
 function fg(variant: Variant): string {
   if (variant === "ink") return colors.onInk;
   if (FILLED.includes(variant)) return colors.white;
-  return variant === "ghost" ? colors.danger : getBrandText();
+  return variant === "ghost" ? colors.danger : getLinkText();
 }
 
 /** The app's single button. Replaces the duplicated primary/secondary/danger/ghost button styles. */

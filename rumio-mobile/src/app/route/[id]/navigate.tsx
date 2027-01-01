@@ -37,7 +37,7 @@ import {
   getWaypoints,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { formatClock, formatDistance, formatDuration, formatElevation, formatPace, formatSpeed } from "@/lib/format";
+import { formatClock, formatDistance, formatDuration, formatElevation, formatPace, formatSpeed, STOPS } from "@/lib/format";
 import { startStepCounter } from "@/lib/stepCounter";
 import { bestSteps, eleAt, formatSteps, stepMilestone, walkClimb } from "@/lib/walkStats";
 import { useHideServerWakeBar } from "@/components/ServerWakeBar";
@@ -433,10 +433,10 @@ export default function NavigateScreen() {
           const c = prof.length > 1 ? climbTotals(prof) : null;
           const oneLeg = c
             ? movingMinutes(route.distance_km, c.upM, c.downM, getPrefs().pace as Pace)
-            : estimateMinutes(route.distance_km, route.elevation_gain_m) / 1.2;
+            : estimateMinutes(route.distance_km, route.elevation_gain_m) / STOPS;
           const back =
             rt === "1" && c ? movingMinutes(route.distance_km, c.downM, c.upM, getPrefs().pace as Pace) : 0;
-          setPlannedMin(Math.round((oneLeg + back) * 1.2));
+          setPlannedMin(Math.round((oneLeg + back) * STOPS));
         }
 
         const alongOf = (p: LatLng) =>

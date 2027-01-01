@@ -5,6 +5,7 @@ import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "rea
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { NextOuting } from "@/components/outing/NextOuting";
+import { useNow } from "@/lib/useNow";
 import { usePlanner } from "@/components/outing/usePlanner";
 import { RouteRow } from "@/components/RouteRow";
 import { Button, LoadingState } from "@/components/ui";
@@ -17,7 +18,7 @@ import { upcoming, useOutings } from "@/lib/outings";
 import type { Reason } from "@/lib/pickForDay";
 import { hasWater } from "@/lib/pickForDay";
 import { getPrefs } from "@/lib/prefs";
-import { colors, getBrandText, radius, spacing } from "@/lib/theme";
+import { colors, getBrandText, getLinkText, radius, spacing } from "@/lib/theme";
 import type { RouteListItem } from "@/lib/types";
 import { driveFor, useDriveTimes } from "@/lib/useDriveTimes";
 import { useMyLists, usePos } from "@/lib/useRoutePool";
@@ -37,7 +38,7 @@ export default function MyRoutesScreen() {
   const outings = useOutings();
   const planner = usePlanner();
   const { pos } = usePos();
-  const [now, setNow] = useState(() => new Date());
+  const now = useNow();
   const [tab, setTab] = useState<Tab>("todo");
   const [sort, setSort] = useState<Sort>("recent");
   const [phone, setPhone] = useState<RouteListItem[]>(EMPTY);
@@ -46,7 +47,6 @@ export default function MyRoutesScreen() {
   useFocusEffect(
     useCallback(() => {
       let alive = true;
-      setNow(new Date());
       void listOfflineRoutes()
         .then((l) => alive && setPhone(l))
         .catch(() => undefined);
@@ -79,7 +79,7 @@ export default function MyRoutesScreen() {
     if (dogs > 0 && r.dogs?.banned) out.push({ icon: "ban-outline", text: tx("No dogs", "Perros no"), tone: "warn" });
     const d = pos ? driveFor(pos, r) : null;
     if (d) out.push({ icon: "car-outline", text: formatDuration(d.min), tone: "plain" });
-    if (hasWater(r)) out.push({ icon: "water-outline", text: tx("Water", "Con agua"), tone: "good" });
+    if (hasWater(r)) out.push({ icon: "water-outline", text: tx("River or water", "Río o agua"), tone: "good" });
     if (onPhone.has(r.id)) out.push({ icon: "cloud-done-outline", text: tx("On the phone", "En el móvil"), tone: "plain" });
     return out;
   };
@@ -169,7 +169,7 @@ export default function MyRoutesScreen() {
                   ] as [Sort, string][]
                 ).map(([key, label]) => (
                   <Pressable key={key} onPress={() => setSort(key)} hitSlop={8} style={styles.sort} accessibilityRole="button" accessibilityState={{ selected: sort === key }}>
-                    <Text style={[styles.sortText, sort === key && { color: getBrandText(), fontWeight: "800" }]}>{label}</Text>
+                    <Text style={[styles.sortText, sort === key && { color: getLinkText(), fontWeight: "800" }]}>{label}</Text>
                   </Pressable>
                 ))}
               </View>
@@ -231,14 +231,14 @@ const styles = StyleSheet.create({
   head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.lg, marginBottom: spacing.xl },
   h1: { flex: 1, fontSize: 28, fontWeight: "800", letterSpacing: -0.5, color: colors.text },
   segment: { flexDirection: "row", backgroundColor: colors.chipBg, borderRadius: radius.lg, padding: 4, gap: 2 },
-  seg: { flex: 1, minHeight: 44, alignItems: "center", justifyContent: "center", borderRadius: radius.md },
+  seg: { flex: 1, minHeight: 48, alignItems: "center", justifyContent: "center", borderRadius: radius.md },
   segText: { fontSize: 14, fontWeight: "700" },
   sorts: { flexDirection: "row", gap: spacing.xl, marginTop: spacing.lg },
   sort: { minHeight: 32, justifyContent: "center" },
   sortText: { fontSize: 14, fontWeight: "600", color: colors.textMuted },
   totals: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 48, marginTop: spacing.md },
   totalsText: { fontSize: 15, color: colors.text, fontWeight: "600" },
-  link: { fontSize: 15, fontWeight: "700", color: colors.primary },
+  link: { fontSize: 15, fontWeight: "700", color: "#8e3a1f" },
   planBtn: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", backgroundColor: colors.primarySurface },
   sep: { height: 1, backgroundColor: colors.border },
   empty: { alignItems: "center", gap: spacing.xl, paddingVertical: 48, paddingHorizontal: spacing.lg },

@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { getUnreadCount } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { getBrandText } from "@/lib/theme";
 import { tx } from "@/lib/i18n";
 
 export function HeaderBell() {
@@ -39,7 +40,7 @@ export function HeaderBell() {
       style={styles.btn}
       accessibilityLabel={tx("Notifications", "Notificaciones")}
     >
-      <Ionicons name="notifications-outline" size={24} color="#bf4e2a" />
+      <Ionicons name="notifications-outline" size={24} color={getBrandText()} />
       {count > 0 && (
         <View style={styles.badge}>
           <Text style={styles.badgeText}>{count > 9 ? "9+" : count}</Text>
@@ -50,11 +51,11 @@ export function HeaderBell() {
 }
 
 const styles = StyleSheet.create({
-  btn: { marginRight: 16, padding: 2 },
+  btn: { width: 48, height: 48, marginRight: 4, alignItems: "center", justifyContent: "center" },
   badge: {
     position: "absolute",
-    top: -2,
-    right: -4,
+    top: 6,
+    right: 6,
     minWidth: 16,
     height: 16,
     paddingHorizontal: 3,

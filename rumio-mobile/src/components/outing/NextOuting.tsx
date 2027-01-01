@@ -7,7 +7,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { tx } from "@/lib/i18n";
 import { daysUntil, type Outing } from "@/lib/outings";
 import { dayName, weatherLine } from "@/lib/pickForDay";
-import { colors, radius, spacing } from "@/lib/theme";
+import { colors, getBrandText, radius, spacing } from "@/lib/theme";
 import { useDays } from "@/lib/useRoutePool";
 
 export function whenText(o: Pick<Outing, "date" | "time">, now: Date): string {
@@ -18,7 +18,7 @@ export function whenText(o: Pick<Outing, "date" | "time">, now: Date): string {
 }
 
 /** A planned day out: what, when, and the weather it'll have. */
-export function NextOuting({ outing, now }: { outing: Outing; now: Date }) {
+export function NextOuting({ outing, now, compact }: { outing: Outing; now: Date; /** On the route's own page: no need to name it again. */ compact?: boolean }) {
   const router = useRouter();
   const c = outing.route.start_point?.coordinates;
   const f = useDays(c ? { latitude: c[1], longitude: c[0] } : null)?.find((d) => d.date === outing.date);
@@ -30,29 +30,34 @@ export function NextOuting({ outing, now }: { outing: Outing; now: Date }) {
       accessibilityRole="button"
       accessibilityLabel={`${tx("Planned outing", "Salida planeada")}: ${outing.route.title}, ${whenText(outing, now)}`}
     >
-      {outing.route.thumbnail ? <Image key={outing.route.id} recyclingKey={String(outing.route.id)} source={{ uri: outing.route.thumbnail }} style={styles.img} contentFit="cover" /> : null}
+      {outing.route.thumbnail && !compact ? <Image key={outing.route.id} recyclingKey={String(outing.route.id)} source={{ uri: outing.route.thumbnail }} style={styles.img} contentFit="cover" /> : null}
       <View style={{ flex: 1, gap: 3 }}>
-        <Text style={styles.when}>{whenText(outing, now)}</Text>
-        <Text style={styles.title} numberOfLines={2}>
-          {displayTitle(outing.route.title)}
-        </Text>
+        <View style={styles.row}>
+          <Ionicons name="calendar" size={15} color={getBrandText()} />
+          <Text style={styles.when}>{whenText(outing, now)}</Text>
+        </View>
+        {compact ? null : (
+          <Text style={styles.title} numberOfLines={2}>
+            {displayTitle(outing.route.title)}
+          </Text>
+        )}
         {w ? (
           <View style={styles.row}>
-            <Ionicons name={w.icon as keyof typeof Ionicons.glyphMap} size={15} color={colors.onInk} />
-            <Text style={styles.sub}>{w.text}</Text>
+            <Ionicons name={w.icon as keyof typeof Ionicons.glyphMap} size={15} color={w.tone === "warn" ? colors.diffHard : colors.textMuted} />
+            <Text style={[styles.sub, w.tone === "warn" && { color: colors.diffHard, fontWeight: "600" }]}>{w.text}</Text>
           </View>
         ) : null}
       </View>
-      <Ionicons name="chevron-forward" size={20} color={colors.onInk} />
+      <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { flexDirection: "row", alignItems: "center", gap: spacing.lg, padding: spacing.lg, borderRadius: radius.xl, backgroundColor: colors.ink },
+  card: { flexDirection: "row", alignItems: "center", gap: spacing.lg, padding: spacing.lg, borderRadius: radius.xl, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderStrong },
   img: { width: 72, height: 72, borderRadius: radius.md },
-  when: { fontSize: 14, fontWeight: "600", color: colors.onInk },
-  title: { fontSize: 17, fontWeight: "800", color: colors.onInk, lineHeight: 21 },
+  when: { fontSize: 15, fontWeight: "700", color: "#8e3a1f" },
+  title: { fontSize: 17, fontWeight: "800", color: colors.text, lineHeight: 21 },
   row: { flexDirection: "row", alignItems: "center", gap: 5 },
-  sub: { fontSize: 14, color: colors.onInk },
+  sub: { fontSize: 14, color: colors.textMuted },
 });

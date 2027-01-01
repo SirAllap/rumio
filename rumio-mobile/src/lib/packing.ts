@@ -79,7 +79,7 @@ export function packingList(o: PackInput): PackItem[] {
 }
 
 export const PACK_GROUPS: { key: PackGroup; label: () => string }[] = [
-  { key: "base", label: () => tx("Always", "Siempre") },
   { key: "weather", label: () => tx("For the day", "Por el día que hace") },
   { key: "dogs", label: () => tx("For the dogs", "Para los perros") },
+  { key: "base", label: () => tx("The usual", "Lo de siempre") },
 ];

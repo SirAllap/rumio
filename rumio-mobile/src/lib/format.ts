@@ -2,11 +2,11 @@ import { getLanguage } from "./i18n";
 import { FT_PER_M, getUnits, KM_PER_MI } from "./units";
 
 export function formatDuration(minutes: number): string {
-  // Round the total first so e.g. 119.6 → "2h 0min", never "1h 60min".
+  // Round the total first so e.g. 119.6 → "2h", never "1h 60min".
   const total = Math.round(minutes);
   const h = Math.floor(total / 60);
   const m = total % 60;
-  return h > 0 ? `${h}h ${m}min` : `${m}min`;
+  return h === 0 ? `${m}min` : m === 0 ? `${h}h` : `${h}h ${m}min`;
 }
 
 /** Decimal comma in Spanish: "4,44 km", "3,8 km/h". */
@@ -82,32 +82,35 @@ export function formatPace(distanceM: number, elapsedSec: number): string {
   return `${m}:${String(s).padStart(2, "0")} /${imperial ? "mi" : "km"}`;
 }
 
-type Timed = { duration_min: number; distance_km: number; elevation_gain_m: number };
+type Timed = { duration_min: number; distance_km: number; elevation_gain_m: number; duration_estimated?: boolean };
+
+/** Stops, photos and rough ground, on top of the time in motion (same as the server's core/times.py). */
+export const STOPS = 1.4;
 
 /**
- * The time somebody really took, or 0. Files without times are stored by the
- * server as a flat 4.5 km/h, climb ignored: that's a guess, and a dangerous one
- * in the mountains, so it doesn't count.
+ * The time somebody really took, or 0 when it's an estimate. Answers saved
+ * before the server said which is which have a flat 4.5 km/h, climb ignored.
  */
-export function recordedMinutes(r: Pick<Timed, "duration_min" | "distance_km">): number {
+export function recordedMinutes(r: Omit<Timed, "elevation_gain_m">): number {
+  if (r.duration_estimated) return 0;
   const flat = (r.distance_km / 4.5) * 60;
   return r.duration_min > 0 && Math.abs(r.duration_min - flat) > 1 ? r.duration_min : 0;
 }
 
 /**
- * A route's time in minutes: the stored value, or — for tracks without
- * timestamps (stored as 0) — a walking estimate with breaks included.
+ * A route's total time in minutes, stops included: what somebody took, or an
+ * estimate from distance and climb.
  */
-export function routeMinutes(r: { duration_min: number; distance_km: number; elevation_gain_m: number }): number {
+export function routeMinutes(r: Timed): number {
+  if (r.duration_estimated && r.duration_min > 0) return r.duration_min;
   const real = recordedMinutes(r);
   if (real > 0) return real;
-  // Normal pace (4.2 km/h, 500 m up per hour) plus 20 % for breaks — the same
-  // model as lib/navigation.ts routeTimes().
-  return Math.round(((r.distance_km / 4.2) * 60 + (r.elevation_gain_m / 500) * 60) * 1.2);
+  // Normal pace: 4.2 km/h, 500 m up per hour.
+  return Math.round((r.distance_km / 4.2 + r.elevation_gain_m / 500) * 60 * STOPS);
 }
 
 /** Like formatDuration, with "≈" when the time is an estimate. */
-export function formatRouteTime(r: { duration_min: number; distance_km: number; elevation_gain_m: number }): string {
+export function formatRouteTime(r: Timed): string {
   const m = routeMinutes(r);
   if (m <= 0) return "—";
   return recordedMinutes(r) > 0 ? formatDuration(m) : `≈ ${formatDuration(m)}`;

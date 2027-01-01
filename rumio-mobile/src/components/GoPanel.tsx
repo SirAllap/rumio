@@ -6,23 +6,13 @@ import { NextOuting } from "@/components/outing/NextOuting";
 import { formatDuration } from "@/lib/format";
 import { tx } from "@/lib/i18n";
 import { upcoming, useOutings } from "@/lib/outings";
-import { dayName, nextDays, weatherLine } from "@/lib/pickForDay";
+import { dayName, weatherLine } from "@/lib/pickForDay";
 import { getPrefs } from "@/lib/prefs";
 import { colors, getBrandText, radius, spacing } from "@/lib/theme";
 import type { RouteDetail } from "@/lib/types";
 import { driveFor } from "@/lib/useDriveTimes";
 import { useDays, usePos } from "@/lib/useRoutePool";
-import { type DayForecast, weatherScore } from "@/lib/weekend";
-
-/** The best of the next days for walking there; today only while there's time. */
-export function bestDay(days: DayForecast[] | undefined, now: Date): DayForecast | null {
-  const range = nextDays(now, 7).slice(now.getHours() >= 12 ? 1 : 0);
-  let best: DayForecast | null = null;
-  for (const d of days ?? []) {
-    if (range.includes(d.date) && (!best || weatherScore(d) > weatherScore(best))) best = d;
-  }
-  return best;
-}
+import { bestDay } from "@/lib/weekend";
 
 /**
  * "Can we go, and when?": what would stop you (dogs, permit), how far it is
@@ -57,7 +47,7 @@ export function GoPanel({ route, onPlan }: { route: RouteDetail; onPlan: (day?: 
       {needsPermit ? <Line icon="document-text-outline" text={permit!} strong /> : null}
       {drive ? <Line icon="car-outline" text={tx(`${formatDuration(drive.min)} by car from here`, `${formatDuration(drive.min)} en coche desde aquí`)} /> : null}
       {outing ? (
-        <NextOuting outing={outing} now={now} />
+        <NextOuting outing={outing} now={now} compact />
       ) : best && w ? (
         <Pressable onPress={() => onPlan(best.date)} style={({ pressed }) => [styles.best, pressed && { opacity: 0.7 }]} accessibilityRole="button">
           <Ionicons name={w.icon as keyof typeof Ionicons.glyphMap} size={22} color={getBrandText()} />
@@ -94,5 +84,5 @@ const styles = StyleSheet.create({
   best: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 52, paddingHorizontal: spacing.lg, paddingVertical: 8, borderRadius: radius.lg, backgroundColor: colors.primarySurface },
   bestText: { flex: 1, fontSize: 15, lineHeight: 20, color: colors.text },
   bold: { fontWeight: "800" },
-  link: { fontSize: 15, fontWeight: "800", color: colors.primary },
+  link: { fontSize: 15, fontWeight: "800", color: "#8e3a1f" },
 });

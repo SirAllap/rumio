@@ -44,7 +44,7 @@ export function useMyLists(): MyLists & { loading: boolean; failed: boolean; rel
     // A few pages are plenty for a phone; three lists at once.
     const all = async (page: (n: number) => ReturnType<typeof getSaved>) => {
       const out: RouteListItem[] = [];
-      for (let n = 1; n <= 5; n++) {
+      for (let n = 1; n <= 20; n++) {
         const d = await page(n);
         out.push(...d.results);
         if (!d.next) break;

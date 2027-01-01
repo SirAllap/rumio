@@ -190,7 +190,7 @@ describe("dog check reminder", () => {
   it("names them and lists the season's checks", async () => {
     const { dogCheckText } = await import("./petCare");
     const r = dogCheckText(new Date(2027, 5, 1), [luna, toby]);
-    expect(r.title).toBe("🐾 Repaso a Luna y Toby");
+    expect(r.title).toBe("Repaso a Luna y Toby");
     expect(r.body).toMatch(/^Espigas.*Garrapatas.*Almohadillas.*Cojera.*Agua fresca/);
   });
 });

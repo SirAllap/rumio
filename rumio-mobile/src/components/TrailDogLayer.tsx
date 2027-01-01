@@ -174,5 +174,5 @@ const styles = StyleSheet.create({
   },
   legendRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   legendDot: { width: 14, height: 5, borderRadius: 3 },
-  legendText: { fontSize: 12, fontWeight: "700", color: "#22201d" },
+  legendText: { fontSize: 13, fontWeight: "700", color: "#22201d" },
 });

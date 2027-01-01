@@ -122,10 +122,10 @@ export default function AfterRouteScreen() {
       <DogsAfter lat={lat} lng={lng} />
 
       <View style={styles.chips}>
-        <Chip label={tx("🐕 Terrace / dogs", "🐕 Terraza / perros")} selected={withDogs} onPress={() => setWithDogs((v) => !v)} />
+        <Chip icon="paw-outline" label={tx("With dogs", "Con perros")} selected={withDogs} onPress={() => setWithDogs((v) => !v)} />
       </View>
-      <View style={[styles.chips, { alignItems: "center" }]}>
-        <Text style={styles.chipsLabel}>{tx("Drive up to", "En coche, hasta")}</Text>
+      <Text style={styles.chipsLabel}>{tx("Drive up to", "En coche, hasta")}</Text>
+      <View style={[styles.chips, { marginTop: -spacing.sm }]}>
         {RANGES.map((r) => (
           <Chip key={r} label={`${r} min`} selected={maxMin === r} onPress={() => setMaxMin(r)}
             accessibilityLabel={tx(`Up to ${r} minutes by car`, `Hasta ${r} minutos en coche`)} />
@@ -173,7 +173,7 @@ export default function AfterRouteScreen() {
               )}
             </Text>
           )}
-          {openNow === 0 && (
+          {openNow === 0 && shown.length > 0 && (
             <Text style={styles.warn}>
               {tx(
                 "Nothing of this is open when you'd arrive. Below, what opens later.",
@@ -181,9 +181,9 @@ export default function AfterRouteScreen() {
               )}
             </Text>
           )}
-          {ask && (
+          {ask && shown.length > 0 && (
             <Text style={styles.note}>
-              {tx(`📞 When you call: ${ask.en}`, `📞 Al llamar: ${ask.es.charAt(0).toLowerCase()}${ask.es.slice(1)}`)}
+              {tx(`When you call: ${ask.en}`, `Al llamar: ${ask.es.charAt(0).toLowerCase()}${ask.es.slice(1)}`)}
             </Text>
           )}
           {here && (
@@ -212,7 +212,7 @@ export default function AfterRouteScreen() {
           )}
           {shown.length === 0 && (
             <EmptyState icon="restaurant-outline" title={tx("Nothing found", "No hay sitios")}
-              subtitle={tx("Try a longer drive or remove the terrace filter.", "Prueba con más minutos en coche o quita el filtro de terraza.")} />
+              subtitle={tx("Try a longer drive or turn off With dogs.", "Prueba con más minutos en coche o quita «Con perros».")} />
           )}
           <Text style={styles.footer}>
             {tx(
@@ -240,8 +240,8 @@ const styles = StyleSheet.create({
   chips: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   chipsLabel: { fontSize: 13, color: colors.textMuted, marginRight: 2 },
   muted: { textAlign: "center", color: colors.textMuted, marginTop: spacing.md },
-  note: { fontSize: 12, color: colors.textMuted },
+  note: { fontSize: 13, color: colors.textMuted },
   warn: { fontSize: 13, color: "#b45309", fontWeight: "600" },
-  section: { fontSize: 12, fontWeight: "800", color: colors.textMuted, textTransform: "uppercase", letterSpacing: 0.6, marginTop: spacing.md },
-  footer: { fontSize: 11, color: colors.textFaint, marginTop: spacing.lg, textAlign: "center" },
+  section: { fontSize: 20, fontWeight: "800", color: colors.text, marginTop: spacing.md },
+  footer: { fontSize: 13, color: colors.textFaint, marginTop: spacing.lg, textAlign: "center" },
 });

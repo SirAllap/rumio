@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Tabs } from "expo-router";
 import { Pressable, StyleSheet, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { t, useLang } from "@/lib/i18n";
 import { useDark } from "@/lib/darkFlag";
@@ -45,6 +46,8 @@ const styles = StyleSheet.create({
 });
 
 export default function TabsLayout() {
+  // A fixed height leaves no room for the phone's own bar: add it.
+  const insets = useSafeAreaInsets();
   useLang();
   const dark = useDark();
   return (
@@ -52,8 +55,8 @@ export default function TabsLayout() {
       screenOptions={{
         tabBarActiveTintColor: getBrandText(),
         tabBarInactiveTintColor: dark ? "#a79c8e" : "#746a5e",
-        tabBarLabelStyle: { fontSize: 11, fontWeight: "700" },
-        tabBarStyle: { height: 64, paddingTop: 6, paddingBottom: 8, borderTopColor: dark ? "#34302b" : "#e8dfd2" },
+        tabBarLabelStyle: { fontSize: 12, fontWeight: "700" },
+        tabBarStyle: { height: 68 + insets.bottom, paddingTop: 6, paddingBottom: 8 + insets.bottom, borderTopColor: dark ? "#34302b" : "#e8dfd2" },
         headerTitleStyle: { color: dark ? "#f3ece2" : "#22201d", fontWeight: "800", fontSize: 19 },
         headerShadowVisible: false,
       }}

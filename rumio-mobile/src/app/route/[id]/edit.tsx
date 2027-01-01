@@ -6,11 +6,11 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   TextInput,
   View,
 } from "react-native";
+import { Switch } from "@/components/ui/Switch";
 
 import {
   deleteRoute,
@@ -193,7 +193,6 @@ export default function EditRouteScreen() {
           value={isPublic}
           onValueChange={setIsPublic}
           accessibilityLabel={tx("Public route", "Ruta pública")}
-          trackColor={{ true: "#bf4e2a", false: "#d9cfc2" }} thumbColor="#ffffff"
         />
       </View>
 
@@ -228,7 +227,7 @@ const styles = StyleSheet.create({
   center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24 },
   muted: { color: "#746a5e" },
   label: { fontSize: 14, fontWeight: "700", color: "#22201d", marginTop: 14 },
-  hint: { fontSize: 12, color: "#746a5e", marginTop: 2 },
+  hint: { fontSize: 13, color: "#746a5e", marginTop: 2 },
   input: {
     marginTop: 6,
     borderWidth: 1,

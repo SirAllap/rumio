@@ -56,7 +56,7 @@ export default function PendingPhotosScreen() {
       Alert.alert(
         tx("Photos", "Fotos"),
         left === 0
-          ? tx(`${sent} photo(s) uploaded to the route.`, `${sent} foto(s) subidas a la ruta.`)
+          ? tx(`${sent === 1 ? "1 photo" : `${sent} photos`} uploaded to the route.`, `${sent === 1 ? "1 foto subida" : `${sent} fotos subidas`} a la ruta.`)
           : tx(
               `${sent} uploaded, ${left} still waiting (no signal?). They'll go up on their own later.`,
               `${sent} subidas y ${left} pendientes (¿sin cobertura?). Se subirán solas más tarde.`,
@@ -123,7 +123,7 @@ export default function PendingPhotosScreen() {
                 </Text>
               </Pressable>
               <Text style={styles.hint}>
-                {photos.length} {tx("photo(s)", "foto(s)")}
+                {photos.length} {photos.length === 1 ? tx("photo", "foto") : tx("photos", "fotos")}
                 {photos[0].ready ? tx(" · walk finished", " · ruta terminada") : ""}
               </Text>
               {photos.map((p) => (

@@ -13,11 +13,11 @@ import {
   ScrollView,
   Share,
   StyleSheet,
-  Switch,
   Text,
   TextInput,
   View,
 } from "react-native";
+import { Switch } from "@/components/ui/Switch";
 
 import {
   changePassword,
@@ -341,17 +341,11 @@ export default function SettingsScreen() {
         >
           <Text style={styles.linkRowText}>
             {prefs.dogsInfo.length
-              ? `🐾 ${prefs.dogsInfo.map((d, i) => d.name.trim() || tx(`Dog ${i + 1}`, `Perro ${i + 1}`)).join(", ")}`
-              : tx("🐾 No dogs — add yours", "🐾 Sin perros — añade los tuyos")}
+              ? `${prefs.dogsInfo.map((d, i) => d.name.trim() || tx(`Dog ${i + 1}`, `Perro ${i + 1}`)).join(", ")}`
+              : tx("Add your dogs", "Añade a tus perros")}
           </Text>
           <Ionicons name="chevron-forward" size={18} color="#a39787" />
         </Pressable>
-        <Text style={styles.toggleHint}>
-          {tx(
-            "With your dogs' details: heat warnings for each one, water to carry, alerts on the trail (cattle grids, cliffs, roads), the season's risks, vets nearby and first aid.",
-            "Con la ficha de tus perros: avisos de calor para cada uno, agua que llevar, alertas en el camino (pasos canadienses, cortados, carreteras), riesgos de temporada, veterinarios cerca y primeros auxilios.",
-          )}
-        </Text>
         <Text style={styles.label}>{tx("Directions by car with", "Para llegar en coche, abrir")}</Text>
         <Chips
           value={prefs.navApp}
@@ -381,8 +375,8 @@ export default function SettingsScreen() {
         />
         <Text style={styles.toggleHint}>
           {tx(
-            "Explore and the weekend plan only recommend routes within this drive, and only when the drive is worth the walk.",
-            "Explorar y el plan del finde solo te recomiendan rutas a menos de ese tiempo en coche, y solo si el viaje compensa lo que vas a andar.",
+            "Home and Explore only recommend routes within this drive, and only when the drive is worth the walk.",
+            "Inicio y Explorar solo te recomiendan rutas a menos de ese tiempo en coche, y solo si el viaje compensa lo que vas a andar.",
           )}
         </Text>
       </Block>
@@ -391,13 +385,11 @@ export default function SettingsScreen() {
         <View style={styles.toggleRow}>
           <View style={styles.toggleText}>
             <Text style={styles.toggleLabel}>{t("set.voice")}</Text>
-            <Text style={styles.toggleHint}>{t("set.voiceHint")}</Text>
           </View>
           <Switch
             value={prefs.voice}
             onValueChange={(v) => choose({ voice: v })}
             accessibilityLabel={t("set.voice")}
-            trackColor={{ true: "#bf4e2a", false: "#d9cfc2" }} thumbColor="#ffffff"
           />
         </View>
         <Text style={styles.label}>{tx("My walking pace", "Mi ritmo al andar")}</Text>
@@ -412,8 +404,8 @@ export default function SettingsScreen() {
         />
         <Text style={styles.toggleHint}>
           {tx(
-            "Used for route times: 3.5 / 4.2 / 5 km/h on the flat, plus climbs, descents and 20 % for breaks.",
-            "Se usa para los tiempos: 3,5 / 4,2 / 5 km/h en llano, más subidas, bajadas y un 20 % de paradas.",
+            "All route times use it: 3.5, 4.2 or 5 km/h on the flat, plus the climbs and the usual stops.",
+            "Cambia todos los tiempos: 3,5, 4,2 o 5 km/h en llano, más las subidas y las paradas normales.",
           )}
         </Text>
         <Text style={styles.label}>{t("set.offRoute")}</Text>
@@ -466,7 +458,6 @@ export default function SettingsScreen() {
       </Block>
 
       <Block title={t("set.data")}>
-        <LinkRow label={t("set.downloads")} icon="chevron-forward" onPress={() => router.push("/offline")} />
         <LinkRow
           label={exporting ? t("set.exporting") : t("set.export")}
           icon="download-outline"
@@ -517,7 +508,6 @@ export default function SettingsScreen() {
                 setDevPremium(v);
                 setDevPremiumState(v);
               }}
-              trackColor={{ true: "#bf4e2a", false: "#d9cfc2" }} thumbColor="#ffffff"
             />
           </View>
           <Text style={styles.toggleHint}>
@@ -526,9 +516,6 @@ export default function SettingsScreen() {
         </Block>
       )}
 
-      <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.back}>
-        <Text style={styles.backText}>{t("set.done")}</Text>
-      </Pressable>
     </ScrollView>
   );
 }
@@ -592,7 +579,6 @@ function Toggle({
       <Switch
         value={value}
         onValueChange={onChange}
-        trackColor={{ true: "#bf4e2a", false: "#d9cfc2" }} thumbColor="#ffffff"
         accessibilityLabel={label}
       />
     </View>
@@ -649,7 +635,7 @@ const styles = StyleSheet.create({
   form: { paddingBottom: 8, gap: 2 },
   userName: { fontSize: 16, fontWeight: "800", color: "#22201d" },
   userSub: { fontSize: 13, color: "#746a5e" },
-  diag: { fontSize: 11, color: "#746a5e", marginTop: 4 },
+  diag: { fontSize: 12, color: "#746a5e", marginTop: 4 },
   logoutBtn: {
     flexDirection: "row",
     alignItems: "center",
@@ -715,8 +701,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   btnText: { color: "#fff", fontWeight: "700" },
-  back: { marginTop: 24, alignItems: "center" },
-  backText: { color: "#bf4e2a", fontWeight: "600" },
   banner: {
     backgroundColor: "#fffbeb",
     borderWidth: 1,
@@ -746,7 +730,7 @@ const styles = StyleSheet.create({
   },
   toggleText: { flex: 1 },
   toggleLabel: { fontSize: 15, fontWeight: "700", color: "#22201d" },
-  toggleHint: { fontSize: 12, color: "#746a5e", marginTop: 2 },
+  toggleHint: { fontSize: 13, color: "#746a5e", marginTop: 2 },
   linkRow: {
     flexDirection: "row",
     alignItems: "center",

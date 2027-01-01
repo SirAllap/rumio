@@ -135,7 +135,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     marginTop: 18,
   },
-  title: { fontSize: 12, fontWeight: "800", color: "#746a5e", letterSpacing: 0.8, textTransform: "uppercase" },
+  title: { fontSize: 20, fontWeight: "800", color: "#22201d" },
   addBtn: {
     flexDirection: "row",
     alignItems: "center",
@@ -167,5 +167,5 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   moreText: { color: "#fff", fontSize: 22, fontWeight: "800" },
-  by: { fontSize: 11, color: "#746a5e", marginTop: 4 },
+  by: { fontSize: 12, color: "#746a5e", marginTop: 4 },
 });

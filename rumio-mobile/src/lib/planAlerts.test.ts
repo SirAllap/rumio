@@ -24,7 +24,7 @@ import { buildDayPlan } from "./dayPlan";
 
 const flat: [number, number][] = [[0, 800], [10, 800]];
 const plan = (h: number, walk: number) =>
-  buildDayPlan({ start: new Date(2030, 5, 8, h), profile: flat, oneWayWalkMin: walk, outAndBack: false, pois: [], lat: 37.95, lng: -2.85 });
+  buildDayPlan({ start: new Date(2030, 5, 8, h), profile: flat, oneWayMin: walk, outAndBack: false, pois: [], lat: 37.95, lng: -2.85 });
 
 describe("plan reminders", () => {
   it("evening before at 20:00 and at the finish", () => {

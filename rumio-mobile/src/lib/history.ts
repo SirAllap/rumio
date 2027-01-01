@@ -30,6 +30,11 @@ export interface Records {
   longestTime: RouteListItem | null;
 }
 
+/** When it was walked; the day it was saved for lists from an older server. */
+export function walkedOn(r: RouteListItem): string {
+  return r.completed_on ? `${r.completed_on}T12:00:00` : r.created_at;
+}
+
 function monthKey(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 }
@@ -51,11 +56,11 @@ export function totalsOf(routes: RouteListItem[]): Totals {
   );
 }
 
-/** Routes grouped by the month they were created, newest month first. */
+/** Routes grouped by the month they were walked, newest month first. */
 export function groupByMonth(routes: RouteListItem[], lang: Lang = "es"): MonthGroup[] {
   const buckets = new Map<string, RouteListItem[]>();
   for (const r of routes) {
-    const d = new Date(r.created_at);
+    const d = new Date(walkedOn(r));
     if (Number.isNaN(d.getTime())) continue;
     const key = monthKey(d);
     const list = buckets.get(key);
@@ -67,7 +72,7 @@ export function groupByMonth(routes: RouteListItem[], lang: Lang = "es"): MonthG
     .map(([key, list]) => ({
       key,
       label: monthLabel(key, lang),
-      routes: list.sort((a, b) => (a.created_at < b.created_at ? 1 : -1)),
+      routes: list.sort((a, b) => (walkedOn(a) < walkedOn(b) ? 1 : -1)),
       ...totalsOf(list),
     }));
 }

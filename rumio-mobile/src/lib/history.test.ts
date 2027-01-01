@@ -75,3 +75,11 @@ describe("recentMonthlyKm", () => {
     expect(r[3].label).toBe("nov");
   });
 });
+
+describe("day of the walk", () => {
+  it("groups by the day it was walked, not the day the route was saved", () => {
+    const r = { id: 1, title: "A", distance_km: 5, elevation_gain_m: 100, duration_min: 60, created_at: "2026-11-02T10:00:00Z", completed_on: "2026-12-26" } as RouteListItem;
+    expect(groupByMonth([r]).map((g) => g.key)).toEqual(["2026-12"]);
+    expect(groupByMonth([{ ...r, completed_on: undefined }]).map((g) => g.key)).toEqual(["2026-11"]);
+  });
+});

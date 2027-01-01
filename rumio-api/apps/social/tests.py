@@ -2,6 +2,9 @@ from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from rest_framework.test import APITestCase
 
+from apps.routes.models import Route
+from apps.social.models import Completion
+
 User = get_user_model()
 
 SAMPLE_GPX = """<?xml version="1.0" encoding="UTF-8"?>
@@ -266,6 +269,25 @@ class CompletionTests(APITestCase):
         results = resp.data["results"] if "results" in resp.data else resp.data
         self.assertEqual(len(results), 1)
         self.assertEqual(results[0]["id"], self.route_id)
+
+    def test_completed_list_says_the_day_of_the_last_walk(self):
+        bob = User.objects.get(username="bob")
+        for day in ("2026-12-20", "2026-12-26"):
+            Completion.objects.create(user=bob, route_id=self.route_id, completed_on=day)
+        resp = self.client.get("/api/users/bob/completed/")
+        self.assertEqual([r["completed_on"] for r in resp.data["results"]], ["2026-12-26"])
+
+    def test_completed_list_shows_private_routes_only_to_their_owner(self):
+        route = Route.objects.get(pk=self.route_id)
+        Route.objects.filter(pk=route.pk).update(is_public=False)
+        Completion.objects.create(user=route.user, route=route)
+        url = f"/api/users/{route.user.username}/completed/"
+        self.client.credentials()
+        self.assertEqual(self.client.get(url).data["results"], [])
+        self._auth("bob")
+        self.assertEqual(self.client.get(url).data["results"], [])
+        self._auth(route.user.username)
+        self.assertEqual(len(self.client.get(url).data["results"]), 1)
 
     def _png_upload(self, name="trip.png"):
         from io import BytesIO

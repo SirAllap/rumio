@@ -108,33 +108,7 @@ export async function getWeather(
 }
 
 // A compact emoji per weather code, handy for the hourly/daily strips.
-const WEATHER_EMOJI: Record<number, string> = {
-  0: "☀️",
-  1: "🌤️",
-  2: "⛅",
-  3: "☁️",
-  45: "🌫️",
-  48: "🌫️",
-  51: "🌦️",
-  53: "🌦️",
-  55: "🌧️",
-  61: "🌦️",
-  63: "🌧️",
-  65: "🌧️",
-  71: "🌨️",
-  73: "🌨️",
-  75: "❄️",
-  80: "🌦️",
-  81: "🌧️",
-  82: "⛈️",
-  95: "⛈️",
-  96: "⛈️",
-  99: "⛈️",
-};
 
-export function weatherEmoji(code: number): string {
-  return WEATHER_EMOJI[code] ?? "❓";
-}
 
 /** Whether a weather code involves precipitation (rain/drizzle/snow/storm). */
 export function isWetCode(code: number): boolean {
@@ -611,6 +585,13 @@ export function suggestBestStart(
     }
   }
   return best;
+}
+
+/** "HH:MM" to start at instead, when that hour is clearly gentler than the one chosen. */
+export function betterStart(forecast: TripForecast, date: string, time: string, durationMin: number): string | null {
+  const best = suggestBestStart(forecast, date, durationMin);
+  const now = windowScore(sliceWindow(forecast, `${date}T${time}`, durationMin));
+  return best && Number.isFinite(now) && now - best.score >= 3 && best.time !== time ? best.time : null;
 }
 
 /**

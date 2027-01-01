@@ -11,18 +11,19 @@ import {
   recordedMinutes,
   routeMinutes,
 } from "./format";
+import { setPaceValue, STOPS } from "./format";
 import { setUnits } from "./units";
 
 describe("formatDuration", () => {
   it("formats minutes under an hour", () => {
-    expect(formatDuration(45)).toBe("45min");
+    expect(formatDuration(45)).toBe("45 min");
   });
   it("formats hours and minutes", () => {
-    expect(formatDuration(135)).toBe("2h 15min");
+    expect(formatDuration(135)).toBe("2 h 15 min");
   });
   it("rounds the total first (no '1h 60min')", () => {
-    expect(formatDuration(119.6)).toBe("2h");
-    expect(formatDuration(59.6)).toBe("1h");
+    expect(formatDuration(119.6)).toBe("2 h");
+    expect(formatDuration(59.6)).toBe("1 h");
   });
 });
 
@@ -105,14 +106,31 @@ describe("route times", () => {
   const barrida = { distance_km: 10.3, elevation_gain_m: 367 };
   it("doesn't trust the old flat 4.5 km/h: climb and stops count", () => {
     expect(recordedMinutes({ ...barrida, duration_min: 137 })).toBe(0);
-    expect(routeMinutes({ ...barrida, duration_min: 137 })).toBe(268);
+    expect(routeMinutes({ ...barrida, duration_min: 137 })).toBe(270);
   });
   it("uses the server's estimate, but not as a time somebody took", () => {
     const r = { ...barrida, duration_min: 268, duration_estimated: true };
-    expect(routeMinutes(r)).toBe(268);
+    expect(routeMinutes(r)).toBe(270);
     expect(recordedMinutes(r)).toBe(0);
   });
   it("keeps what somebody took", () => {
     expect(routeMinutes({ ...barrida, duration_min: 296, duration_estimated: false })).toBe(296);
+  });
+});
+
+describe("one time everywhere", () => {
+  const r = { duration_min: 130, duration_estimated: true, distance_km: 5, elevation_gain_m: 141 };
+  afterEach(() => setPaceValue("normal"));
+  it("is what the server says at a normal pace", () => {
+    expect(routeMinutes(r)).toBe(130);
+  });
+  it("goes at your pace", () => {
+    setPaceValue("relaxed");
+    expect(routeMinutes(r)).toBeGreaterThan(150);
+    expect(routeMinutes(r, "fast")).toBeLessThan(115);
+  });
+  it("doesn't break on an empty route", () => {
+    expect(routeMinutes({ duration_min: 0, distance_km: 0, elevation_gain_m: 0 })).toBe(0);
+    expect(STOPS).toBe(1.4);
   });
 });

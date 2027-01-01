@@ -127,7 +127,7 @@ describe("watching the forecast of what's planned", () => {
 
   it("the evening reminder carries the latest forecast, and is still cancellable", async () => {
     const o = planOuting(route, day, "10:00", false);
-    const plan = buildDayPlan({ start: at(3, 10), profile: [[0, 800], [5, 800]], oneWayWalkMin: 90, outAndBack: false, pois: [], lat: 36.7, lng: -5.4 });
+    const plan = buildDayPlan({ start: at(3, 10), profile: [[0, 800], [5, 800]], oneWayMin: 90, outAndBack: false, pois: [], lat: 36.7, lng: -5.4 });
     await schedulePlanAlerts({ routeId: 7, routeName: "Río", plan, end: { lat: 36.7, lng: -5.4 }, outingId: o.id, weather: "Sol, 19°" });
     const eve = () => [...phone.live.values()].filter((r) => r.trigger && r.content.title.startsWith("Mañana"));
     expect(eve()[0].content.body).toContain("Previsión: sol, 19°.");

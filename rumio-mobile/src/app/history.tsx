@@ -1,14 +1,15 @@
+import { displayTitle } from "@/lib/routeText";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { RefreshControl, ScrollView, StyleSheet, Text, View, Pressable } from "react-native";
 
 import { EmptyState, LoadingState } from "@/components/ui";
-import { getUserRoutes, peek } from "@/lib/api";
+import { getUserCompleted, peek } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatDistance, formatDuration, formatElevation } from "@/lib/format";
-import { groupByMonth, personalRecords, recentMonthlyKm, totalsOf } from "@/lib/history";
-import { t, useLang } from "@/lib/i18n";
+import { groupByMonth, personalRecords, recentMonthlyKm, totalsOf, walkedOn } from "@/lib/history";
+import { t, useLang, tx } from "@/lib/i18n";
 import { colors, radius, spacing } from "@/lib/theme";
 import type { RouteListItem } from "@/lib/types";
 
@@ -29,7 +30,7 @@ export default function HistoryScreen() {
   const router = useRouter();
   // First page from last time, so the screen isn't empty while it reloads.
   const [routes, setRoutes] = useState<RouteListItem[] | null>(() =>
-    user ? (peek(() => getUserRoutes(user.username, 1))?.results ?? null) : null,
+    user ? (peek(() => getUserCompleted(user.username, 1))?.results ?? null) : null,
   );
   const [error, setError] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -40,7 +41,7 @@ export default function HistoryScreen() {
     try {
       const all: RouteListItem[] = [];
       for (let page = 1; page <= MAX_PAGES; page++) {
-        const d = await getUserRoutes(username, page);
+        const d = await getUserCompleted(username, page);
         all.push(...d.results);
         if (!d.next) break;
       }
@@ -147,16 +148,16 @@ export default function HistoryScreen() {
           <View style={styles.groupHeader}>
             <Text style={styles.groupTitle}>{g.label}</Text>
             <Text style={styles.groupTotals}>
-              {g.count} · {formatDistance(g.km)} · +{formatElevation(g.climbM)}
+              {g.count} {g.count === 1 ? tx("route", "ruta") : tx("routes", "rutas")} · {formatDistance(g.km)}{g.climbM > 0 ? ` · +${formatElevation(g.climbM)}` : ""}
             </Text>
           </View>
           {g.routes.map((r) => (
             <Pressable key={r.id} style={styles.row} onPress={() => open(r.id)} accessibilityRole="button">
               <View style={{ flex: 1 }}>
-                <Text style={styles.rowTitle} numberOfLines={1}>{r.title}</Text>
+                <Text style={styles.rowTitle} numberOfLines={2}>{displayTitle(r.title)}</Text>
                 <Text style={styles.rowSub}>
-                  {new Date(r.created_at).toLocaleDateString(lang === "en" ? "en-GB" : "es-ES")} ·{" "}
-                  {formatDistance(r.distance_km)} · +{formatElevation(r.elevation_gain_m)}
+                  {new Date(walkedOn(r)).toLocaleDateString(lang === "en" ? "en-GB" : "es-ES")} ·{" "}
+                  {formatDistance(r.distance_km)}{r.elevation_gain_m > 0 ? ` · +${formatElevation(r.elevation_gain_m)}` : ""}
                 </Text>
               </View>
               <Ionicons name="chevron-forward" size={18} color={colors.textFaint} />
@@ -186,7 +187,7 @@ function RecordRow({
       <Ionicons name={icon} size={20} color={colors.primary} />
       <View style={{ flex: 1 }}>
         <Text style={styles.recordLabel}>{label}</Text>
-        <Text style={styles.recordTitle} numberOfLines={1}>{title}</Text>
+        <Text style={styles.recordTitle} numberOfLines={2}>{title}</Text>
       </View>
       <Text style={styles.recordValue}>{value}</Text>
     </Pressable>
@@ -194,8 +195,8 @@ function RecordRow({
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.surface },
-  content: { padding: spacing.lg, gap: spacing.lg, paddingBottom: spacing.xxl },
+  container: { flex: 1, backgroundColor: colors.bg },
+  content: { padding: spacing.xl, gap: spacing.lg, paddingBottom: spacing.xxl },
   error: { color: "#b91c1c", textAlign: "center" },
   statsRow: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   stat: {
@@ -207,7 +208,7 @@ const styles = StyleSheet.create({
     borderColor: "#e8dfd2",
     padding: spacing.md,
   },
-  statLabel: { fontSize: 11, color: "#746a5e", textTransform: "uppercase", letterSpacing: 0.5 },
+  statLabel: { fontSize: 13, color: "#746a5e" },
   statValue: { fontSize: 20, fontWeight: "800", color: colors.text },
   card: {
     backgroundColor: colors.white,
@@ -221,16 +222,16 @@ const styles = StyleSheet.create({
   chart: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", height: 120 },
   barCol: { flex: 1, alignItems: "center", justifyContent: "flex-end", gap: 2 },
   bar: { width: "55%", backgroundColor: colors.primary, borderRadius: 4 },
-  barKm: { fontSize: 10, color: "#423c35", fontVariant: ["tabular-nums"] },
-  barLabel: { fontSize: 11, color: "#746a5e" },
+  barKm: { fontSize: 12, color: "#423c35", fontVariant: ["tabular-nums"] },
+  barLabel: { fontSize: 12, color: "#746a5e" },
   recordRow: { flexDirection: "row", alignItems: "center", gap: spacing.md, paddingVertical: 6 },
-  recordLabel: { fontSize: 11, color: "#746a5e" },
+  recordLabel: { fontSize: 13, color: "#746a5e" },
   recordTitle: { fontSize: 14, color: colors.text, fontWeight: "600" },
   recordValue: { fontSize: 16, fontWeight: "800", color: colors.primary },
   group: { gap: 2 },
   groupHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", paddingVertical: 6 },
   groupTitle: { fontSize: 16, fontWeight: "800", color: colors.text, textTransform: "capitalize" },
-  groupTotals: { fontSize: 12, color: "#746a5e" },
+  groupTotals: { fontSize: 13, color: "#746a5e" },
   row: {
     flexDirection: "row",
     alignItems: "center",
@@ -243,5 +244,5 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   rowTitle: { fontSize: 15, fontWeight: "700", color: colors.text },
-  rowSub: { fontSize: 12, color: "#746a5e", marginTop: 2 },
+  rowSub: { fontSize: 13, color: "#746a5e", marginTop: 2 },
 });

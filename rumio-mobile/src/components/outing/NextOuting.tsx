@@ -18,7 +18,7 @@ export function whenText(o: Pick<Outing, "date" | "time">, now: Date): string {
 }
 
 /** A planned day out: what, when, and the weather it'll have. */
-export function NextOuting({ outing, now, compact }: { outing: Outing; now: Date; /** On the route's own page: no need to name it again. */ compact?: boolean }) {
+export function NextOuting({ outing, now }: { outing: Outing; now: Date }) {
   const router = useRouter();
   const c = outing.route.start_point?.coordinates;
   const f = useDays(c ? { latitude: c[1], longitude: c[0] } : null)?.find((d) => d.date === outing.date);
@@ -30,17 +30,15 @@ export function NextOuting({ outing, now, compact }: { outing: Outing; now: Date
       accessibilityRole="button"
       accessibilityLabel={`${tx("Planned outing", "Salida planeada")}: ${outing.route.title}, ${whenText(outing, now)}`}
     >
-      {outing.route.thumbnail && !compact ? <Image key={outing.route.id} recyclingKey={String(outing.route.id)} source={{ uri: outing.route.thumbnail }} style={styles.img} contentFit="cover" /> : null}
+      {outing.route.thumbnail ? <Image key={outing.route.id} recyclingKey={String(outing.route.id)} source={{ uri: outing.route.thumbnail }} style={styles.img} contentFit="cover" /> : null}
       <View style={{ flex: 1, gap: 3 }}>
         <View style={styles.row}>
           <Ionicons name="calendar" size={15} color={getBrandText()} />
           <Text style={styles.when}>{whenText(outing, now)}</Text>
         </View>
-        {compact ? null : (
-          <Text style={styles.title} numberOfLines={2}>
-            {displayTitle(outing.route.title)}
-          </Text>
-        )}
+        <Text style={styles.title} numberOfLines={2}>
+          {displayTitle(outing.route.title)}
+        </Text>
         {w ? (
           <View style={styles.row}>
             <Ionicons name={w.icon as keyof typeof Ionicons.glyphMap} size={15} color={w.tone === "warn" ? colors.diffHard : colors.textMuted} />

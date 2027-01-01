@@ -16,6 +16,7 @@ export interface FigureInput {
   distance_km: number;
   elevation_profile?: Profile | null;
   duration_min?: number;
+  elevation_gain_m?: number;
 }
 
 /** Smoothed climb of a GPS profile: [metres up, metres down], or null if too short. */
@@ -116,7 +117,8 @@ export function figures(r: FigureInput): Figures {
   if (c) {
     if (double) up = c[0] + c[1];
     else if (mode === "ida") up = dir === "up" ? c[0] : c[1];
-    else up = c[0];
+    // The app shows the stored climb: say the same unless it comes from a raw, unsmoothed track.
+    else up = r.elevation_gain_m && Math.abs(r.elevation_gain_m - c[0]) <= c[0] * 0.3 ? Math.round(r.elevation_gain_m) : c[0];
   }
   // The app shows the API's minutes: use the same ones unless they're for another
   // way of walking it, or come from an unsmoothed climb.

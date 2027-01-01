@@ -84,7 +84,7 @@ export default function ImportGpxScreen() {
         return [...prev, ...next.filter((n) => !seen.has(n.uri))];
       });
       if (skipped > 0) {
-        Alert.alert(tx("Some files skipped", "Archivos ignorados"), tx(`${skipped} file(s) weren't .gpx and were ignored.`, `${skipped} archivo(s) no eran .gpx y se han ignorado.`));
+        Alert.alert(tx("Some files skipped", "Archivos ignorados"), tx(`${skipped} file(s) weren't .gpx and were ignored.`, `${skipped === 1 ? "1 archivo no era" : `${skipped} archivos no eran`} .gpx y se han ignorado.`));
       }
     } catch (e) {
       Alert.alert("Error", errorMessage(e, tx("Could not open the file.", "No se pudo abrir el archivo.")));
@@ -166,7 +166,7 @@ export default function ImportGpxScreen() {
       <Pressable accessibilityRole="button" style={styles.pick} onPress={pick} disabled={saving}>
         <Text style={styles.pickText}>
           {picked.length === 0
-            ? tx("Choose GPX file(s)", "Elegir archivo(s) GPX")
+            ? tx("Choose GPX files", "Elegir archivos GPX")
             : tx(
                 `${picked.length} file${picked.length === 1 ? "" : "s"} · tap to add more`,
                 `${picked.length} archivo${picked.length === 1 ? "" : "s"} · toca para añadir más`,
@@ -224,7 +224,7 @@ export default function ImportGpxScreen() {
         isPublic={isPublic}
         onChangePublic={setIsPublic}
       />
-      <Pressable accessibilityRole="button" style={styles.save} onPress={save} disabled={saving}>
+      <Pressable accessibilityRole="button" style={[styles.save, !picked.length && { opacity: 0.45 }]} onPress={save} disabled={saving || !picked.length}>
         {saving && !progress ? (
           <ActivityIndicator color="#fff" />
         ) : (
@@ -277,12 +277,12 @@ function SummaryCard({ s }: { s: GpxSummary }) {
       <Text style={styles.cardNote}>
         {[
           s.hasElevation
-            ? tx("✓ With altitude", "✓ Con alturas")
+            ? tx("With altitude", "Con alturas")
             : tx("No altitude — Rumio will look it up", "Sin alturas: Rumio las buscará"),
           s.waypoints > 0
-            ? tx(`✓ ${s.waypoints} point(s) of interest`, `✓ ${s.waypoints} punto(s) de interés`)
+            ? tx(`${s.waypoints} point(s) of interest`, `${s.waypoints} ${s.waypoints === 1 ? "punto" : "puntos"} de interés`)
             : "",
-          s.hasTime ? tx("✓ With times", "✓ Con horas") : "",
+          s.hasTime ? tx("With times", "Con horas") : "",
         ]
           .filter(Boolean)
           .join(" · ")}
@@ -310,7 +310,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#f6f1e9",
   },
   cardRow: { flexDirection: "row", gap: 8 },
-  statLabel: { fontSize: 11, color: "#746a5e" },
+  statLabel: { fontSize: 13, color: "#746a5e" },
   statValue: { fontSize: 16, fontWeight: "800", color: "#22201d" },
   profile: { height: 36, flexDirection: "row", alignItems: "flex-end", gap: 1 },
   profileBar: { flex: 1, backgroundColor: "#bf4e2a", borderTopLeftRadius: 2, borderTopRightRadius: 2, opacity: 0.8 },
@@ -338,7 +338,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   fileRow: { gap: 4 },
-  fileName: { fontSize: 11, color: "#a39787", paddingHorizontal: 4 },
+  fileName: { fontSize: 12, color: "#a39787", paddingHorizontal: 4 },
   fileError: { fontSize: 12, color: "#b91c1c", paddingHorizontal: 4 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: {

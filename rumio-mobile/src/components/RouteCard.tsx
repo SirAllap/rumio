@@ -3,14 +3,15 @@ import { Image } from "expo-image";
 import { Link } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
+import { routeFacts } from "@/components/RouteRow";
 import { StarsDisplay } from "@/components/Stars";
 import { dogCardBadge } from "@/lib/dogFilters";
 import { getPrefs } from "@/lib/prefs";
-import { formatDistance, formatElevation, formatRouteTime } from "@/lib/format";
-import { t, useLang, tx } from "@/lib/i18n";
+import { formatDistance, formatDuration } from "@/lib/format";
+import { t, tx, useLang } from "@/lib/i18n";
 import { provinceLabel, regionLabel } from "@/lib/regions";
-import { authorLine, displayTitle } from "@/lib/routeText";
-import { colors, difficultyColor, radius, shadows, spacing } from "@/lib/theme";
+import { displayTitle } from "@/lib/routeText";
+import { colors, difficultyColor, getBrandText, radius, shadows, spacing } from "@/lib/theme";
 import {
   ACTIVITY_ICONS,
   ACTIVITY_LABELS,
@@ -54,11 +55,13 @@ export function RouteCard({
             <Ionicons name="map-outline" size={40} color={colors.icon} />
           )}
 
-          {/* Activity pill — top-left over the map thumbnail */}
-          <View style={styles.activityPill}>
-            <Ionicons name={activityIcon} size={13} color={colors.white} />
-            <Text style={styles.activityText}>{activityLabel}</Text>
-          </View>
+          {/* Nearly everything is a hike: only say what it is when it isn't. */}
+          {route.activity_type !== "hiking" ? (
+            <View style={styles.activityPill}>
+              <Ionicons name={activityIcon} size={13} color={colors.white} />
+              <Text style={styles.activityText}>{activityLabel}</Text>
+            </View>
+          ) : null}
 
           {/* Difficulty pill — top-right */}
           <View style={styles.difficultyPill}>
@@ -73,107 +76,51 @@ export function RouteCard({
           <Text style={styles.title} numberOfLines={2}>
             {displayTitle(route.title)}
           </Text>
-          <View style={styles.authorRow}>
-            <Text style={styles.author} numberOfLines={1}>
-              {authorLine(route.user)}
-              {region ? ` · ${region}` : ""}
-              {distanceFromMeKm != null
-                ? ` · ${t("card.away", { km: formatDistance(distanceFromMeKm) })}`
-                : ""}
-            </Text>
-            {route.rating_avg != null && (
-              <StarsDisplay value={route.rating_avg} count={route.rating_count} size={12} />
-            )}
-          </View>
-
-          {trip ? (
-            <View style={styles.tripRow}>
-              <Ionicons name="car-outline" size={14} color={colors.text} />
-              <Text style={styles.drive}>
-                {tx(
-                  `${trip.estimated ? "~" : ""}${formatDriveTime(trip.driveMin)} by car`,
-                  `${trip.estimated ? "~" : ""}${formatDriveTime(trip.driveMin)} en coche`,
-                )}
-              </Text>
+          <Text style={styles.facts}>{routeFacts(route)}</Text>
+          {trip || dogs || region || route.rating_avg != null ? (
+            <View style={styles.reasons}>
+              {trip ? (
+                <Fact
+                  icon="car-outline"
+                  text={tx(`${trip.estimated ? "~" : ""}${formatDriveTime(trip.driveMin)} by car`, `${trip.estimated ? "~" : ""}${formatDriveTime(trip.driveMin)} en coche`)}
+                />
+              ) : distanceFromMeKm != null ? (
+                <Fact icon="navigate-outline" text={t("card.away", { km: formatDistance(distanceFromMeKm) })} />
+              ) : null}
+              {region ? <Fact icon="location-outline" text={region} /> : null}
+              {dogs ? <Fact icon={dogs.icon} text={dogs.text} warn={dogs.icon === "ban-outline"} /> : null}
+              {route.rating_avg != null ? <StarsDisplay value={route.rating_avg} count={route.rating_count} size={12} /> : null}
             </View>
           ) : null}
-          {trip ? (
-            <View style={styles.tripRow}>
-              <Ionicons
-                name={
-                  trip.worth && trip.worth !== "ok"
-                    ? "alert-circle-outline"
-                    : trip.today
-                      ? "sunny-outline"
-                      : "calendar-outline"
-                }
-                size={13}
-                color={trip.worth && trip.worth !== "ok" ? colors.diffModerate : trip.today ? colors.primary : colors.textMuted}
-              />
-              <Text
-                style={[styles.trip, trip.today && styles.tripToday, trip.worth && trip.worth !== "ok" && styles.tripWarn]}
-                numberOfLines={2}
-              >
-                {trip.advice}
-              </Text>
-            </View>
+          {/* Only when it says something about this route: going today, or not worth the drive. */}
+          {trip && (trip.today || (trip.worth && trip.worth !== "ok")) ? (
+            <Text style={[styles.trip, trip.today ? styles.tripToday : styles.tripWarn]}>{trip.advice}</Text>
           ) : null}
-
-          {dogs ? (
-            <Text style={[styles.dogs, dogs.good && styles.dogsGood]} numberOfLines={1}>
-              {dogs.text}
-            </Text>
-          ) : null}
-
-          {/* Metrics strip */}
-          <View style={styles.metrics}>
-            <Metric icon="navigate-outline" value={formatDistance(route.distance_km)} label={tx("Distance", "Distancia")} />
-            <View style={styles.metricDivider} />
-            <Metric icon="trending-up-outline" value={formatElevation(route.elevation_gain_m)} label={tx("Climb", "Desnivel")} />
-            <View style={styles.metricDivider} />
-            <Metric icon="time-outline" value={formatRouteTime(route)} label={tx("Time", "Tiempo")} />
-          </View>
         </View>
       </Pressable>
     </Link>
   );
 }
 
-function Metric({
-  icon,
-  value,
-  label,
-}: {
-  icon: keyof typeof Ionicons.glyphMap;
-  value: string;
-  label: string;
-}) {
+function Fact({ icon, text, warn }: { icon: keyof typeof Ionicons.glyphMap; text: string; warn?: boolean }) {
   return (
-    <View style={styles.metric}>
-      <Ionicons name={icon} size={15} color={colors.primary} />
-      <Text style={styles.metricValue} numberOfLines={1}>
-        {value}
-      </Text>
-      <Text style={styles.metricLabel}>{label}</Text>
+    <View style={styles.reason}>
+      <Ionicons name={icon} size={16} color={warn ? colors.diffHard : getBrandText()} />
+      <Text style={[styles.reasonText, warn && { color: colors.diffHard }]}>{text}</Text>
     </View>
   );
 }
 
 /** "45 min", "2 h 50 min" for the drive. */
-export function formatDriveTime(min: number): string {
-  const h = Math.floor(min / 60);
-  const m = Math.round(min % 60);
-  return h ? (m ? `${h} h ${m} min` : `${h} h`) : `${m} min`;
-}
+export const formatDriveTime = formatDuration;
 
 const styles = StyleSheet.create({
-  tripRow: { flexDirection: "row", alignItems: "flex-start", gap: 5, marginTop: 4 },
-  drive: { fontSize: 13, fontWeight: "700", color: colors.text },
-  trip: { flex: 1, fontSize: 12, color: colors.textMuted, lineHeight: 16 },
+  reasons: { flexDirection: "row", flexWrap: "wrap", columnGap: 14, rowGap: 4 },
+  reason: { flexDirection: "row", alignItems: "center", gap: 5 },
+  reasonText: { fontSize: 14, fontWeight: "600", color: colors.text },
+  trip: { fontSize: 13, lineHeight: 18 },
   tripWarn: { color: colors.diffModerate, fontWeight: "600" },
   tripToday: { color: colors.primary, fontWeight: "600" },
-  dogs: { fontSize: 12, fontWeight: "700", color: colors.textMuted, marginTop: 2 },
-  dogsGood: { color: colors.primary },
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
@@ -210,7 +157,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.xs,
-    backgroundColor: "rgba(255,255,255,0.92)",
+    backgroundColor: colors.surface,
     borderRadius: radius.pill,
     paddingHorizontal: spacing.md,
     paddingVertical: 4,
@@ -218,24 +165,6 @@ const styles = StyleSheet.create({
   dot: { width: 7, height: 7, borderRadius: radius.pill },
   difficultyText: { fontSize: 12, fontWeight: "700" },
   body: { padding: spacing.lg, gap: spacing.sm },
-  title: { fontSize: 16, fontWeight: "700", color: colors.text, lineHeight: 21 },
-  authorRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: spacing.md,
-  },
-  author: { fontSize: 13, color: colors.textMuted, flexShrink: 1 },
-  metrics: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginTop: spacing.xs,
-    paddingTop: spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-  },
-  metric: { flex: 1, alignItems: "center", gap: 2 },
-  metricValue: { fontSize: 14, fontWeight: "800", color: colors.text },
-  metricLabel: { fontSize: 11, color: colors.textFaint },
-  metricDivider: { width: 1, alignSelf: "stretch", backgroundColor: colors.border },
+  facts: { fontSize: 15, fontWeight: "600", color: colors.text },
+  title: { fontSize: 18, fontWeight: "800", color: colors.text, lineHeight: 23 },
 });

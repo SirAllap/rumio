@@ -3,9 +3,8 @@ import { useEffect, useState } from "react";
 import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 
 import type { ViewerPhoto } from "@/components/PhotoViewer";
-import { navAppLabel, openDirections } from "@/lib/directions";
 import { tx } from "@/lib/i18n";
-import { getPrefs } from "@/lib/prefs";
+import { colors, getBrandText } from "@/lib/theme";
 import { fetchGooglePlacePhotos, photoCredit } from "@/lib/poiPhotos";
 import { type CarouselPhoto, hasGuide, hm, interleavePhotos, monthBars, type RouteDetailGuide } from "@/lib/routeGuide";
 import type { RouteCrowd, RouteGuide, RouteVariant } from "@/lib/types";
@@ -176,8 +175,8 @@ export function CrowdStats({ crowd, guide, es }: { crowd?: RouteCrowd; guide: Ro
         .map(([, i]) => names[i])
     : [];
   return (
-    <View style={styles.card}>
-      <Text style={styles.cardTitle}>{tx("HOW LONG PEOPLE TAKE", "LO QUE TARDA LA GENTE")}</Text>
+    <View style={{ marginTop: 28 }}>
+      <Text style={styles.h2}>{tx("How long people take", "Lo que tarda la gente")}</Text>
       {median != null ? (
         <Text style={styles.big}>
           {hm(median)}
@@ -219,50 +218,6 @@ export function CrowdStats({ crowd, guide, es }: { crowd?: RouteCrowd; guide: Ro
   );
 }
 
-/** "Open in Waze" (the app chosen in Settings) plus the other two choices. */
-export function DirectionsButtons({ lat, lng }: { lat: number; lng: number }) {
-  const preferred = getPrefs().navApp;
-  return (
-    <>
-      <Pressable
-        onPress={() => void openDirections(lat, lng)}
-        style={({ pressed }) => [styles.btn, pressed && { opacity: 0.7 }]}
-        accessibilityRole="link"
-      >
-        <Ionicons name="navigate-outline" size={16} color="#fff" />
-        <Text style={styles.btnText}>
-          {preferred === "ask" ? tx("Get directions", "Cómo llegar") : tx(`Open in ${navAppLabel(preferred)}`, `Abrir en ${navAppLabel(preferred)}`)}
-        </Text>
-      </Pressable>
-      <View style={styles.altRow}>
-        {(["google", "waze", "ask"] as const)
-          .filter((a) => a !== preferred)
-          .map((a) => (
-            <Pressable
-              key={a}
-              onPress={() => void openDirections(lat, lng, { app: a })}
-              style={({ pressed }) => [styles.altBtn, pressed && { opacity: 0.7 }]}
-              accessibilityRole="link"
-            >
-              <Text style={styles.altText}>{a === "ask" ? tx("Other app…", "Otra app…") : navAppLabel(a)}</Text>
-            </Pressable>
-          ))}
-      </View>
-    </>
-  );
-}
-
-/** "How to get there" for routes without a guide: just directions to the start. */
-export function GetThereCard({ lat, lng }: { lat: number; lng: number }) {
-  return (
-    <View style={styles.card}>
-      <Text style={styles.cardTitle}>{tx("HOW TO GET THERE", "CÓMO LLEGAR")}</Text>
-      <Text style={styles.body}>{tx("Directions by car to the start of the route.", "Indicaciones en coche hasta el inicio de la ruta.")}</Text>
-      <DirectionsButtons lat={lat} lng={lng} />
-    </View>
-  );
-}
-
 function FactRow({ icon, label, value }: { icon: keyof typeof Ionicons.glyphMap; label: string; value: string }) {
   return (
     <View style={styles.factRow}>
@@ -277,58 +232,38 @@ function FactRow({ icon, label, value }: { icon: keyof typeof Ionicons.glyphMap;
 
 const yesNo = (v: boolean | null | undefined, yes: string, no: string) => (v == null ? "" : v ? yes : no);
 
-/**
- * The guide's body. ``part="practical"``: how to start (directions) and what to
- * watch out for — the first things to read before going. ``part="story"``: the
- * summary, the walk in stages, practical facts and sources.
- */
-export function RouteGuideView({ guide, part }: { guide: RouteGuide; part: "practical" | "story" }) {
-  const { start, stages = [], warnings = [], facts = {}, highlights = [], sources = [] } = guide;
-  const hasStart = start?.lat != null && start?.lng != null;
-  const signposted = yesNo(facts.signposted, tx("Yes", "Sí"), tx("No — take the track on your phone", "No: lleva el track en el móvil"));
+/** What to watch out for on this route, from its guide. */
+export function GuideWarnings({ guide }: { guide: RouteGuide }) {
+  const { warnings = [] } = guide;
+  if (!warnings.length) return null;
+  return (
+    <View>
+      <Text style={styles.h2}>{tx("Watch out for", "Ojo con")}</Text>
+      <View style={{ gap: 10 }}>
+        {warnings.map((w) => (
+          <View key={w} style={styles.row}>
+            <Ionicons name="alert-circle-outline" size={20} color={colors.diffHard} />
+            <Text style={styles.body}>{w}</Text>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+/** The guide: the summary, the walk in stages, practical facts and sources. */
+export function GuideStory({ guide }: { guide: RouteGuide }) {
+  const { stages = [], facts = {}, highlights = [], sources = [] } = guide;
+  const signposted = yesNo(facts.signposted, tx("Yes", "Sí"), tx("No, take the track on your phone", "No, lleva el track en el móvil"));
   const camper = yesNo(facts.autocaravana, tx("Fits campervans", "Caben autocaravanas"), tx("Not for campervans", "No apto para autocaravanas"));
   return (
     <View style={{ gap: 4 }}>
-      {part === "practical" ? (
-        <>
-      {start?.text ? (
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>{tx("HOW TO GET STARTED", "CÓMO EMPEZAR")}</Text>
-          {start.parking ? (
-            <View style={styles.row}>
-              <Ionicons name="car-outline" size={16} color="#8e3a1f" style={{ marginTop: 1 }} />
-              <Text style={[styles.body, styles.bold]}>{start.parking}</Text>
-            </View>
-          ) : null}
-          <Text style={[styles.body, { marginTop: 4 }]}>{start.text}</Text>
-          {hasStart ? (
-            <DirectionsButtons lat={start.lat!} lng={start.lng!} />
-          ) : null}
-        </View>
-      ) : null}
-
-      {warnings.length ? (
-        <View style={[styles.card, styles.warnCard]}>
-          <Text style={[styles.cardTitle, { color: "#92400e" }]}>{tx("WATCH OUT", "OJO CON")}</Text>
-          {warnings.map((w) => (
-            <View key={w} style={styles.row}>
-              <Ionicons name="alert-circle-outline" size={15} color="#b45309" style={{ marginTop: 2 }} />
-              <Text style={styles.body}>{w}</Text>
-            </View>
-          ))}
-        </View>
-      ) : null}
-
-        </>
-      ) : (
-        <>
-      <Text style={styles.sectionTitle}>{tx("THE GUIDE", "LA GUÍA")}</Text>
       <Text style={styles.lead}>{guide.summary}</Text>
       {highlights.length ? (
         <View style={{ gap: 4, marginTop: 6 }}>
           {highlights.map((h) => (
             <View key={h} style={styles.row}>
-              <Ionicons name="sparkles-outline" size={14} color="#bf4e2a" style={{ marginTop: 2 }} />
+              <Ionicons name="checkmark" size={18} color={getBrandText()} style={{ marginTop: 2 }} />
               <Text style={styles.body}>{h}</Text>
             </View>
           ))}
@@ -337,7 +272,7 @@ export function RouteGuideView({ guide, part }: { guide: RouteGuide; part: "prac
 
       {stages.length ? (
         <>
-          <Text style={styles.sectionTitle}>{tx("THE WALK, STEP BY STEP", "LA RUTA, POR TRAMOS")}</Text>
+          <Text style={[styles.h2, { marginTop: 28 }]}>{tx("The walk, stage by stage", "La ruta, por tramos")}</Text>
           {stages.map((s, i) => (
             <View key={`${i}-${s.title}`} style={styles.stage}>
               <View style={styles.stageRail}>
@@ -355,9 +290,9 @@ export function RouteGuideView({ guide, part }: { guide: RouteGuide; part: "prac
         </>
       ) : null}
 
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>{tx("PRACTICAL FACTS", "DATOS PRÁCTICOS")}</Text>
-        <View style={{ gap: 6 }}>
+      <View style={{ marginTop: 28 }}>
+        <Text style={styles.h2}>{tx("Good to know", "Conviene saber")}</Text>
+        <View style={{ gap: 10 }}>
           {signposted ? <FactRow icon="flag-outline" label={tx("Signposted", "Señalizada")} value={signposted} /> : null}
           {facts.water ? <FactRow icon="water-outline" label={tx("Water", "Agua")} value={facts.water} /> : null}
           {facts.dogs ? <FactRow icon="paw-outline" label={tx("Dogs", "Perros")} value={facts.dogs} /> : null}
@@ -377,8 +312,6 @@ export function RouteGuideView({ guide, part }: { guide: RouteGuide; part: "prac
           ))}
         </View>
       ) : null}
-        </>
-      )}
     </View>
   );
 }
@@ -399,7 +332,7 @@ const styles = StyleSheet.create({
   // Not in the dark-mode palette on purpose: it sits on a photo/map in both themes.
   heroText: { color: "#ffffff", fontSize: 13, fontWeight: "800" },
   captionText: { color: "#fff", fontWeight: "700", fontSize: 14 },
-  creditText: { color: "rgba(255,255,255,0.85)", fontSize: 11 },
+  creditText: { color: "rgba(255,255,255,0.85)", fontSize: 12 },
   counter: {
     position: "absolute",
     top: 10,
@@ -418,43 +351,26 @@ const styles = StyleSheet.create({
   segBtnOn: { backgroundColor: "#bf4e2a" },
   segText: { fontSize: 14, fontWeight: "800", color: "#5f574d" },
   segTextOn: { color: "#fff" },
-  segSub: { fontSize: 11, color: "#746a5e", marginTop: 1 },
+  segSub: { fontSize: 12, color: "#746a5e", marginTop: 1 },
   segSubOn: { color: "rgba(255,255,255,0.9)" },
-  sectionTitle: { fontSize: 12, fontWeight: "800", color: "#746a5e", letterSpacing: 0.8, marginTop: 22, marginBottom: 6 },
-  lead: { fontSize: 15, lineHeight: 22, color: "#22201d" },
-  body: { flex: 1, fontSize: 14, lineHeight: 20, color: "#423c35" },
+  h2: { fontSize: 20, fontWeight: "800", color: "#22201d", marginBottom: 10 },
+  lead: { fontSize: 16, lineHeight: 24, color: "#22201d" },
+  body: { flex: 1, fontSize: 15, lineHeight: 22, color: "#423c35" },
   bold: { fontWeight: "700", color: "#22201d" },
-  sub: { fontSize: 12.5, color: "#746a5e" },
+  sub: { fontSize: 14, color: "#746a5e" },
   row: { flexDirection: "row", gap: 8, alignItems: "flex-start" },
-  card: { marginTop: 14, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: "#e8dfd2", backgroundColor: "#fff", gap: 4 },
-  warnCard: { backgroundColor: "#fef3c7", borderColor: "#e8dfd2" },
-  cardTitle: { fontSize: 12, fontWeight: "800", color: "#746a5e", letterSpacing: 0.8, marginBottom: 6 },
-  btn: {
-    marginTop: 10,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    backgroundColor: "#bf4e2a",
-    borderRadius: 10,
-    paddingVertical: 10,
-  },
-  btnText: { color: "#fff", fontWeight: "800", fontSize: 14 },
-  altRow: { flexDirection: "row", gap: 8, marginTop: 8 },
-  altBtn: { flex: 1, alignItems: "center", paddingVertical: 8, borderRadius: 10, borderWidth: 1, borderColor: "#e8dfd2" },
-  altText: { fontSize: 13, fontWeight: "700", color: "#8e3a1f" },
   stage: { flexDirection: "row", gap: 10 },
   stageRail: { alignItems: "center", width: 24 },
   stageDot: { width: 24, height: 24, borderRadius: 12, backgroundColor: "#bf4e2a", alignItems: "center", justifyContent: "center" },
   stageNum: { color: "#fff", fontSize: 12, fontWeight: "800" },
   stageLine: { flex: 1, width: 2, backgroundColor: "#e8dfd2", marginTop: 2 },
-  stageTitle: { fontSize: 14.5, fontWeight: "800", color: "#22201d", marginBottom: 2 },
+  stageTitle: { fontSize: 16, fontWeight: "800", color: "#22201d", marginBottom: 2 },
   factRow: { flexDirection: "row", gap: 8, alignItems: "flex-start" },
   big: { fontSize: 24, fontWeight: "800", color: "#22201d" },
-  bigSub: { fontSize: 12.5, fontWeight: "400", color: "#746a5e" },
+  bigSub: { fontSize: 14, fontWeight: "400", color: "#746a5e" },
   bars: { flexDirection: "row", alignItems: "flex-end", gap: 4, marginTop: 6, height: 58 },
   barCol: { flex: 1, alignItems: "center", justifyContent: "flex-end", gap: 3 },
   bar: { width: "70%", borderRadius: 3, backgroundColor: "#bf4e2a" },
-  barLabel: { fontSize: 10, color: "#746a5e" },
-  link: { fontSize: 13, color: "#8e3a1f", textDecorationLine: "underline" },
+  barLabel: { fontSize: 12, color: "#746a5e" },
+  link: { fontSize: 14, lineHeight: 24, color: "#8e3a1f", textDecorationLine: "underline" },
 });

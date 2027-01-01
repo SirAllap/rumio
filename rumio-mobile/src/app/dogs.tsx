@@ -1,9 +1,9 @@
 import { Ionicons } from "@expo/vector-icons";
 import { File, Paths } from "expo-file-system";
 import { Image } from "expo-image";
-import { useRouter } from "expo-router";
 import { useState } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Switch } from "@/components/ui/Switch";
 
 import { useDark } from "@/lib/darkFlag";
 import { breedHints, newDog, type Dog } from "@/lib/dogs";
@@ -11,7 +11,7 @@ import { tx, useLang } from "@/lib/i18n";
 import { heatSensitivity } from "@/lib/petCare";
 import { choosePhoto, explainPermission, PhotoPermissionError } from "@/lib/photos";
 import { getPrefs, updatePrefs } from "@/lib/prefs";
-import { colors, radius, spacing } from "@/lib/theme";
+import { colors, getBrandText, radius, spacing } from "@/lib/theme";
 
 /**
  * Settings → Tus perros: one card per dog with what matters on a trail. Every
@@ -20,7 +20,6 @@ import { colors, radius, spacing } from "@/lib/theme";
 export default function DogsScreen() {
   useLang();
   useDark();
-  const router = useRouter();
   const [dogs, setDogs] = useState<Dog[]>(getPrefs().dogsInfo);
   const save = (next: Dog[]) => {
     setDogs(next);
@@ -79,20 +78,6 @@ export default function DogsScreen() {
           <Text style={styles.addText}>{dogs.length ? tx("Add another dog", "Añadir otro perro") : tx("Add a dog", "Añadir perro")}</Text>
         </Pressable>
       )}
-      {dogs.length ? (
-        <Pressable style={styles.link} onPress={() => router.push("/dog-diary")} accessibilityRole="button">
-          <Text style={styles.linkText}>📔 {tx("Their diary: outings and stats", "Su diario: salidas y estadísticas")}</Text>
-          <Ionicons name="chevron-forward" size={18} color={colors.icon} />
-        </Pressable>
-      ) : null}
-      <Pressable style={styles.link} onPress={() => router.push("/pet-first-aid")} accessibilityRole="button">
-        <Text style={styles.linkText}>🩹 {tx("First aid and kit for dogs", "Primeros auxilios y botiquín para perros")}</Text>
-        <Ionicons name="chevron-forward" size={18} color={colors.icon} />
-      </Pressable>
-      <Pressable style={styles.link} onPress={() => router.push("/lost-dog")} accessibilityRole="button">
-        <Text style={styles.linkText}>🆘 {tx("Lost dog? What to do now", "¿Perro perdido? Qué hacer ya")}</Text>
-        <Ionicons name="chevron-forward" size={18} color={colors.icon} />
-      </Pressable>
     </ScrollView>
   );
 }
@@ -124,7 +109,7 @@ function DogCard({
     <View style={styles.card}>
       <View style={styles.head}>
         <Pressable onPress={onPhoto} style={styles.photo} accessibilityRole="button" accessibilityLabel={tx("Photo", "Foto")}>
-          {d.photo ? <Image source={{ uri: d.photo }} style={styles.photoImg} contentFit="cover" /> : <Text style={styles.photoEmoji}>🐕</Text>}
+          {d.photo ? <Image source={{ uri: d.photo }} style={styles.photoImg} contentFit="cover" /> : <Ionicons name="paw" size={24} color={getBrandText()} />}
         </Pressable>
         <View style={{ flex: 1 }}>
           <TextInput
@@ -246,10 +231,10 @@ function DogCard({
       <Text style={styles.sens}>
         {sens.deg > 0
           ? tx(
-              `🌡️ Heat: I'll warn ${sens.deg} °C earlier for ${title} (${sens.why.join(", ")}).`,
-              `🌡️ Calor: aviso ${sens.deg} °C antes para ${title} (${sens.why.join(", ")}).`,
+              `Heat: I'll warn ${sens.deg} °C earlier for ${title} (${sens.why.join(", ")}).`,
+              `Calor: aviso ${sens.deg} °C antes para ${title} (${sens.why.join(", ")}).`,
             )
-          : tx(`🌡️ Heat: standard thresholds for ${title}.`, `🌡️ Calor: umbrales normales para ${title}.`)}
+          : tx(`Heat: usual warnings for ${title}.`, `Calor: avisos normales para ${title}.`)}
       </Text>
     </View>
   );
@@ -301,10 +286,9 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   photoImg: { width: "100%", height: "100%" },
-  photoEmoji: { fontSize: 26 },
   name: { fontSize: 17, fontWeight: "800" },
   row2: { flexDirection: "row", gap: 10 },
-  label: { fontSize: 12, color: colors.textMuted, marginTop: 10, marginBottom: 4 },
+  label: { fontSize: 13, color: colors.textMuted, marginTop: 10, marginBottom: 4 },
   input: {
     height: 42,
     borderWidth: 1,
@@ -315,12 +299,12 @@ const styles = StyleSheet.create({
   },
   chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: colors.borderStrong },
-  chipActive: { backgroundColor: colors.primarySurface, borderColor: colors.primary },
+  chipActive: { backgroundColor: colors.ink, borderColor: colors.ink },
   chipText: { color: colors.textMuted, fontSize: 13, fontWeight: "600" },
-  chipTextActive: { color: colors.primary, fontWeight: "800" },
+  chipTextActive: { color: colors.onInk, fontWeight: "800" },
   toggleRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 6 },
   toggleLabel: { fontSize: 14, fontWeight: "600", color: colors.text },
-  hint: { fontSize: 11, color: colors.textFaint, marginTop: 1 },
+  hint: { fontSize: 13, color: colors.textFaint, marginTop: 1 },
   sens: { fontSize: 12, color: colors.textMuted, marginTop: 10 },
   add: {
     flexDirection: "row",
@@ -334,15 +318,4 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
   },
   addText: { color: colors.primary, fontWeight: "800", fontSize: 15 },
-  link: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: 14,
-  },
-  linkText: { fontSize: 14, fontWeight: "700", color: colors.text },
 });

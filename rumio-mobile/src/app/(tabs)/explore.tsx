@@ -21,7 +21,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { EdgeFade } from "@/components/EdgeFade";
 import { useHideServerWakeBar } from "@/components/ServerWakeBar";
 import { AdBanner } from "@/components/AdBanner";
-import { HeaderMapButton } from "@/components/HeaderMapButton";
 import { getPrefs } from "@/lib/prefs";
 import { FilterSheet } from "@/components/FilterSheet";
 import { PopularRoutes } from "@/components/PopularRoutes";
@@ -232,7 +231,7 @@ export default function ExploreScreen() {
               const inArea = await listRoutes({ ...filters, ...override, page: 1 });
               if (id !== reqId.current) return;
               if (inArea.count > 0) {
-                found = { override, note: `in ${place.label}` };
+                found = { override, note: tx(`in ${place.label}`, `en ${place.label}`) };
                 result = inArea;
               }
             }
@@ -244,7 +243,7 @@ export default function ExploreScreen() {
               const wider = await listRoutes({ ...query, radius_km, page: 1 });
               if (id !== reqId.current) return;
               if (wider.count > 0) {
-                found = { override: { radius_km }, note: `within ${radius_km} km` };
+                found = { override: { radius_km }, note: tx(`within ${radius_km} km`, `a menos de ${radius_km} km`) };
                 result = wider;
                 break;
               }
@@ -256,7 +255,8 @@ export default function ExploreScreen() {
             data = result;
           }
         }
-        setRoutes((prev) => (reset ? data.results : [...prev, ...data.results]));
+        // A route added meanwhile shifts the pages: never the same one twice.
+        setRoutes((prev) => (reset ? data.results : [...prev, ...data.results.filter((r) => !prev.some((p) => p.id === r.id))]));
         setHasNext(Boolean(data.next));
         setTotalCount(data.count);
         setPage(nextPage);
@@ -329,7 +329,7 @@ export default function ExploreScreen() {
   // Number of applied filters beyond search/sort, for the Filters button badge.
   const advancedCount = useMemo(() => {
     let n = 0;
-    if (filters.activity_type) n++;
+    if (filters.activity_type && filters.activity_type !== "hiking") n++; // hiking is where everyone starts
     if (filters.difficulty) n++;
     if (filters.route_type) n++;
     if (filters.min_rating) n++;
@@ -423,7 +423,7 @@ export default function ExploreScreen() {
   }, [routes, nearMode, tripFor, showNotWorth]);
 
   const noFilters =
-    advancedCount === (filters.activity_type === "hiking" ? 1 : 0) && !filters.search && !filters.province && !nearMe;
+    advancedCount === 0 && !filters.search && !filters.province && !nearMe;
 
   return (
     <View style={styles.container}>
@@ -432,7 +432,6 @@ export default function ExploreScreen() {
           <View style={{ flex: 1 }}>
             <Text style={styles.heroTitle}>{tx("Explore", "Explorar")}</Text>
           </View>
-          <HeaderMapButton />
         </View>
         <View style={styles.searchRow}>
           <View style={styles.searchBox}>
@@ -492,7 +491,8 @@ export default function ExploreScreen() {
           />
           {hasDogs ? (
             <Chip
-              label={tx("🐾 Good for dogs today", "🐾 Apta hoy para perros")}
+              label={tx("Good for dogs today", "Apta hoy para perros")}
+              icon="paw-outline"
               active={Boolean(filters.dogs_today)}
               onPress={() => setFilters((f) => ({ ...f, dogs_today: f.dogs_today ? undefined : true, dogs_hot: undefined }))}
             />
@@ -695,7 +695,7 @@ function buildPills(f: RouteFilters): Pill[] {
   if (f.near && f.radius_km)
     pills.push({
       key: "near",
-      label: tx(`Within ${f.radius_km} km of you`, `A ≤${f.radius_km} km de ti`),
+      label: tx(`Within ${f.radius_km} km of you`, `Hasta ${f.radius_km} km de ti`),
       clear: { near: undefined, radius_km: undefined, ordering: f.ordering === "near" ? "recent" : f.ordering },
     });
   if (f.min_elevation != null || f.max_elevation != null)
@@ -707,7 +707,7 @@ function buildPills(f: RouteFilters): Pill[] {
   if (f.min_rating)
     pills.push({
       key: "rating",
-      label: `${f.min_rating}★+`,
+      label: tx(`${f.min_rating} stars or more`, `${f.min_rating} estrellas o más`),
       clear: { min_rating: undefined },
     });
   if (f.tags)
@@ -734,7 +734,7 @@ function buildPills(f: RouteFilters): Pill[] {
     if (f[d.key])
       pills.push({
         key: d.key,
-        label: `${d.icon} ${d.label()}`,
+        label: d.label(),
         clear: d.key === "dogs_today" ? { dogs_today: undefined, dogs_hot: undefined } : { [d.key]: undefined },
       });
   if (f.month) {
@@ -793,7 +793,7 @@ const styles = StyleSheet.create({
   filters: { backgroundColor: colors.bg },
   hero: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: spacing.xl, paddingBottom: spacing.md },
   heroTitle: { fontSize: 23, fontWeight: "800", letterSpacing: -0.4, color: colors.text, marginTop: 1 },
-  sectionLabel: { fontSize: 13, fontWeight: "800", color: colors.textMuted, textTransform: "uppercase", letterSpacing: 0.6, marginBottom: spacing.sm },
+  sectionLabel: { fontSize: 20, fontWeight: "800", color: colors.text, marginBottom: spacing.sm },
   provincesRow: { marginHorizontal: -spacing.xl, marginBottom: spacing.lg },
   provinces: { gap: spacing.sm, paddingHorizontal: spacing.xl },
   searchRow: {
@@ -860,7 +860,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  badgeText: { color: colors.white, fontSize: 11, fontWeight: "800" },
+  badgeText: { color: colors.white, fontSize: 12, fontWeight: "800" },
   iconBtnActive: { backgroundColor: colors.ink, borderColor: colors.ink },
   chips: { paddingVertical: spacing.md, flexGrow: 0 },
   chipsContent: { paddingHorizontal: spacing.xl, gap: spacing.sm },

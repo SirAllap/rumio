@@ -105,12 +105,12 @@ export default function PlannerScreen() {
           {tx("Tap the map to draw. Drawn routes have no elevation data.", "Toca el mapa para dibujar. Las rutas dibujadas no tienen alturas.")}
         </Text>
         <View style={styles.row}>
-          <Text style={styles.count}>{points.length} {tx("point(s)", "punto(s)")}</Text>
+          <Text style={styles.count}>{points.length === 1 ? tx("1 point", "1 punto") : tx(`${points.length} points`, `${points.length} puntos`)}</Text>
           <Pressable accessibilityRole="button" onPress={() => setPoints((p) => p.slice(0, -1))} disabled={!points.length}>
-            <Text style={styles.action}>{tx("Undo", "Deshacer")}</Text>
+            <Text style={[styles.action, !points.length && { opacity: 0.35 }]}>{tx("Undo", "Deshacer")}</Text>
           </Pressable>
           <Pressable accessibilityRole="button" onPress={() => setPoints([])} disabled={!points.length}>
-            <Text style={styles.action}>{tx("Clear", "Borrar")}</Text>
+            <Text style={[styles.action, !points.length && { opacity: 0.35 }]}>{tx("Clear", "Borrar")}</Text>
           </Pressable>
         </View>
         <TextInput
@@ -145,7 +145,7 @@ export default function PlannerScreen() {
           isPublic={isPublic}
           onChangePublic={setIsPublic}
         />
-        <Pressable accessibilityRole="button" style={styles.save} onPress={save} disabled={saving}>
+        <Pressable accessibilityRole="button" style={[styles.save, points.length < 2 && { opacity: 0.45 }]} onPress={save} disabled={saving || points.length < 2}>
           {saving ? (
             <ActivityIndicator color="#fff" />
           ) : (
@@ -162,7 +162,7 @@ const styles = StyleSheet.create({
   map: { flex: 1 },
   panel: { maxHeight: "55%", borderTopWidth: 1, borderTopColor: "#e8dfd2" },
   panelContent: { padding: 14, gap: 10 },
-  hint: { fontSize: 12, color: "#746a5e" },
+  hint: { fontSize: 13, color: "#746a5e" },
   row: { flexDirection: "row", alignItems: "center", gap: 16 },
   count: { flex: 1, color: "#5f574d" },
   action: { color: "#bf4e2a", fontWeight: "600" },

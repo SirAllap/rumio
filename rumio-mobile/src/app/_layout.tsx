@@ -154,7 +154,6 @@ export default function RootLayout() {
           <Stack.Screen name="route/[id]/navigate" options={{ headerShown: false }} />
           <Stack.Screen name="collection/[id]" options={{ title: t("hdr.list") }} />
           <Stack.Screen name="settings" options={{ title: t("hdr.settings") }} />
-          <Stack.Screen name="offline" options={{ title: t("hdr.offline") }} />
           <Stack.Screen name="heatmap" options={{ title: t("hdr.heatmap") }} />
           <Stack.Screen
             name="notifications"
@@ -165,9 +164,9 @@ export default function RootLayout() {
           <Stack.Screen name="history" options={{ title: t("hdr.history") }} />
           <Stack.Screen name="after-route" options={{ title: tx("What now?", "¿Y ahora qué?") }} />
           <Stack.Screen name="dogs" options={{ title: tx("Your dogs", "Tus perros") }} />
-          <Stack.Screen name="pet-first-aid" options={{ title: tx("First aid for dogs", "Primeros auxilios perros") }} />
+          <Stack.Screen name="pet-first-aid" options={{ title: tx("First aid for dogs", "Primeros auxilios") }} />
           <Stack.Screen name="lost-dog" options={{ title: tx("Lost dog", "Perro perdido") }} />
-          <Stack.Screen name="dog-diary" options={{ title: tx("Dog diary", "Diario de tus perros") }} />
+          <Stack.Screen name="dog-diary" options={{ title: tx("Dog diary", "Diario de los perros") }} />
           <Stack.Screen name="outing/[id]" options={{ title: tx("Your outing", "Vuestra salida") }} />
           <Stack.Screen name="feed" options={{ title: t("tab.feed") }} />
           <Stack.Screen name="challenges" options={{ title: t("tab.challenges") }} />

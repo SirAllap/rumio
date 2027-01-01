@@ -681,7 +681,7 @@ export function dogCheckText(date: Date, dogs: Dog[], count = dogs.length): { ti
   const who = dogNames(dogs, count);
   const items = afterWalkChecks(date).slice(0, -1);
   return {
-    title: tx(`🐾 Check ${who}`, `🐾 Repaso a ${who}`),
+    title: tx(`Check ${who}`, `Repaso a ${who}`),
     body: `${items.join(" · ")}. ${tx("Fresh water and rest.", "Agua fresca y descanso.")}`,
   };
 }

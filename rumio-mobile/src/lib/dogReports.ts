@@ -8,7 +8,6 @@ import type { DogReport, DogReportKind } from "./types";
 
 export interface DogReportKindInfo {
   kind: DogReportKind;
-  icon: string;
   label: () => string;
   /** What to do about it, for whoever reads it. */
   todo: () => string;
@@ -19,17 +18,17 @@ export interface DogReportKindInfo {
 }
 
 export const DOG_REPORT_KINDS: DogReportKindInfo[] = [
-  { kind: "processionary", icon: "🐛", days: 30, warn: true, label: () => tx("Processionary caterpillars", "Procesionaria"), todo: () => tx("Keep them on the leash near the pines; don't let them sniff the ground.", "Atados cerca de los pinos; que no olfateen el suelo.") },
-  { kind: "poison", icon: "☠️", days: 30, warn: true, label: () => tx("Poison baits", "Cebos / veneno"), todo: () => tx("On the leash and muzzle if they pick things up. Vomiting or tremors: vet now.", "Atados, y bozal si cogen cosas del suelo. Vómitos o temblores: veterinario ya.") },
-  { kind: "hunting", icon: "🎯", days: 2, warn: true, label: () => tx("Hunting today", "Cacería"), todo: () => tx("Bright vest on them, leash, and stay on the path.", "Chaleco llamativo, atados y por el camino.") },
-  { kind: "guard_dogs", icon: "🐕‍🦺", days: 60, warn: true, label: () => tx("Guard dogs (mastiffs)", "Mastines"), todo: () => tx("Leash short, walk on calmly, don't stare or run.", "Correa corta, pasa tranquilo, sin mirarlos ni correr.") },
-  { kind: "livestock", icon: "🐄", days: 7, warn: true, label: () => tx("Livestock loose", "Ganado suelto"), todo: () => tx("On the leash, wide berth; if cattle come at you, let go of the leash.", "Atados y dando rodeo; si las vacas vienen, suelta la correa.") },
-  { kind: "no_gate", icon: "🚧", days: 365, warn: false, label: () => tx("Cattle grid without a gate", "Paso canadiense sin puerta"), todo: () => tx("You'll have to carry them over it.", "Tendrás que cogerlos en brazos.") },
-  { kind: "dry_fountain", icon: "🚱", days: 30, warn: false, label: () => tx("Fountain dry", "Fuente seca"), todo: () => tx("Carry all their water.", "Lleva toda su agua.") },
-  { kind: "water_ok", icon: "💧", days: 30, warn: false, label: () => tx("Fountain running", "Fuente con agua"), todo: () => tx("Good place to fill the bowl.", "Buen sitio para rellenar el cuenco.") },
-  { kind: "foxtails", icon: "🌾", days: 30, warn: false, label: () => tx("Grass awns", "Espigas"), todo: () => tx("Check paws, ears and nose afterwards.", "Revisa patas, orejas y nariz al acabar.") },
-  { kind: "banned_sign", icon: "🚫", days: 365, warn: true, label: () => tx("'No dogs' sign", "Cartel de prohibido perros"), todo: () => tx("Check the rules before going.", "Comprueba la normativa antes de ir.") },
-  { kind: "other", icon: "🐾", days: 14, warn: false, label: () => tx("Other", "Otro"), todo: () => "" },
+  { kind: "processionary", days: 30, warn: true, label: () => tx("Processionary caterpillars", "Procesionaria"), todo: () => tx("Keep them on the leash near the pines; don't let them sniff the ground.", "Atados cerca de los pinos; que no olfateen el suelo.") },
+  { kind: "poison", days: 30, warn: true, label: () => tx("Poison baits", "Cebos / veneno"), todo: () => tx("On the leash and muzzle if they pick things up. Vomiting or tremors: vet now.", "Atados, y bozal si cogen cosas del suelo. Vómitos o temblores: veterinario ya.") },
+  { kind: "hunting", days: 2, warn: true, label: () => tx("Hunting today", "Cacería"), todo: () => tx("Bright vest on them, leash, and stay on the path.", "Chaleco llamativo, atados y por el camino.") },
+  { kind: "guard_dogs", days: 60, warn: true, label: () => tx("Guard dogs (mastiffs)", "Mastines"), todo: () => tx("Leash short, walk on calmly, don't stare or run.", "Correa corta, pasa tranquilo, sin mirarlos ni correr.") },
+  { kind: "livestock", days: 7, warn: true, label: () => tx("Livestock loose", "Ganado suelto"), todo: () => tx("On the leash, wide berth; if cattle come at you, let go of the leash.", "Atados y dando rodeo; si las vacas vienen, suelta la correa.") },
+  { kind: "no_gate", days: 365, warn: false, label: () => tx("Cattle grid without a gate", "Paso canadiense sin puerta"), todo: () => tx("You'll have to carry them over it.", "Tendrás que cogerlos en brazos.") },
+  { kind: "dry_fountain", days: 30, warn: false, label: () => tx("Fountain dry", "Fuente seca"), todo: () => tx("Carry all their water.", "Lleva toda su agua.") },
+  { kind: "water_ok", days: 30, warn: false, label: () => tx("Fountain running", "Fuente con agua"), todo: () => tx("Good place to fill the bowl.", "Buen sitio para rellenar el cuenco.") },
+  { kind: "foxtails", days: 30, warn: false, label: () => tx("Grass awns", "Espigas"), todo: () => tx("Check paws, ears and nose afterwards.", "Revisa patas, orejas y nariz al acabar.") },
+  { kind: "banned_sign", days: 365, warn: true, label: () => tx("'No dogs' sign", "Cartel de prohibido perros"), todo: () => tx("Check the rules before going.", "Comprueba la normativa antes de ir.") },
+  { kind: "other", days: 14, warn: false, label: () => tx("Other", "Otro"), todo: () => "" },
 ];
 
 export function kindInfo(kind: DogReportKind): DogReportKindInfo {

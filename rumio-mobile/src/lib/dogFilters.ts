@@ -3,10 +3,10 @@ import type { RouteDogs, RouteFilters } from "./types";
 
 /** The "Con perros" chips in Explore, in order. */
 export const DOG_FILTERS = [
-  { key: "dogs_water", icon: "💧", label: () => tx("With water", "Con agua") },
-  { key: "dogs_shade", icon: "🌳", label: () => tx("With shade", "Con sombra") },
-  { key: "dogs_no_blockers", icon: "🐄", label: () => tx("No cattle grids", "Sin pasos canadienses") },
-  { key: "dogs_today", icon: "🐾", label: () => tx("Good today", "Apta hoy") },
+  { key: "dogs_water", icon: "water-outline", label: () => tx("With water", "Con agua") },
+  { key: "dogs_shade", icon: "leaf-outline", label: () => tx("With shade", "Con sombra") },
+  { key: "dogs_no_blockers", icon: "grid-outline", label: () => tx("No cattle grids", "Sin pasos canadienses") },
+  { key: "dogs_today", icon: "paw-outline", label: () => tx("Good today", "Apta hoy") },
 ] as const;
 
 export type DogFilterKey = (typeof DOG_FILTERS)[number]["key"];
@@ -48,15 +48,16 @@ export function dogFilterCount(f: RouteFilters): number {
 }
 
 /** The card's little dog line, or null when the route hasn't been checked. */
-export function dogCardBadge(d: RouteDogs | null | undefined): { text: string; good: boolean } | null {
+export function dogCardBadge(d: RouteDogs | null | undefined): { text: string; icon: "paw-outline" | "ban-outline"; good: boolean } | null {
   if (!d) return null;
-  if (d.banned) return { text: tx("🚫 No dogs", "🚫 Sin perros"), good: false };
+  if (d.banned) return { text: tx("No dogs", "Sin perros"), icon: "ban-outline", good: false };
   const bits: string[] = [];
-  if (d.water) bits.push("💧");
-  if (d.shade) bits.push("🌳");
+  if (d.water) bits.push(tx("water", "agua"));
+  if (d.shade) bits.push(tx("shade", "sombra"));
   if (d.blockers) bits.push(tx(`${d.blockers} cattle grid${d.blockers > 1 ? "s" : ""}`, `${d.blockers} paso${d.blockers > 1 ? "s" : ""} canadiense${d.blockers > 1 ? "s" : ""}`));
   if (d.pasture && !d.blockers) bits.push(tx("livestock", "ganado"));
   const good = !!d.water && !d.blockers;
   if (!bits.length) return null;
-  return { text: `🐾 ${bits.join(" · ")}`, good };
+  const text = bits.join(", ");
+  return { text: text[0].toUpperCase() + text.slice(1), icon: "paw-outline", good };
 }

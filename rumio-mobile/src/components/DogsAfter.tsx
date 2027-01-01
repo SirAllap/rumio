@@ -1,3 +1,4 @@
+import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
@@ -32,22 +33,24 @@ export function DogsAfter({ lat, lng }: { lat: number; lng: number }) {
   const rest = temp != null ? restTomorrow({ tempMax: temp, km: 0, climbM: 0, dogs }) : null;
   return (
     <View style={styles.card}>
-      <Text style={styles.title}>🐾 {tx(`Check ${who}`, `Repaso a ${who}`)}</Text>
-      {car ? <Text style={styles.car}>🚗 {car}</Text> : null}
+      <Text style={styles.title}>{tx(`Check ${who}`, `Repaso a ${who}`)}</Text>
+      {car ? <Text style={styles.car}>{car}</Text> : null}
       {afterWalkChecks(new Date()).map((c) => (
-        <Text key={c} style={styles.item}>
-          ☐ {c}
-        </Text>
+        <View key={c} style={styles.check}>
+          <Ionicons name="paw-outline" size={16} color={colors.primary} />
+          <Text style={styles.item}>{c}</Text>
+        </View>
       ))}
-      {rest ? <Text style={styles.note}>🛋️ {rest}</Text> : null}
+      {rest ? <Text style={styles.note}>{rest}</Text> : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   card: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: spacing.xl, borderWidth: 1, borderColor: colors.border, gap: 6 },
-  title: { fontSize: 15, fontWeight: "800", color: colors.text },
+  title: { fontSize: 18, fontWeight: "800", color: colors.text },
   car: { fontSize: 13, color: "#b91c1c", fontWeight: "700", lineHeight: 18 },
-  item: { fontSize: 13, color: colors.text },
+  check: { flexDirection: "row", gap: 8, alignItems: "center" },
+  item: { flex: 1, fontSize: 15, color: colors.text },
   note: { fontSize: 13, color: colors.textMuted, marginTop: 4 },
 });

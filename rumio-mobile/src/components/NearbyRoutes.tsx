@@ -68,7 +68,7 @@ export function NearbyRoutes({ routeId }: { routeId: number }) {
 }
 
 const styles = StyleSheet.create({
-  title: { fontSize: 16, fontWeight: "700", color: colors.text, marginTop: 18, marginBottom: spacing.sm },
+  title: { fontSize: 20, fontWeight: "800", color: colors.text, marginTop: 28, marginBottom: spacing.sm },
   row: { gap: spacing.md, paddingRight: spacing.lg },
   card: {
     width: 220,

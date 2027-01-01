@@ -3,7 +3,7 @@ import logging
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.tokens import default_token_generator
-from django.db.models import Count, F, Sum
+from django.db.models import Count, F, OuterRef, Q, Subquery, Sum
 from django.shortcuts import get_object_or_404
 from django.utils.encoding import force_str
 from django.utils.http import urlsafe_base64_decode
@@ -16,7 +16,7 @@ from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.routes.models import Route
-from apps.routes.serializers import RouteListSerializer
+from apps.routes.serializers import CompletedRouteSerializer, RouteListSerializer
 from apps.social.models import Collection, Completion, Follow
 from apps.social.serializers import CollectionSerializer
 from core.badges import compute_badges
@@ -446,26 +446,31 @@ class UserCollectionsView(generics.ListAPIView):
 
 
 class UserCompletedView(generics.ListAPIView):
-    """Routes the given user has logged as completed (distinct, newest first)."""
+    """Routes the given user has logged as completed (distinct, latest walk first).
 
-    serializer_class = RouteListSerializer
+    Each one carries ``completed_on``, the day of the last walk. You also see
+    your own private routes here; nobody else does.
+    """
+
+    serializer_class = CompletedRouteSerializer
 
     def get_queryset(self):
         user = get_object_or_404(User, username=self.kwargs["username"])
-        completed_ids = (
-            Completion.objects.filter(user=user)
-            .order_by("route_id", "-completed_on")
-            .values_list("route_id", flat=True)
-            .distinct()
+        visible = Q(is_public=True, is_hidden=False)
+        if self.request.user == user:
+            visible |= Q(user=user)
+        last_walk = (
+            Completion.objects.filter(user=user, route=OuterRef("pk"))
+            .order_by("-completed_on")
+            .values("completed_on")[:1]
         )
-        qs = (
-            Route.objects.filter(id__in=list(completed_ids))
-            .filter(is_public=True, is_hidden=False)
+        return (
+            Route.objects.annotate(completed_on=Subquery(last_walk))
+            .filter(visible, completed_on__isnull=False)
             .select_related("user")
             .annotate(likes_total=Count("likes", distinct=True))
-            .order_by("-id")
+            .order_by("-completed_on", "-id")
         )
-        return qs
 
 
 def _with_counts(qs):

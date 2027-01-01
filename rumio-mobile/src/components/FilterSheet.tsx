@@ -8,10 +8,10 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   View,
 } from "react-native";
+import { Switch } from "@/components/ui/Switch";
 
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -200,7 +200,7 @@ export function FilterSheet({ visible, initial, onClose, onApply }: Props) {
   // React Compiler memoizes this automatically; a manual useMemo over
   // render-created arrays trips preserve-manual-memoization.
   let activeCount = 0;
-  if (draft.activity_type) activeCount++;
+  if (draft.activity_type && draft.activity_type !== "hiking") activeCount++;
   if (draft.difficulty) activeCount++;
   if (draft.route_type) activeCount++;
   if (draft.min_rating) activeCount++;
@@ -255,7 +255,7 @@ export function FilterSheet({ visible, initial, onClose, onApply }: Props) {
                     <Ionicons
                       name={ACTIVITY_ICONS[k] ?? "navigate-outline"}
                       size={18}
-                      color={active ? colors.primary : colors.textMuted}
+                      color={active ? colors.onInk : colors.textMuted}
                     />
                     <Text
                       style={[styles.gridText, active && styles.gridTextActive]}
@@ -283,7 +283,7 @@ export function FilterSheet({ visible, initial, onClose, onApply }: Props) {
                     accessibilityState={{ selected: active }}
                   >
                     <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                      {km == null ? tx("Anywhere", "Da igual") : tx(`Up to ${km} km`, `A ≤${km} km`)}
+                      {km == null ? tx("Anywhere", "Da igual") : tx(`Up to ${km} km`, `Hasta ${km} km`)}
                     </Text>
                   </Pressable>
                 );
@@ -393,7 +393,7 @@ export function FilterSheet({ visible, initial, onClose, onApply }: Props) {
           </Section>
 
           {/* With dogs: facts from OpenStreetMap stored per route */}
-          <Section title={hasDogs ? tx("🐾 With your dogs", "🐾 Con tus perros") : tx("🐾 With dogs", "🐾 Con perros")}>
+          <Section title={hasDogs ? tx("With your dogs", "Con tus perros") : tx("With dogs", "Con perros")}>
             <View style={styles.wrap}>
               {DOG_FILTERS.map((d) => {
                 const active = Boolean(draft[d.key]);
@@ -406,7 +406,7 @@ export function FilterSheet({ visible, initial, onClose, onApply }: Props) {
                     accessibilityState={{ selected: active }}
                   >
                     <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                      {d.icon} {d.label()}
+                      {d.label()}
                     </Text>
                   </Pressable>
                 );
@@ -440,7 +440,7 @@ export function FilterSheet({ visible, initial, onClose, onApply }: Props) {
                     <Text
                       style={[styles.chipText, active && styles.chipTextActive]}
                     >
-                      {r}★+
+                      {tx(`${r} stars or more`, `${r} estrellas o más`)}
                     </Text>
                   </Pressable>
                 );
@@ -476,7 +476,7 @@ export function FilterSheet({ visible, initial, onClose, onApply }: Props) {
           </Section>
 
           {/* Premium: authors you follow */}
-          <View style={styles.premiumCard}>
+          <View style={isPremium ? styles.section : styles.premiumCard}>
             {!isPremium && (
               <View style={styles.premiumBadge}>
                 <Text style={styles.premiumBadgeText}>PREMIUM</Text>
@@ -491,14 +491,12 @@ export function FilterSheet({ visible, initial, onClose, onApply }: Props) {
                   if (!on) return patch({ following: undefined });
                   if (gate()) patch({ following: true });
                 }}
-                trackColor={{ true: colors.primary, false: colors.border }}
-                thumbColor="#ffffff"
               />
             </View>
           </View>
 
           {/* Premium: time of year */}
-          <View style={styles.premiumCard}>
+          <View style={isPremium ? styles.section : styles.premiumCard}>
             {!isPremium && (
               <View style={styles.premiumBadge}>
                 <Text style={styles.premiumBadgeText}>PREMIUM</Text>
@@ -593,7 +591,7 @@ const styles = StyleSheet.create({
   headerTitle: { fontSize: 18, fontWeight: "800", color: colors.text },
   reset: { fontSize: 15, fontWeight: "700", color: colors.primary },
   body: { padding: spacing.xl, gap: spacing.lg, paddingBottom: spacing.xxl },
-  dogHint: { fontSize: 12, color: colors.textMuted, marginTop: spacing.sm, lineHeight: 17 },
+  dogHint: { fontSize: 13, color: colors.textMuted, marginTop: spacing.sm, lineHeight: 17 },
   section: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
@@ -613,12 +611,9 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     backgroundColor: colors.chipBg,
   },
-  gridItemActive: {
-    backgroundColor: colors.primarySurface,
-    borderColor: colors.primary,
-  },
+  gridItemActive: { backgroundColor: colors.ink, borderColor: colors.ink },
   gridText: { fontSize: 14, color: colors.textMuted, fontWeight: "600" },
-  gridTextActive: { color: colors.primary, fontWeight: "700" },
+  gridTextActive: { color: colors.onInk, fontWeight: "700" },
   row4: { flexDirection: "row", gap: spacing.sm },
   diff: {
     flex: 1,
@@ -629,17 +624,14 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     alignItems: "center",
   },
-  diffActive: {
-    backgroundColor: colors.primarySurface,
-    borderColor: colors.primary,
-  },
+  diffActive: { backgroundColor: colors.ink, borderColor: colors.ink },
   diffText: {
     fontSize: 12,
     fontWeight: "700",
     color: colors.textMuted,
     textAlign: "center",
   },
-  diffTextActive: { color: colors.primary },
+  diffTextActive: { color: colors.onInk },
   switchRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -659,12 +651,9 @@ const styles = StyleSheet.create({
     borderColor: colors.borderStrong,
     backgroundColor: colors.surface,
   },
-  chipActive: {
-    backgroundColor: colors.primarySurface,
-    borderColor: colors.primary,
-  },
+  chipActive: { backgroundColor: colors.ink, borderColor: colors.ink },
   chipText: { color: colors.textMuted, fontSize: 13, fontWeight: "600" },
-  chipTextActive: { color: colors.primary, fontWeight: "700" },
+  chipTextActive: { color: colors.onInk, fontWeight: "700" },
   premiumCard: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
@@ -682,7 +671,7 @@ const styles = StyleSheet.create({
   },
   premiumBadgeText: {
     color: colors.white,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: "800",
     letterSpacing: 0.5,
   },
@@ -696,12 +685,9 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     alignItems: "center",
   },
-  monthActive: {
-    backgroundColor: colors.primarySurface,
-    borderColor: colors.primary,
-  },
+  monthActive: { backgroundColor: colors.ink, borderColor: colors.ink },
   monthText: { fontSize: 13, fontWeight: "600", color: colors.textMuted },
-  monthTextActive: { color: colors.primary, fontWeight: "700" },
+  monthTextActive: { color: colors.onInk, fontWeight: "700" },
   footer: {
     padding: spacing.xl,
     backgroundColor: colors.surface,

@@ -18,11 +18,11 @@ import {
   ScrollView,
   Share,
   StyleSheet,
-  Switch,
   Text,
   TextInput,
   View,
 } from "react-native";
+import { Switch } from "@/components/ui/Switch";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MapLayerButton } from "@/components/MapLayerButton";
 import { EndMarker, NumMarker } from "@/components/RouteMarkers";
@@ -869,7 +869,6 @@ export default function RecordScreen() {
                   value={shareLive}
                   onValueChange={setShareLive}
                   accessibilityLabel={t("r.shareLive")}
-                  trackColor={{ true: "#bf4e2a" }}
                 />
               ) : (
                 <Ionicons name="lock-closed" size={18} color="#746a5e" />

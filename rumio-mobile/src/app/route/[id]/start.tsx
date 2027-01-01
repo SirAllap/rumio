@@ -1,7 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Switch } from "@/components/ui/Switch";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Button, LoadingState } from "@/components/ui";
@@ -9,9 +10,9 @@ import { classifyKind } from "@/lib/activityStats";
 import { type ActiveNav, clearActiveNav, loadActiveNav } from "@/lib/activeNav";
 import { endpointName } from "@/lib/endpoints";
 import { getRoute, getWaypoints } from "@/lib/api";
-import { formatDistance, formatDuration, formatElevation } from "@/lib/format";
+import { formatDistance, formatDuration, formatElevation, routeMinutes, STOPS } from "@/lib/format";
 import { t, tx, useLang } from "@/lib/i18n";
-import { climbTotals, latestDeparture, type Pace, recommendDirection, routeTimes, sunsetUtc } from "@/lib/navigation";
+import { climbTotals, latestDeparture, type Pace, recommendDirection, sunsetUtc } from "@/lib/navigation";
 import { getOfflineRoute, isRouteOffline, saveRouteOffline } from "@/lib/offline";
 import { getPrefs, updatePrefs } from "@/lib/prefs";
 import { colors, radius, spacing } from "@/lib/theme";
@@ -96,24 +97,21 @@ export default function StartRouteScreen() {
     const pts = route.path.coordinates.map(([lng, lat]) => ({ latitude: lat, longitude: lng }));
     const kind = classifyKind(pts);
     const prof = route.elevation_profile ?? [];
-    const climb =
-      prof.length > 1
-        ? climbTotals(prof)
-        : { upM: route.elevation_gain_m, downM: kind === "point_to_point" ? 0 : route.elevation_gain_m };
+    // The climb everybody sees for this route; the descent, from the profile.
+    const upM = route.elevation_gain_m;
+    const climb = { upM, downM: kind !== "point_to_point" ? upM : prof.length > 1 ? climbTotals(prof).downM : 0 };
     // Going back the same way: the climb becomes the descent and vice versa.
     const back = roundTrip && kind === "point_to_point";
     const dist = back ? route.distance_km * 2 : route.distance_km;
     const up = back ? climb.upM + climb.downM : climb.upM;
     const down = back ? climb.upM + climb.downM : climb.downM;
-    const times = routeTimes(dist, up, down, pace);
-    // Recorded tracks with real timestamps keep their real duration as a hint.
-    const minutes = times.totalMin;
+    const minutes = routeMinutes(route, pace) * (back ? 2 : 1);
     const start = pts[0];
     const sunset = start ? sunsetUtc(start.latitude, start.longitude, new Date()) : null;
     const latest = latestDeparture(sunset, minutes);
     const finishAt = new Date(Date.now() + minutes * 60000);
     const enoughLight = sunset ? finishAt.getTime() <= sunset.getTime() - 15 * 60000 : true;
-    return { kind, minutes, moving: times.movingMin, dist, up, down, sunset, latest, enoughLight, finishAt };
+    return { kind, minutes, moving: Math.round(minutes / STOPS), dist, up, down, sunset, latest, enoughLight, finishAt };
   }, [route, pace, roundTrip]);
 
   // Preselect the recommended direction until the user picks one.
@@ -252,7 +250,6 @@ export default function StartRouteScreen() {
               <Switch
                 value={roundTrip}
                 onValueChange={setRoundTrip}
-                trackColor={{ true: "#bf4e2a", false: "#d9cfc2" }} thumbColor="#ffffff"
                 accessibilityLabel={tx("Come back the same way", "Volver por el mismo camino")}
               />
             </View>
@@ -303,7 +300,7 @@ export default function StartRouteScreen() {
                           `Rain chance up to ${rain.maxProb}% around ${rain.atIso.slice(11, 16)}`,
                           `Lluvia: hasta un ${rain.maxProb} % hacia las ${rain.atIso.slice(11, 16)}`,
                         )
-                      : tx(`No rain expected (≤${rain.maxProb}%)`, `Sin lluvia prevista (≤${rain.maxProb} %)`))
+                      : tx(`No rain expected (${rain.maxProb}% at most)`, `Sin lluvia prevista (${rain.maxProb} % como mucho)`))
                   : ""}
               </Text>
             </View>
@@ -329,7 +326,7 @@ export default function StartRouteScreen() {
               </Text>
               {rec?.dir === d && (
                 <Text style={[styles.recBadge, dir === d && styles.segTextOn]}>
-                  ★ {tx("Recommended", "Recomendado")}
+                  {tx("Recommended", "Recomendado")}
                 </Text>
               )}
             </Pressable>
@@ -392,11 +389,11 @@ export default function StartRouteScreen() {
               <Text style={styles.rowLabel}>{t("set.recordFollow")}</Text>
               <Text style={styles.hint}>{t("set.recordFollowHint")}</Text>
             </View>
-            <Switch value={record} onValueChange={setRecord} trackColor={{ true: "#bf4e2a", false: "#d9cfc2" }} thumbColor="#ffffff" accessibilityLabel={t("set.recordFollow")} />
+            <Switch value={record} onValueChange={setRecord} accessibilityLabel={t("set.recordFollow")} />
           </View>
           <View style={styles.row}>
             <Text style={[styles.rowLabel, { flex: 1 }]}>{t("set.voice")}</Text>
-            <Switch value={voice} onValueChange={setVoice} trackColor={{ true: "#bf4e2a", false: "#d9cfc2" }} thumbColor="#ffffff" accessibilityLabel={t("set.voice")} />
+            <Switch value={voice} onValueChange={setVoice} accessibilityLabel={t("set.voice")} />
           </View>
           <Pressable style={styles.row} onPress={() => router.push("/settings")} accessibilityRole="button">
             <Text style={[styles.rowLabel, { flex: 1 }]}>{t("prep.moreSettings")}</Text>
@@ -443,10 +440,10 @@ const styles = StyleSheet.create({
   },
   segOn: { backgroundColor: colors.primary },
   segText: { fontWeight: "700", color: colors.text, textAlign: "center" },
-  recBadge: { fontSize: 11, fontWeight: "800", color: colors.primary, marginTop: 2 },
+  recBadge: { fontSize: 12, fontWeight: "800", color: colors.primary, marginTop: 2 },
   recText: { fontSize: 13, color: colors.text, fontWeight: "600" },
   segTextOn: { color: colors.white },
-  hint: { fontSize: 12, color: colors.textMuted },
+  hint: { fontSize: 13, color: colors.textMuted },
   list: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, backgroundColor: colors.surface, overflow: "hidden" },
   row: {
     flexDirection: "row",

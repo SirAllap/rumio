@@ -1,5 +1,5 @@
+import { Ionicons } from "@expo/vector-icons";
 import * as Location from "expo-location";
-import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
@@ -16,7 +16,6 @@ import { colors, radius, spacing } from "@/lib/theme";
 export default function PetFirstAidScreen() {
   useLang();
   useDark();
-  const router = useRouter();
   const cards = firstAid();
   const [open, setOpen] = useState<string | null>(null);
   const [pos, setPos] = useState<{ lat: number; lng: number } | null>(null);
@@ -41,17 +40,15 @@ export default function PetFirstAidScreen() {
           )}
         </Text>
       </View>
-      <Pressable style={styles.lost} onPress={() => router.push("/lost-dog")} accessibilityRole="button">
-        <Text style={styles.lostText}>🆘 {tx("Lost dog? What to do now", "¿Perro perdido? Qué hacer ya")}</Text>
-      </Pressable>
       {cards.map((c) => {
         const isOpen = open === c.id;
         return (
           <View key={c.id} style={styles.card}>
             <Pressable onPress={() => setOpen(isOpen ? null : c.id)} accessibilityRole="button" accessibilityState={{ expanded: isOpen }}>
-              <Text style={styles.cardTitle}>
-                {isOpen ? "▾" : "▸"} {c.title}
-              </Text>
+              <View style={styles.cardHead}>
+                <Text style={[styles.cardTitle, { flex: 1 }]}>{c.title}</Text>
+                <Ionicons name={isOpen ? "chevron-up" : "chevron-down"} size={20} color={colors.textMuted} />
+              </View>
               <Text style={styles.signs}>{c.signs}</Text>
             </Pressable>
             {isOpen && (
@@ -62,7 +59,7 @@ export default function PetFirstAidScreen() {
                     <Text style={styles.stepText}>{s}</Text>
                   </View>
                 ))}
-                {c.never ? <Text style={styles.never}>⛔ {c.never}</Text> : null}
+                {c.never ? <Text style={styles.never}>{c.never}</Text> : null}
               </View>
             )}
           </View>
@@ -70,7 +67,7 @@ export default function PetFirstAidScreen() {
       })}
 
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>🎒 {tx("Dog first-aid kit", "Botiquín para ellos")}</Text>
+        <Text style={styles.cardTitle}>{tx("Dog first-aid kit", "Botiquín para ellos")}</Text>
         {kitList().map((k) => (
           <Text key={k} style={styles.kit}>
             • {k}
@@ -88,18 +85,17 @@ export default function PetFirstAidScreen() {
 }
 
 const styles = StyleSheet.create({
-  lost: { backgroundColor: colors.surface, borderWidth: 1, borderColor: "#fca5a5", borderRadius: radius.md, padding: 12 },
-  lostText: { fontSize: 14, fontWeight: "800", color: "#b91c1c" },
   container: { flex: 1, backgroundColor: colors.bg },
   content: { padding: spacing.xl, gap: 12, paddingBottom: 40 },
   warn: { backgroundColor: "#fffbeb", borderColor: "#fcd34d", borderWidth: 1, borderRadius: radius.lg, padding: 12 },
   warnText: { color: "#92400e", fontSize: 13, fontWeight: "600" },
   card: { backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, padding: 14, gap: 2 },
+  cardHead: { flexDirection: "row", alignItems: "center", gap: 8 },
   cardTitle: { fontSize: 16, fontWeight: "800", color: colors.text },
-  signs: { fontSize: 13, color: colors.textMuted, marginTop: 4, lineHeight: 18 },
+  signs: { fontSize: 14, color: colors.textMuted, marginTop: 4, lineHeight: 20 },
   step: { flexDirection: "row", gap: 10 },
   stepN: { width: 20, height: 20, borderRadius: 10, backgroundColor: colors.primarySurface, color: colors.primary, textAlign: "center", fontWeight: "800", fontSize: 12, lineHeight: 20 },
-  stepText: { flex: 1, fontSize: 14, color: colors.text, lineHeight: 20 },
+  stepText: { flex: 1, fontSize: 15, color: colors.text, lineHeight: 20 },
   never: { fontSize: 13, color: "#b91c1c", fontWeight: "700", marginTop: 4 },
   kit: { fontSize: 14, color: colors.text, lineHeight: 22 },
 });

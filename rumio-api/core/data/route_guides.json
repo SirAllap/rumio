@@ -230,7 +230,8 @@
             "title": "Caminito del Rey – web oficial",
             "url": "https://www.caminitodelrey.info/"
           }
-        ]
+        ],
+        "one_way": true
       }
     },
     {
@@ -310,7 +311,7 @@
           "Senda clásica (PR-A 347)"
         ],
         "start": {
-          "text": "La mayoría empieza arriba, en el acceso de la carretera CA-9104 de Grazalema a Zahara, y baja hasta Benamahoma. El trazado de esta ficha va en sentido contrario.",
+          "text": "La mayoría empieza arriba, en el acceso de la carretera CA-9104 de Grazalema a Zahara, y baja hasta Benamahoma.",
           "lat": 36.7681,
           "lng": -5.3811,
           "parking": "Aparcamiento del sendero en la CA-9104 (plazas limitadas)",
@@ -367,7 +368,8 @@
             "title": "Ventana del Visitante – Junta de Andalucía",
             "url": "https://www.juntadeandalucia.es/medioambiente/portal/web/ventanadelvisitante"
           }
-        ]
+        ],
+        "one_way": true
       }
     },
     {
@@ -381,7 +383,7 @@
           "Túneles hasta la Laguna de Valdeazores (versión larga)"
         ],
         "start": {
-          "text": "Desde la carretera A-319, desvío a la piscifactoría del río Borosa; allí se aparca y empieza la senda. El trazado de esta ficha va de arriba abajo y termina en la piscifactoría.",
+          "text": "Desde la carretera A-319, desvío a la piscifactoría del río Borosa; allí se aparca y empieza la senda.",
           "lat": 38.0155,
           "lng": -2.8622,
           "parking": "Aparcamiento de la piscifactoría",

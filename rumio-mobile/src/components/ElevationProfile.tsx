@@ -53,16 +53,24 @@ export function ElevationProfile({ profile, atKm, gain }: { profile: [number, nu
   for (let v = yMin; v <= yMax; v += step) yTicks.push(v);
   const xTicks = [0, totalKm / 2, totalKm];
 
+  // Drawn downhill: the climb on screen is for the harder way, so say which is which.
+  const downhill = gain != null && gain - climb.upM > 15 && climb.downM > climb.upM;
+
   return (
     <View>
       <View style={styles.legend}>
-        {gain == null ? <Text style={styles.legendText}>↗ +{formatElevation(climb.upM)}</Text> : null}
+        {gain == null || downhill ? <Text style={styles.legendText}>↗ +{formatElevation(climb.upM)}</Text> : null}
         {/* Back where you started: what goes up comes down. */}
         <Text style={styles.legendText}>↘ −{formatElevation(gain != null && Math.abs(climb.upM - climb.downM) < 15 ? gain : climb.downM)}</Text>
         <Text style={styles.legendText}>
           {tx("max", "máx")} {formatElevation(hi)} · {tx("min", "mín")} {formatElevation(lo)}
         </Text>
       </View>
+      {downhill ? (
+        <Text style={[styles.legendText, { marginBottom: 6 }]}>
+          {tx(`Drawn downhill. The other way round you climb ${formatElevation(gain)}.`, `Está trazada de bajada. En sentido contrario subes ${formatElevation(gain)}.`)}
+        </Text>
+      ) : null}
       <View onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ height: H }} accessibilityLabel={tx("Elevation profile", "Perfil de altura")}>
         {w > 0 && (
           <Svg width={w} height={H}>

@@ -14,9 +14,11 @@ from __future__ import annotations
 
 import io
 import math
+import re
 import time
 import urllib.request
 from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from statistics import fmean, median
 
@@ -30,6 +32,10 @@ TILE_PX = 256
 STEP_M = 25.0
 #: Samples either side for the median and the average.
 WINDOW = 2
+#: Old railways run level through cuttings, tunnels and viaducts the terrain
+#: model knows nothing about: smooth them over far more ground.
+RAIL_WINDOW = 10
+_RAIL = re.compile(r"v[ií]a verde|v[ií]as verdes|voie verte|v[ei]a verda|greenway", re.I)
 #: Points kept in the stored profile (a chart, not a survey).
 PROFILE_POINTS = 200
 #: A tile is ~4 km wide: no sane track needs more.
@@ -44,10 +50,22 @@ class TerrainError(Exception):
 @dataclass
 class Climb:
     gain_m: float
+    #: Climb walking it the other way round.
+    loss_m: float
     #: [[km, m], …] for the chart.
     profile: list[list[float]]
     #: One altitude per point of the track given.
     elevations: list[float]
+
+    @property
+    def hardest_m(self) -> float:
+        """Climb in the harder direction: for tracks drawn by who knows whom,
+        where the way they run says nothing about how people walk them."""
+        return max(self.gain_m, self.loss_m)
+
+
+def is_rail_trail(title: str) -> bool:
+    return bool(_RAIL.search(title))
 
 
 _tiles: OrderedDict[tuple[int, int], bytes] = OrderedDict()
@@ -66,15 +84,22 @@ def _download(x: int, y: int, timeout: float, attempts: int) -> bytes:
     raise TerrainError("no attempts")
 
 
+def _keep(tiles: dict[tuple[int, int], bytes]) -> None:
+    _tiles.update(tiles)
+    while len(_tiles) > _CACHE_TILES:
+        try:
+            _tiles.popitem(last=False)
+        except KeyError:  # another request emptied it meanwhile
+            break
+
+
 def _tile(x: int, y: int, timeout: float, attempts: int) -> bytes:
     key = (x, y)
-    if key in _tiles:
-        _tiles.move_to_end(key)
-        return _tiles[key]
+    # get(), not "in": another request may be evicting tiles at the same time.
+    if (hit := _tiles.get(key)) is not None:
+        return hit
     data = _download(x, y, timeout, attempts)
-    _tiles[key] = data
-    while len(_tiles) > _CACHE_TILES:
-        _tiles.popitem(last=False)
+    _keep({key: data})
     return data
 
 
@@ -111,11 +136,11 @@ def _metres(a, b) -> float:
     return 2 * 6371000 * math.asin(math.sqrt(h))
 
 
-def _smooth(values: list[float], of) -> list[float]:
-    return [of(values[max(0, i - WINDOW) : i + WINDOW + 1]) for i in range(len(values))]
+def _smooth(values: list[float], of, w: int) -> list[float]:
+    return [of(values[max(0, i - w) : i + w + 1]) for i in range(len(values))]
 
 
-def climb(coords, *, timeout: float = 30, attempts: int = 4, max_tiles: int = MAX_TILES) -> Climb:
+def climb(coords, *, window: int = WINDOW, timeout: float = 30, attempts: int = 4, max_tiles: int = MAX_TILES) -> Climb:
     """Climb of a track of (lng, lat). Raises :class:`TerrainError`."""
     points = [(c[0], c[1]) for c in coords]
     along = [0.0]
@@ -142,8 +167,17 @@ def climb(coords, *, timeout: float = 30, attempts: int = 4, max_tiles: int = MA
     if len(tiles) > max_tiles:
         raise TerrainError(f"track covers {len(tiles)} tiles")
 
-    raw = [_altitude(x, y, timeout, attempts) for x, y in even]
-    smooth = _smooth(_smooth(raw, median), fmean)
+    raw: list[float] = []
+    # In stretches whose tiles fit in the cache, downloaded several at a time.
+    with ThreadPoolExecutor(8) as pool:
+        for start in range(0, n, 1000):
+            part = even[start : start + 1000]
+            need = {tuple(int(v // TILE_PX) for v in _world_px(*p)) for p in part}
+            missing = [t for t in need if t not in _tiles][:_CACHE_TILES]
+            got = pool.map(lambda t: (t, _download(*t, timeout, attempts)), missing)
+            _keep(dict(got))
+            raw += [_altitude(x, y, timeout, attempts) for x, y in part]
+    smooth = _smooth(_smooth(raw, median, window), fmean, window)
 
     step = total / (n - 1)
 
@@ -157,4 +191,4 @@ def climb(coords, *, timeout: float = 30, attempts: int = 4, max_tiles: int = MA
         [round(total * k / (m - 1) / 1000, 3), round(at(total * k / (m - 1)), 1)] for k in range(m)
     ]
     # To the apps a climb of 0 means "unknown": a flat walk has at least 1.
-    return Climb(max(1.0, elevation_gain(smooth)), profile, [round(at(d), 1) for d in along])
+    return Climb(max(1.0, elevation_gain(smooth)), max(1.0, elevation_gain(smooth[::-1])), profile, [round(at(d), 1) for d in along])

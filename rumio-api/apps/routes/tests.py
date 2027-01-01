@@ -1208,7 +1208,7 @@ class OverpassFetchTests(SimpleTestCase):
 def _climb(gain=360.0):
     from core.terrain import Climb
 
-    return Climb(gain, [[0.0, 820.0], [1.0, 820.0 + gain]], [820.0, 1010.0, 820.0 + gain])
+    return Climb(gain, 0.0, [[0.0, 820.0], [1.0, 820.0 + gain]], [820.0, 1010.0, 820.0 + gain])
 
 
 class ImportOSMCommandTests(TestCase):
@@ -1373,6 +1373,34 @@ class BackfillElevationCommandTests(TestCase):
         route.refresh_from_db()
         mine.refresh_from_db()
         self.assertEqual((route.elevation_gain_m, mine.elevation_gain_m), (713, 1630))
+
+    def test_turns_round_a_track_that_ends_where_its_guide_starts(self):
+        from core import terrain
+
+        route = self._seed_flat_route()
+        before = list(route.path.coords)
+        lng, lat = before[-1][:2]
+        route.guide = {"start": {"text": "Arriba", "lat": lat, "lng": lng}, "one_way": True}
+        route.save()
+        # Climbs 300 m the usual way and 900 the other.
+        found = terrain.Climb(300.0, 900.0, [[0, 900], [1, 300]], [])
+        self._backfill({"return_value": found})
+        route.refresh_from_db()
+        self.assertEqual(list(route.path.coords), before[::-1])
+        self.assertEqual(route.start_point.coords, (lng, lat))
+        self.assertEqual(route.elevation_gain_m, 300)
+        # Done: a second run leaves it that way round.
+        self._backfill({"return_value": found}, imported=True)
+        route.refresh_from_db()
+        self.assertEqual(list(route.path.coords), before[::-1])
+
+    def test_import_drawn_downhill_counts_the_climb(self):
+        from core import terrain
+
+        route = self._seed_flat_route()
+        self._backfill({"return_value": terrain.Climb(1.0, 1317.0, [[0, 2900], [8, 1580]], [])})
+        route.refresh_from_db()
+        self.assertEqual(route.elevation_gain_m, 1317)
 
     def test_keeps_a_time_that_is_not_our_guess(self):
         route = self._seed_flat_route()

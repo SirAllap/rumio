@@ -62,6 +62,13 @@ jobs:
         run: |
           export DJANGO_SECRET_KEY="$(openssl rand -hex 32)"
           python manage.py migrate --noinput
+      # The guides say where a walk starts and which way it goes.
+      - name: Guides
+        env:
+          APPLY: ${{ inputs.apply && '--apply' || '' }}
+        run: |
+          export DJANGO_SECRET_KEY="$(openssl rand -hex 32)"
+          python manage.py load_route_guides $APPLY
       - name: Climb
         env:
           DRY: ${{ inputs.apply && '' || '--dry-run' }}

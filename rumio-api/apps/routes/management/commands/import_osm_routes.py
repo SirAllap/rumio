@@ -288,7 +288,7 @@ class Command(BaseCommand):
         climb = None
         if not no_elevation:
             try:
-                climb = terrain.climb(coords)
+                climb = terrain.climb(coords, window=terrain.RAIL_WINDOW if terrain.is_rail_trail(osm_route.name) else terrain.WINDOW)
             except terrain.TerrainError as exc:
                 # Best-effort: backfill_elevation fills it in later.
                 self.stdout.write(self.style.WARNING(f"    (no elevation for {osm_route.name}: {exc})"))
@@ -299,7 +299,7 @@ class Command(BaseCommand):
         parsed = parse_gpx(gpx)
         if climb:
             # From even steps along the track, not from its uneven points.
-            parsed.elevation_gain_m = climb.gain_m
+            parsed.elevation_gain_m = climb.hardest_m
             parsed.elevation_profile = climb.profile
         # Prefer the route's own OSM description; fall back to a generated line.
         intro = osm_route.description or (

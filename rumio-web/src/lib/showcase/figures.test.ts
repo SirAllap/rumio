@@ -1,13 +1,15 @@
 import { describe, expect, it } from "vitest";
 
 import majaceite from "./__fixtures__/majaceite-profile.json";
-import { cleanTitle, climb, distanceKm, figures, hm, km, type Profile } from "./figures";
+import { cleanTitle, climb, distanceKm, figures, hm, km, smooth, type Profile } from "./figures";
 
-const PROFILE = majaceite as Profile;
+const RAW = majaceite as Profile;
+// As the API stores it: already smoothed.
+const PROFILE = smooth(RAW, 6);
 
 describe("climb", () => {
   it("smooths GPS noise before adding up the climb", () => {
-    const [up, down] = climb(PROFILE)!;
+    const [up, down] = climb(RAW, 6)!;
     expect(up).toBeGreaterThanOrEqual(207);
     expect(up).toBeLessThanOrEqual(211);
     expect(down).toBeGreaterThanOrEqual(30);
@@ -42,7 +44,7 @@ describe("figures", () => {
     const f = figures({ ...base, id: 318, route_type: "point_to_point" });
     expect(f.mode).toBe("iv");
     expect(f.distanceLabel).toBe("10,2 km ida y vuelta");
-    expect(f.up).toBeGreaterThan(235); // up + down of the one-way trace
+    expect(f.up).toBe(climb(PROFILE)![0] + climb(PROFILE)![1]); // up + down of the one-way trace
     expect(f.time).toBe("4 h 05");
     expect(f.estimated).toBe(false);
   });
@@ -60,10 +62,16 @@ describe("figures", () => {
     expect(f.distanceLabel).toBe("5,1 km por sentido");
   });
 
-  it("shows the stored climb of a loop, like the app, unless it's from a raw track", () => {
-    const own = figures({ ...base, id: 99999, route_type: "loop" }).up;
-    expect(figures({ ...base, id: 99999, route_type: "loop", elevation_gain_m: own + 4.3 }).up).toBe(own + 4);
-    expect(figures({ ...base, id: 99999, route_type: "loop", elevation_gain_m: own * 3 }).up).toBe(own);
+  it("doesn't smooth the API's own profile a second time", () => {
+    const hills: Profile = Array.from({ length: 200 }, (_, i) => [i * 0.12, i % 10 < 5 ? 100 + (i % 5) * 20 : 200 - (i % 5) * 20]);
+    expect(climb(hills)![0]).toBeGreaterThan(1000);
+  });
+
+  it("shows the stored climb, like the app", () => {
+    const r = { ...base, id: 99999, distance_km: 8 };
+    expect(figures({ ...r, route_type: "loop", elevation_gain_m: 213.6 }).up).toBe(214);
+    // Drawn downhill: the stored one is for the harder direction.
+    expect(figures({ ...r, route_type: "point_to_point", elevation_gain_m: 1317 }).up).toBe(1317);
   });
 
   it("marks loops and estimates when there is no profile", () => {

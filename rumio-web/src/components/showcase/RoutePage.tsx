@@ -56,7 +56,7 @@ import {
 } from "@/lib/showcase/data";
 import { AREA, HOW } from "@/lib/showcase/editorial";
 import { climb, distanceKm, figures, hm, km, km1, smooth, walkHours } from "@/lib/showcase/figures";
-import { coverPhoto, loadCards } from "@/lib/showcase/load";
+import { coverPhoto, loadCards, routePhotos } from "@/lib/showcase/load";
 import { DIFF, dogsRefused, needsPermit, provinceName, routeTitle, TYPE } from "@/lib/showcase/model";
 import type { Photo } from "@/lib/showcase/photos";
 
@@ -95,7 +95,7 @@ function monthList(ms: number[]): string {
 
 export function routeSummary(r: ShowcaseRouteDetail) {
   const { title, code } = routeTitle(r);
-  const f = figures({ id: r.id, route_type: r.route_type, distance_km: r.distance_km, elevation_profile: r.elevation_profile });
+  const f = figures({ id: r.id, route_type: r.route_type, distance_km: r.distance_km, elevation_profile: r.elevation_profile, duration_min: r.duration_min });
   const c = climb(r.elevation_profile);
   const lede = r.guide?.summary || r.featured_blurb || r.description || "";
   return { title, code, f, c, lede };
@@ -116,7 +116,7 @@ function Plan({ r, fc, hours }: { r: ShowcaseRouteDetail; fc: Forecast | null; h
     const dayName = i === 0 ? "Hoy" : WEEKDAY_LONG[new Date(`${d.date}T12:00:00`).getDay()];
     good = d.rain < 30 && d.tmax < 30;
     const [sh, sm] = d.sunset.split(":").map(Number);
-    const need = Math.round((hours * 1.3 + 0.5) * 12) * 5; // walking + stops + margin, in minutes
+    const need = Math.round((hours + 0.5) * 12) * 5; // stops included + margin, in minutes
     const latest = sh * 60 + sm - need;
     const latestTxt = latest > 7 * 60 ? `${Math.floor(latest / 60)}:${String(latest % 60).padStart(2, "0")}` : null;
     tip = (
@@ -373,7 +373,7 @@ export async function ShowcaseRoutePage({ r }: { r: ShowcaseRouteDetail }) {
   const unrated = !Object.keys(g).length && !c;
   const one = km(r.distance_km);
   const total = km1(f.distanceKm);
-  const hours = walkHours(f.distanceKm, f.up);
+  const hours = f.hours;
   const tOne = c ? hm(walkHours(r.distance_km, c[0])) : f.time;
   const tBack = c ? hm(walkHours(r.distance_km, c[1])) : f.time;
   const kindLine = linear
@@ -390,7 +390,7 @@ export async function ShowcaseRoutePage({ r }: { r: ShowcaseRouteDetail }) {
     routeReviews(r.id),
     nearbyRoutes(r.id),
     coverPhoto(r, 1600),
-    (g.photos?.length ?? 0) > 1 ? coverPhoto(r, 960, 1) : Promise.resolve(null as Photo | null),
+    routePhotos(r).length > 1 ? coverPhoto(r, 960, 1) : Promise.resolve(null as Photo | null),
   ]);
   const nearCards = await loadCards(near.slice(0, 4), { from: start, width: 480 });
   const second = p1 && p1.src !== p0?.src ? p1 : null;
@@ -523,7 +523,7 @@ export async function ShowcaseRoutePage({ r }: { r: ShowcaseRouteDetail }) {
               </div>
               <div>
                 <b>{f.estimated ? `≈${f.time}` : f.time}</b>
-                <span>Caminando{iv ? ", ida y vuelta" : ""}</span>
+                <span>Con paradas{iv ? ", ida y vuelta" : ""}</span>
               </div>
             </div>
             <div className="kpi">
@@ -547,7 +547,7 @@ export async function ShowcaseRoutePage({ r }: { r: ShowcaseRouteDetail }) {
           </div>
           {iv && c && (
             <p className="kpinote">
-              Ida: {one}, +{c[0]} m, {tOne}. Vuelta: {tBack}. Tiempos sin paradas.
+              Ida: {one}, +{c[0]} m, {tOne}. Vuelta: {tBack}. Tiempos con paradas.
             </p>
           )}
           {lede && <p className="lede">{lede}</p>}
@@ -643,8 +643,8 @@ export async function ShowcaseRoutePage({ r }: { r: ShowcaseRouteDetail }) {
                 <div>
                   <div className="k">Cuánto tiempo</div>
                   <p>
-                    {iv && c ? `${tOne} de ida y ${tBack} de vuelta: ${f.time} caminando.` : `${f.estimated ? "Unas " : ""}${f.time} caminando.`}{" "}
-                    {facts.duration_text ? facts.duration_text : "Suma las paradas."}
+                    {iv && c ? `${tOne} de ida y ${tBack} de vuelta: ${f.time} con paradas.` : `${f.estimated ? "Unas " : ""}${f.time} con paradas.`}{" "}
+                    {facts.duration_text ?? ""}
                   </p>
                 </div>
               </div>

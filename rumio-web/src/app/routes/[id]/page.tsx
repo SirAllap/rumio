@@ -97,7 +97,7 @@ function showcaseMetadata(r: ShowcaseRouteDetail): Metadata {
   const { title, f, lede } = routeSummary(r);
   const pageTitle = `${title}: ${f.distanceLabel}, mapa y GPX · Rumio`;
   const description = (
-    `${title}: ${f.distanceLabel}${f.up ? `, +${f.up} m` : ""}, ${f.time} caminando. ` +
+    `${title}: ${f.distanceLabel}${f.up ? `, +${f.up} m` : ""}, ${f.time} con paradas. ` +
     (lede || "Dónde aparcar, perros, tiempo, mapa y GPX.")
   ).slice(0, 160);
   const images = r.thumbnail ? [{ url: r.thumbnail }] : undefined;

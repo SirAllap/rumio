@@ -671,6 +671,12 @@ export default function RouteDetailScreen() {
     );
   }
 
+  // The link opens the public page: no app or account needed to see it.
+  const shareRoute = () => {
+    const what = `${route.title}: ${formatDistance(route.distance_km)}, ${formatRouteTime(route)}`;
+    void Share.share({ message: `${what}\n${WEB_URL}/routes/${id}` }).catch(() => undefined);
+  };
+
   const openMap = coords.length > 1 && MAPS_ENABLED ? () => setBigMap(true) : undefined;
   const goStart = () => router.push(premium ? `/route/${id}/start` : "/premium");
 
@@ -695,9 +701,18 @@ export default function RouteDetailScreen() {
       <Stack.Screen
         options={{
           title: route.title,
-          headerRight:
-            user?.username === route.user
-              ? () => (
+          headerRight: () => (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+              <Pressable
+                onPress={shareRoute}
+                hitSlop={6}
+                style={{ padding: 2 }}
+                accessibilityRole="button"
+                accessibilityLabel={tx("Share this route", "Compartir ruta")}
+              >
+                <Ionicons name="share-social-outline" size={24} color="#bf4e2a" />
+              </Pressable>
+              {user?.username === route.user ? (
                   <Pressable
                     onPress={() => router.push(`/route/${id}/edit`)}
                     style={{ marginRight: 12, padding: 2 }}
@@ -706,8 +721,7 @@ export default function RouteDetailScreen() {
                   >
                     <Ionicons name="create-outline" size={24} color="#bf4e2a" />
                   </Pressable>
-                )
-              : () => (
+                ) : (
                   <Pressable
                     onPress={() =>
                       user ? setReportVisible(true) : router.push("/login")
@@ -718,7 +732,9 @@ export default function RouteDetailScreen() {
                   >
                     <Ionicons name="ellipsis-horizontal" size={24} color="#bf4e2a" />
                   </Pressable>
-                ),
+                )}
+            </View>
+          ),
         }}
       />
       {hasPhotos && hero === "photos" && guidePhotos ? (
@@ -791,7 +807,7 @@ export default function RouteDetailScreen() {
             accessibilityRole="button"
             accessibilityLabel={tx("Close map", "Cerrar mapa")}
           >
-            <Ionicons name="close" size={24} color="#22201d" />
+            <Ionicons name="close" size={24} color={colors.text} />
           </Pressable>
           <MapLayerButton style={{ top: insets.top + 10, right: 12 }} />
           <Pressable
@@ -1199,11 +1215,7 @@ export default function RouteDetailScreen() {
               </Pressable>
               <Pressable
                 style={styles.exportBtn}
-                onPress={() =>
-                  Share.share({
-                    message: `${route.title} on Rumio — ${WEB_URL}/routes/${id}`,
-                  })
-                }
+                onPress={shareRoute}
                 accessibilityRole="button"
                 accessibilityLabel={tx("Share this route", "Compartir ruta")}
               >

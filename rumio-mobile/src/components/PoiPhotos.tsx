@@ -7,6 +7,7 @@ import { Marker } from "react-native-maps";
 import type { ViewerPhoto } from "@/components/PhotoViewer";
 import { getLanguage, tx } from "@/lib/i18n";
 import { fetchGooglePlace, fetchGooglePlacePhotos, GOOGLE_PHOTOS_ENABLED, type GooglePlace, photoCount, photoCredit, poiPhotos } from "@/lib/poiPhotos";
+import { colors } from "@/lib/theme";
 import type { Waypoint, WaypointPhoto } from "@/lib/types";
 
 // Google photos of a place, kept for this app session only (Google's terms).
@@ -169,7 +170,7 @@ export function PoiMarker({
         </View>
         {hasPhotos && (
           <View style={styles.pinCam}>
-            <Ionicons name="camera" size={10} color="#22201d" />
+            <Ionicons name="camera" size={10} color={colors.text} />
           </View>
         )}
       </View>

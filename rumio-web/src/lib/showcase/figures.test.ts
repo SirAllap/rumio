@@ -43,7 +43,7 @@ describe("figures", () => {
     expect(f.mode).toBe("iv");
     expect(f.distanceLabel).toBe("10,2 km ida y vuelta");
     expect(f.up).toBeGreaterThan(235); // up + down of the one-way trace
-    expect(f.time).toBe("2 h 55");
+    expect(f.time).toBe("4 h 05");
     expect(f.estimated).toBe(false);
   });
 
@@ -64,7 +64,13 @@ describe("figures", () => {
     const f = figures({ id: 1, route_type: "loop", distance_km: 8, elevation_profile: [] });
     expect(f.distanceLabel).toBe("8,0 km circular");
     expect(f.estimated).toBe(true);
-    expect(f.time).toBe("2 h");
+    expect(f.time).toBe("2 h 40");
+  });
+
+  it("shows the API's time, unless it's for another way of walking it", () => {
+    const r = { ...base, id: 99999, route_type: "point_to_point" };
+    expect(figures({ ...r, duration_min: 134 }).time).toBe("2 h 15");
+    expect(figures({ ...r, duration_min: 600 }).time).toBe(figures(r).time);
   });
 });
 

@@ -117,22 +117,23 @@ export default function ExploreScreen() {
   // Sort and split by "is the drive worth it?" when the list is about where you are.
   const nearMode = Boolean(query.near && myPos);
 
-  // Pick up the user's last known position if location is already allowed, so
-  // route cards can show a distance without asking for permission again.
-  useEffect(() => {
-    let active = true;
-    (async () => {
-      try {
-        const pos = await lastKnownPos();
-        if (active && pos) setMyPos(pos);
-      } catch {
-        /* no position available: cards simply omit the distance */
-      }
-    })();
-    return () => {
-      active = false;
-    };
-  }, []);
+  // Where the user is, if location is already allowed (never asks): looked up
+  // again on coming back to the tab, so the drives start from here and not from
+  // wherever the app was opened.
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      void lastKnownPos().then((pos) => {
+        if (!active || !pos) return;
+        setMyPos((cur) =>
+          cur && Math.abs(cur.latitude - pos.latitude) < 0.01 && Math.abs(cur.longitude - pos.longitude) < 0.01 ? cur : pos,
+        );
+      });
+      return () => {
+        active = false;
+      };
+    }, []),
+  );
 
   async function toggleNearMe() {
     if (nearMe) {

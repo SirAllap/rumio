@@ -74,6 +74,8 @@ export interface ShowcaseRouteDetail extends Omit<ShowcaseRoute, "dogs" | "ratin
   path: GeoLineString | null;
   elevation_profile: Profile;
   guide: Guide;
+  /** Closest public car park in OpenStreetMap ({} when there is none). */
+  parking?: { lat?: number; lng?: number; dist_m?: number; name?: string; fee?: boolean; capacity?: number };
   dogs: DogDetails | null;
   waypoints?: { name: string; google_place_id?: string }[];
   reviews_count: number;

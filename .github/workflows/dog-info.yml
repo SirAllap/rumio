@@ -65,6 +65,11 @@ jobs:
         run: |
           export DJANGO_SECRET_KEY="$(openssl rand -hex 32)"
           python manage.py migrate --noinput
+      # A few minutes for all of them; only new and old routes are asked for.
+      - name: Parking
+        run: |
+          export DJANGO_SECRET_KEY="$(openssl rand -hex 32)"
+          timeout 30m python manage.py find_parking || echo "::warning::parking stopped early — the next run continues"
       - name: Dog info
         env:
           LIMIT: ${{ inputs.limit || '300' }}
@@ -82,5 +87,6 @@ jobs:
           from apps.routes.models import Route
           q = Route.objects.all()
           print(f'Routes: {q.count()} · checked for dogs: {q.filter(dog_checked_at__isnull=False).count()}')
+          print(f'Parking checked: {q.filter(parking_checked_at__isnull=False).count()} · with a car park: {q.exclude(parking={}).count()}')
           print(f'With water: {q.filter(dog_water=True).count()} · shade: {q.filter(dog_shade=True).count()} · no cattle grids: {q.filter(dog_blockers=0).count()} · dogs banned: {q.filter(dog_banned=True).count()}')
           " | tee -a "$GITHUB_STEP_SUMMARY"

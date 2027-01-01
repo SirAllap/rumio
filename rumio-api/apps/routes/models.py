@@ -107,6 +107,11 @@ class Route(Moderatable):
     dog_blockers = models.PositiveSmallIntegerField(null=True, blank=True)
     dog_banned = models.BooleanField(null=True, blank=True)
 
+    # Closest public car park to the start (core/parking.py): {} when
+    # OpenStreetMap has none nearby. Null date = not checked yet.
+    parking = models.JSONField(default=dict, blank=True)
+    parking_checked_at = models.DateTimeField(null=True, blank=True, db_index=True)
+
     # A hand-written guide, like a good hiking blog's (core/data/route_guides.json): summary,
     # where to start and park, the walk in stages, warnings, practical facts,
     # photos (Google place ids, fetched live by the app) and its sources.

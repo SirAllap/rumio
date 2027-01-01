@@ -2,6 +2,7 @@
 
 import importlib
 from datetime import date, timedelta
+from io import StringIO
 from unittest import mock
 
 from django.apps import apps
@@ -381,3 +382,41 @@ class PlannedGpxTests(APITestCase):
         migration.forwards(apps, None)
         route.refresh_from_db()
         self.assertEqual(route.duration_min, 296)
+
+
+class ParkingTests(APITestCase):
+    def setUp(self):
+        user = get_user_model().objects.create_user("car", "car@example.com", password="x12345678")
+        line = LineString(*TRACK, srid=4326)
+        self.route = Route.objects.create(
+            user=user, title="R", path=line, start_point=Point(*TRACK[0], srid=4326), bbox=line.envelope
+        )
+
+    def _run(self, *elements):
+        with mock.patch("core.osm.fetch_overpass", return_value={"elements": list(elements)}) as net:
+            call_command("find_parking", pause=0, stdout=StringIO())
+        self.route.refresh_from_db()
+        return net
+
+    def test_closest_public_one(self):
+        self._run(
+            {"type": "node", "lat": 37.0005, "lon": -5.40, "tags": {"access": "private"}},
+            {"type": "way", "center": {"lat": 37.001, "lon": -5.40}, "tags": {"name": "El Molino", "fee": "no", "capacity": "20"}},
+            {"type": "node", "lat": 37.004, "lon": -5.40, "tags": {}},
+            {"type": "node", "lat": 37.5, "lon": -5.40, "tags": {}},
+        )
+        spot = self.client.get(f"/api/routes/{self.route.pk}/").data["parking"]
+        self.assertEqual((spot["name"], spot["fee"], spot["capacity"]), ("El Molino", False, 20))
+        self.assertAlmostEqual(spot["dist_m"], 111, delta=2)
+
+    def test_none_nearby_is_remembered(self):
+        self._run()
+        self.assertEqual(self.route.parking, {})
+        self.assertIsNotNone(self.route.parking_checked_at)
+        self._run().assert_not_called()
+
+    def test_overpass_down_leaves_it_for_later(self):
+        with mock.patch("core.osm.fetch_overpass", side_effect=osm.OSMError("429")):
+            call_command("find_parking", pause=0, stdout=StringIO())
+        self.route.refresh_from_db()
+        self.assertIsNone(self.route.parking_checked_at)

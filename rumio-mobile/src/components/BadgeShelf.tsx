@@ -41,7 +41,7 @@ export function BadgeShelf({ username }: { username: string }) {
 
 const styles = StyleSheet.create({
   wrap: { alignSelf: "stretch", marginTop: 14 },
-  title: { fontSize: 13, fontWeight: "700", color: "#746a5e", marginBottom: 8 },
+  title: { fontSize: 15, fontWeight: "700", color: "#746a5e", marginBottom: 8 },
   row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   badge: {
     flexDirection: "row",

@@ -188,6 +188,7 @@ class RouteDetailSerializer(serializers.ModelSerializer):
     region = serializers.CharField(read_only=True)
     province = serializers.CharField(read_only=True)
     duration_estimated = serializers.SerializerMethodField()
+    parking = serializers.JSONField(read_only=True)
     path = GeometryField(read_only=True)
     start_point = GeometryField(read_only=True)
     bbox = GeometryField(read_only=True)
@@ -312,6 +313,7 @@ class RouteDetailSerializer(serializers.ModelSerializer):
             "elevation_gain_m",
             "duration_min",
             "duration_estimated",
+            "parking",
             "elevation_profile",
             "gpx_file",
             "thumbnail",

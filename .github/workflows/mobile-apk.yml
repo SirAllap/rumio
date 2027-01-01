@@ -52,6 +52,8 @@ jobs:
       # "¿Y ahora qué?" (where to eat/drink after the walk). Restrict it to those
       # two APIs and cap daily quotas in Google Cloud; without it both stay off.
       EXPO_PUBLIC_GOOGLE_PLACES_API_KEY: ${{ secrets.GOOGLE_PLACES_API_KEY || '' }}
+      # This build's number, to tell people when there's a newer one.
+      EXPO_PUBLIC_BUILD: ${{ github.run_number }}
     steps:
       # Every `uses:` is pinned to the action's 40-char commit SHA (tags are
       # mutable). This workflow has contents:write and reads
@@ -60,7 +62,7 @@ jobs:
       # (.github/dependabot.yml) keeps the pins current.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "20"
           cache: npm
@@ -133,6 +135,10 @@ jobs:
               --notes "Latest sideloadable Rumio Android build."
           fi
           gh release upload preview-apk "$GITHUB_WORKSPACE/rumio-preview.apk" --clobber
+          # What installed apps compare themselves with (src/lib/appUpdate.ts). After
+          # the APK, so nobody is told about a build that isn't there yet.
+          printf '{"build": %s, "commit": "%s"}\n' "$GITHUB_RUN_NUMBER" "$GITHUB_SHA" > "$RUNNER_TEMP/build.json"
+          gh release upload preview-apk "$RUNNER_TEMP/build.json" --clobber
           places=$([ -n "$EXPO_PUBLIC_GOOGLE_PLACES_API_KEY" ] && echo on || echo off)
           printf '%s\n\n- Commit: %s\n- API: `%s`\n- Google Places/Routes: %s\n\n%s\n' \
             "Latest sideloadable Rumio Android build." "$GITHUB_SHA" "$EXPO_PUBLIC_API_URL" "$places" \

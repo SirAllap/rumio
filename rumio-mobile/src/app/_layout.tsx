@@ -16,10 +16,12 @@ import { getThemePref } from "@/lib/darkMode";
 import { darkFlag, setDark, useDark } from "@/lib/darkFlag";
 import { loadPrefs } from "@/lib/prefs";
 import { clearActiveNav, loadActiveNav } from "@/lib/activeNav";
+import { checkOutings } from "@/lib/outingWatch";
 import { syncReadyPhotos } from "@/lib/pendingPhotos";
 import { flushReports } from "@/lib/pendingReports";
 import { t, tx, useLang } from "@/lib/i18n";
 import { getBrandText } from "@/lib/theme";
+import { startOutingWatch } from "@/lib/watchTask";
 import { usePushNavigation } from "@/lib/push";
 
 // Navigation chrome (headers, tab bar, screen background) follows the same
@@ -73,6 +75,7 @@ export default function RootLayout() {
     // Know early whether there's signal, so offline screens answer from the
     // phone at once instead of waiting for a request to time out.
     startConnectivityWatch();
+    void startOutingWatch();
   }, []);
 
   // A route was being followed when the app closed: offer to carry on.
@@ -107,6 +110,7 @@ export default function RootLayout() {
     const sync = () => {
       void syncReadyPhotos().catch(() => undefined);
       void flushReports().catch(() => undefined);
+      void checkOutings();
     };
     const t0 = setTimeout(sync, 3000);
     const sub = AppState.addEventListener("change", (st) => {

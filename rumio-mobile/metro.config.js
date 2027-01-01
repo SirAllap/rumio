@@ -10,6 +10,7 @@ if (process.env.RUMIO_WEB_PREVIEW === "1") {
   const stubs = {
     "react-native-google-mobile-ads": "ads.js",
     "react-native-maps": "maps.js",
+    "expo-background-task": "background-task.js",
     "expo-notifications": "notifications.js",
     "expo-secure-store": "secure-store.js",
     "expo-file-system": "file-system.js",

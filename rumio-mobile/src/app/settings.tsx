@@ -28,6 +28,7 @@ import {
   updateAvatar,
   updateMe,
 } from "@/lib/api";
+import { BUILD } from "@/lib/appUpdate";
 import { useAuth } from "@/lib/auth";
 import {
   choosePhoto,
@@ -479,7 +480,7 @@ export default function SettingsScreen() {
         <LinkRow label={t("set.terms")} icon="open-outline" onPress={() => Linking.openURL(`${WEB_URL}/terms`)} />
         <View style={styles.linkRow}>
           <Text style={styles.linkRowText}>{t("set.version")}</Text>
-          <Text style={styles.toggleHint}>{Constants.expoConfig?.version ?? "1.0.0"}</Text>
+          <Text style={styles.toggleHint}>{Constants.expoConfig?.version ?? "1.0.0"}{BUILD ? ` (${BUILD})` : ""}</Text>
         </View>
       </Block>
 

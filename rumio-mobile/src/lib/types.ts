@@ -105,6 +105,7 @@ export interface RouteDetail extends RouteListItem {
   completions_count: number;
   is_liked: boolean;
   is_saved: boolean;
+  parking?: ParkingSpot | Record<string, never>;
   /** Hand-written guide (empty object when the route has none). */
   guide?: RouteGuide | Record<string, never>;
   /** The same walk done other ways (out-and-back / loop); [] when just one. */
@@ -112,6 +113,16 @@ export interface RouteDetail extends RouteListItem {
   /** What walkers who did it say: time taken and months they go. */
   crowd?: RouteCrowd;
   variant_label?: string;
+}
+
+/** Closest public car park to the start, from OpenStreetMap. */
+export interface ParkingSpot {
+  lat: number;
+  lng: number;
+  dist_m: number;
+  name?: string;
+  fee?: boolean;
+  capacity?: number;
 }
 
 export interface RouteGuideStage {

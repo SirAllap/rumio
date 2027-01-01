@@ -57,7 +57,7 @@ import {
 import { AREA, HOW } from "@/lib/showcase/editorial";
 import { climb, distanceKm, figures, hm, km, km1, smooth, walkHours } from "@/lib/showcase/figures";
 import { coverPhoto, loadCards, routePhotos } from "@/lib/showcase/load";
-import { DIFF, dogsRefused, needsPermit, provinceName, routeTitle, TYPE } from "@/lib/showcase/model";
+import { DIFF, dogsRefused, needsPermit, provinceName, routeTitle, TYPE, parkingFacts } from "@/lib/showcase/model";
 import type { Photo } from "@/lib/showcase/photos";
 
 import { RouteCard } from "./cards";
@@ -103,6 +103,7 @@ export function routeSummary(r: ShowcaseRouteDetail) {
 
 function Plan({ r, fc, hours }: { r: ShowcaseRouteDetail; fc: Forecast | null; hours: number }) {
   const start = r.guide?.start;
+  const park = r.parking;
   const lat = start?.lat ?? r.start_point?.coordinates[1];
   const lng = start?.lng ?? r.start_point?.coordinates[0];
   const town = AREA[r.id] ?? provinceName(r.province);
@@ -168,6 +169,21 @@ function Plan({ r, fc, hours }: { r: ShowcaseRouteDetail; fc: Forecast | null; h
           <CircleParking className="i" aria-hidden /> Dónde empezar y aparcar
         </h2>
         <p>{[start?.text, start?.parking ? `Aparcamiento: ${start.parking}.` : ""].filter(Boolean).join(" ") || "El inicio está marcado en el mapa."}</p>
+        {park?.lat !== undefined && (
+          <p>
+            <a href={`https://www.google.com/maps/dir/?api=1&destination=${park.lat},${park.lng}`} rel="noopener">
+              {park.name ?? "Aparcamiento más cercano"}
+            </a>
+            {`: ${parkingFacts(park)}.`}
+          </p>
+        )}
+        {park?.lat === undefined && !start?.parking && lat !== undefined && lng !== undefined && (
+          <p>
+            <a href={`https://www.google.com/maps/search/aparcamiento/@${lat},${lng},16z`} rel="noopener">
+              Buscar dónde aparcar cerca del inicio
+            </a>
+          </p>
+        )}
         <p className="src">Aún no tenemos datos de cuánto se llena. Si has ido, cuéntalo desde la app.</p>
         {lat !== undefined && lng !== undefined && (
           <>
